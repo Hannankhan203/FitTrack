@@ -18,6 +18,7 @@
 
 - For implementation changes, run `flutter pub get`, `flutter analyze`, and `flutter test` when available. Fix issues introduced by the change and report exact results.
 - Add or update focused tests for changed behavior. Do not claim platform build verification unless that build ran.
+- Include relevant navigation, theme, accessibility, and narrow-layout behavior in widget tests when those areas change.
 
 ## Git safety
 

@@ -99,4 +99,42 @@ void main() {
     expect(AppTheme.light.useMaterial3, isTrue);
     expect(AppTheme.dark.useMaterial3, isTrue);
   });
+
+  testWidgets('narrow layout has no overflow and retains scroll position', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const FitTrackApp());
+    expect(find.text('A stronger routine,\nbuilt around you.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    final homeScrollable = find.byType(SingleChildScrollView).first;
+    await tester.drag(homeScrollable, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    final initialScrollOffset = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .pixels;
+    expect(initialScrollOffset, greaterThan(0));
+
+    for (final destination in destinations.skip(1)) {
+      await tester.tap(find.text(destination).last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    await tester.tap(find.text('Home').last);
+    await tester.pumpAndSettle();
+    final restoredScrollOffset = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .pixels;
+
+    expect(restoredScrollOffset, initialScrollOffset);
+    expect(tester.takeException(), isNull);
+  });
 }

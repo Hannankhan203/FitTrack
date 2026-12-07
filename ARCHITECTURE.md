@@ -4,7 +4,8 @@
 
 ```text
 lib/
-  app/                         App root and product configuration
+  app/                         App root, product configuration, and shell
+    presentation/              Persistent application navigation shell
   core/
     constants/                 Shared design tokens
     errors/                    Top-level Flutter error hook
@@ -16,7 +17,6 @@ lib/
     progress/presentation/     Progress destination empty state
     profile/presentation/      Profile destination empty state
   shared/widgets/              Reusable app-level UI components
-  app/presentation/            Persistent application navigation shell
   main.dart                    Startup entry point
 ```
 

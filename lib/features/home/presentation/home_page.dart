@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 
@@ -56,7 +55,7 @@ class HomePage extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.spa_outlined, color: AppColors.teal),
+                    Icon(Icons.spa_outlined, color: colors.secondary),
                     const SizedBox(width: AppSpacing.md),
                     const Expanded(
                       child: SectionHeader(

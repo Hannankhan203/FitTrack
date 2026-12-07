@@ -19,7 +19,7 @@
 ## Known issues and limitations
 
 - No authentication, persistence, backend, or feature tracking is included. Navigation uses the built-in `NavigationBar` and `IndexedStack`; there is no route/deep-link system.
-- Verification: Prompt 02 `flutter pub get` completed, analysis clean, and all 3 widget tests passed.
+- Verification: Prompt 03 `flutter pub get` completed, analysis clean, and all 4 widget tests passed, including a 320×568 narrow-layout check.
 
 ## Recommended next stage
 

@@ -17,3 +17,7 @@ Use emerald as the primary brand color, supported by teal and neutral surfaces. 
 ## Extensibility
 
 Keep feature code organized by feature and separate presentation, domain, and data responsibilities when those layers are needed. Add no unapproved detailed product behavior. No authentication or backend is established in this foundation.
+
+## Current application shell
+
+The foundation launches into a five-destination shell (Home, Workouts, Nutrition, Progress, and Profile). The four future feature destinations are informational empty states; this navigation scaffold does not provide fitness tracking behavior or store personal data.
