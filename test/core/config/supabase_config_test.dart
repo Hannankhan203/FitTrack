@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/config/supabase_config.dart';
 
+const _validPublishableKey = 'sb_publishable_aaaaaaaaaaaaaaaaaaaaaa_bbbbbbbb';
+
 void main() {
   test('reports missing configuration without exposing values', () {
     const config = SupabaseConfig(url: '', publishableKey: '');
@@ -23,13 +25,13 @@ void main() {
     () {
       const good = SupabaseConfig(
         url: 'https://fittrack.supabase.co',
-        publishableKey: 'sb_publishable_test',
+        publishableKey: _validPublishableKey,
         authRedirectUri: 'https://fittrack.example/auth/callback',
       );
       expect(good.validationIssues, isEmpty);
       const placeholder = SupabaseConfig(
         url: 'https://fittrack.supabase.co',
-        publishableKey: 'sb_publishable_test',
+        publishableKey: _validPublishableKey,
         authRedirectUri: 'myapp://YOUR_CALLBACK',
       );
       expect(
@@ -44,7 +46,7 @@ void main() {
   test('accepts a hosted project URL and publishable key', () {
     const config = SupabaseConfig(
       url: 'https://fittrack-example.supabase.co',
-      publishableKey: 'sb_publishable_example_key',
+      publishableKey: _validPublishableKey,
     );
 
     expect(config.isValid, isTrue);
@@ -55,7 +57,7 @@ void main() {
   test('accepts localhost HTTP for a local Supabase stack', () {
     const config = SupabaseConfig(
       url: 'http://127.0.0.1:54321',
-      publishableKey: 'sb_publishable_local_key',
+      publishableKey: _validPublishableKey,
     );
 
     expect(config.isValid, isTrue);
@@ -74,7 +76,7 @@ void main() {
   test('rejects the example project URL before SDK initialization', () {
     const config = SupabaseConfig(
       url: 'https://YOUR_PROJECT_REF.supabase.co',
-      publishableKey: 'sb_publishable_example_key',
+      publishableKey: _validPublishableKey,
     );
 
     expect(config.isValid, isFalse);
@@ -89,5 +91,35 @@ void main() {
 
     expect(config.isValid, isFalse);
     expect(config.validationIssues.single, contains('sb_publishable_'));
+  });
+
+  test('rejects malformed publishable keys with the expected prefix', () {
+    const config = SupabaseConfig(
+      url: 'https://fittrack-example.supabase.co',
+      publishableKey: 'sb_publishable_@@@',
+    );
+
+    expect(config.isValid, isFalse);
+    expect(config.validationIssues.single, contains('sb_publishable_'));
+  });
+
+  test('rejects unsafe, malformed, and non-local HTTP callback URIs', () {
+    for (final redirect in [
+      '/auth/callback',
+      'javascript://callback.example/reset',
+      'http://callback.example/reset',
+      'https://user:secret@callback.example/reset',
+    ]) {
+      final config = SupabaseConfig(
+        url: 'https://fittrack-example.supabase.co',
+        publishableKey: _validPublishableKey,
+        authRedirectUri: redirect,
+      );
+      expect(config.isValid, isFalse, reason: redirect);
+      expect(
+        config.validationIssues.single,
+        contains('SUPABASE_AUTH_REDIRECT_URI'),
+      );
+    }
   });
 }

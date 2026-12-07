@@ -214,12 +214,12 @@ void main() {
     expect(
       await repository.sendPasswordRecovery(
         '  taylor@example.com ',
-        'com.fittrack:/callback',
+        'com.fittrack.testing://callback/reset',
       ),
       isA<AuthOperationSuccess>(),
     );
     expect(recoveryEmail, 'taylor@example.com');
-    expect(redirect, 'com.fittrack:/callback');
+    expect(redirect, 'com.fittrack.testing://callback/reset');
     expect(
       await repository.updatePassword('Strongpass1'),
       isA<AuthOperationSuccess>(),
@@ -272,6 +272,14 @@ void main() {
         (noRedirect as AuthOperationFailed).failure.kind,
         AuthFailureKind.recoveryRedirectUnavailable,
       );
+      final malformedRedirect = await limited.sendPasswordRecovery(
+        'person@example.com',
+        'javascript://callback.invalid/reset',
+      );
+      expect(
+        (malformedRedirect as AuthOperationFailed).failure.kind,
+        AuthFailureKind.recoveryRedirectUnavailable,
+      );
       final offline = SupabaseAuthRepository.withOperations(
         signUp: ({required email, required password, data}) async =>
             AuthResponse(),
@@ -286,7 +294,7 @@ void main() {
       );
       final offlineResult = await offline.sendPasswordRecovery(
         'person@example.com',
-        'app:/callback',
+        'test-app://callback/reset',
       );
       expect(
         (offlineResult as AuthOperationFailed).failure.kind,

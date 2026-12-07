@@ -33,7 +33,8 @@
 
 - No real project credentials or authentication requests have been used. Password recovery/update have not been verified with email links; actual account deletion and fitness tracking are not implemented. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.
 - Supabase connection verification requires the user's Project URL and publishable key in ignored local config. Database access will require appropriate RLS policies.
-- Verification: Prompt 04 `flutter pub get`, `flutter analyze`, and `flutter test` results are recorded in `docs/reports/AUTH_PROMPT_04_PASSWORD_RESET_ACCOUNT_MANAGEMENT.md`; tests use fake repositories and no live request.
+- Authentication configuration validates the documented publishable-key shape and accepts only HTTPS, localhost HTTP, or app custom-scheme callback URIs. A project owner must still choose and register the actual callback.
+- Verification: Prompt 05 `flutter pub get` completed; `flutter analyze` reported no issues; all 56 tests passed. The optional `flutter build apk --debug --no-pub` could not configure Gradle because the local Android SDK is missing NDK `28.2.13676358`. Details are in `docs/reports/AUTH_PROMPT_05_AUTHENTICATION_QA.md`. Tests use fake repositories and no live request.
 
 ## Recommended next stage
 

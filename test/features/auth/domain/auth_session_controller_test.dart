@@ -9,8 +9,10 @@ import 'package:fittrack/features/auth/domain/registration.dart';
 void main() {
   test('restores an existing session and subscribes only once', () async {
     var listens = 0;
+    var cancellations = 0;
     final events = StreamController<AuthSessionStatus>.broadcast(
       onListen: () => listens++,
+      onCancel: () => cancellations++,
     );
     final repo = _Repo(events.stream, AuthSessionStatus.authenticated);
     final controller = AuthSessionController(repo);
@@ -19,7 +21,10 @@ void main() {
     expect(listens, 1);
     await controller.start();
     expect(listens, 1);
-    await controller.disposeAndClose(events);
+    controller.dispose();
+    await Future<void>.delayed(Duration.zero);
+    expect(cancellations, 1);
+    await events.close();
   });
 
   test('stream changes override restoration that completes later', () async {
@@ -125,13 +130,4 @@ class _Repo implements AuthRepository {
   @override
   Future<AuthOperationResult> updateDisplayName(String fullName) async =>
       const AuthOperationSuccess();
-}
-
-extension on AuthSessionController {
-  Future<void> disposeAndClose(
-    StreamController<AuthSessionStatus> events,
-  ) async {
-    dispose();
-    await events.close();
-  }
 }

@@ -35,7 +35,7 @@ void main() {
     () async {
       const config = SupabaseConfig(
         url: 'https://fittrack-example.supabase.co',
-        publishableKey: 'sb_publishable_test_key',
+        publishableKey: 'sb_publishable_aaaaaaaaaaaaaaaaaaaaaa_bbbbbbbb',
       );
       final client = SupabaseClient(config.url, config.publishableKey);
       addTearDown(client.dispose);
@@ -60,7 +60,7 @@ void main() {
     () async {
       const config = SupabaseConfig(
         url: 'https://fittrack-example.supabase.co',
-        publishableKey: 'sb_publishable_test_key',
+        publishableKey: 'sb_publishable_aaaaaaaaaaaaaaaaaaaaaa_bbbbbbbb',
       );
 
       final result = await initializer.initialize(

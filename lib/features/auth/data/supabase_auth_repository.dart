@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/config/supabase_config.dart';
 import '../domain/auth_repository.dart';
 import '../domain/auth_session.dart';
 import '../domain/registration.dart';
@@ -132,8 +133,7 @@ class SupabaseAuthRepository implements AuthRepository {
     String email,
     String redirectTo,
   ) async {
-    final uri = Uri.tryParse(redirectTo.trim());
-    if (uri == null || !uri.hasScheme) {
+    if (!SupabaseConfig.isSupportedAuthRedirectUri(redirectTo)) {
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.recoveryRedirectUnavailable),
       );

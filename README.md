@@ -24,6 +24,6 @@ FitTrack is a Flutter application for personal fitness, workout, and nutrition t
 
 Password recovery will not send a request until `SUPABASE_AUTH_REDIRECT_URI` is configured. Recovery email feedback is generic so the interface does not disclose whether the email belongs to an account. Account deletion is deferred until a trusted server-side operation (for example, a Supabase Edge Function) is available; never put a service-role key in the Flutter client.
 
-The configuration validator requires the modern `sb_publishable_` key format and rejects secret/service-role keys. Without valid defines, FitTrack still starts and prints a safe configuration diagnostic in debug mode. With valid configuration, the SDK initializes before the shell starts. A real project connection has not yet been verified.
+The configuration validator checks the modern `sb_publishable_` key form and rejects secret/service-role keys. Without valid defines, FitTrack still starts and prints a safe configuration diagnostic in debug mode. With valid configuration, the SDK initializes and the auth gate restores session state before exposing the shell. A real project connection has not yet been verified.
 
 Run `flutter pub get`, `flutter analyze`, and `flutter test` from the repository root. See [AGENTS.md](AGENTS.md), [PROJECT_SPEC.md](PROJECT_SPEC.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for project guidance and current scope.

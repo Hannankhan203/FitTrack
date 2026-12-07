@@ -55,3 +55,11 @@
 - **Files created/modified:** See `docs/reports/AUTH_PROMPT_04_PASSWORD_RESET_ACCOUNT_MANAGEMENT.md` for the complete inventory.
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 54 tests passed.
 - **Known limitations:** No project credentials, recovery email, or live request was used. The developer must choose the callback URI, allowlist it in Supabase, and configure platform callback handling. Account deletion requires a trusted server-side operation.
+
+## Authentication Prompt 5 — Authentication QA and finalization
+
+- **Date:** 2026-12-07
+- **Changes:** Tightened publishable-key and recovery callback URI validation; added malformed-key, unsafe-callback, repository guard, and auth-subscription disposal coverage; updated README, architecture, and implementation status.
+- **Files created/modified:** See `docs/reports/AUTH_PROMPT_05_AUTHENTICATION_QA.md` for the complete inventory.
+- **Verification:** `flutter pub get` completed; `dart format lib test` completed; `flutter analyze` reported no issues; all 56 tests passed; `git diff --check` passed. Android debug build was blocked because the local SDK lacks NDK `28.2.13676358`.
+- **Known limitations:** No live Supabase credentials, requests, or emails were used. Real callback and project configuration still need setup and manual verification; account deletion remains deferred to a trusted backend.

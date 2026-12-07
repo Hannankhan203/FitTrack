@@ -40,15 +40,13 @@ class SupabaseConfig {
       issues.add(
         'SUPABASE_PUBLISHABLE_KEY still contains the example placeholder.',
       );
-    } else if (!publishableKey.startsWith('sb_publishable_')) {
+    } else if (!_isPublishableKey(publishableKey)) {
       issues.add(
-        'SUPABASE_PUBLISHABLE_KEY must use the sb_publishable_ key format.',
+        'SUPABASE_PUBLISHABLE_KEY must use the valid sb_publishable_ key format.',
       );
     }
     if (authRedirectUri.trim().isNotEmpty) {
-      final redirect = Uri.tryParse(authRedirectUri.trim());
-      if (redirect == null ||
-          !redirect.hasScheme ||
+      if (!isSupportedAuthRedirectUri(authRedirectUri) ||
           _isPlaceholder(authRedirectUri)) {
         issues.add(
           'SUPABASE_AUTH_REDIRECT_URI must be a configured absolute redirect URI.',
@@ -59,6 +57,33 @@ class SupabaseConfig {
   }
 
   bool get isValid => validationIssues.isEmpty;
+
+  /// Accepts secure web URLs, localhost development URLs, or app-link URIs
+  /// with an authority. It rejects opaque/system schemes and embedded userinfo.
+  static bool isSupportedAuthRedirectUri(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null || !uri.hasScheme || uri.userInfo.isNotEmpty) return false;
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'https') return uri.host.isNotEmpty;
+    if (scheme == 'http') {
+      return uri.host == 'localhost' ||
+          uri.host == '127.0.0.1' ||
+          uri.host == '::1';
+    }
+    const reservedSchemes = {
+      'javascript',
+      'data',
+      'file',
+      'ftp',
+      'mailto',
+      'tel',
+    };
+    return uri.host.isNotEmpty && !reservedSchemes.contains(scheme);
+  }
+
+  static bool _isPublishableKey(String value) =>
+      RegExp(r'^sb_publishable_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{8}$')
+          .hasMatch(value);
 
   static bool _isSupportedProjectUrl(String value) {
     final uri = Uri.tryParse(value.trim());
