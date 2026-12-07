@@ -16,7 +16,8 @@ lib/
   features/
     auth/
       data/                     Supabase Auth repository adapter
-      presentation/             Repository dependency scope
+      domain/                   Auth repository and registration results
+      presentation/             Sign-up page and repository scope
     home/presentation/         Minimal foundation entry screen
     workouts/presentation/     Workout destination empty state
     nutrition/presentation/    Nutrition destination empty state
@@ -38,7 +39,7 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 ## Startup flow
 
-`main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. Valid settings initialize the official SDK and produce a client-backed `AuthRepository`. Missing, invalid, or failed initialization is reported with a sanitized debug diagnostic; startup continues into `FitTrackApp` and the existing `AppShell`. The repository is provided below the Material app through `AuthRepositoryScope`; UI code does not read the global Supabase singleton.
+`main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. Valid settings initialize the official SDK and produce a client-backed `AuthRepository`. Missing, invalid, or failed initialization is reported with a sanitized debug diagnostic; startup continues into `FitTrackApp` and the existing `AppShell`. `FitTrackApp` wraps `MaterialApp` in `AuthRepositoryScope`, so both shell pages and pushed routes inherit the optional repository. UI code does not read the global Supabase singleton.
 
 ## Theme architecture
 
@@ -50,6 +51,8 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 ## Supabase and authentication boundary
 
-`SupabaseConfig` reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` via `String.fromEnvironment`, validates the modern publishable key format and URL, and redacts its string representation. `SupabaseInitializer` wraps SDK startup and accepts an injected client factory for tests. It returns typed success/unavailable results and safe setup errors rather than leaking SDK exception text. The Supabase-backed repository adapter isolates access to the SDK auth client; `AuthRepositoryScope` makes the optional repository available to descendants without exposing a global. User-facing authentication methods and state observation are deferred until their flows are approved.
+`SupabaseConfig` reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` via `String.fromEnvironment`, validates the modern publishable key format and URL, and redacts its string representation. `SupabaseInitializer` wraps SDK startup and accepts an injected client factory for tests. It returns typed success/unavailable results and safe setup errors rather than leaking SDK exception text. `AuthRepository` is a domain interface; `SupabaseAuthRepository` implements it using the SDK and returns typed registration success/failure variants. It normalizes email/name, submits `full_name` metadata, distinguishes a returned session from email-confirmation-required signup, and maps SDK failures to sanitized app errors. `AuthRepositoryScope` makes the optional repository available without a global. Login and other account operations remain deferred.
+
+The `SignUpPage` owns form controllers, validation, loading and feedback states. It depends only on `AuthRepository` and remains testable with a fake; it has no Supabase SDK dependency. The Profile destination opens it using Flutter's built-in `MaterialPageRoute`.
 
 For local development, copy `config/supabase.example.json` to the Git-ignored `config/supabase.local.json`, replace placeholders with a Project URL and publishable key, then run with `--dart-define-from-file=config/supabase.local.json`. Never use a secret/service-role key in the client. RLS is required before accessing user data.

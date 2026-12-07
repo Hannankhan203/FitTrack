@@ -1,0 +1,331 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/domain/auth_repository.dart';
+import 'package:fittrack/features/auth/domain/registration.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
+
+const _nameKey = Key('sign_up_full_name');
+const _emailKey = Key('sign_up_email');
+const _passwordKey = Key('sign_up_password');
+const _confirmPasswordKey = Key('sign_up_confirm_password');
+const _submitKey = Key('sign_up_submit');
+
+void main() {
+  group('SignUpPage validation', () {
+    testWidgets('requires a full name', (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+      await _fillForm(tester, name: ' ', email: 'alex@example.com');
+      await _submit(tester);
+
+      expect(find.text('Enter your full name.'), findsOneWidget);
+    });
+
+    testWidgets('rejects an invalid email address', (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+      await _fillForm(tester, email: 'not-an-email');
+      await _submit(tester);
+
+      expect(find.text('Enter a valid email address.'), findsOneWidget);
+    });
+
+    testWidgets('requires a password', (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+      await _fillForm(
+        tester,
+        email: 'alex@example.com',
+        password: '',
+        confirmation: '',
+      );
+      await _submit(tester);
+
+      expect(find.text('Enter a password.'), findsOneWidget);
+      expect(find.text('Confirm your password.'), findsOneWidget);
+    });
+
+    testWidgets('rejects passwords shorter than eight characters', (
+      tester,
+    ) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+      await _fillForm(
+        tester,
+        email: 'alex@example.com',
+        password: 'a1short',
+        confirmation: 'a1short',
+      );
+      await _submit(tester);
+
+      expect(find.text('Use at least 8 characters.'), findsOneWidget);
+    });
+
+    testWidgets('requires a password with letters and numbers', (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+      await _fillForm(
+        tester,
+        email: 'alex@example.com',
+        password: 'longpassword',
+        confirmation: 'longpassword',
+      );
+      await _submit(tester);
+
+      expect(
+        find.text('Include at least one letter and one number.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('requires an exact password confirmation', (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+      await _fillForm(
+        tester,
+        email: 'alex@example.com',
+        password: 'strongpass1',
+        confirmation: 'strongpass2',
+      );
+      await _submit(tester);
+
+      expect(find.text('Passwords do not match.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('submits normalized data and shows email verification state', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository();
+    await _pumpSignUp(tester, repository);
+    await _fillForm(
+      tester,
+      name: '  Alex Morgan  ',
+      email: '  Alex@Example.com  ',
+      password: 'strongpass1',
+      confirmation: 'strongpass1',
+    );
+    await _submit(tester);
+    await tester.pumpAndSettle();
+
+    expect(repository.calls, 1);
+    expect(repository.lastRequest?.fullName, 'Alex Morgan');
+    expect(repository.lastRequest?.email, 'Alex@Example.com');
+    expect(repository.lastRequest?.password, 'strongpass1');
+    expect(find.text('Check your email'), findsOneWidget);
+    expect(find.textContaining('If an account can be created'), findsOneWidget);
+    expect(find.text('Alex@Example.com'), findsNothing);
+  });
+
+  testWidgets('shows success when registration returns an active session', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository(
+      result: const RegistrationSuccess(
+        RegistrationStatus.accountCreatedAndSignedIn,
+      ),
+    );
+    await _pumpSignUp(tester, repository);
+    await _fillForm(tester, email: 'alex@example.com');
+    await _submit(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Account created'), findsOneWidget);
+    expect(find.textContaining('you are signed in'), findsOneWidget);
+  });
+
+  testWidgets('shows safe registration failures without raw exception text', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository(
+      failure: const RegistrationFailure(
+        RegistrationFailureKind.registrationRejected,
+      ),
+    );
+    await _pumpSignUp(tester, repository);
+    await _fillForm(tester, email: 'alex@example.com');
+    await _submit(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'We could not create an account with those details. Review them or try again later.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('already registered'), findsNothing);
+  });
+
+  testWidgets('prevents duplicate submissions while a request is pending', (
+    tester,
+  ) async {
+    final pending = Completer<RegistrationResult>();
+    final repository = FakeAuthRepository(pending: pending);
+    await _pumpSignUp(tester, repository);
+    await _fillForm(tester, email: 'alex@example.com');
+
+    await _submit(tester);
+    await tester.pump();
+    expect(
+      tester.widget<FilledButton>(find.byKey(_submitKey)).onPressed,
+      isNull,
+    );
+    await tester.tap(find.byKey(_submitKey));
+    await tester.pump();
+    expect(repository.calls, 1);
+
+    pending.complete(
+      const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Check your email'), findsOneWidget);
+  });
+
+  testWidgets('toggles password visibility with accessible controls', (
+    tester,
+  ) async {
+    await _pumpSignUp(tester, FakeAuthRepository());
+
+    expect(_obscureText(tester, _passwordKey), isTrue);
+    expect(_obscureText(tester, _confirmPasswordKey), isTrue);
+    await tester.tap(find.byTooltip('Show password').first);
+    await tester.pump();
+
+    expect(_obscureText(tester, _passwordKey), isFalse);
+    expect(_obscureText(tester, _confirmPasswordKey), isTrue);
+    expect(find.byTooltip('Hide password'), findsOneWidget);
+  });
+
+  testWidgets(
+    'validation works without config and submit explains it is unavailable',
+    (tester) async {
+      await _pumpSignUp(tester, null);
+      await _fillForm(tester, email: 'alex@example.com');
+      await _submit(tester);
+
+      expect(
+        find.text(
+          'Registration is not connected yet. A Supabase connection will be configured later.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('Profile destination opens registration', (tester) async {
+    await tester.pumpWidget(const FitTrackApp());
+    await tester.tap(find.text('Profile').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(_nameKey), findsOneWidget);
+  });
+
+  testWidgets('registration screen honors light and dark themes', (
+    tester,
+  ) async {
+    await _pumpSignUp(tester, null, theme: AppTheme.light);
+    expect(
+      Theme.of(tester.element(find.byType(SignUpPage))).brightness,
+      Brightness.light,
+    );
+
+    await _pumpSignUp(tester, null, theme: AppTheme.dark);
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.byType(SignUpPage))).brightness,
+      Brightness.dark,
+    );
+  });
+
+  testWidgets('registration form remains usable at a narrow screen size', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _pumpSignUp(tester, null);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byKey(_submitKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(_nameKey), findsOneWidget);
+    expect(find.byKey(_submitKey), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Future<void> _pumpSignUp(
+  WidgetTester tester,
+  AuthRepository? repository, {
+  ThemeData? theme,
+}) async {
+  await tester.pumpWidget(
+    AuthRepositoryScope(
+      repository: repository,
+      child: MaterialApp(
+        theme: theme ?? AppTheme.light,
+        home: const SignUpPage(),
+      ),
+    ),
+  );
+}
+
+Future<void> _fillForm(
+  WidgetTester tester, {
+  String name = 'Alex Morgan',
+  String email = 'alex@example.com',
+  String password = 'strongpass1',
+  String confirmation = 'strongpass1',
+}) async {
+  await tester.enterText(find.byKey(_nameKey), name);
+  await tester.enterText(find.byKey(_emailKey), email);
+  if (password.isNotEmpty) {
+    await tester.enterText(find.byKey(_passwordKey), password);
+  }
+  if (confirmation.isNotEmpty) {
+    await tester.enterText(find.byKey(_confirmPasswordKey), confirmation);
+  }
+}
+
+Future<void> _submit(WidgetTester tester) async {
+  await tester.ensureVisible(find.byKey(_submitKey));
+  await tester.tap(find.byKey(_submitKey));
+  await tester.pump();
+}
+
+class FakeAuthRepository implements AuthRepository {
+  FakeAuthRepository({this.failure, this.pending, this.result});
+
+  final RegistrationFailure? failure;
+  final Completer<RegistrationResult>? pending;
+  final RegistrationResult? result;
+  int calls = 0;
+  RegistrationRequest? lastRequest;
+
+  @override
+  Future<RegistrationResult> register(RegistrationRequest request) {
+    calls++;
+    lastRequest = request;
+    if (pending != null) return pending!.future;
+    if (failure != null) return Future.value(RegistrationFailed(failure!));
+    return Future.value(
+      result ??
+          const RegistrationSuccess(
+            RegistrationStatus.emailConfirmationRequired,
+          ),
+    );
+  }
+}
+
+bool _obscureText(WidgetTester tester, Key fieldKey) => tester
+    .widget<EditableText>(
+      find.descendant(
+        of: find.byKey(fieldKey),
+        matching: find.byType(EditableText),
+      ),
+    )
+    .obscureText;

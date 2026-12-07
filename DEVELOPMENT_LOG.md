@@ -24,10 +24,18 @@
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 4 widget tests passed.
 - **Known limitations:** Navigation remains an in-memory presentation shell with no domain/data behavior or route/deep-link support.
 
-## Authentication phase Prompt 1 — Supabase foundation
+## Authentication Prompt 1 — Supabase foundation
 
 - **Date:** 2026-12-07
-- **Changes:** Added official `supabase_flutter` SDK integration, compile-time configuration validation, injectable initialization, safe setup errors, and an injected auth repository boundary. Added placeholder config and ignored local config workflow documentation.
+- **Changes:** Added official `supabase_flutter` SDK integration, compile-time config validation, injectable initialization, safe setup errors, and an injected auth repository boundary. Added placeholder config and ignored local config workflow documentation.
 - **Files created/modified:** See `docs/reports/PROMPT_01_SUPABASE_FOUNDATION.md` for the complete inventory.
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 14 widget/unit tests passed.
 - **Known limitations:** No real project credentials/connection or user-facing authentication flows are configured.
+
+## Authentication Prompt 2 — User registration
+
+- **Date:** 2026-12-07
+- **Changes:** Added a responsive sign-up route from Profile, client-side validation, password visibility controls, loading/success/failure and missing-config states, an injectable auth repository contract, Supabase signup metadata handling, and sanitized typed results.
+- **Files created/modified:** See `docs/reports/AUTH_PROMPT_02_USER_REGISTRATION.md` for the complete inventory.
+- **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 33 widget/unit tests passed.
+- **Known limitations:** No live Supabase project was configured or contacted; other account flows and email callback/deep-link handling remain pending.

@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../data/supabase_auth_repository.dart';
+import '../domain/auth_repository.dart';
 
 /// Makes the initialized auth boundary available to descendants by injection.
 class AuthRepositoryScope extends InheritedWidget {
@@ -10,9 +10,9 @@ class AuthRepositoryScope extends InheritedWidget {
     super.key,
   });
 
-  final SupabaseAuthRepository? repository;
+  final AuthRepository? repository;
 
-  static SupabaseAuthRepository? maybeOf(BuildContext context) => context
+  static AuthRepository? maybeOf(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<AuthRepositoryScope>()
       ?.repository;
 

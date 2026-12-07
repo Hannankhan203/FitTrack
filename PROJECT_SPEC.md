@@ -16,7 +16,7 @@ Use emerald as the primary brand color, supported by teal and neutral surfaces. 
 
 ## Current integration foundation
 
-The app accepts a Supabase project URL and publishable key through Dart compile-time defines, validates the values, and initializes the official Flutter client when valid. Authentication access is exposed through an injected repository boundary. No registration, login, logout, password reset, account management, or fitness tracking flow is implemented.
+The app accepts a Supabase project URL and publishable key through Dart compile-time defines, validates the values, and initializes the official Flutter client when valid. Email/password registration is implemented through an injected repository boundary. Login, logout, password reset, account management, and fitness tracking are not implemented.
 
 ## Extensibility
 

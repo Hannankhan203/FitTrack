@@ -1,6 +1,6 @@
 # FitTrack
 
-FitTrack is a Flutter application for personal fitness, workout, and nutrition tracking. The current application includes a five-destination presentation shell and a Supabase initialization/authentication boundary; no user-facing authentication or fitness tracking flows are implemented yet.
+FitTrack is a Flutter application for personal fitness, workout, and nutrition tracking. The current application includes a five-destination presentation shell, a Supabase registration foundation, and a responsive sign-up screen. Login and other account flows, plus fitness tracking, are not implemented yet.
 
 ## Technology
 
