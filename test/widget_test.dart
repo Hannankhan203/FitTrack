@@ -3,9 +3,25 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/main.dart' as fittrack_entry;
 
 void main() {
   const destinations = ['Home', 'Workouts', 'Nutrition', 'Progress', 'Profile'];
+
+  testWidgets(
+    'startup keeps FitTrack available when Supabase config is absent',
+    (tester) async {
+      await fittrack_entry.main();
+      await tester.pumpAndSettle();
+
+      expect(find.text('FitTrack'), findsOneWidget);
+      expect(
+        find.text('A stronger routine,\nbuilt around you.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('shows all five navigation destinations in order', (
     tester,

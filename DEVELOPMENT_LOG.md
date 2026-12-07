@@ -23,3 +23,11 @@
 - **Files created/modified:** See `docs/reports/PROMPT_03_QUALITY_ASSURANCE.md` for the complete inventory.
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 4 widget tests passed.
 - **Known limitations:** Navigation remains an in-memory presentation shell with no domain/data behavior or route/deep-link support.
+
+## Authentication phase Prompt 1 — Supabase foundation
+
+- **Date:** 2026-12-07
+- **Changes:** Added official `supabase_flutter` SDK integration, compile-time configuration validation, injectable initialization, safe setup errors, and an injected auth repository boundary. Added placeholder config and ignored local config workflow documentation.
+- **Files created/modified:** See `docs/reports/PROMPT_01_SUPABASE_FOUNDATION.md` for the complete inventory.
+- **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 14 widget/unit tests passed.
+- **Known limitations:** No real project credentials/connection or user-facing authentication flows are configured.

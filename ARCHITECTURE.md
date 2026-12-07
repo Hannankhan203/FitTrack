@@ -4,20 +4,26 @@
 
 ```text
 lib/
+  main.dart                    Startup entry point
   app/                         App root, product configuration, and shell
     presentation/              Persistent application navigation shell
   core/
     constants/                 Shared design tokens
-    errors/                    Top-level Flutter error hook
+    config/                    Compile-time Supabase configuration
+    errors/                    Flutter and Supabase setup errors
+    services/                  Supabase initialization boundary
     theme/                     Brand palette and Material 3 themes
   features/
+    auth/
+      data/                     Supabase Auth repository adapter
+      presentation/             Repository dependency scope
     home/presentation/         Minimal foundation entry screen
     workouts/presentation/     Workout destination empty state
     nutrition/presentation/    Nutrition destination empty state
     progress/presentation/     Progress destination empty state
     profile/presentation/      Profile destination empty state
   shared/widgets/              Reusable app-level UI components
-  main.dart                    Startup entry point
+config/                         Placeholder and ignored local define files
 ```
 
 Feature directories are added when a feature is implemented. Within a feature, keep presentation, domain, and data code distinct as complexity warrants; do not create empty layers just to satisfy a pattern.
@@ -32,7 +38,7 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 ## Startup flow
 
-`main()` initializes Flutter bindings, installs `AppErrorHandler`, then runs `FitTrackApp`. The app root configures the title and system-aware light/dark Material 3 themes, and opens `AppShell`.
+`main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. Valid settings initialize the official SDK and produce a client-backed `AuthRepository`. Missing, invalid, or failed initialization is reported with a sanitized debug diagnostic; startup continues into `FitTrackApp` and the existing `AppShell`. The repository is provided below the Material app through `AuthRepositoryScope`; UI code does not read the global Supabase singleton.
 
 ## Theme architecture
 
@@ -41,3 +47,9 @@ Feature directories are added when a feature is implemented. Within a feature, k
 ## Navigation
 
 `AppShell` uses Flutter's built-in `NavigationBar` with five destinations in order: Home, Workouts, Nutrition, Progress, and Profile. A local selected index drives an `IndexedStack`, which keeps each destination widget mounted while another tab is selected. The shell owns the common app bar and navigation; destination pages share a responsive content layout and branded empty-state card. No third-party router or global navigation state is used.
+
+## Supabase and authentication boundary
+
+`SupabaseConfig` reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` via `String.fromEnvironment`, validates the modern publishable key format and URL, and redacts its string representation. `SupabaseInitializer` wraps SDK startup and accepts an injected client factory for tests. It returns typed success/unavailable results and safe setup errors rather than leaking SDK exception text. The Supabase-backed repository adapter isolates access to the SDK auth client; `AuthRepositoryScope` makes the optional repository available to descendants without exposing a global. User-facing authentication methods and state observation are deferred until their flows are approved.
+
+For local development, copy `config/supabase.example.json` to the Git-ignored `config/supabase.local.json`, replace placeholders with a Project URL and publishable key, then run with `--dart-define-from-file=config/supabase.local.json`. Never use a secret/service-role key in the client. RLS is required before accessing user data.

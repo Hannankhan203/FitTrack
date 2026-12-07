@@ -11,8 +11,9 @@
 - Keep widgets focused and reasonably small. Prefer immutable widgets and local state where appropriate; do not add a state-management framework without a demonstrated need.
 - Keep presentation, domain, and data responsibilities separate as features grow. Avoid abstractions that have no current use.
 - Put shared UI in `lib/shared/widgets/`, design tokens and theme in `lib/core/`, and feature code under `lib/features/<feature>/`.
-- Avoid global mutable state. Document architectural entry points and keep behavior within approved scope.
-- Do not implement Supabase, authentication, or unapproved fitness functionality.
+- Avoid global mutable state. Document architectural entry points and keep behavior within the user's currently approved scope.
+- Supabase may be used when explicitly approved. Use client-side publishable keys from compile-time configuration, never request or use a service-role key, never log credentials, and do not commit local secrets.
+- Do not implement authentication flows or fitness functionality until each is explicitly approved.
 
 ## Verification and tests
 

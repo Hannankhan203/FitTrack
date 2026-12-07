@@ -8,15 +8,19 @@ FitTrack is a personal fitness, workout, and nutrition tracking application. Its
 
 - Flutter 3.47.6 and Dart 3.13.5
 - Material 3
-- Flutter SDK packages only in the foundation
+- Supabase Flutter SDK for the approved client/authentication foundation
 
 ## Design direction
 
 Use emerald as the primary brand color, supported by teal and neutral surfaces. The interface should feel polished, calm, readable, and accessible in both light and dark appearances.
 
+## Current integration foundation
+
+The app accepts a Supabase project URL and publishable key through Dart compile-time defines, validates the values, and initializes the official Flutter client when valid. Authentication access is exposed through an injected repository boundary. No registration, login, logout, password reset, account management, or fitness tracking flow is implemented.
+
 ## Extensibility
 
-Keep feature code organized by feature and separate presentation, domain, and data responsibilities when those layers are needed. Add no unapproved detailed product behavior. No authentication or backend is established in this foundation.
+Keep feature code organized by feature and separate presentation, domain, and data responsibilities when those layers are needed. Add no unapproved detailed product behavior. Data access must be protected by Supabase Row Level Security policies; the client publishable key is not an authorization substitute.
 
 ## Current application shell
 
