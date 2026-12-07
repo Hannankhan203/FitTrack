@@ -22,6 +22,8 @@ abstract class _SupabaseOwnedRepository<T> {
 
   String ownerId(T value);
 
+  DateTime? updatedAt(T value);
+
   String? get currentUserId => _currentUserId();
 
   Future<ProfileDataResult<T?>> load() async {
@@ -56,7 +58,12 @@ abstract class _SupabaseOwnedRepository<T> {
         ..remove('created_at')
         ..remove('updated_at')
         ..['user_id'] = userId;
-      final row = await _gateway.upsertOwned(_table, userId, values);
+      final row = await _gateway.saveOwned(
+        _table,
+        userId,
+        values,
+        expectedUpdatedAt: updatedAt(value),
+      );
       return ProfileDataSuccess(decode(row));
     } on ProfileGatewayException catch (error) {
       return ProfileDataFailure(_mapGatewayFailure(error.kind));
@@ -85,6 +92,7 @@ abstract class _SupabaseOwnedRepository<T> {
           ProfileFailureKind.permissionDenied,
         ProfileGatewayFailureKind.invalidData => ProfileFailureKind.invalidData,
         ProfileGatewayFailureKind.unavailable => ProfileFailureKind.unavailable,
+        ProfileGatewayFailureKind.conflict => ProfileFailureKind.conflict,
       };
 }
 
@@ -105,6 +113,9 @@ class SupabaseProfileRepository
 
   @override
   String ownerId(PersonalProfile value) => value.userId;
+
+  @override
+  DateTime? updatedAt(PersonalProfile value) => value.updatedAt;
 
   @override
   Future<ProfileDataResult<PersonalProfile?>> loadCurrentProfile() => load();
@@ -135,6 +146,9 @@ class SupabaseFitnessProfileRepository
   String ownerId(FitnessProfile value) => value.userId;
 
   @override
+  DateTime? updatedAt(FitnessProfile value) => value.updatedAt;
+
+  @override
   Future<ProfileDataResult<FitnessProfile?>> loadCurrentFitnessProfile() =>
       load();
 
@@ -162,6 +176,9 @@ class SupabaseFitnessTargetsRepository
 
   @override
   String ownerId(FitnessTargets value) => value.userId;
+
+  @override
+  DateTime? updatedAt(FitnessTargets value) => value.updatedAt;
 
   @override
   Future<ProfileDataResult<FitnessTargets?>> loadCurrentFitnessTargets() =>

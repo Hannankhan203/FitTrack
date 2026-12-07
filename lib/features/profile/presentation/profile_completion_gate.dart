@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/presentation/app_shell.dart';
+import '../../auth/domain/auth_session.dart';
 import '../../auth/domain/auth_session_controller.dart';
 import '../domain/fitness_profile.dart';
 import '../domain/profile_data_repositories.dart';
@@ -24,6 +25,7 @@ class ProfileCompletionGate extends StatefulWidget {
 }
 
 class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
+  int _loadRevision = 0;
   bool _loading = true;
   String? _error;
   PersonalProfile? _profile;
@@ -38,15 +40,16 @@ class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
   }
 
   Future<void> _load() async {
+    final revision = ++_loadRevision;
     setState(() {
       _loading = true;
       _error = null;
     });
     final repositories = widget.repositories;
+    final userId = repositories?.profile.currentUserId;
     if (repositories == null ||
-        repositories.profile.currentUserId == null ||
-        repositories.fitnessProfile.currentUserId !=
-            repositories.profile.currentUserId) {
+        userId == null ||
+        repositories.fitnessProfile.currentUserId != userId) {
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -58,7 +61,11 @@ class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
       final profileResult = await repositories.profile.loadCurrentProfile();
       final fitnessResult = await repositories.fitnessProfile
           .loadCurrentFitnessProfile();
-      if (!mounted) return;
+      if (!mounted || revision != _loadRevision) return;
+      if (repositories.profile.currentUserId != userId ||
+          repositories.fitnessProfile.currentUserId != userId) {
+        throw StateError('session_changed_during_profile_load');
+      }
       if (profileResult case ProfileDataSuccess<PersonalProfile?>(
         :final value,
       )) {
@@ -72,6 +79,12 @@ class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
         _fitness = value;
       } else {
         throw StateError('fitness_load_failed');
+      }
+      if ((_profile != null && _profile!.userId != userId) ||
+          (_fitness != null && _fitness!.userId != userId)) {
+        _profile = null;
+        _fitness = null;
+        throw StateError('profile_owner_mismatch');
       }
       setState(() {
         _loading = false;
@@ -89,8 +102,18 @@ class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
 
   Future<void> _signOut() async {
     setState(() => _signingOut = true);
-    await widget.sessionController.signOut();
-    if (mounted) setState(() => _signingOut = false);
+    try {
+      final result = await widget.sessionController.signOut();
+      if (mounted && result is AuthOperationFailed) {
+        setState(() => _error = 'We could not sign you out. Please retry.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'We could not sign you out. Please retry.');
+      }
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
   }
 
   @override
@@ -126,10 +149,12 @@ class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
     }
     if (_complete) return const AppShell();
     return ProfileOnboardingPage(
+      key: ValueKey('${_profile?.updatedAt}|${_fitness?.updatedAt}'),
       initialProfile: _profile,
       initialFitnessProfile: _fitness,
       repositories: widget.repositories!,
       onCompleted: () => setState(() => _complete = true),
+      onReload: _load,
     );
   }
 }

@@ -28,6 +28,7 @@ class _ProfilePageState extends State<ProfilePage> {
   final _inches = TextEditingController();
   final _weight = TextEditingController();
   bool _started = false;
+  int _loadRevision = 0;
   bool _loading = true;
   bool _loadFailed = false;
   bool _editing = false;
@@ -35,11 +36,14 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _signingOut = false;
   bool _heightDirty = false;
   bool _weightDirty = false;
+  bool _reloadRequired = false;
   String? _email;
   String? _error;
   String? _success;
   PersonalProfile? _profile;
   FitnessProfile? _fitness;
+  PersonalProfile? _profileVersion;
+  FitnessProfile? _fitnessVersion;
   String? _originalAccountName;
   DateTime? _birthDate;
   String? _genderChoice;
@@ -72,12 +76,14 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _load() async {
+    final revision = ++_loadRevision;
     final repositories = ProfileRepositoryScope.maybeOf(context);
     final auth = AuthRepositoryScope.controllerOf(context);
     setState(() {
       _loading = true;
       _loadFailed = false;
       _error = null;
+      _reloadRequired = false;
     });
     try {
       if (repositories == null ||
@@ -95,6 +101,14 @@ class _ProfilePageState extends State<ProfilePage> {
       final account = await accountFuture;
       final personal = await profileFuture;
       final fitness = await fitnessFuture;
+      if (!mounted || revision != _loadRevision) return;
+      final currentUserId = repositories.profile.currentUserId;
+      if (currentUserId == null ||
+          repositories.fitnessProfile.currentUserId != currentUserId) {
+        throw const _ProfileUiFailure(
+          'Your signed-in account changed while loading. Retry to load the current profile.',
+        );
+      }
       if (account case AuthAccountLoaded(:final profile)) {
         _email = profile.email;
         _originalAccountName = profile.fullName;
@@ -103,6 +117,7 @@ class _ProfilePageState extends State<ProfilePage> {
       }
       if (personal case ProfileDataSuccess<PersonalProfile?>(:final value)) {
         _profile = value;
+        _profileVersion = value;
       } else if (personal case ProfileDataFailure<PersonalProfile?>(
         :final kind,
       )) {
@@ -114,6 +129,7 @@ class _ProfilePageState extends State<ProfilePage> {
       }
       if (fitness case ProfileDataSuccess<FitnessProfile?>(:final value)) {
         _fitness = value;
+        _fitnessVersion = value;
       } else if (fitness case ProfileDataFailure<FitnessProfile?>(
         :final kind,
       )) {
@@ -129,6 +145,8 @@ class _ProfilePageState extends State<ProfilePage> {
               _fitness!.userId != repositories.profile.currentUserId)) {
         _profile = null;
         _fitness = null;
+        _profileVersion = null;
+        _fitnessVersion = null;
         throw const _ProfileUiFailure(
           'The loaded profile does not match the signed-in account.',
         );
@@ -271,6 +289,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _editing = true;
       _error = null;
       _success = null;
+      _reloadRequired = false;
     });
   }
 
@@ -303,6 +322,31 @@ class _ProfilePageState extends State<ProfilePage> {
     });
   }
 
+  Future<void> _reloadLatest() async {
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reload saved profile?'),
+        content: const Text(
+          'This replaces your current form with the latest saved values. Unsaved edits will be lost.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reload'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
+    setState(() => _editing = false);
+    await _load();
+  }
+
   bool _hasUnsavedChanges() =>
       _name.text.trim() != (_profile?.fullName ?? '') ||
       !_sameDate(_birthDate, _profile?.dateOfBirth) ||
@@ -322,21 +366,25 @@ class _ProfilePageState extends State<ProfilePage> {
             left.month == right.month &&
             left.day == right.day;
 
-  String _failureMessage(ProfileFailureKind kind, String record) =>
-      switch (kind) {
-        ProfileFailureKind.unauthenticated =>
-          'Sign in again to load or save $record.',
-        ProfileFailureKind.ownershipMismatch =>
-          'The $record does not belong to the signed-in account.',
-        ProfileFailureKind.permissionDenied =>
-          'You do not have permission to access $record.',
-        ProfileFailureKind.unavailable =>
-          'The service is unavailable. Check your connection and retry.',
-        ProfileFailureKind.invalidData =>
-          'Some $record values are invalid. Review them and retry.',
-        ProfileFailureKind.unexpected =>
-          'We could not complete this $record request. Please retry.',
-      };
+  String _failureMessage(
+    ProfileFailureKind kind,
+    String record,
+  ) => switch (kind) {
+    ProfileFailureKind.unauthenticated =>
+      'Sign in again to load or save $record.',
+    ProfileFailureKind.ownershipMismatch =>
+      'The $record does not belong to the signed-in account.',
+    ProfileFailureKind.permissionDenied =>
+      'You do not have permission to access $record.',
+    ProfileFailureKind.unavailable =>
+      'The service is unavailable. Check your connection and retry.',
+    ProfileFailureKind.invalidData =>
+      'Some $record values are invalid. Review them and retry.',
+    ProfileFailureKind.conflict =>
+      'This $record changed in another session. Cancel and reopen Profile to load the latest values before saving.',
+    ProfileFailureKind.unexpected =>
+      'We could not complete this $record request. Please retry.',
+  };
 
   String? get _genderValue => switch (_genderChoice) {
     'woman' => 'woman',
@@ -393,8 +441,8 @@ class _ProfilePageState extends State<ProfilePage> {
         gender: _genderValue,
         heightCm: _heightCm,
         preferredMeasurementUnit: _heightUnit!,
-        createdAt: currentProfile?.createdAt,
-        updatedAt: currentProfile?.updatedAt,
+        createdAt: _profileVersion?.createdAt ?? currentProfile?.createdAt,
+        updatedAt: _profileVersion?.updatedAt ?? currentProfile?.updatedAt,
       );
       fitness = FitnessProfile(
         userId: userId,
@@ -403,8 +451,8 @@ class _ProfilePageState extends State<ProfilePage> {
         activityLevel: _activity,
         experienceLevel: _experience,
         goalCategory: _goal,
-        createdAt: currentFitness?.createdAt,
-        updatedAt: currentFitness?.updatedAt,
+        createdAt: _fitnessVersion?.createdAt ?? currentFitness?.createdAt,
+        updatedAt: _fitnessVersion?.updatedAt ?? currentFitness?.updatedAt,
       );
     } on ProfileValidationException catch (error) {
       setState(
@@ -435,6 +483,7 @@ class _ProfilePageState extends State<ProfilePage> {
         if (result is ProfileDataFailure<PersonalProfile>) {
           throw _ProfileUiFailure(
             _failureMessage(result.kind, 'personal profile'),
+            reloadRequired: result.kind == ProfileFailureKind.conflict,
           );
         }
         if (result is! ProfileDataSuccess<PersonalProfile>) {
@@ -442,6 +491,7 @@ class _ProfilePageState extends State<ProfilePage> {
             'Your personal details could not be saved. Please retry.',
           );
         }
+        _profileVersion = result.value;
         personalSavedDuringAttempt = true;
       }
       if (fitnessChanged) {
@@ -453,6 +503,7 @@ class _ProfilePageState extends State<ProfilePage> {
             personalSavedDuringAttempt
                 ? 'Personal information was saved, but fitness details were not: ${_failureMessage(result.kind, 'fitness details')}'
                 : _failureMessage(result.kind, 'fitness details'),
+            reloadRequired: result.kind == ProfileFailureKind.conflict,
           );
         }
         if (result is! ProfileDataSuccess<FitnessProfile>) {
@@ -460,8 +511,15 @@ class _ProfilePageState extends State<ProfilePage> {
             'Personal information may be saved, but fitness details were not. Retry to finish saving.',
           );
         }
+        _fitnessVersion = result.value;
       }
       if (accountNameChanged) {
+        if (repositories.profile.currentUserId != userId ||
+            repositories.fitnessProfile.currentUserId != userId) {
+          throw const _ProfileUiFailure(
+            'Your signed-in session changed while saving. Sign in again and retry.',
+          );
+        }
         final result = await sessionController.updateDisplayName(
           personal.fullName,
         );
@@ -496,6 +554,7 @@ class _ProfilePageState extends State<ProfilePage> {
         setState(() {
           _saving = false;
           _error = failure.message;
+          _reloadRequired = failure.reloadRequired;
         });
       }
     } catch (_) {
@@ -1014,6 +1073,16 @@ class _ProfilePageState extends State<ProfilePage> {
                     label: const Text('Retry loading profile'),
                   ),
                 ),
+              if (_reloadRequired)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const Key('profile_reload_latest'),
+                    onPressed: _reloadLatest,
+                    icon: const Icon(Icons.sync),
+                    label: const Text('Reload latest profile'),
+                  ),
+                ),
               const SizedBox(height: AppSpacing.md),
               if (_editing)
                 Row(
@@ -1066,6 +1135,7 @@ class _ProfilePageState extends State<ProfilePage> {
 }
 
 class _ProfileUiFailure implements Exception {
-  const _ProfileUiFailure(this.message);
+  const _ProfileUiFailure(this.message, {this.reloadRequired = false});
   final String message;
+  final bool reloadRequired;
 }

@@ -4,6 +4,7 @@ enum ProfileFailureKind {
   permissionDenied,
   unavailable,
   invalidData,
+  conflict,
   unexpected,
 }
 

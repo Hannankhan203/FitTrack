@@ -2,7 +2,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef ProfileDataRow = Map<String, dynamic>;
 
-enum ProfileGatewayFailureKind { permissionDenied, invalidData, unavailable }
+enum ProfileGatewayFailureKind {
+  permissionDenied,
+  invalidData,
+  unavailable,
+  conflict,
+}
 
 class ProfileGatewayException implements Exception {
   const ProfileGatewayException(this.kind);
@@ -15,11 +20,12 @@ abstract interface class ProfileTableGateway {
 
   Future<ProfileDataRow?> selectOwned(String table, String userId);
 
-  Future<ProfileDataRow> upsertOwned(
+  Future<ProfileDataRow> saveOwned(
     String table,
     String userId,
-    ProfileDataRow values,
-  );
+    ProfileDataRow values, {
+    DateTime? expectedUpdatedAt,
+  });
 }
 
 /// Supabase adapter that scopes every query to the current auth user.
@@ -39,6 +45,8 @@ class SupabaseProfileTableGateway implements ProfileTableGateway {
           .select()
           .eq('user_id', userId)
           .maybeSingle();
+    } on ProfileGatewayException {
+      rethrow;
     } on PostgrestException catch (error) {
       throw _mapPostgrestFailure(error);
     } on Exception {
@@ -49,17 +57,36 @@ class SupabaseProfileTableGateway implements ProfileTableGateway {
   }
 
   @override
-  Future<ProfileDataRow> upsertOwned(
+  Future<ProfileDataRow> saveOwned(
     String table,
     String userId,
-    ProfileDataRow values,
-  ) async {
+    ProfileDataRow values, {
+    DateTime? expectedUpdatedAt,
+  }) async {
     try {
+      final updatedAt = expectedUpdatedAt?.toUtc().toIso8601String();
+      if (updatedAt != null) {
+        final row = await _client
+            .from(table)
+            .update(values)
+            .eq('user_id', userId)
+            .eq('updated_at', updatedAt)
+            .select()
+            .maybeSingle();
+        if (row == null) {
+          throw const ProfileGatewayException(
+            ProfileGatewayFailureKind.conflict,
+          );
+        }
+        return row;
+      }
       return await _client
           .from(table)
-          .upsert({...values, 'user_id': userId}, onConflict: 'user_id')
+          .insert({...values, 'user_id': userId})
           .select()
           .single();
+    } on ProfileGatewayException {
+      rethrow;
     } on PostgrestException catch (error) {
       throw _mapPostgrestFailure(error);
     } on Exception {
@@ -70,6 +97,9 @@ class SupabaseProfileTableGateway implements ProfileTableGateway {
   }
 
   ProfileGatewayException _mapPostgrestFailure(PostgrestException error) {
+    if (error.code == '23505') {
+      return const ProfileGatewayException(ProfileGatewayFailureKind.conflict);
+    }
     if (error.code == '42501') {
       return const ProfileGatewayException(
         ProfileGatewayFailureKind.permissionDenied,

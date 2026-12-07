@@ -184,6 +184,40 @@ void main() {
       ProfileFailureKind.invalidData,
     );
   });
+
+  test(
+    'refuses to overwrite a record whose updated timestamp changed',
+    () async {
+      final latest = DateTime.utc(2026, 12, 8, 12);
+      final expected = DateTime.utc(2026, 12, 8, 11);
+      final gateway = _FakeProfileTableGateway(_userId)
+        ..recordTable = 'profiles'
+        ..record = {
+          'user_id': _userId,
+          'full_name': 'Latest value',
+          'preferred_measurement_unit': 'metric',
+          'created_at': DateTime.utc(2026, 12, 7).toIso8601String(),
+          'updated_at': latest.toIso8601String(),
+        };
+      final repository = SupabaseProfileRepository.withGateway(gateway);
+      final stale = PersonalProfile(
+        userId: _userId,
+        fullName: 'Stale edit',
+        preferredMeasurementUnit: MeasurementSystem.metric,
+        createdAt: DateTime.utc(2026, 12, 7),
+        updatedAt: expected,
+      );
+
+      final result = await repository.saveProfile(stale);
+
+      expect(result, isA<ProfileDataFailure<PersonalProfile>>());
+      expect(
+        (result as ProfileDataFailure<PersonalProfile>).kind,
+        ProfileFailureKind.conflict,
+      );
+      expect(gateway.record?['full_name'], 'Latest value');
+    },
+  );
 }
 
 class _FakeProfileTableGateway implements ProfileTableGateway {
@@ -193,6 +227,7 @@ class _FakeProfileTableGateway implements ProfileTableGateway {
   final String? authenticatedUserId;
 
   ProfileDataRow? record;
+  String? recordTable;
   Exception? failure;
   String? lastTable;
   String? lastUserId;
@@ -206,19 +241,32 @@ class _FakeProfileTableGateway implements ProfileTableGateway {
     lastTable = table;
     lastUserId = userId;
     if (failure case final error?) throw error;
+    if (recordTable != null && recordTable != table) return null;
     if (record?['user_id'] != userId) return null;
     return record;
   }
 
   @override
-  Future<ProfileDataRow> upsertOwned(
+  Future<ProfileDataRow> saveOwned(
     String table,
     String userId,
-    ProfileDataRow values,
-  ) async {
+    ProfileDataRow values, {
+    DateTime? expectedUpdatedAt,
+  }) async {
     upsertCalls++;
     lastTable = table;
     lastUserId = userId;
+    if (recordTable != null && recordTable != table) record = null;
+    if (expectedUpdatedAt != null) {
+      final currentTimestamp = DateTime.tryParse(
+        record?['updated_at'] as String? ?? '',
+      );
+      if (currentTimestamp?.toUtc() != expectedUpdatedAt.toUtc()) {
+        throw const ProfileGatewayException(ProfileGatewayFailureKind.conflict);
+      }
+    } else if (record?['user_id'] == userId) {
+      throw const ProfileGatewayException(ProfileGatewayFailureKind.conflict);
+    }
     lastValues = Map.of(values);
     if (failure case final error?) throw error;
     record = {
@@ -227,6 +275,7 @@ class _FakeProfileTableGateway implements ProfileTableGateway {
       'created_at': '2026-12-08T00:00:00.000Z',
       'updated_at': '2026-12-08T00:00:00.000Z',
     };
+    recordTable = table;
     return record!;
   }
 }

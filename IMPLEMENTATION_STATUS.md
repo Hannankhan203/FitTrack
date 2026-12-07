@@ -15,7 +15,7 @@
 
 - **Status:** Authentication integration implemented; local project configuration needs a valid publishable key.
 - The official Supabase Flutter client, compile-time configuration validation, injectable initialization boundary, safe setup errors, and injected `AuthRepository` boundary are in place.
-- The local ignored config file is present, but its publishable-key field still contains a placeholder, so startup intentionally selects the unavailable state. No real Supabase request has been sent; live auth remains unverified.
+- The ignored local configuration is excluded from Git. Configuration validation and repository selection are covered by automated tests. This final QA did not inspect configuration values or attempt live connectivity, so current live authentication status is not asserted here.
 
 ## User registration
 
@@ -34,6 +34,8 @@
 - Profile tab loads the signed-in account metadata and profile records, allows cancelable personal/fitness editing, saves only changed records, retains changes on save errors, and offers retry after load errors. Email remains read-only; a changed profile name updates existing Auth display metadata.
 - Profile links to a dedicated fitness goals screen. Users can select a goal, set current/target weight and a unit preference, and manually enter optional calorie and macro targets. Existing activity/experience fields are preserved; blank values remain null; no recommendations or calculations are generated. Current weight edits synchronize both existing current-weight fields.
 - **Verification (Prompt 4):** `flutter analyze` clean; 105 passed, 1 skipped. Details are in `docs/reports/PHASE_2_PROMPT_04_FITNESS_GOALS_TARGETS.md`.
+- Profile repositories now insert absent rows and conditionally update existing rows using their loaded `updated_at`; concurrent stale writes return a typed conflict instead of overwriting newer data. The migration remains unapplied, so this behavior is verified against the gateway fake rather than a live database.
+- **Verification (Prompt 5):** `dart format lib test` completed; `flutter analyze` reported no issues; 106 tests passed and one compile-time configuration test was skipped. See `docs/reports/PHASE_2_PROMPT_05_FINAL_QA.md`.
 - **Verification (Prompt 1):** `flutter analyze` clean; 79 passed, 1 skipped. **Verification (Prompt 2):** `flutter analyze` clean; 84 passed, 1 skipped. **Verification (Prompt 3):** see `docs/reports/PHASE_2_PROMPT_03_PROFILE_EDITING.md`.
 
 ## Modules
@@ -43,8 +45,8 @@
 
 ## Known issues and limitations
 
-- No real project credentials or authentication requests have been used. Password recovery/update have not been verified with email links; actual account deletion and fitness tracking are not implemented. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.
-- The profile migration has not been applied; repositories were tested with fake table gateways. No live profile reads or writes occurred.
+- Live Supabase authentication, RLS, database writes, and email callback delivery were not exercised during the final QA. Password recovery/update have not been verified with email links; actual account deletion and fitness tracking are not implemented. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.
+- The profile migration has not been applied; repositories were tested with fake table gateways. No live profile reads or writes occurred. Current weight is represented in both `fitness_profiles` and `fitness_targets`; the UI synchronizes its writes and prefers the fitness profile value when displaying. A future schema decision could remove this duplication after a coordinated migration.
 - Supabase connection verification requires the user's Project URL and publishable key in ignored local config. Database access will require appropriate RLS policies.
 - Authentication configuration validates the documented publishable-key shape and accepts only HTTPS, localhost HTTP, or app custom-scheme callback URIs. A project owner must still choose and register the actual callback.
 - Verification: `flutter pub get` completed; `dart format lib test` completed; `flutter analyze` reported no issues; all 63 tests passed (one compile-time config test skips without defines). The configured local-file test passed and identified the placeholder key without a network request. Details are in `docs/reports/SUPABASE_AUTH_UNAVAILABLE_DIAGNOSIS.md`.

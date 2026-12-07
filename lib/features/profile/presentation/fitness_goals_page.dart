@@ -26,14 +26,19 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   final _fat = TextEditingController();
 
   bool _started = false;
+  int _loadRevision = 0;
   bool _loading = true;
   bool _loadFailed = false;
   bool _editing = false;
   bool _saving = false;
+  bool _reloadRequired = false;
+  bool _allowPop = false;
   bool _currentWeightDirty = false;
   bool _targetWeightDirty = false;
   FitnessProfile? _profile;
   FitnessTargets? _targets;
+  FitnessProfile? _profileVersion;
+  FitnessTargets? _targetsVersion;
   WeightUnit? _unit;
   FitnessGoalCategory? _goal;
   double? _currentKg;
@@ -62,11 +67,13 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   }
 
   Future<void> _load() async {
+    final revision = ++_loadRevision;
     final repositories = ProfileRepositoryScope.maybeOf(context);
     setState(() {
       _loading = true;
       _loadFailed = false;
       _error = null;
+      _reloadRequired = false;
     });
     final userId = repositories?.fitnessProfile.currentUserId;
     if (repositories == null ||
@@ -90,11 +97,19 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
           .loadCurrentFitnessTargets();
       final profileResult = await profileFuture;
       final targetsResult = await targetsFuture;
-      if (!mounted) return;
+      if (!mounted || revision != _loadRevision) return;
+      if (repositories.fitnessProfile.currentUserId != userId ||
+          repositories.profile.currentUserId != userId ||
+          repositories.fitnessTargets.currentUserId != userId) {
+        throw const _GoalsFailure(
+          'Your signed-in account changed while loading. Reopen Fitness goals to continue.',
+        );
+      }
       if (profileResult case ProfileDataSuccess<FitnessProfile?>(
         :final value,
       )) {
         _profile = value;
+        _profileVersion = value;
       } else if (profileResult case ProfileDataFailure<FitnessProfile?>(
         :final kind,
       )) {
@@ -108,6 +123,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         :final value,
       )) {
         _targets = value;
+        _targetsVersion = value;
       } else if (targetsResult case ProfileDataFailure<FitnessTargets?>(
         :final kind,
       )) {
@@ -121,6 +137,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
           (_targets != null && _targets!.userId != userId)) {
         _profile = null;
         _targets = null;
+        _profileVersion = null;
+        _targetsVersion = null;
         throw const _GoalsFailure(
           'The loaded goals do not match the signed-in account.',
         );
@@ -159,6 +177,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     ProfileFailureKind.unavailable =>
       'The service is unavailable. Check your connection and retry.',
     ProfileFailureKind.invalidData => 'Some saved $record values are invalid.',
+    ProfileFailureKind.conflict =>
+      'These $record changed in another session. Cancel and reopen Fitness goals to load the latest values before saving.',
     ProfileFailureKind.unexpected =>
       'We could not complete this $record request. Please retry.',
   };
@@ -305,6 +325,36 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     });
   }
 
+  Future<void> _handlePop() async {
+    if (_saving || _allowPop) return;
+    if (_editing && _hasChanges()) {
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Discard changes?'),
+          content: const Text(
+            'Your unsaved goal and target edits will be lost.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep editing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Discard and leave'),
+            ),
+          ],
+        ),
+      );
+      if (discard != true || !mounted) return;
+    }
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).maybePop();
+    });
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     if (_unit == null) {
@@ -348,8 +398,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         activityLevel: oldProfile?.activityLevel,
         experienceLevel: oldProfile?.experienceLevel,
         goalCategory: _goal,
-        createdAt: oldProfile?.createdAt,
-        updatedAt: oldProfile?.updatedAt,
+        createdAt: _profileVersion?.createdAt ?? oldProfile?.createdAt,
+        updatedAt: _profileVersion?.updatedAt ?? oldProfile?.updatedAt,
       );
       nextTargets = FitnessTargets(
         userId: userId,
@@ -359,8 +409,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         dailyProteinTargetGrams: _optionalInt(_protein),
         dailyCarbohydrateTargetGrams: _optionalInt(_carbs),
         dailyFatTargetGrams: _optionalInt(_fat),
-        createdAt: oldTargets?.createdAt,
-        updatedAt: oldTargets?.updatedAt,
+        createdAt: _targetsVersion?.createdAt ?? oldTargets?.createdAt,
+        updatedAt: _targetsVersion?.updatedAt ?? oldTargets?.updatedAt,
       );
     } on ProfileValidationException catch (error) {
       setState(
@@ -404,16 +454,27 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
           nextProfile,
         );
         if (result case ProfileDataFailure<FitnessProfile>(:final kind)) {
-          throw _GoalsFailure(_failureMessage(kind, 'fitness profile'));
+          throw _GoalsFailure(
+            _failureMessage(kind, 'fitness profile'),
+            reloadRequired: kind == ProfileFailureKind.conflict,
+          );
         }
         if (result is! ProfileDataSuccess<FitnessProfile>) {
           throw const _GoalsFailure(
             'Your fitness goal could not be saved. Please retry.',
           );
         }
+        _profileVersion = result.value;
         profileSaved = true;
       }
       if (targetsChanged) {
+        if (repositories.fitnessProfile.currentUserId != userId ||
+            repositories.profile.currentUserId != userId ||
+            repositories.fitnessTargets.currentUserId != userId) {
+          throw const _GoalsFailure(
+            'Your signed-in session changed while saving. Sign in again and retry.',
+          );
+        }
         final result = await repositories.fitnessTargets.saveFitnessTargets(
           nextTargets,
         );
@@ -422,6 +483,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
             profileSaved
                 ? 'Your fitness goal was saved, but targets were not: ${_failureMessage(kind, 'targets')}'
                 : _failureMessage(kind, 'targets'),
+            reloadRequired: kind == ProfileFailureKind.conflict,
           );
         }
         if (result is! ProfileDataSuccess<FitnessTargets>) {
@@ -429,6 +491,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
             'Your fitness goal may be saved, but targets were not. Retry to finish saving.',
           );
         }
+        _targetsVersion = result.value;
       }
       if (!mounted) return;
       setState(() {
@@ -450,6 +513,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         setState(() {
           _saving = false;
           _error = failure.message;
+          _reloadRequired = failure.reloadRequired;
         });
       }
     } catch (_) {
@@ -462,6 +526,31 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         });
       }
     }
+  }
+
+  Future<void> _reloadLatest() async {
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reload latest goals?'),
+        content: const Text(
+          'This replaces your current form with the latest saved goal and targets. Unsaved edits will be lost.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reload'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
+    setState(() => _editing = false);
+    await _load();
   }
 
   int? _optionalInt(TextEditingController controller) =>
@@ -531,253 +620,268 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   @override
   Widget build(BuildContext context) {
     final goalLabel = _goalLabel(_profile?.goalCategory);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Fitness goals & targets')),
-      body: SafeArea(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 600),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Set goals that are right for you. Targets are optional and entered by you.',
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                        AppCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'Fitness goal',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              if (!_editing)
-                                _value('Selected goal', goalLabel)
-                              else
-                                _select<FitnessGoalCategory>(
-                                  label: 'Goal category (optional)',
-                                  value: _goal,
-                                  keyName: 'goal_category',
-                                  onChanged: (value) =>
-                                      setState(() => _goal = value),
-                                  items: [
-                                    const DropdownMenuItem<FitnessGoalCategory>(
-                                      value: null,
-                                      child: Text('Not set'),
-                                    ),
-                                    for (final goal
-                                        in FitnessGoalCategory.values)
-                                      _item(goal, _goalLabel(goal)),
-                                  ],
-                                ),
-                            ],
+    return PopScope(
+      canPop: _allowPop || (!_saving && (!_editing || !_hasChanges())),
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handlePop();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Fitness goals & targets')),
+        body: SafeArea(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 600),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Set goals that are right for you. Targets are optional and entered by you.',
+                            style: Theme.of(context).textTheme.bodyLarge,
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        AppCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'Weight targets',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              if (!_editing) ...[
-                                _value(
-                                  'Current weight',
-                                  _weightLabel(_effectiveCurrentKg),
+                          const SizedBox(height: AppSpacing.lg),
+                          AppCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Fitness goal',
+                                  style: Theme.of(context).textTheme.titleLarge,
                                 ),
-                                _value(
-                                  'Target weight',
-                                  _weightLabel(_targets?.targetWeightKg),
-                                ),
-                                _value(
-                                  'Preferred unit',
-                                  _unit == null
-                                      ? 'Not set'
-                                      : _unit == WeightUnit.kg
-                                      ? 'Kilograms (kg)'
-                                      : 'Pounds (lb)',
-                                ),
-                              ] else ...[
-                                _select<WeightUnit>(
-                                  label: 'Preferred weight unit',
-                                  value: _unit,
-                                  keyName: 'weight_unit',
-                                  onChanged: _changeUnit,
-                                  items: [
-                                    _item(WeightUnit.kg, 'Kilograms (kg)'),
-                                    _item(WeightUnit.lb, 'Pounds (lb)'),
-                                  ],
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                _field(
-                                  'Current weight (optional)',
-                                  _currentWeight,
-                                  keyName: 'current_weight',
-                                  decimal: true,
-                                  onChanged: (_) => _currentWeightDirty = true,
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                _field(
-                                  'Target weight (optional)',
-                                  _targetWeight,
-                                  keyName: 'target_weight',
-                                  decimal: true,
-                                  onChanged: (_) => _targetWeightDirty = true,
-                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                if (!_editing)
+                                  _value('Selected goal', goalLabel)
+                                else
+                                  _select<FitnessGoalCategory>(
+                                    label: 'Goal category (optional)',
+                                    value: _goal,
+                                    keyName: 'goal_category',
+                                    onChanged: (value) =>
+                                        setState(() => _goal = value),
+                                    items: [
+                                      const DropdownMenuItem<
+                                        FitnessGoalCategory
+                                      >(value: null, child: Text('Not set')),
+                                      for (final goal
+                                          in FitnessGoalCategory.values)
+                                        _item(goal, _goalLabel(goal)),
+                                    ],
+                                  ),
                               ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        AppCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'Daily nutrition targets',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              if (!_editing) ...[
-                                _value(
-                                  'Calories',
-                                  _targets?.dailyCalorieTarget == null
-                                      ? 'Not set'
-                                      : '${_targets!.dailyCalorieTarget} kcal',
-                                ),
-                                _value(
-                                  'Protein',
-                                  _targets?.dailyProteinTargetGrams == null
-                                      ? 'Not set'
-                                      : '${_targets!.dailyProteinTargetGrams} g',
-                                ),
-                                _value(
-                                  'Carbohydrates',
-                                  _targets?.dailyCarbohydrateTargetGrams == null
-                                      ? 'Not set'
-                                      : '${_targets!.dailyCarbohydrateTargetGrams} g',
-                                ),
-                                _value(
-                                  'Fat',
-                                  _targets?.dailyFatTargetGrams == null
-                                      ? 'Not set'
-                                      : '${_targets!.dailyFatTargetGrams} g',
-                                ),
-                              ] else ...[
-                                _field(
-                                  'Daily calories (kcal, optional)',
-                                  _calories,
-                                  keyName: 'daily_calories',
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                _field(
-                                  'Protein (grams, optional)',
-                                  _protein,
-                                  keyName: 'daily_protein',
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                _field(
-                                  'Carbohydrates (grams, optional)',
-                                  _carbs,
-                                  keyName: 'daily_carbohydrates',
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                _field(
-                                  'Fat (grams, optional)',
-                                  _fat,
-                                  keyName: 'daily_fat',
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        if (_success != null)
-                          Padding(
-                            padding: const EdgeInsets.all(AppSpacing.sm),
-                            child: Text(
-                              _success!,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
                             ),
                           ),
-                        if (_error != null)
-                          Padding(
-                            padding: const EdgeInsets.all(AppSpacing.sm),
-                            child: Text(
-                              _error!,
-                              key: const Key('goals_error'),
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
+                          const SizedBox(height: AppSpacing.md),
+                          AppCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Weight targets',
+                                  style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                if (!_editing) ...[
+                                  _value(
+                                    'Current weight',
+                                    _weightLabel(_effectiveCurrentKg),
+                                  ),
+                                  _value(
+                                    'Target weight',
+                                    _weightLabel(_targets?.targetWeightKg),
+                                  ),
+                                  _value(
+                                    'Preferred unit',
+                                    _unit == null
+                                        ? 'Not set'
+                                        : _unit == WeightUnit.kg
+                                        ? 'Kilograms (kg)'
+                                        : 'Pounds (lb)',
+                                  ),
+                                ] else ...[
+                                  _select<WeightUnit>(
+                                    label: 'Preferred weight unit',
+                                    value: _unit,
+                                    keyName: 'weight_unit',
+                                    onChanged: _changeUnit,
+                                    items: [
+                                      _item(WeightUnit.kg, 'Kilograms (kg)'),
+                                      _item(WeightUnit.lb, 'Pounds (lb)'),
+                                    ],
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  _field(
+                                    'Current weight (optional)',
+                                    _currentWeight,
+                                    keyName: 'current_weight',
+                                    decimal: true,
+                                    onChanged: (_) =>
+                                        _currentWeightDirty = true,
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  _field(
+                                    'Target weight (optional)',
+                                    _targetWeight,
+                                    keyName: 'target_weight',
+                                    decimal: true,
+                                    onChanged: (_) => _targetWeightDirty = true,
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
-                        if (_loadFailed)
-                          TextButton.icon(
-                            key: const Key('goals_retry_load'),
-                            onPressed: _load,
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('Retry loading goals'),
+                          const SizedBox(height: AppSpacing.md),
+                          AppCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Daily nutrition targets',
+                                  style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                if (!_editing) ...[
+                                  _value(
+                                    'Calories',
+                                    _targets?.dailyCalorieTarget == null
+                                        ? 'Not set'
+                                        : '${_targets!.dailyCalorieTarget} kcal',
+                                  ),
+                                  _value(
+                                    'Protein',
+                                    _targets?.dailyProteinTargetGrams == null
+                                        ? 'Not set'
+                                        : '${_targets!.dailyProteinTargetGrams} g',
+                                  ),
+                                  _value(
+                                    'Carbohydrates',
+                                    _targets?.dailyCarbohydrateTargetGrams ==
+                                            null
+                                        ? 'Not set'
+                                        : '${_targets!.dailyCarbohydrateTargetGrams} g',
+                                  ),
+                                  _value(
+                                    'Fat',
+                                    _targets?.dailyFatTargetGrams == null
+                                        ? 'Not set'
+                                        : '${_targets!.dailyFatTargetGrams} g',
+                                  ),
+                                ] else ...[
+                                  _field(
+                                    'Daily calories (kcal, optional)',
+                                    _calories,
+                                    keyName: 'daily_calories',
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  _field(
+                                    'Protein (grams, optional)',
+                                    _protein,
+                                    keyName: 'daily_protein',
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  _field(
+                                    'Carbohydrates (grams, optional)',
+                                    _carbs,
+                                    keyName: 'daily_carbohydrates',
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  _field(
+                                    'Fat (grams, optional)',
+                                    _fat,
+                                    keyName: 'daily_fat',
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
-                        const SizedBox(height: AppSpacing.md),
-                        if (_editing)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton(
-                                  onPressed: _saving ? null : _cancel,
-                                  child: const Text('Cancel'),
+                          if (_success != null)
+                            Padding(
+                              padding: const EdgeInsets.all(AppSpacing.sm),
+                              child: Text(
+                                _success!,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.primary,
                                 ),
                               ),
-                              const SizedBox(width: AppSpacing.md),
-                              Expanded(
-                                child: FilledButton(
-                                  key: const Key('goals_save'),
-                                  onPressed: _saving ? null : _save,
-                                  child: _saving
-                                      ? const SizedBox.square(
-                                          dimension: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Text('Save changes'),
+                            ),
+                          if (_error != null)
+                            Padding(
+                              padding: const EdgeInsets.all(AppSpacing.sm),
+                              child: Text(
+                                _error!,
+                                key: const Key('goals_error'),
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
                                 ),
                               ),
-                            ],
-                          )
-                        else
-                          FilledButton.icon(
-                            key: const Key('goals_edit'),
-                            onPressed: () => setState(() {
-                              _fillForm();
-                              _editing = true;
-                              _success = null;
-                            }),
-                            icon: const Icon(Icons.edit_outlined),
-                            label: const Text('Edit goals and targets'),
-                          ),
-                      ],
+                            ),
+                          if (_loadFailed)
+                            TextButton.icon(
+                              key: const Key('goals_retry_load'),
+                              onPressed: _load,
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Retry loading goals'),
+                            ),
+                          if (_reloadRequired)
+                            TextButton.icon(
+                              key: const Key('goals_reload_latest'),
+                              onPressed: _reloadLatest,
+                              icon: const Icon(Icons.sync),
+                              label: const Text('Reload latest goals'),
+                            ),
+                          const SizedBox(height: AppSpacing.md),
+                          if (_editing)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: _saving ? null : _cancel,
+                                    child: const Text('Cancel'),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: FilledButton(
+                                    key: const Key('goals_save'),
+                                    onPressed: _saving ? null : _save,
+                                    child: _saving
+                                        ? const SizedBox.square(
+                                            dimension: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : const Text('Save changes'),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            FilledButton.icon(
+                              key: const Key('goals_edit'),
+                              onPressed: () => setState(() {
+                                _fillForm();
+                                _editing = true;
+                                _success = null;
+                              }),
+                              icon: const Icon(Icons.edit_outlined),
+                              label: const Text('Edit goals and targets'),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
+        ),
       ),
     );
   }
 }
 
 class _GoalsFailure implements Exception {
-  const _GoalsFailure(this.message);
+  const _GoalsFailure(this.message, {this.reloadRequired = false});
   final String message;
+  final bool reloadRequired;
 }

@@ -13,12 +13,14 @@ class ProfileOnboardingPage extends StatefulWidget {
     required this.onCompleted,
     this.initialProfile,
     this.initialFitnessProfile,
+    this.onReload,
     super.key,
   });
 
   final ProfileDataRepositories repositories;
   final PersonalProfile? initialProfile;
   final FitnessProfile? initialFitnessProfile;
+  final Future<void> Function()? onReload;
   final VoidCallback onCompleted;
 
   @override
@@ -47,6 +49,9 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
   bool _saving = false;
   bool _saved = false;
   bool _personalSavedInAttempt = false;
+  bool _reloadRequired = false;
+  PersonalProfile? _savedPersonalVersion;
+  FitnessProfile? _savedFitnessVersion;
   bool _heightEdited = false;
   bool _weightEdited = false;
 
@@ -248,6 +253,7 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
       _saving = true;
       _error = null;
       _personalSavedInAttempt = false;
+      _reloadRequired = false;
     });
     try {
       final profile = PersonalProfile(
@@ -264,6 +270,12 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
         },
         heightCm: _heightCm,
         preferredMeasurementUnit: _heightUnit!,
+        createdAt:
+            _savedPersonalVersion?.createdAt ??
+            widget.initialProfile?.createdAt,
+        updatedAt:
+            _savedPersonalVersion?.updatedAt ??
+            widget.initialProfile?.updatedAt,
       );
       final fitness = FitnessProfile(
         userId: userId,
@@ -272,20 +284,44 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
         activityLevel: _activity,
         experienceLevel: _experience,
         goalCategory: _goal,
+        createdAt:
+            _savedFitnessVersion?.createdAt ??
+            widget.initialFitnessProfile?.createdAt,
+        updatedAt:
+            _savedFitnessVersion?.updatedAt ??
+            widget.initialFitnessProfile?.updatedAt,
       );
       final profileResult = await profileRepo.saveProfile(profile);
+      if (profileResult case ProfileDataFailure<PersonalProfile>(:final kind)) {
+        throw _SaveFailure(
+          kind == ProfileFailureKind.conflict
+              ? 'Your profile changed in another session. Reload the latest saved profile before continuing.'
+              : 'Your personal details could not be saved. Please retry.',
+          reloadRequired: kind == ProfileFailureKind.conflict,
+        );
+      }
       if (profileResult is! ProfileDataSuccess<PersonalProfile>) {
         throw const _SaveFailure(
           'Your personal details could not be saved. Please retry.',
         );
       }
+      _savedPersonalVersion = profileResult.value;
       _personalSavedInAttempt = true;
       final fitnessResult = await fitnessRepo.saveFitnessProfile(fitness);
+      if (fitnessResult case ProfileDataFailure<FitnessProfile>(:final kind)) {
+        throw _SaveFailure(
+          kind == ProfileFailureKind.conflict
+              ? 'Your fitness details changed in another session. Reload the latest saved profile before continuing.'
+              : 'Your personal details were saved, but fitness details were not. Retry to finish saving.',
+          reloadRequired: kind == ProfileFailureKind.conflict,
+        );
+      }
       if (fitnessResult is! ProfileDataSuccess<FitnessProfile>) {
         throw const _SaveFailure(
           'Your personal details were saved, but fitness details were not. Retry to finish saving.',
         );
       }
+      _savedFitnessVersion = fitnessResult.value;
       if (mounted) {
         setState(() {
           _saving = false;
@@ -297,6 +333,7 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
         setState(() {
           _saving = false;
           _error = failure.message;
+          _reloadRequired = failure.reloadRequired;
         });
       }
     } catch (_) {
@@ -309,6 +346,31 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
         });
       }
     }
+  }
+
+  Future<void> _reloadLatest() async {
+    final reload = widget.onReload;
+    if (reload == null) return;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reload saved profile?'),
+        content: const Text(
+          'This replaces your current onboarding answers with the latest saved profile. Unsaved answers will be lost.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reload'),
+          ),
+        ],
+      ),
+    );
+    if (approved == true && mounted) await reload();
   }
 
   String _label(Enum? value) => value == null
@@ -669,6 +731,13 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
                     ),
                   ),
                 ),
+              if (_reloadRequired && widget.onReload != null)
+                TextButton.icon(
+                  key: const Key('onboarding_reload_latest'),
+                  onPressed: _saving ? null : _reloadLatest,
+                  icon: const Icon(Icons.sync),
+                  label: const Text('Reload latest saved profile'),
+                ),
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(
@@ -706,6 +775,7 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
 }
 
 class _SaveFailure implements Exception {
-  const _SaveFailure(this.message);
+  const _SaveFailure(this.message, {this.reloadRequired = false});
   final String message;
+  final bool reloadRequired;
 }

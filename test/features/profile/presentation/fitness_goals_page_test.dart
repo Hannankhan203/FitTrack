@@ -252,6 +252,42 @@ void main() {
     expect(find.byKey(const Key('goals_edit')), findsOneWidget);
     expect(data.targets.loadCalls, 2);
   });
+
+  testWidgets('target conflict offers confirmed reload of latest values', (
+    tester,
+  ) async {
+    final data = FakeProfileRepositories(
+      existingFitnessProfile: existingFitnessProfile(),
+      existingTargets: FitnessTargets(
+        userId: fakeProfileUserId,
+        dailyCalorieTarget: 2000,
+      ),
+    );
+    data.targets.saveResults.add(
+      const ProfileDataFailure(ProfileFailureKind.conflict),
+    );
+    await _open(tester, data);
+    await _tapEdit(tester);
+    await tester.enterText(find.byKey(const Key('daily_calories')), '2100');
+    await tester.ensureVisible(find.byKey(const Key('goals_save')));
+    await tester.tap(find.byKey(const Key('goals_save')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('goals_reload_latest')), findsOneWidget);
+    expect(data.targets.existingTargets?.dailyCalorieTarget, 2000);
+
+    data.targets.existingTargets = FitnessTargets(
+      userId: fakeProfileUserId,
+      dailyCalorieTarget: 2300,
+    );
+    await tester.ensureVisible(find.byKey(const Key('goals_reload_latest')));
+    await tester.tap(find.byKey(const Key('goals_reload_latest')));
+    await tester.pumpAndSettle();
+    expect(find.text('Reload latest goals?'), findsOneWidget);
+    await tester.tap(find.text('Reload'));
+    await tester.pumpAndSettle();
+    expect(find.text('2300 kcal'), findsOneWidget);
+    expect(data.targets.saveCalls, 1);
+  });
 }
 
 Future<void> _open(WidgetTester tester, FakeProfileRepositories data) async {

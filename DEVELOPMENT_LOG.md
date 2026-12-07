@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 2 Prompt 5 — Final QA and integration audit
+
+- **Date:** 2026-12-08
+- **Changes:** Audited authentication-to-onboarding-to-shell flow, profile editing, goals/targets, ownership boundaries, local-config exclusion, and the owner-only migration source. Replaced unconditional upserts with insert for missing rows and `updated_at`-guarded updates for existing rows; added a typed conflict result to prevent stale sessions overwriting newer profile data. Added session ownership checks across loads/saves, explicit reload recovery after conflicts, and discard protection when leaving Fitness Goals with unsaved edits.
+- **Files created/modified:** See `docs/reports/PHASE_2_PROMPT_05_FINAL_QA.md` for the complete inventory.
+- **Verification:** `dart format lib test` completed; `flutter analyze` reported no issues; `flutter test --concurrency=1` passed 106 tests with one compile-time config test skipped. `git diff --check` result is recorded in the report. No live migration, account, email, or Supabase data operation was performed.
+- **Known limitations:** Live Supabase connectivity, RLS enforcement, email callbacks, cold-restart persistence, and cross-account behavior require an environment with deployed migration and configured project to verify. Current weight remains duplicated in two table models pending a future schema decision.
+
 ## Phase 2 Prompt 4 — Fitness goals and targets
 
 - **Date:** 2026-12-08
