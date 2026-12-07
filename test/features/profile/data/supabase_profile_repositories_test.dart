@@ -1,0 +1,232 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:fittrack/features/profile/data/profile_table_gateway.dart';
+import 'package:fittrack/features/profile/data/supabase_profile_repositories.dart';
+import 'package:fittrack/features/profile/domain/fitness_profile.dart';
+import 'package:fittrack/features/profile/domain/fitness_targets.dart';
+import 'package:fittrack/features/profile/domain/personal_profile.dart';
+import 'package:fittrack/features/profile/domain/profile_data_result.dart';
+import 'package:fittrack/features/profile/domain/profile_values.dart';
+
+const _userId = '123e4567-e89b-42d3-a456-426614174000';
+const _otherUserId = '123e4567-e89b-42d3-a456-426614174001';
+
+void main() {
+  test(
+    'loads and saves a profile using only the authenticated user ID',
+    () async {
+      final gateway = _FakeProfileTableGateway(_userId);
+      final repository = SupabaseProfileRepository.withGateway(gateway);
+      final profile = PersonalProfile(
+        userId: _userId,
+        fullName: 'Alex Morgan',
+        preferredMeasurementUnit: MeasurementSystem.metric,
+      );
+
+      final saved = await repository.saveProfile(profile);
+
+      expect(repository.currentUserId, _userId);
+      expect(saved, isA<ProfileDataSuccess<PersonalProfile>>());
+      expect(gateway.lastTable, 'profiles');
+      expect(gateway.lastUserId, _userId);
+      expect(gateway.lastValues?['user_id'], _userId);
+      expect(gateway.lastValues?.containsKey('created_at'), isFalse);
+      expect(gateway.lastValues?.containsKey('updated_at'), isFalse);
+      final loaded = await repository.loadCurrentProfile();
+      expect(loaded, isA<ProfileDataSuccess<PersonalProfile?>>());
+      expect(
+        (loaded as ProfileDataSuccess<PersonalProfile?>).value?.fullName,
+        'Alex Morgan',
+      );
+      expect(gateway.lastUserId, _userId);
+    },
+  );
+
+  test('returns a successful empty result for a missing profile', () async {
+    final repository = SupabaseProfileRepository.withGateway(
+      _FakeProfileTableGateway(_userId),
+    );
+
+    final result = await repository.loadCurrentProfile();
+
+    expect(result, isA<ProfileDataSuccess<PersonalProfile?>>());
+    expect((result as ProfileDataSuccess<PersonalProfile?>).value, isNull);
+  });
+
+  test(
+    'returns a successful empty result for missing fitness targets',
+    () async {
+      final repository = SupabaseFitnessTargetsRepository.withGateway(
+        _FakeProfileTableGateway(_userId),
+      );
+
+      final result = await repository.loadCurrentFitnessTargets();
+
+      expect(result, isA<ProfileDataSuccess<FitnessTargets?>>());
+      expect((result as ProfileDataSuccess<FitnessTargets?>).value, isNull);
+    },
+  );
+
+  test('loads and saves fitness profile and targets', () async {
+    final gateway = _FakeProfileTableGateway(_userId);
+    final fitnessRepository = SupabaseFitnessProfileRepository.withGateway(
+      gateway,
+    );
+    final targetRepository = SupabaseFitnessTargetsRepository.withGateway(
+      gateway,
+    );
+
+    final fitnessProfile = FitnessProfile(
+      userId: _userId,
+      preferredWeightUnit: WeightUnit.kg,
+      activityLevel: ActivityLevel.lightlyActive,
+      goalCategory: FitnessGoalCategory.improveGeneralFitness,
+    );
+    final fitnessResult = await fitnessRepository.saveFitnessProfile(
+      fitnessProfile,
+    );
+    expect(fitnessResult, isA<ProfileDataSuccess<FitnessProfile>>());
+    expect(gateway.lastTable, 'fitness_profiles');
+
+    final targets = FitnessTargets(
+      userId: _userId,
+      dailyCalorieTarget: 2000,
+      dailyProteinTargetGrams: 120,
+      dailyCarbohydrateTargetGrams: 200,
+      dailyFatTargetGrams: 60,
+    );
+    final targetResult = await targetRepository.saveFitnessTargets(targets);
+    expect(targetResult, isA<ProfileDataSuccess<FitnessTargets>>());
+    expect(gateway.lastTable, 'fitness_targets');
+    expect(gateway.lastValues?['user_id'], _userId);
+  });
+
+  test('rejects a model owned by another user without writing it', () async {
+    final gateway = _FakeProfileTableGateway(_userId);
+    final repository = SupabaseProfileRepository.withGateway(gateway);
+    final otherProfile = PersonalProfile(
+      userId: _otherUserId,
+      fullName: 'Taylor Morgan',
+      preferredMeasurementUnit: MeasurementSystem.imperial,
+    );
+
+    final result = await repository.saveProfile(otherProfile);
+
+    expect(result, isA<ProfileDataFailure<PersonalProfile>>());
+    expect(
+      (result as ProfileDataFailure<PersonalProfile>).kind,
+      ProfileFailureKind.ownershipMismatch,
+    );
+    expect(gateway.upsertCalls, 0);
+  });
+
+  test('requires an authenticated UUID before reading or writing', () async {
+    final gateway = _FakeProfileTableGateway(null);
+    final repository = SupabaseProfileRepository.withGateway(gateway);
+    final profile = PersonalProfile(
+      userId: _userId,
+      fullName: 'Alex Morgan',
+      preferredMeasurementUnit: MeasurementSystem.metric,
+    );
+
+    final read = await repository.loadCurrentProfile();
+    final save = await repository.saveProfile(profile);
+
+    expect(
+      (read as ProfileDataFailure<PersonalProfile?>).kind,
+      ProfileFailureKind.unauthenticated,
+    );
+    expect(
+      (save as ProfileDataFailure<PersonalProfile>).kind,
+      ProfileFailureKind.unauthenticated,
+    );
+    expect(gateway.selectCalls, 0);
+    expect(gateway.upsertCalls, 0);
+  });
+
+  test('maps permission failures and malformed stored rows safely', () async {
+    final deniedGateway = _FakeProfileTableGateway(_userId)
+      ..failure = const ProfileGatewayException(
+        ProfileGatewayFailureKind.permissionDenied,
+      );
+    final deniedRepository = SupabaseProfileRepository.withGateway(
+      deniedGateway,
+    );
+    final denied = await deniedRepository.loadCurrentProfile();
+    expect(
+      (denied as ProfileDataFailure<PersonalProfile?>).kind,
+      ProfileFailureKind.permissionDenied,
+    );
+
+    final invalidGateway = _FakeProfileTableGateway(_userId)
+      ..record = {'user_id': _userId, 'full_name': 'Missing required fields'};
+    final invalidRepository = SupabaseProfileRepository.withGateway(
+      invalidGateway,
+    );
+    final invalid = await invalidRepository.loadCurrentProfile();
+    expect(
+      (invalid as ProfileDataFailure<PersonalProfile?>).kind,
+      ProfileFailureKind.invalidData,
+    );
+  });
+
+  test('maps database constraint failures to invalid data', () async {
+    final gateway = _FakeProfileTableGateway(_userId)
+      ..failure = const ProfileGatewayException(
+        ProfileGatewayFailureKind.invalidData,
+      );
+    final repository = SupabaseProfileRepository.withGateway(gateway);
+
+    final result = await repository.loadCurrentProfile();
+
+    expect(
+      (result as ProfileDataFailure<PersonalProfile?>).kind,
+      ProfileFailureKind.invalidData,
+    );
+  });
+}
+
+class _FakeProfileTableGateway implements ProfileTableGateway {
+  _FakeProfileTableGateway(this.authenticatedUserId);
+
+  @override
+  final String? authenticatedUserId;
+
+  ProfileDataRow? record;
+  Exception? failure;
+  String? lastTable;
+  String? lastUserId;
+  ProfileDataRow? lastValues;
+  int selectCalls = 0;
+  int upsertCalls = 0;
+
+  @override
+  Future<ProfileDataRow?> selectOwned(String table, String userId) async {
+    selectCalls++;
+    lastTable = table;
+    lastUserId = userId;
+    if (failure case final error?) throw error;
+    if (record?['user_id'] != userId) return null;
+    return record;
+  }
+
+  @override
+  Future<ProfileDataRow> upsertOwned(
+    String table,
+    String userId,
+    ProfileDataRow values,
+  ) async {
+    upsertCalls++;
+    lastTable = table;
+    lastUserId = userId;
+    lastValues = Map.of(values);
+    if (failure case final error?) throw error;
+    record = {
+      ...values,
+      'user_id': userId,
+      'created_at': '2026-12-08T00:00:00.000Z',
+      'updated_at': '2026-12-08T00:00:00.000Z',
+    };
+    return record!;
+  }
+}

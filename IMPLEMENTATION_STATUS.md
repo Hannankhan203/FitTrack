@@ -24,14 +24,23 @@
 - Valid initialization selects the client-backed `SupabaseAuthRepository`; missing or invalid configuration keeps the safe unavailable UI. Tests use injected fakes or an in-memory SDK client and do not require credentials or network access.
 - Password recovery and password update screens, recovery-session gating, configurable callback URI, and editable display-name metadata are implemented. Registration that returns no session remains unauthenticated. The exact URI allowlist and platform callback must be configured manually; actual account deletion is deferred to a trusted backend.
 
+## Profile and fitness data foundation
+
+- **Status:** Models, repository contracts/adapters, and migration source implemented; profile onboarding/editing UI and live deployment are pending.
+- Personal profile, fitness profile, and fitness target models validate UUID ownership, optional values, enum values, date formats, numeric ranges, and timestamps. Height is centimeters, weights are kilograms, and macro targets are integer grams. Values remain nullable until the user provides them.
+- Three repositories are composed from the same initialized Supabase client as auth. They read the authenticated user ID from that session, reject mismatched model ownership, and use owner-scoped queries plus database RLS. Missing rows return a successful empty result.
+- `supabase/migrations/202612080001_profile_foundation.sql` defines the three tables, auth-user foreign keys, constraints, timestamp triggers, grants, and owner-only RLS. It has not been executed.
+- **Verification:** `flutter pub get` and `dart format lib test` completed; `flutter analyze` reported no issues; `flutter test --concurrency=1` passed 79 tests with one compile-time config test skipped. Details are in `docs/reports/PHASE_2_PROMPT_01_PROFILE_ARCHITECTURE.md`.
+
 ## Modules
 
-- **Implemented:** Foundation home presentation and empty-state navigation destinations.
-- **Pending:** Workout, nutrition, progress, and profile functionality and associated domain/data layers. Each requires an approved scope.
+- **Implemented:** Foundation home, profile data architecture, and empty-state destination shell.
+- **Pending:** Profile onboarding/editing UI and workout, nutrition, and progress functionality. Each requires its approved scope.
 
 ## Known issues and limitations
 
 - No real project credentials or authentication requests have been used. Password recovery/update have not been verified with email links; actual account deletion and fitness tracking are not implemented. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.
+- The profile migration has not been applied; repositories were tested with fake table gateways. No live profile reads or writes occurred.
 - Supabase connection verification requires the user's Project URL and publishable key in ignored local config. Database access will require appropriate RLS policies.
 - Authentication configuration validates the documented publishable-key shape and accepts only HTTPS, localhost HTTP, or app custom-scheme callback URIs. A project owner must still choose and register the actual callback.
 - Verification: `flutter pub get` completed; `dart format lib test` completed; `flutter analyze` reported no issues; all 63 tests passed (one compile-time config test skips without defines). The configured local-file test passed and identified the placeholder key without a network request. Details are in `docs/reports/SUPABASE_AUTH_UNAVAILABLE_DIAGNOSIS.md`.

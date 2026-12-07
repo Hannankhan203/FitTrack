@@ -1,5 +1,7 @@
 import '../features/auth/data/supabase_auth_repository.dart';
 import '../features/auth/domain/auth_repository.dart';
+import '../features/profile/data/supabase_profile_repositories.dart';
+import '../features/profile/domain/profile_data_repositories.dart';
 import '../core/services/supabase_initializer.dart';
 
 /// Selects the app's real repository only after Supabase initialized cleanly.
@@ -8,6 +10,18 @@ AuthRepository? authRepositoryForStartup(
 ) => switch (startup) {
   SupabaseInitializationSuccess(:final client) => SupabaseAuthRepository(
     client,
+  ),
+  SupabaseInitializationUnavailable() => null,
+};
+
+/// Builds all profile repositories from the already-initialized auth client.
+ProfileDataRepositories? profileRepositoriesForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) => ProfileDataRepositories(
+    profile: SupabaseProfileRepository(client),
+    fitnessProfile: SupabaseFitnessProfileRepository(client),
+    fitnessTargets: SupabaseFitnessTargetsRepository(client),
   ),
   SupabaseInitializationUnavailable() => null,
 };

@@ -7,17 +7,21 @@ import '../features/auth/domain/auth_session_controller.dart';
 import '../features/auth/presentation/auth_repository_scope.dart';
 import '../features/auth/presentation/login_page.dart';
 import '../features/auth/presentation/password_update_page.dart';
+import '../features/profile/presentation/profile_repository_scope.dart';
+import '../features/profile/domain/profile_data_repositories.dart';
 import 'app_config.dart';
 import 'presentation/app_shell.dart';
 
 class FitTrackApp extends StatefulWidget {
   const FitTrackApp({
     this.authRepository,
+    this.profileRepositories,
     this.sessionController,
     this.recoveryRedirectUri,
     super.key,
   });
   final AuthRepository? authRepository;
+  final ProfileDataRepositories? profileRepositories;
   final AuthSessionController? sessionController;
   final String? recoveryRedirectUri;
   @override
@@ -41,17 +45,20 @@ class _FitTrackAppState extends State<FitTrackApp> {
   }
 
   @override
-  Widget build(BuildContext context) => AuthRepositoryScope(
-    repository: widget.authRepository,
-    sessionController: _controller,
-    recoveryRedirectUri: widget.recoveryRedirectUri,
-    child: MaterialApp(
-      title: AppConfig.appName,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      home: const _AuthGate(),
+  Widget build(BuildContext context) => ProfileRepositoryScope(
+    repositories: widget.profileRepositories,
+    child: AuthRepositoryScope(
+      repository: widget.authRepository,
+      sessionController: _controller,
+      recoveryRedirectUri: widget.recoveryRedirectUri,
+      child: MaterialApp(
+        title: AppConfig.appName,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.system,
+        home: const _AuthGate(),
+      ),
     ),
   );
 }

@@ -22,7 +22,10 @@ lib/
     workouts/presentation/     Workout destination empty state
     nutrition/presentation/    Nutrition destination empty state
     progress/presentation/     Progress destination empty state
-    profile/presentation/      Profile destination empty state
+    profile/
+      data/                     Supabase profile table gateway/repositories
+      domain/                   Validated profile and target models/contracts
+      presentation/             Profile screens and repository scope
   shared/widgets/              Reusable app-level UI components
 config/                         Placeholder and ignored local define files
 ```
@@ -39,7 +42,7 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 ## Startup flow
 
-`main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. `app/auth_startup.dart` maps successful initialization to `SupabaseAuthRepository`; invalid or missing settings produce an unavailable repository. `FitTrackApp` owns one `AuthSessionController`, subscribes to repository auth changes, and restores the existing SDK session before the gate selects a screen. The controller and optional repository are injected through `AuthRepositoryScope` above `MaterialApp`; UI code does not read Supabase globals or SDK types.
+`main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. `app/auth_startup.dart` maps a successful initialization to `SupabaseAuthRepository` and three profile repositories, all backed by the same initialized `SupabaseClient`; invalid or missing settings produce unavailable repositories. `FitTrackApp` owns one `AuthSessionController`, subscribes to repository auth changes, and restores the existing SDK session before the gate selects a screen. Auth and profile repository contracts are injected above `MaterialApp`; UI code does not read Supabase globals or SDK types.
 
 ## Theme architecture
 
@@ -54,5 +57,11 @@ Feature directories are added when a feature is implemented. Within a feature, k
 `SupabaseConfig` reads `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and optional `SUPABASE_AUTH_REDIRECT_URI` via matching `String.fromEnvironment` names, validates a root project URL, the modern publishable-key structure, and safe callback URI shape, and redacts its string representation. Login and registration do not depend on the optional recovery redirect; password recovery does. `AuthRepository` defines registration, sign-in/out, session restoration, recovery email, recovery-only password update, account metadata read/update, and app-owned auth-state events. `SupabaseAuthRepository` maps SDK sessions and failures to app-owned types; error text and credentials never reach widgets. `AuthSessionController` owns one subscription, protects restoration from stale asynchronous results, and distinguishes `passwordRecovery` from ordinary authenticated sessions. Only a recovery event with a live session reaches the password update form. The selected redirect URI must be added to Supabase Authentication → URL Configuration → Redirect URLs and matched by platform callback handling; no URI or scheme is assumed. Email-confirmation signup remains unauthenticated when Supabase returns no session.
 
 `LoginPage`, `ForgotPasswordPage`, `PasswordUpdatePage`, and `SignUpPage` own their form controllers, validation, loading, and feedback states. Recovery requests use generic success text and require the configured redirect. Profile reads email and `full_name` from the current Supabase user metadata and updates only that display-name field. Profile offers confirmation-gated sign-out; failed sign-out leaves the shell available. Account deletion is deliberately not exposed in the client: it needs a trusted Edge Function or backend using server-held privileged credentials.
+
+## Profile data foundation
+
+`features/profile/domain` contains validated personal profile, fitness profile, and fitness target models plus repository contracts and typed results. Height is stored canonically in centimeters, weights in kilograms, and macro targets as whole grams; preferred display units remain explicit. Optional personal and fitness values stay null until supplied. Repositories derive the owner UUID from the current user on the shared Supabase client, filter reads by that UUID, reject model/owner mismatches, and rely on database RLS as the final access boundary. A missing row is a successful nullable read result; network, permission, validation, and unexpected failures have typed categories. `features/profile/presentation/profile_repository_scope.dart` makes the repositories available for future UI; onboarding/profile editing is not part of this foundation.
+
+`supabase/migrations/202612080001_profile_foundation.sql` defines the three user-owned tables, constraints, timestamp triggers, grants, and owner-only RLS policies. The migration has not been run against a live project. Each table's `user_id` primary key provides the per-user lookup index.
 
 For local development, copy `config/supabase.example.json` to the Git-ignored `config/supabase.local.json`, replace placeholders with a Project URL and publishable key, then run with `--dart-define-from-file=config/supabase.local.json`. Never use a secret/service-role key in the client. RLS is required before accessing user data.

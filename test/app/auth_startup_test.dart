@@ -5,6 +5,7 @@ import 'package:fittrack/app/auth_startup.dart';
 import 'package:fittrack/core/config/supabase_config.dart';
 import 'package:fittrack/core/services/supabase_initializer.dart';
 import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
+import 'package:fittrack/features/profile/data/supabase_profile_repositories.dart';
 
 void main() {
   const initializer = SupabaseInitializer();
@@ -27,8 +28,18 @@ void main() {
       );
 
       final repository = authRepositoryForStartup(initialized);
+      final profileRepositories = profileRepositoriesForStartup(initialized);
 
       expect(repository, isA<SupabaseAuthRepository>());
+      expect(profileRepositories?.profile, isA<SupabaseProfileRepository>());
+      expect(
+        profileRepositories?.fitnessProfile,
+        isA<SupabaseFitnessProfileRepository>(),
+      );
+      expect(
+        profileRepositories?.fitnessTargets,
+        isA<SupabaseFitnessTargetsRepository>(),
+      );
     },
   );
 
@@ -38,5 +49,6 @@ void main() {
     );
 
     expect(authRepositoryForStartup(initialized), isNull);
+    expect(profileRepositoriesForStartup(initialized), isNull);
   });
 }

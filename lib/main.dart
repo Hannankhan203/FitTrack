@@ -16,6 +16,7 @@ Future<void> main() async {
   final config = SupabaseConfig.fromEnvironment();
   final startup = await const SupabaseInitializer().initialize(config);
   final authRepository = authRepositoryForStartup(startup);
+  final profileRepositories = profileRepositoriesForStartup(startup);
   if (startup case SupabaseInitializationUnavailable(:final error)) {
     _reportUnavailable(error);
   }
@@ -23,6 +24,7 @@ Future<void> main() async {
   runApp(
     FitTrackApp(
       authRepository: authRepository,
+      profileRepositories: profileRepositories,
       recoveryRedirectUri: config.authRedirectUri,
     ),
   );

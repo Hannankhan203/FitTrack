@@ -79,3 +79,11 @@
 - **Files created/modified:** See `docs/reports/SUPABASE_AUTH_UNAVAILABLE_DIAGNOSIS.md` for the full inventory and trace.
 - **Verification:** `flutter pub get`, `dart format lib test`, and `flutter analyze` completed; all 63 default tests passed; the configured-file compile-time test passed without making a network request.
 - **Known limitations:** Replace the local placeholder key, then test actual Supabase connectivity separately. No dashboard settings, accounts, or emails were changed.
+
+## Phase 2 Prompt 1 — Profile architecture and Supabase data foundation
+
+- **Date:** 2026-12-08
+- **Changes:** Added validated personal profile, fitness profile, and fitness target models; typed repository contracts/results; Supabase repositories bound to the current authenticated user; repository injection through app startup/scope; and a repeatable migration with auth-user foreign keys, constraints, timestamp triggers, grants, and owner-only RLS.
+- **Files created/modified:** See `docs/reports/PHASE_2_PROMPT_01_PROFILE_ARCHITECTURE.md` for the complete inventory and schema decisions.
+- **Verification:** `flutter pub get` completed; `dart format lib test` completed; `flutter analyze` reported no issues; `flutter test --concurrency=1` passed 79 tests (one compile-time config test skipped).
+- **Known limitations:** The migration was not run, as required. No profile UI, target-calculation formulas, live database access, or live RLS verification were added.

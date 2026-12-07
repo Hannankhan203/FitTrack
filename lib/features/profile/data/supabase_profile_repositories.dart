@@ -1,0 +1,174 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../domain/fitness_profile.dart';
+import '../domain/fitness_profile_repository.dart';
+import '../domain/fitness_targets.dart';
+import '../domain/fitness_targets_repository.dart';
+import '../domain/personal_profile.dart';
+import '../domain/profile_data_result.dart';
+import '../domain/profile_values.dart';
+import '../domain/profile_repository.dart';
+import 'profile_table_gateway.dart';
+
+abstract class _SupabaseOwnedRepository<T> {
+  const _SupabaseOwnedRepository(this._gateway, this._table);
+
+  final ProfileTableGateway _gateway;
+  final String _table;
+
+  T decode(ProfileDataRow row);
+
+  ProfileDataRow encode(T value);
+
+  String ownerId(T value);
+
+  String? get currentUserId => _currentUserId();
+
+  Future<ProfileDataResult<T?>> load() async {
+    final userId = _currentUserId();
+    if (userId == null) {
+      return const ProfileDataFailure(ProfileFailureKind.unauthenticated);
+    }
+    try {
+      final row = await _gateway.selectOwned(_table, userId);
+      return ProfileDataSuccess(row == null ? null : decode(row));
+    } on ProfileGatewayException catch (error) {
+      return ProfileDataFailure(_mapGatewayFailure(error.kind));
+    } on ProfileValidationException {
+      return const ProfileDataFailure(ProfileFailureKind.invalidData);
+    } on FormatException {
+      return const ProfileDataFailure(ProfileFailureKind.invalidData);
+    } on Exception {
+      return const ProfileDataFailure(ProfileFailureKind.unexpected);
+    }
+  }
+
+  Future<ProfileDataResult<T>> save(T value) async {
+    final userId = _currentUserId();
+    if (userId == null) {
+      return const ProfileDataFailure(ProfileFailureKind.unauthenticated);
+    }
+    if (ownerId(value) != userId) {
+      return const ProfileDataFailure(ProfileFailureKind.ownershipMismatch);
+    }
+    try {
+      final values = encode(value)
+        ..remove('created_at')
+        ..remove('updated_at')
+        ..['user_id'] = userId;
+      final row = await _gateway.upsertOwned(_table, userId, values);
+      return ProfileDataSuccess(decode(row));
+    } on ProfileGatewayException catch (error) {
+      return ProfileDataFailure(_mapGatewayFailure(error.kind));
+    } on ProfileValidationException {
+      return const ProfileDataFailure(ProfileFailureKind.invalidData);
+    } on FormatException {
+      return const ProfileDataFailure(ProfileFailureKind.invalidData);
+    } on Exception {
+      return const ProfileDataFailure(ProfileFailureKind.unexpected);
+    }
+  }
+
+  String? _currentUserId() {
+    final value = _gateway.authenticatedUserId;
+    if (value == null || value.trim().isEmpty) return null;
+    try {
+      return profileUuid(value);
+    } on ProfileValidationException {
+      return null;
+    }
+  }
+
+  ProfileFailureKind _mapGatewayFailure(ProfileGatewayFailureKind kind) =>
+      switch (kind) {
+        ProfileGatewayFailureKind.permissionDenied =>
+          ProfileFailureKind.permissionDenied,
+        ProfileGatewayFailureKind.invalidData => ProfileFailureKind.invalidData,
+        ProfileGatewayFailureKind.unavailable => ProfileFailureKind.unavailable,
+      };
+}
+
+class SupabaseProfileRepository
+    extends _SupabaseOwnedRepository<PersonalProfile>
+    implements ProfileRepository {
+  SupabaseProfileRepository(SupabaseClient client)
+    : this.withGateway(SupabaseProfileTableGateway(client));
+
+  const SupabaseProfileRepository.withGateway(ProfileTableGateway gateway)
+    : super(gateway, 'profiles');
+
+  @override
+  PersonalProfile decode(ProfileDataRow row) => PersonalProfile.fromJson(row);
+
+  @override
+  ProfileDataRow encode(PersonalProfile value) => value.toJson();
+
+  @override
+  String ownerId(PersonalProfile value) => value.userId;
+
+  @override
+  Future<ProfileDataResult<PersonalProfile?>> loadCurrentProfile() => load();
+
+  @override
+  Future<ProfileDataResult<PersonalProfile>> saveProfile(
+    PersonalProfile profile,
+  ) => save(profile);
+}
+
+class SupabaseFitnessProfileRepository
+    extends _SupabaseOwnedRepository<FitnessProfile>
+    implements FitnessProfileRepository {
+  SupabaseFitnessProfileRepository(SupabaseClient client)
+    : this.withGateway(SupabaseProfileTableGateway(client));
+
+  const SupabaseFitnessProfileRepository.withGateway(
+    ProfileTableGateway gateway,
+  ) : super(gateway, 'fitness_profiles');
+
+  @override
+  FitnessProfile decode(ProfileDataRow row) => FitnessProfile.fromJson(row);
+
+  @override
+  ProfileDataRow encode(FitnessProfile value) => value.toJson();
+
+  @override
+  String ownerId(FitnessProfile value) => value.userId;
+
+  @override
+  Future<ProfileDataResult<FitnessProfile?>> loadCurrentFitnessProfile() =>
+      load();
+
+  @override
+  Future<ProfileDataResult<FitnessProfile>> saveFitnessProfile(
+    FitnessProfile profile,
+  ) => save(profile);
+}
+
+class SupabaseFitnessTargetsRepository
+    extends _SupabaseOwnedRepository<FitnessTargets>
+    implements FitnessTargetsRepository {
+  SupabaseFitnessTargetsRepository(SupabaseClient client)
+    : this.withGateway(SupabaseProfileTableGateway(client));
+
+  const SupabaseFitnessTargetsRepository.withGateway(
+    ProfileTableGateway gateway,
+  ) : super(gateway, 'fitness_targets');
+
+  @override
+  FitnessTargets decode(ProfileDataRow row) => FitnessTargets.fromJson(row);
+
+  @override
+  ProfileDataRow encode(FitnessTargets value) => value.toJson();
+
+  @override
+  String ownerId(FitnessTargets value) => value.userId;
+
+  @override
+  Future<ProfileDataResult<FitnessTargets?>> loadCurrentFitnessTargets() =>
+      load();
+
+  @override
+  Future<ProfileDataResult<FitnessTargets>> saveFitnessTargets(
+    FitnessTargets targets,
+  ) => save(targets);
+}
