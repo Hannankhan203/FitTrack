@@ -1,0 +1,41 @@
+import 'package:flutter/material.dart';
+
+import '../../core/constants/app_spacing.dart';
+import 'destination_empty_state.dart';
+import 'section_header.dart';
+
+/// Shared responsive content layout for a not-yet-implemented destination.
+class DestinationPage extends StatelessWidget {
+  const DestinationPage({
+    required this.title,
+    required this.description,
+    required this.icon,
+    required this.emptyMessage,
+    super.key,
+  });
+
+  final String title;
+  final String description;
+  final IconData icon;
+  final String emptyMessage;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionHeader(title: title, subtitle: description),
+              const SizedBox(height: AppSpacing.xl),
+              DestinationEmptyState(icon: icon, message: emptyMessage),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

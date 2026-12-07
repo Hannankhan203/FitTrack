@@ -11,7 +11,12 @@ lib/
     theme/                     Brand palette and Material 3 themes
   features/
     home/presentation/         Minimal foundation entry screen
+    workouts/presentation/     Workout destination empty state
+    nutrition/presentation/    Nutrition destination empty state
+    progress/presentation/     Progress destination empty state
+    profile/presentation/      Profile destination empty state
   shared/widgets/              Reusable app-level UI components
+  app/presentation/            Persistent application navigation shell
   main.dart                    Startup entry point
 ```
 
@@ -27,7 +32,7 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 ## Startup flow
 
-`main()` initializes Flutter bindings, installs `AppErrorHandler`, then runs `FitTrackApp`. The app root configures the title, system-aware light/dark Material 3 themes, and currently opens `HomePage` directly.
+`main()` initializes Flutter bindings, installs `AppErrorHandler`, then runs `FitTrackApp`. The app root configures the title and system-aware light/dark Material 3 themes, and opens `AppShell`.
 
 ## Theme architecture
 
@@ -35,4 +40,4 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 ## Navigation
 
-Navigation is not established yet. `MaterialApp.home` points to the foundation screen. Introduce a routing solution only when multiple approved destinations need it.
+`AppShell` uses Flutter's built-in `NavigationBar` with five destinations in order: Home, Workouts, Nutrition, Progress, and Profile. A local selected index drives an `IndexedStack`, which keeps each destination widget mounted while another tab is selected. The shell owns the common app bar and navigation; destination pages share a responsive content layout and branded empty-state card. No third-party router or global navigation state is used.

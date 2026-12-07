@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
-import '../features/home/presentation/home_page.dart';
+import 'presentation/app_shell.dart';
 import 'app_config.dart';
 
 /// Root widget that configures FitTrack's global Material experience.
@@ -15,6 +15,6 @@ class FitTrackApp extends StatelessWidget {
     theme: AppTheme.light,
     darkTheme: AppTheme.dark,
     themeMode: ThemeMode.system,
-    home: const HomePage(),
+    home: const AppShell(),
   );
 }

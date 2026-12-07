@@ -7,3 +7,11 @@
 - **Files created/modified:** See `docs/reports/PROMPT_01_FOUNDATION.md` for the complete inventory.
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; `flutter test` passed (1 widget test).
 - **Known limitations:** No feature functionality, authentication, persistence, backend, or navigation router is implemented.
+
+## Prompt 2 — Application shell and navigation
+
+- **Date:** 2026-12-07
+- **Changes:** Added a persistent five-destination Material 3 navigation shell, responsive destination layouts, and branded empty states for Workouts, Nutrition, Progress, and Profile. Preserved the foundation home content and system theme behavior.
+- **Files created/modified:** See `docs/reports/PROMPT_02_APPLICATION_SHELL.md` for the complete inventory.
+- **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; `flutter test` passed (3 widget tests).
+- **Known limitations:** Destinations are presentation-only. There is no feature logic, data storage, or route/deep-link support.

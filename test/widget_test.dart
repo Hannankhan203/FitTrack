@@ -1,13 +1,102 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 
 void main() {
-  testWidgets('shows the FitTrack foundation screen', (tester) async {
+  const destinations = ['Home', 'Workouts', 'Nutrition', 'Progress', 'Profile'];
+
+  testWidgets('shows all five navigation destinations in order', (
+    tester,
+  ) async {
     await tester.pumpWidget(const FitTrackApp());
 
-    expect(find.text('FitTrack'), findsOneWidget);
-    expect(find.text('A stronger routine,\nbuilt around you.'), findsOneWidget);
-    expect(find.text('Your foundation is ready'), findsOneWidget);
+    final navigationDestinations = tester.widgetList<NavigationDestination>(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.byType(NavigationDestination),
+      ),
+    );
+    expect(
+      navigationDestinations.map((destination) => destination.label),
+      destinations,
+    );
+    final navigationBar = tester.widget<NavigationBar>(
+      find.byType(NavigationBar),
+    );
+    expect(navigationBar.selectedIndex, 0);
+  });
+
+  testWidgets(
+    'selecting each destination shows its screen and updates selection',
+    (tester) async {
+      await tester.pumpWidget(const FitTrackApp());
+
+      expect(
+        find.text('A stronger routine,\nbuilt around you.'),
+        findsOneWidget,
+      );
+
+      const screenTitles = ['Workouts', 'Nutrition', 'Progress', 'Profile'];
+      const emptyStates = [
+        'Your workout space is ready to take shape.',
+        'Your nutrition space is ready when you are.',
+        'Your progress space will grow with your journey.',
+        'Your personal space is ready to be shaped.',
+      ];
+
+      for (var index = 1; index < destinations.length; index++) {
+        await tester.tap(find.text(destinations[index]).last);
+        await tester.pumpAndSettle();
+
+        expect(find.text(screenTitles[index - 1]).first, findsOneWidget);
+        expect(find.text(emptyStates[index - 1]), findsOneWidget);
+        expect(
+          tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .selectedIndex,
+          index,
+        );
+      }
+
+      await tester.tap(find.text('Home').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('A stronger routine,\nbuilt around you.'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        0,
+      );
+    },
+  );
+
+  testWidgets('system light and dark appearances remain supported', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.platformBrightnessTestValue =
+        Brightness.light;
+    addTearDown(
+      tester.binding.platformDispatcher.clearPlatformBrightnessTestValue,
+    );
+
+    await tester.pumpWidget(const FitTrackApp());
+    expect(
+      Theme.of(tester.element(find.byType(NavigationBar))).brightness,
+      Brightness.light,
+    );
+
+    tester.binding.platformDispatcher.platformBrightnessTestValue =
+        Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.byType(NavigationBar))).brightness,
+      Brightness.dark,
+    );
+
+    expect(AppTheme.light.useMaterial3, isTrue);
+    expect(AppTheme.dark.useMaterial3, isTrue);
   });
 }
