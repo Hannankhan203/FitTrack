@@ -1,17 +1,11 @@
-# fittrack
+# FitTrack
 
-A new Flutter project.
+FitTrack is a Flutter application foundation for personal fitness, workout, and nutrition tracking. The current app establishes the visual system and architecture; feature functionality has not yet been added.
 
-## Getting Started
+## Development
 
-This project is a starting point for a Flutter application.
+- Flutter 3.47.6 / Dart 3.13.5
+- Material 3 with system-aware light and dark themes
+- Flutter SDK dependencies only at this stage
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Run `flutter pub get`, `flutter analyze`, and `flutter test` from the repository root. See [AGENTS.md](AGENTS.md) for permanent contribution guidance, [PROJECT_SPEC.md](PROJECT_SPEC.md) for product scope, and [ARCHITECTURE.md](ARCHITECTURE.md) for the code layout.
