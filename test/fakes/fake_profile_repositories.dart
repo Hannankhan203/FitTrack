@@ -14,9 +14,10 @@ class FakeProfileRepositories {
   FakeProfileRepositories({
     PersonalProfile? existingProfile,
     FitnessProfile? existingFitnessProfile,
+    FitnessTargets? existingTargets,
   }) : profile = FakeProfileRepository(existingProfile),
        fitness = FakeFitnessProfileRepository(existingFitnessProfile),
-       targets = FakeFitnessTargetsRepository();
+       targets = FakeFitnessTargetsRepository(existingTargets);
 
   final FakeProfileRepository profile;
   final FakeFitnessProfileRepository fitness;
@@ -92,17 +93,34 @@ class FakeFitnessProfileRepository implements FitnessProfileRepository {
 }
 
 class FakeFitnessTargetsRepository implements FitnessTargetsRepository {
+  FakeFitnessTargetsRepository(this.existingTargets);
+
+  FitnessTargets? existingTargets;
+  int loadCalls = 0;
+  int saveCalls = 0;
+  final savedTargets = <FitnessTargets>[];
+  ProfileDataResult<FitnessTargets?>? loadOverride;
+  final saveResults = <ProfileDataResult<FitnessTargets>>[];
+
   @override
   String? get currentUserId => fakeProfileUserId;
 
   @override
-  Future<ProfileDataResult<FitnessTargets?>>
-  loadCurrentFitnessTargets() async => const ProfileDataSuccess(null);
+  Future<ProfileDataResult<FitnessTargets?>> loadCurrentFitnessTargets() async {
+    loadCalls++;
+    return loadOverride ?? ProfileDataSuccess(existingTargets);
+  }
 
   @override
   Future<ProfileDataResult<FitnessTargets>> saveFitnessTargets(
     FitnessTargets targets,
-  ) async => ProfileDataSuccess(targets);
+  ) async {
+    saveCalls++;
+    savedTargets.add(targets);
+    if (saveResults.isNotEmpty) return saveResults.removeAt(0);
+    existingTargets = targets;
+    return ProfileDataSuccess(targets);
+  }
 }
 
 PersonalProfile existingPersonalProfile({String fullName = 'Alex Morgan'}) =>

@@ -10,6 +10,7 @@ import '../domain/personal_profile.dart';
 import '../domain/profile_data_result.dart';
 import '../domain/profile_unit_conversion.dart';
 import '../domain/profile_values.dart';
+import 'fitness_goals_page.dart';
 import 'profile_repository_scope.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -909,6 +910,33 @@ class _ProfilePageState extends State<ProfilePage> {
                       _email?.isNotEmpty == true
                           ? _email!
                           : 'Email address unavailable.',
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Goals and targets',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    const Text(
+                      'Choose your fitness goal and enter your own weight and nutrition targets.',
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    OutlinedButton.icon(
+                      key: const Key('open_fitness_goals'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const FitnessGoalsPage(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.flag_outlined),
+                      label: const Text('Fitness goals & targets'),
                     ),
                   ],
                 ),

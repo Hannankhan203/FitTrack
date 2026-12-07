@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 2 Prompt 4 — Fitness goals and targets
+
+- **Date:** 2026-12-08
+- **Changes:** Added a dedicated Fitness goals & targets route from Profile. Users can select a goal, edit current/target weight and preferred unit, and enter optional manual calorie/protein/carbohydrate/fat targets. The screen reuses existing repository/model validation, preserves unrelated fitness profile fields, and recovers from partial writes.
+- **Files created/modified:** See `docs/reports/PHASE_2_PROMPT_04_FITNESS_GOALS_TARGETS.md`.
+- **Verification:** `flutter analyze` reported no issues; `flutter test --concurrency=1 --reporter=compact` passed 105 tests with one compile-time config test skipped. No live Supabase connection or migration was used.
+- **Known limitations:** Goal progress/history and personalized target recommendations remain out of scope; database migrations were not executed.
+
 ## Phase 2 Prompt 3 — Profile management and editing
 
 - **Date:** 2026-12-08

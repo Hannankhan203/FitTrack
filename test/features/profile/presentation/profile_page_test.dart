@@ -6,6 +6,7 @@ import 'package:fittrack/features/profile/domain/profile_data_result.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/profile_page.dart';
+import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 
@@ -31,6 +32,24 @@ void main() {
     expect(find.text('Moderately active'), findsOneWidget);
     expect(data.profile.loadCalls, 1);
     expect(data.fitness.loadCalls, 1);
+  });
+
+  testWidgets('Profile tab opens the dedicated Fitness goals screen', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await _openProfile(tester, auth, data);
+    await tester.ensureVisible(find.byKey(const Key('open_fitness_goals')));
+    await tester.tap(find.byKey(const Key('open_fitness_goals')));
+    await tester.pumpAndSettle();
+    expect(find.byType(FitnessGoalsPage), findsOneWidget);
+    expect(find.text('Fitness goals & targets'), findsWidgets);
   });
 
   testWidgets(

@@ -26,18 +26,20 @@
 
 ## Profile and fitness foundation and onboarding
 
-- **Status:** Models, repository contracts/adapters, migration source, first-time onboarding, completion gate, and Profile tab editing implemented; live deployment remains pending.
+- **Status:** Models, repository contracts/adapters, migration source, first-time onboarding, completion gate, Profile editing, and manual fitness goal/target management implemented; live deployment remains pending.
 - Personal profile, fitness profile, and fitness target models validate UUID ownership, optional values, enum values, date formats, numeric ranges, and timestamps. Height is centimeters, weights are kilograms, and macro targets are integer grams. Values remain nullable until the user provides them.
 - Three repositories are composed from the same initialized Supabase client as auth. They read the authenticated user ID from that session, reject mismatched model ownership, and use owner-scoped queries plus database RLS. Missing rows return a successful empty result.
 - `supabase/migrations/202612080001_profile_foundation.sql` defines the three tables, auth-user foreign keys, constraints, timestamp triggers, grants, and owner-only RLS. It has not been executed.
 - `ProfileCompletionGate` only shows the shell after both profile rows exist. Four-step onboarding validates required name and entered measurements, keeps optional data null, and retries the two upserts safely after partial failure. Unit display conversions preserve canonical cm/kg values.
 - Profile tab loads the signed-in account metadata and profile records, allows cancelable personal/fitness editing, saves only changed records, retains changes on save errors, and offers retry after load errors. Email remains read-only; a changed profile name updates existing Auth display metadata.
+- Profile links to a dedicated fitness goals screen. Users can select a goal, set current/target weight and a unit preference, and manually enter optional calorie and macro targets. Existing activity/experience fields are preserved; blank values remain null; no recommendations or calculations are generated. Current weight edits synchronize both existing current-weight fields.
+- **Verification (Prompt 4):** `flutter analyze` clean; 105 passed, 1 skipped. Details are in `docs/reports/PHASE_2_PROMPT_04_FITNESS_GOALS_TARGETS.md`.
 - **Verification (Prompt 1):** `flutter analyze` clean; 79 passed, 1 skipped. **Verification (Prompt 2):** `flutter analyze` clean; 84 passed, 1 skipped. **Verification (Prompt 3):** see `docs/reports/PHASE_2_PROMPT_03_PROFILE_EDITING.md`.
 
 ## Modules
 
 - **Implemented:** Foundation home, profile data architecture, and empty-state destination shell.
-- **Pending:** Fitness target editing and workout, nutrition, and progress functionality. Each requires its approved scope.
+- **Pending:** Goal progress calculations/history and workout, nutrition, and progress tracking. Each requires its approved scope.
 
 ## Known issues and limitations
 
