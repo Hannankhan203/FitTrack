@@ -67,6 +67,71 @@ class AuthSessionController extends ChangeNotifier {
     return result;
   }
 
+  Future<AuthOperationResult> sendPasswordRecovery(
+    String email,
+    String? redirectTo,
+  ) async {
+    final repository = _repository;
+    if (repository == null) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.connectionUnavailable),
+      );
+    }
+    if (redirectTo == null || redirectTo.trim().isEmpty) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.recoveryRedirectUnavailable),
+      );
+    }
+    return repository.sendPasswordRecovery(email.trim(), redirectTo.trim());
+  }
+
+  Future<AuthOperationResult> updatePassword(String password) async {
+    if (_status != AuthSessionStatus.passwordRecovery) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.recoverySessionUnavailable),
+      );
+    }
+    final repository = _repository;
+    if (repository == null) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.recoverySessionUnavailable),
+      );
+    }
+    final result = await repository.updatePassword(password);
+    if (result is AuthOperationSuccess) {
+      _setStatus(AuthSessionStatus.authenticated);
+    } else if (result case AuthOperationFailed(
+      failure: AuthFailure(kind: AuthFailureKind.recoverySessionUnavailable),
+    )) {
+      _setStatus(AuthSessionStatus.recoveryUnavailable);
+    }
+    return result;
+  }
+
+  void returnToLogin() {
+    if (_status == AuthSessionStatus.recoveryUnavailable) {
+      _setStatus(AuthSessionStatus.unauthenticated);
+    }
+  }
+
+  Future<AuthAccountResult> getAccountProfile() async {
+    if (_status != AuthSessionStatus.authenticated || _repository == null) {
+      return const AuthAccountFailed(
+        AuthFailure(AuthFailureKind.accountUnavailable),
+      );
+    }
+    return _repository.getAccountProfile();
+  }
+
+  Future<AuthOperationResult> updateDisplayName(String fullName) async {
+    if (_status != AuthSessionStatus.authenticated || _repository == null) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.accountUnavailable),
+      );
+    }
+    return _repository.updateDisplayName(fullName.trim());
+  }
+
   void _setStatus(AuthSessionStatus status) {
     _revision++;
     if (_status == status || _disposed) return;

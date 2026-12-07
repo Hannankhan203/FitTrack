@@ -1,6 +1,6 @@
 # Development log
 
-## Prompt 1 — Foundation
+## Prompt 1 â€” Foundation
 
 - **Date:** 2026-12-07
 - **Changes:** Replaced Flutter counter demo with a branded FitTrack foundation; added app root/configuration, shared spacing and widgets, centralized Material 3 light/dark themes, and Flutter error hook. Added project guidance and implementation documentation.
@@ -8,7 +8,7 @@
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; `flutter test` passed (1 widget test).
 - **Known limitations:** No feature functionality, authentication, persistence, backend, or navigation router is implemented.
 
-## Prompt 2 — Application shell and navigation
+## Prompt 2 â€” Application shell and navigation
 
 - **Date:** 2026-12-07
 - **Changes:** Added a persistent five-destination Material 3 navigation shell, responsive destination layouts, and branded empty states for Workouts, Nutrition, Progress, and Profile. Preserved the foundation home content and system theme behavior.
@@ -16,7 +16,7 @@
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; `flutter test` passed (3 widget tests).
 - **Known limitations:** Destinations are presentation-only. There is no feature logic, data storage, or route/deep-link support.
 
-## Prompt 3 — Quality assurance and boilerplate finalization
+## Prompt 3 â€” Quality assurance and boilerplate finalization
 
 - **Date:** 2026-12-07
 - **Changes:** Reviewed the full app shell, theme, screens, shared components, tests, and project guidance. Made the home accent use the active theme color, removed duplicate debug error output, clarified app folder documentation, and added narrow-layout and tab-state retention coverage.
@@ -24,7 +24,7 @@
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 4 widget tests passed.
 - **Known limitations:** Navigation remains an in-memory presentation shell with no domain/data behavior or route/deep-link support.
 
-## Authentication Prompt 1 — Supabase foundation
+## Authentication Prompt 1 â€” Supabase foundation
 
 - **Date:** 2026-12-07
 - **Changes:** Added official `supabase_flutter` SDK integration, compile-time config validation, injectable initialization, safe setup errors, and an injected auth repository boundary. Added placeholder config and ignored local config workflow documentation.
@@ -32,7 +32,7 @@
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 14 widget/unit tests passed.
 - **Known limitations:** No real project credentials/connection or user-facing authentication flows are configured.
 
-## Authentication Prompt 2 — User registration
+## Authentication Prompt 2 â€” User registration
 
 - **Date:** 2026-12-07
 - **Changes:** Added a responsive sign-up route from Profile, client-side validation, password visibility controls, loading/success/failure and missing-config states, an injectable auth repository contract, Supabase signup metadata handling, and sanitized typed results.
@@ -40,10 +40,18 @@
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 33 widget/unit tests passed.
 - **Known limitations:** No live Supabase project was configured or contacted; other account flows and email callback/deep-link handling remain pending.
 
-## Authentication Prompt 3 — Login, logout, and sessions
+## Authentication Prompt 3 â€” Login, logout, and sessions
 
 - **Date:** 2026-12-07
 - **Changes:** Added a login entry screen, typed password sign-in/sign-out operations, centralized session restoration and auth-state subscription, an authenticated application gate, confirmation-gated sign-out in Profile, and working Login/Sign Up links. The five existing destinations remain in their original order.
 - **Files created/modified:** See `docs/reports/AUTH_PROMPT_03_LOGIN_SESSION_MANAGEMENT.md` for the complete inventory.
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 42 tests passed.
 - **Known limitations:** No live Supabase project credentials or requests were used. Password reset (Prompt 04) and redirect/deep-link configuration remain pending.
+
+## Authentication Prompt 4 â€” Password reset and account management
+
+- **Date:** 2026-12-07
+- **Changes:** Added a generic recovery email screen, recovery-event-gated password update screen, optional configured redirect URI, and Profile email/name display with metadata name editing. Preserved logout and deliberately kept account deletion unavailable pending a trusted backend.
+- **Files created/modified:** See `docs/reports/AUTH_PROMPT_04_PASSWORD_RESET_ACCOUNT_MANAGEMENT.md` for the complete inventory.
+- **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 54 tests passed.
+- **Known limitations:** No project credentials, recovery email, or live request was used. The developer must choose the callback URI, allowlist it in Supabase, and configure platform callback handling. Account deletion requires a trusted server-side operation.

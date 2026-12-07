@@ -14,6 +14,15 @@ typedef SupabasePasswordSignIn = Future<AuthResponse> Function({
   required String password,
 });
 typedef SupabaseSignOut = Future<void> Function();
+typedef SupabaseRecoveryRequest = Future<void> Function(
+  String email, {
+  required String redirectTo,
+});
+typedef SupabasePasswordUpdate = Future<void> Function(String password);
+typedef SupabaseReadUser = User? Function();
+typedef SupabaseMetadataUpdate = Future<void> Function(
+  Map<String, dynamic> data,
+);
 
 /// Supabase implementation of the app-owned authentication repository.
 class SupabaseAuthRepository implements AuthRepository {
@@ -22,17 +31,22 @@ class SupabaseAuthRepository implements AuthRepository {
       _signIn = _createSdkSignIn(client),
       _signOut = _createSdkSignOut(client),
       _restore = _createSdkRestore(client),
-      _authChanges = client.auth.onAuthStateChange.map(
-        (state) => state.session == null
-            ? AuthSessionStatus.unauthenticated
-            : AuthSessionStatus.authenticated,
-      );
+      _recoveryRequest = _createSdkRecoveryRequest(client),
+      _passwordUpdate = _createSdkPasswordUpdate(client),
+      _readUser = _createSdkReadUser(client),
+      _metadataUpdate = _createSdkMetadataUpdate(client) {
+    _authChanges = client.auth.onAuthStateChange.map(_mapAuthState);
+  }
 
   /// Injectable SDK boundary for deterministic repository tests.
   SupabaseAuthRepository.withSignUp(SupabaseSignUp signUp)
     : _signUp = signUp,
       _signIn = _unavailableSignIn,
       _signOut = _unavailableSignOut,
+      _recoveryRequest = _unavailableRecovery,
+      _passwordUpdate = _unavailablePasswordUpdate,
+      _readUser = _noCurrentUser,
+      _metadataUpdate = _unavailableMetadataUpdate,
       _restore = _unavailableRestore,
       _authChanges = const Stream.empty();
 
@@ -41,14 +55,28 @@ class SupabaseAuthRepository implements AuthRepository {
     required this._signIn,
     required this._signOut,
     required this._restore,
-    required this._authChanges,
-  });
+    required Stream<AuthSessionStatus> authChanges,
+    SupabaseRecoveryRequest? recoveryRequest,
+    SupabasePasswordUpdate? passwordUpdate,
+    SupabaseReadUser? readUser,
+    SupabaseMetadataUpdate? metadataUpdate,
+  }) : _recoveryRequest = recoveryRequest ?? _unavailableRecovery,
+       _passwordUpdate = passwordUpdate ?? _unavailablePasswordUpdate,
+       _readUser = readUser ?? _noCurrentUser,
+       _metadataUpdate = metadataUpdate ?? _unavailableMetadataUpdate {
+    _authChanges = authChanges.map(_rememberRecoveryStatus);
+  }
 
   final SupabaseSignUp _signUp;
   final SupabasePasswordSignIn _signIn;
   final SupabaseSignOut _signOut;
+  final SupabaseRecoveryRequest _recoveryRequest;
+  final SupabasePasswordUpdate _passwordUpdate;
+  final SupabaseReadUser _readUser;
+  final SupabaseMetadataUpdate _metadataUpdate;
   final Future<AuthSessionStatus> Function() _restore;
-  final Stream<AuthSessionStatus> _authChanges;
+  late final Stream<AuthSessionStatus> _authChanges;
+  bool _hasRecoverySession = false;
 
   static Future<AuthResponse> _unavailableSignIn({
     required String email,
@@ -56,12 +84,156 @@ class SupabaseAuthRepository implements AuthRepository {
   }) => throw StateError('No sign-in client was injected.');
   static Future<void> _unavailableSignOut() =>
       throw StateError('No sign-out client was injected.');
+  static Future<void> _unavailableRecovery(
+    String email, {
+    required String redirectTo,
+  }) => throw StateError('No recovery client was injected.');
+  static Future<void> _unavailablePasswordUpdate(String password) =>
+      throw StateError('No update client was injected.');
+  static User? _noCurrentUser() => null;
+  static Future<void> _unavailableMetadataUpdate(Map<String, dynamic> data) =>
+      throw StateError('No profile client was injected.');
   static Future<AuthSessionStatus> _unavailableRestore() async =>
       AuthSessionStatus.unavailable;
   @override
   Future<AuthSessionStatus> restoreSession() => _restore();
   @override
   Stream<AuthSessionStatus> get authStateChanges => _authChanges;
+
+  AuthSessionStatus _mapAuthState(AuthState state) {
+    if (state.event == AuthChangeEvent.passwordRecovery) {
+      _hasRecoverySession = state.session != null;
+      return _hasRecoverySession
+          ? AuthSessionStatus.passwordRecovery
+          : AuthSessionStatus.recoveryUnavailable;
+    }
+    if (state.event == AuthChangeEvent.signedOut) {
+      final wasRecoverySession = _hasRecoverySession;
+      _hasRecoverySession = false;
+      if (wasRecoverySession) return AuthSessionStatus.recoveryUnavailable;
+    }
+    if (state.event == AuthChangeEvent.signedIn ||
+        state.event == AuthChangeEvent.initialSession) {
+      _hasRecoverySession = false;
+    }
+    if (state.session == null) return AuthSessionStatus.unauthenticated;
+    return _hasRecoverySession
+        ? AuthSessionStatus.passwordRecovery
+        : AuthSessionStatus.authenticated;
+  }
+
+  AuthSessionStatus _rememberRecoveryStatus(AuthSessionStatus status) {
+    _hasRecoverySession = status == AuthSessionStatus.passwordRecovery;
+    return status;
+  }
+
+  @override
+  Future<AuthOperationResult> sendPasswordRecovery(
+    String email,
+    String redirectTo,
+  ) async {
+    final uri = Uri.tryParse(redirectTo.trim());
+    if (uri == null || !uri.hasScheme) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.recoveryRedirectUnavailable),
+      );
+    }
+    try {
+      await _recoveryRequest(email.trim(), redirectTo: redirectTo.trim());
+      return const AuthOperationSuccess();
+    } on AuthException catch (error) {
+      return AuthOperationFailed(_mapOperationalError(error));
+    } on Exception {
+      return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
+    }
+  }
+
+  @override
+  Future<AuthOperationResult> updatePassword(String password) async {
+    if (!_hasRecoverySession || _readUser() == null) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.recoverySessionUnavailable),
+      );
+    }
+    try {
+      await _passwordUpdate(password);
+      _hasRecoverySession = false;
+      return const AuthOperationSuccess();
+    } on AuthException catch (error) {
+      return AuthOperationFailed(_mapOperationalError(error));
+    } on Exception {
+      return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
+    }
+  }
+
+  @override
+  Future<AuthAccountResult> getAccountProfile() async {
+    try {
+      final user = _readUser();
+      if (user == null) {
+        return const AuthAccountFailed(
+          AuthFailure(AuthFailureKind.accountUnavailable),
+        );
+      }
+      final rawName = user.userMetadata?['full_name'];
+      final fullName = rawName is String && rawName.trim().isNotEmpty
+          ? rawName.trim()
+          : null;
+      return AuthAccountLoaded(
+        AuthAccountProfile(email: user.email, fullName: fullName),
+      );
+    } on AuthException catch (error) {
+      return AuthAccountFailed(_mapAccountError(error));
+    } on Exception {
+      return const AuthAccountFailed(
+        AuthFailure(AuthFailureKind.accountUnavailable),
+      );
+    }
+  }
+
+  @override
+  Future<AuthOperationResult> updateDisplayName(String fullName) async {
+    if (_readUser() == null) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.accountUnavailable),
+      );
+    }
+    try {
+      await _metadataUpdate({'full_name': fullName.trim()});
+      return const AuthOperationSuccess();
+    } on AuthException catch (error) {
+      return AuthOperationFailed(_mapAccountError(error));
+    } on Exception {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.accountUnavailable),
+      );
+    }
+  }
+
+  AuthFailure _mapOperationalError(AuthException error) {
+    if (error is AuthRetryableFetchException ||
+        error.code == 'request_timeout') {
+      return const AuthFailure(AuthFailureKind.connectionUnavailable);
+    }
+    if (error is AuthWeakPasswordException || error.code == 'weak_password') {
+      return const AuthFailure(AuthFailureKind.weakPassword);
+    }
+    if (error.code == 'over_email_send_rate_limit' ||
+        error.code == 'over_request_rate_limit') {
+      return const AuthFailure(AuthFailureKind.rateLimited);
+    }
+    if (error is AuthSessionMissingException) {
+      return const AuthFailure(AuthFailureKind.recoverySessionUnavailable);
+    }
+    return const AuthFailure(AuthFailureKind.unexpected);
+  }
+
+  AuthFailure _mapAccountError(AuthException error) {
+    final failure = _mapOperationalError(error);
+    return failure.kind == AuthFailureKind.recoverySessionUnavailable
+        ? const AuthFailure(AuthFailureKind.accountUnavailable)
+        : failure;
+  }
 
   @override
   Future<AuthOperationResult> signInWithPassword(
@@ -122,6 +294,27 @@ class SupabaseAuthRepository implements AuthRepository {
   static SupabasePasswordSignIn _createSdkSignIn(SupabaseClient client) =>
       ({required email, required password}) =>
           client.auth.signInWithPassword(email: email, password: password);
+
+  static SupabaseRecoveryRequest _createSdkRecoveryRequest(
+    SupabaseClient client,
+  ) =>
+      (String email, {required String redirectTo}) =>
+          client.auth.resetPasswordForEmail(email, redirectTo: redirectTo);
+
+  static SupabasePasswordUpdate _createSdkPasswordUpdate(
+    SupabaseClient client,
+  ) => (password) async {
+    await client.auth.updateUser(UserAttributes(password: password));
+  };
+
+  static SupabaseReadUser _createSdkReadUser(SupabaseClient client) =>
+      () => client.auth.currentUser;
+
+  static SupabaseMetadataUpdate _createSdkMetadataUpdate(
+    SupabaseClient client,
+  ) => (data) async {
+    await client.auth.updateUser(UserAttributes(data: data));
+  };
 
   static SupabaseSignOut _createSdkSignOut(SupabaseClient client) => () async {
     await client.auth.signOut();

@@ -58,6 +58,37 @@ void main() {
     controller.dispose();
     await events.close();
   });
+
+  test(
+    'recovery event gates password update and stale links are rejected',
+    () async {
+      final events = StreamController<AuthSessionStatus>.broadcast();
+      final controller = AuthSessionController(
+        _Repo(events.stream, AuthSessionStatus.unauthenticated),
+      );
+      await controller.start();
+      final invalid = await controller.updatePassword('Strongpass1');
+      expect(
+        (invalid as AuthOperationFailed).failure.kind,
+        AuthFailureKind.recoverySessionUnavailable,
+      );
+      events.add(AuthSessionStatus.recoveryUnavailable);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.status, AuthSessionStatus.recoveryUnavailable);
+      controller.returnToLogin();
+      expect(controller.status, AuthSessionStatus.unauthenticated);
+      events.add(AuthSessionStatus.passwordRecovery);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.status, AuthSessionStatus.passwordRecovery);
+      expect(
+        await controller.updatePassword('Strongpass1'),
+        isA<AuthOperationSuccess>(),
+      );
+      expect(controller.status, AuthSessionStatus.authenticated);
+      controller.dispose();
+      await events.close();
+    },
+  );
 }
 
 class _Repo implements AuthRepository {
@@ -80,6 +111,20 @@ class _Repo implements AuthRepository {
   @override
   Future<RegistrationResult> register(RegistrationRequest request) async =>
       const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired);
+  @override
+  Future<AuthOperationResult> sendPasswordRecovery(
+    String email,
+    String redirectTo,
+  ) async => const AuthOperationSuccess();
+  @override
+  Future<AuthOperationResult> updatePassword(String password) async =>
+      const AuthOperationSuccess();
+  @override
+  Future<AuthAccountResult> getAccountProfile() async =>
+      const AuthAccountLoaded(AuthAccountProfile(email: null, fullName: null));
+  @override
+  Future<AuthOperationResult> updateDisplayName(String fullName) async =>
+      const AuthOperationSuccess();
 }
 
 extension on AuthSessionController {

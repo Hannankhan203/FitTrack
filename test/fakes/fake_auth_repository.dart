@@ -9,11 +9,22 @@ class FakeAuthRepository implements AuthRepository {
     this.initialStatus = AuthSessionStatus.unauthenticated,
     this.loginResult = const AuthOperationSuccess(),
     this.logoutResult = const AuthOperationSuccess(),
+    this.accountProfile = const AuthAccountProfile(
+      email: 'alex@example.com',
+      fullName: 'Alex Morgan',
+    ),
+    this.recoveryResult = const AuthOperationSuccess(),
+    this.passwordResult = const AuthOperationSuccess(),
+    this.profileUpdateResult = const AuthOperationSuccess(),
   });
   final AuthSessionStatus initialStatus;
   AuthOperationResult loginResult, logoutResult;
+  AuthAccountProfile accountProfile;
+  final AuthOperationResult recoveryResult, passwordResult, profileUpdateResult;
   final changes = StreamController<AuthSessionStatus>.broadcast();
   int loginCalls = 0, logoutCalls = 0, registrationCalls = 0;
+  int recoveryCalls = 0, passwordUpdateCalls = 0, profileUpdateCalls = 0;
+  String? recoveryEmail, recoveryRedirect, updatedPassword, updatedName;
   RegistrationRequest? lastRegistration;
   @override
   Stream<AuthSessionStatus> get authStateChanges => changes.stream;
@@ -47,5 +58,39 @@ class FakeAuthRepository implements AuthRepository {
     return const RegistrationSuccess(
       RegistrationStatus.emailConfirmationRequired,
     );
+  }
+
+  @override
+  Future<AuthOperationResult> sendPasswordRecovery(
+    String email,
+    String redirectTo,
+  ) async {
+    recoveryCalls++;
+    recoveryEmail = email;
+    recoveryRedirect = redirectTo;
+    return recoveryResult;
+  }
+
+  @override
+  Future<AuthOperationResult> updatePassword(String password) async {
+    passwordUpdateCalls++;
+    updatedPassword = password;
+    return passwordResult;
+  }
+
+  @override
+  Future<AuthAccountResult> getAccountProfile() async =>
+      AuthAccountLoaded(accountProfile);
+  @override
+  Future<AuthOperationResult> updateDisplayName(String fullName) async {
+    profileUpdateCalls++;
+    updatedName = fullName;
+    if (profileUpdateResult is AuthOperationSuccess) {
+      accountProfile = AuthAccountProfile(
+        email: accountProfile.email,
+        fullName: fullName,
+      );
+    }
+    return profileUpdateResult;
   }
 }

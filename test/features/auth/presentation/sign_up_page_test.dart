@@ -320,6 +320,20 @@ class FakeAuthRepository implements AuthRepository {
   ) async => const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
   @override
   Future<AuthOperationResult> signOut() async => const AuthOperationSuccess();
+  @override
+  Future<AuthOperationResult> sendPasswordRecovery(
+    String email,
+    String redirectTo,
+  ) async => const AuthOperationSuccess();
+  @override
+  Future<AuthOperationResult> updatePassword(String password) async =>
+      const AuthOperationSuccess();
+  @override
+  Future<AuthAccountResult> getAccountProfile() async =>
+      const AuthAccountLoaded(AuthAccountProfile(email: null, fullName: null));
+  @override
+  Future<AuthOperationResult> updateDisplayName(String fullName) async =>
+      const AuthOperationSuccess();
 
   @override
   Future<RegistrationResult> register(RegistrationRequest request) {

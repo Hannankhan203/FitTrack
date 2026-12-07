@@ -18,6 +18,29 @@ void main() {
     expect(configured.toString(), isNot(contains(configured.publishableKey)));
   });
 
+  test(
+    'accepts a configured absolute auth redirect URI but rejects placeholders',
+    () {
+      const good = SupabaseConfig(
+        url: 'https://fittrack.supabase.co',
+        publishableKey: 'sb_publishable_test',
+        authRedirectUri: 'https://fittrack.example/auth/callback',
+      );
+      expect(good.validationIssues, isEmpty);
+      const placeholder = SupabaseConfig(
+        url: 'https://fittrack.supabase.co',
+        publishableKey: 'sb_publishable_test',
+        authRedirectUri: 'myapp://YOUR_CALLBACK',
+      );
+      expect(
+        placeholder.validationIssues,
+        contains(
+          'SUPABASE_AUTH_REDIRECT_URI must be a configured absolute redirect URI.',
+        ),
+      );
+    },
+  );
+
   test('accepts a hosted project URL and publishable key', () {
     const config = SupabaseConfig(
       url: 'https://fittrack-example.supabase.co',

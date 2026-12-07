@@ -12,9 +12,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   AppErrorHandler.install();
 
-  final startup = await const SupabaseInitializer().initialize(
-    SupabaseConfig.fromEnvironment(),
-  );
+  final config = SupabaseConfig.fromEnvironment();
+  final startup = await const SupabaseInitializer().initialize(config);
   final authRepository = switch (startup) {
     SupabaseInitializationSuccess(:final client) => SupabaseAuthRepository(
       client,
@@ -24,7 +23,12 @@ Future<void> main() async {
     ),
   };
 
-  runApp(FitTrackApp(authRepository: authRepository));
+  runApp(
+    FitTrackApp(
+      authRepository: authRepository,
+      recoveryRedirectUri: config.authRedirectUri,
+    ),
+  );
 }
 
 SupabaseAuthRepository? _reportUnavailable(Exception error) {

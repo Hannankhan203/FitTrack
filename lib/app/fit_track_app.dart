@@ -6,13 +6,20 @@ import '../features/auth/domain/auth_session.dart';
 import '../features/auth/domain/auth_session_controller.dart';
 import '../features/auth/presentation/auth_repository_scope.dart';
 import '../features/auth/presentation/login_page.dart';
+import '../features/auth/presentation/password_update_page.dart';
 import 'app_config.dart';
 import 'presentation/app_shell.dart';
 
 class FitTrackApp extends StatefulWidget {
-  const FitTrackApp({this.authRepository, this.sessionController, super.key});
+  const FitTrackApp({
+    this.authRepository,
+    this.sessionController,
+    this.recoveryRedirectUri,
+    super.key,
+  });
   final AuthRepository? authRepository;
   final AuthSessionController? sessionController;
+  final String? recoveryRedirectUri;
   @override
   State<FitTrackApp> createState() => _FitTrackAppState();
 }
@@ -37,6 +44,7 @@ class _FitTrackAppState extends State<FitTrackApp> {
   Widget build(BuildContext context) => AuthRepositoryScope(
     repository: widget.authRepository,
     sessionController: _controller,
+    recoveryRedirectUri: widget.recoveryRedirectUri,
     child: MaterialApp(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
@@ -60,6 +68,9 @@ class _AuthGate extends StatelessWidget {
           body: Center(child: CircularProgressIndicator()),
         ),
         AuthSessionStatus.authenticated => const AppShell(),
+        AuthSessionStatus.passwordRecovery => const PasswordUpdatePage(),
+        AuthSessionStatus.recoveryUnavailable =>
+          const PasswordRecoveryUnavailablePage(),
         AuthSessionStatus.unauthenticated ||
         AuthSessionStatus.unavailable => const LoginPage(),
       },

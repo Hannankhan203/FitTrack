@@ -1,0 +1,299 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/forgot_password_page.dart';
+import 'package:fittrack/features/auth/presentation/password_update_page.dart';
+import 'package:fittrack/features/profile/presentation/profile_page.dart';
+
+import '../../../fakes/fake_auth_repository.dart';
+
+void main() {
+  testWidgets(
+    'recovery validates email, normalizes it, and keeps success generic',
+    (tester) async {
+      final repo = FakeAuthRepository();
+      await _pump(
+        tester,
+        repo,
+        redirectUri: 'com.fittrack.testing:/auth-callback',
+      );
+      await tester.ensureVisible(find.text('Forgot password?'));
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ForgotPasswordPage), findsOneWidget);
+      await tester.tap(find.byKey(const Key('send_reset_link')));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter your email address.'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('recovery_email')),
+        'not-an-email',
+      );
+      await tester.tap(find.byKey(const Key('send_reset_link')));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid email address.'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('recovery_email')),
+        '  Alex@Example.com  ',
+      );
+      await tester.tap(find.byKey(const Key('send_reset_link')));
+      await tester.pumpAndSettle();
+      expect(repo.recoveryCalls, 1);
+      expect(repo.recoveryEmail, 'Alex@Example.com');
+      expect(repo.recoveryRedirect, 'com.fittrack.testing:/auth-callback');
+      expect(find.textContaining('If the address is eligible'), findsOneWidget);
+      expect(find.textContaining('Alex@Example.com'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'recovery without configured redirect explains unavailable configuration',
+    (tester) async {
+      final repo = FakeAuthRepository();
+      await _pump(tester, repo);
+      await tester.ensureVisible(find.text('Forgot password?'));
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('recovery_email')),
+        'alex@example.com',
+      );
+      await tester.tap(find.byKey(const Key('send_reset_link')));
+      await tester.pumpAndSettle();
+      expect(repo.recoveryCalls, 0);
+      expect(
+        find.textContaining('Password recovery is not configured yet'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('password update validates rules, confirmation, and visibility', (
+    tester,
+  ) async {
+    final repo = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.passwordRecovery,
+    );
+    await _pump(tester, repo);
+    expect(find.byType(PasswordUpdatePage), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update_password')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a new password.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('new_password')), 'short');
+    await tester.enterText(
+      find.byKey(const Key('confirm_new_password')),
+      'no-match',
+    );
+    await tester.tap(find.byKey(const Key('update_password')));
+    await tester.pumpAndSettle();
+    expect(find.text('Use at least 8 characters.'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('new_password')),
+      'Strongpass1',
+    );
+    await tester.enterText(
+      find.byKey(const Key('confirm_new_password')),
+      'Strongpass2',
+    );
+    await tester.tap(find.byKey(const Key('update_password')));
+    await tester.pumpAndSettle();
+    expect(find.text('Passwords do not match.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show password').first);
+    await tester.pump();
+    expect(_isObscured(tester, 'new_password'), isFalse);
+    expect(_isObscured(tester, 'confirm_new_password'), isTrue);
+  });
+
+  testWidgets(
+    'password update requires recovery state and successful operation',
+    (tester) async {
+      final repo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.passwordRecovery,
+      );
+      await _pump(tester, repo);
+      await tester.enterText(
+        find.byKey(const Key('new_password')),
+        'Strongpass1',
+      );
+      await tester.enterText(
+        find.byKey(const Key('confirm_new_password')),
+        'Strongpass1',
+      );
+      await tester.tap(find.byKey(const Key('update_password')));
+      await tester.pumpAndSettle();
+      expect(repo.passwordUpdateCalls, 1);
+      expect(repo.updatedPassword, 'Strongpass1');
+      expect(find.byType(NavigationBar), findsOneWidget);
+
+      final failedUpdate = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.passwordRecovery,
+        passwordResult: const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.weakPassword),
+        ),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pump(tester, failedUpdate);
+      await tester.enterText(
+        find.byKey(const Key('new_password')),
+        'Strongpass1',
+      );
+      await tester.enterText(
+        find.byKey(const Key('confirm_new_password')),
+        'Strongpass1',
+      );
+      await tester.tap(find.byKey(const Key('update_password')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PasswordUpdatePage), findsOneWidget);
+      expect(
+        find.text('Choose a stronger password and try again.'),
+        findsOneWidget,
+      );
+      expect(find.byType(NavigationBar), findsNothing);
+
+      final expired = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.recoveryUnavailable,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pump(tester, expired);
+      expect(find.byType(PasswordRecoveryUnavailablePage), findsOneWidget);
+      expect(find.textContaining('invalid or has expired'), findsOneWidget);
+      expect(expired.passwordUpdateCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'profile shows and updates metadata safely without deletion affordance',
+    (tester) async {
+      final repo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      await _pump(tester, repo);
+      await tester.tap(find.text('Profile').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(find.text('Email: alex@example.com'), findsOneWidget);
+      expect(find.text('Alex Morgan'), findsOneWidget);
+      expect(find.text('Delete account'), findsNothing);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        '  Alex M.  ',
+      );
+      await tester.tap(find.byKey(const Key('profile_save_name')));
+      await tester.pumpAndSettle();
+      expect(repo.updatedName, 'Alex M.');
+      expect(find.text('Display name saved.'), findsOneWidget);
+      expect(find.byKey(const Key('profile_sign_out')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'account profile update failure stays on Profile with a safe message',
+    (tester) async {
+      final repo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        profileUpdateResult: const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.accountUnavailable),
+        ),
+      );
+      await _pump(tester, repo);
+      await tester.tap(find.text('Profile').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Alex M.',
+      );
+      await tester.tap(find.byKey(const Key('profile_save_name')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'We could not load or update your account right now. Please try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(NavigationBar), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'missing profile metadata stays blank and is clearly unavailable',
+    (tester) async {
+      final repo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        accountProfile: const AuthAccountProfile(email: null, fullName: null),
+      );
+      await _pump(tester, repo);
+      await tester.tap(find.text('Profile').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Email address unavailable.'), findsOneWidget);
+      expect(find.text('Alex Morgan'), findsNothing);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('profile_display_name')),
+            )
+            .controller!
+            .text,
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'reset and recovery screens support both themes and narrow view',
+    (tester) async {
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey(theme.brightness),
+            theme: theme,
+            home: const ForgotPasswordPage(),
+          ),
+        );
+        expect(
+          Theme.of(tester.element(find.byType(ForgotPasswordPage))).brightness,
+          theme.brightness,
+        );
+        await tester.pumpAndSettle();
+      }
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.dark, home: const PasswordUpdatePage()),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  FakeAuthRepository repo, {
+  String? redirectUri,
+}) async {
+  final controller = AuthSessionController(repo);
+  addTearDown(() {
+    controller.dispose();
+    repo.changes.close();
+  });
+  await tester.pumpWidget(
+    FitTrackApp(
+      authRepository: repo,
+      sessionController: controller,
+      recoveryRedirectUri: redirectUri,
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+bool _isObscured(WidgetTester tester, String key) => tester
+    .widget<EditableText>(
+      find.descendant(
+        of: find.byKey(Key(key)),
+        matching: find.byType(EditableText),
+      ),
+    )
+    .obscureText;

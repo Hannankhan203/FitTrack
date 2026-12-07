@@ -6,6 +6,7 @@ import '../../../shared/widgets/section_header.dart';
 import '../domain/auth_session.dart';
 import 'auth_repository_scope.dart';
 import 'sign_up_page.dart';
+import 'forgot_password_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -193,8 +194,12 @@ class _LoginPageState extends State<LoginPage> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
-                      onPressed: null,
-                      child: Text('Forgot password? (coming in Prompt 04)'),
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ForgotPasswordPage(),
+                        ),
+                      ),
+                      child: const Text('Forgot password?'),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),

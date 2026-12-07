@@ -16,7 +16,7 @@ Use emerald as the primary brand color, supported by teal and neutral surfaces. 
 
 ## Current integration foundation
 
-The app accepts a Supabase project URL and publishable key through Dart compile-time defines, validates the values, and initializes the official Flutter client when valid. Email/password registration, login, logout, session restoration, and an authentication gate are implemented through an injected repository boundary. Password reset and email-link callback/deep-link handling are deferred; no project credentials have been configured or used.
+The app accepts a Supabase project URL and publishable key through Dart compile-time defines, validates the values, and initializes the official Flutter client when valid. Email/password registration, login, logout, session restoration, password recovery/update, and editable display-name metadata are implemented through an injected repository boundary. The recovery redirect URI is an optional compile-time setting that must be chosen and allowlisted before recovery requests work. No project credentials have been configured or used; account deletion is deferred to a trusted backend.
 
 ## Extensibility
 

@@ -8,12 +8,14 @@ class AuthRepositoryScope extends InheritedWidget {
   const AuthRepositoryScope({
     required this.repository,
     required this.sessionController,
+    this.recoveryRedirectUri,
     required super.child,
     super.key,
   });
 
   final AuthRepository? repository;
   final AuthSessionController sessionController;
+  final String? recoveryRedirectUri;
 
   static AuthRepository? maybeOf(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<AuthRepositoryScope>()
@@ -25,5 +27,6 @@ class AuthRepositoryScope extends InheritedWidget {
   @override
   bool updateShouldNotify(AuthRepositoryScope oldWidget) =>
       !identical(repository, oldWidget.repository) ||
-      !identical(sessionController, oldWidget.sessionController);
+      !identical(sessionController, oldWidget.sessionController) ||
+      recoveryRedirectUri != oldWidget.recoveryRedirectUri;
 }

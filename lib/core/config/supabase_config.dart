@@ -3,15 +3,23 @@
 /// Values are supplied with `--dart-define-from-file`; no credential is
 /// stored in the application source.
 class SupabaseConfig {
-  const SupabaseConfig({required this.url, required this.publishableKey});
+  const SupabaseConfig({
+    required this.url,
+    required this.publishableKey,
+    this.authRedirectUri = '',
+  });
 
   factory SupabaseConfig.fromEnvironment() => const SupabaseConfig(
     url: String.fromEnvironment('SUPABASE_URL'),
     publishableKey: String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
+    authRedirectUri: String.fromEnvironment('SUPABASE_AUTH_REDIRECT_URI'),
   );
 
   final String url;
   final String publishableKey;
+
+  /// Optional application callback URI; set only after choosing a real app link.
+  final String authRedirectUri;
 
   /// Returns safe field names explaining which values need attention.
   List<String> get validationIssues {
@@ -36,6 +44,16 @@ class SupabaseConfig {
       issues.add(
         'SUPABASE_PUBLISHABLE_KEY must use the sb_publishable_ key format.',
       );
+    }
+    if (authRedirectUri.trim().isNotEmpty) {
+      final redirect = Uri.tryParse(authRedirectUri.trim());
+      if (redirect == null ||
+          !redirect.hasScheme ||
+          _isPlaceholder(authRedirectUri)) {
+        issues.add(
+          'SUPABASE_AUTH_REDIRECT_URI must be a configured absolute redirect URI.',
+        );
+      }
     }
     return List.unmodifiable(issues);
   }

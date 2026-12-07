@@ -4,6 +4,8 @@ enum AuthSessionStatus {
   authenticated,
   unauthenticated,
   unavailable,
+  passwordRecovery,
+  recoveryUnavailable,
 }
 
 enum AuthFailureKind {
@@ -11,6 +13,10 @@ enum AuthFailureKind {
   connectionUnavailable,
   rateLimited,
   unexpected,
+  recoveryRedirectUnavailable,
+  recoverySessionUnavailable,
+  accountUnavailable,
+  weakPassword,
 }
 
 class AuthFailure {
@@ -23,6 +29,11 @@ class AuthFailure {
     AuthFailureKind.rateLimited =>
       'Too many attempts were made. Please wait a little and try again.',
     AuthFailureKind.unexpected => 'Something went wrong. Please try again.',
+    AuthFailureKind.recoveryRedirectUnavailable => 'Password recovery is not configured yet. Please contact support or try again later.',
+    AuthFailureKind.recoverySessionUnavailable => 'This password reset link is invalid or has expired. Request a new link and try again.',
+    AuthFailureKind.accountUnavailable =>
+      'We could not load or update your account right now. Please try again.',
+    AuthFailureKind.weakPassword => 'Choose a stronger password and try again.',
   };
 }
 
@@ -36,5 +47,25 @@ class AuthOperationSuccess extends AuthOperationResult {
 
 class AuthOperationFailed extends AuthOperationResult {
   const AuthOperationFailed(this.failure);
+  final AuthFailure failure;
+}
+
+class AuthAccountProfile {
+  const AuthAccountProfile({required this.email, required this.fullName});
+  final String? email;
+  final String? fullName;
+}
+
+sealed class AuthAccountResult {
+  const AuthAccountResult();
+}
+
+class AuthAccountLoaded extends AuthAccountResult {
+  const AuthAccountLoaded(this.profile);
+  final AuthAccountProfile profile;
+}
+
+class AuthAccountFailed extends AuthAccountResult {
+  const AuthAccountFailed(this.failure);
   final AuthFailure failure;
 }
