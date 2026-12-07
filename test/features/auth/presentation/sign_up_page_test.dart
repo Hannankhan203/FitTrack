@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -9,6 +10,7 @@ import 'package:fittrack/features/auth/domain/auth_repository.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/domain/registration.dart';
+import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
 
@@ -207,7 +209,7 @@ void main() {
 
       expect(
         find.text(
-          'Registration is not connected yet. A Supabase connection will be configured later.',
+          'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
         ),
         findsOneWidget,
       );
@@ -258,6 +260,44 @@ void main() {
     expect(find.byKey(_submitKey), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('signup remains usable when the form has only 102 pixels', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(150, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _pumpSignUp(tester, null);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byKey(_submitKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_nameKey), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'configured Supabase repository handles signup without redirect',
+    (tester) async {
+      var signUpCalled = false;
+      final repository = SupabaseAuthRepository.withSignUp(({
+        required email,
+        required password,
+        data,
+      }) async {
+        signUpCalled = true;
+        return AuthResponse();
+      });
+      await _pumpSignUp(tester, repository);
+      await _fillForm(tester, email: 'alex@example.com');
+      await _submit(tester);
+      await tester.pumpAndSettle();
+
+      expect(signUpCalled, isTrue);
+      expect(find.text('Check your email'), findsOneWidget);
+    },
+  );
 }
 
 Future<void> _pumpSignUp(

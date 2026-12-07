@@ -1,5 +1,5 @@
 {
-  "SUPABASE_URL": "https://YOUR_PROJECT_REF.supabase.co",
-  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_REPLACE_WITH_YOUR_KEY",
+  "SUPABASE_URL": "https://ugbvuvjrzxqyjvyrhcxr.supabase.co/rest/v1/",
+  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_KLhiGOr1jBTLy3_pe7Gt5g_L8W-zXot",
   "SUPABASE_AUTH_REDIRECT_URI": ""
 }

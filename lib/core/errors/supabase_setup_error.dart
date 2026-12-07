@@ -1,6 +1,10 @@
 /// Safe categories for failures while preparing the Supabase client.
 enum SupabaseSetupErrorKind {
-  missingConfiguration,
+  missingUrl,
+  invalidUrl,
+  missingPublishableKey,
+  invalidPublishableKey,
+  invalidAuthRedirect,
   invalidConfiguration,
   initializationFailed,
 }
@@ -13,7 +17,7 @@ class SupabaseSetupError implements Exception {
   final String message;
 
   @override
-  String toString() => message;
+  String toString() => 'Supabase setup ${kind.name}: $message';
 }
 
 /// Authentication error categories for future auth repository operations.

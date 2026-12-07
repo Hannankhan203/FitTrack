@@ -48,7 +48,7 @@ class _SignUpPageState extends State<SignUpPage> {
     final repository = AuthRepositoryScope.maybeOf(context);
     if (repository == null) {
       setState(() {
-        _message = 'Registration is not connected yet. A Supabase connection will be configured later.';
+        _message = 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.';
         _isSuccess = false;
       });
       return;
@@ -148,7 +148,9 @@ class _SignUpPageState extends State<SignUpPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: AppSpacing.md,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Container(
                         width: 48,
@@ -162,7 +164,6 @@ class _SignUpPageState extends State<SignUpPage> {
                           color: colors.onPrimaryContainer,
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.md),
                       Text('FitTrack', style: theme.textTheme.titleLarge),
                     ],
                   ),

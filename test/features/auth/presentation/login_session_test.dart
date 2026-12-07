@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/login_page.dart';
@@ -40,6 +42,51 @@ void main() {
     expect(repo.loginCalls, 1);
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
+  });
+
+  testWidgets('configured Supabase repository handles login without redirect', (
+    tester,
+  ) async {
+    var signInCalled = false;
+    const user = User(
+      id: 'test-user',
+      appMetadata: {},
+      userMetadata: {},
+      aud: 'authenticated',
+      createdAt: '2026-12-07T00:00:00Z',
+    );
+    final session = Session(
+      accessToken: 'test_access_token',
+      tokenType: 'bearer',
+      user: user,
+    );
+    final repository = SupabaseAuthRepository.withOperations(
+      signUp: ({required email, required password, data}) async =>
+          AuthResponse(),
+      signIn: ({required email, required password}) async {
+        signInCalled = true;
+        return AuthResponse(session: session, user: user);
+      },
+      signOut: () async {},
+      restore: () async => AuthSessionStatus.unauthenticated,
+      authChanges: const Stream.empty(),
+    );
+    final controller = AuthSessionController(repository);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      FitTrackApp(authRepository: repository, sessionController: controller),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('login_email')),
+      'alex@example.com',
+    );
+    await tester.enterText(find.byKey(const Key('login_password')), 'secret');
+    await tester.tap(find.byKey(const Key('login_submit')));
+    await tester.pumpAndSettle();
+
+    expect(signInCalled, isTrue);
+    expect(find.byType(NavigationBar), findsOneWidget);
   });
 
   testWidgets(

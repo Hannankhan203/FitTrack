@@ -63,3 +63,19 @@
 - **Files created/modified:** See `docs/reports/AUTH_PROMPT_05_AUTHENTICATION_QA.md` for the complete inventory.
 - **Verification:** `flutter pub get` completed; `dart format lib test` completed; `flutter analyze` reported no issues; all 56 tests passed; `git diff --check` passed. Android debug build was blocked because the local SDK lacks NDK `28.2.13676358`.
 - **Known limitations:** No live Supabase credentials, requests, or emails were used. Real callback and project configuration still need setup and manual verification; account deletion remains deferred to a trusted backend.
+
+## Supabase connection activation and authentication UI fix
+
+- **Date:** 2026-12-07
+- **Changes:** Traced the auth-unavailable state to the local placeholder key being rejected before SDK initialization; made app repository selection explicit/testable; enforced project-root URLs; replaced stale unavailable messages; made authentication branding headers wrap on narrow layouts.
+- **Files created/modified:** See `docs/reports/SUPABASE_CONNECTION_ACTIVATION_FIX.md` for the complete inventory.
+- **Verification:** `flutter pub get` completed; `dart format lib test` completed; `flutter analyze` reported no issues; all 63 tests passed. Live connectivity was not attempted because the local key is a placeholder.
+- **Known limitations:** Update the ignored local key before running against the project. A real recovery callback and allowlist remain necessary only for recovery flows.
+
+## Supabase authentication unavailable diagnosis
+
+- **Date:** 2026-12-07
+- **Changes:** Confirmed the ignored local JSON loads through the expected compile-time names and found its publishable-key placeholder fails validation before SDK initialization. Added precise sanitized startup categories and updated authentication copy to explicitly name Supabase.
+- **Files created/modified:** See `docs/reports/SUPABASE_AUTH_UNAVAILABLE_DIAGNOSIS.md` for the full inventory and trace.
+- **Verification:** `flutter pub get`, `dart format lib test`, and `flutter analyze` completed; all 63 default tests passed; the configured-file compile-time test passed without making a network request.
+- **Known limitations:** Replace the local placeholder key, then test actual Supabase connectivity separately. No dashboard settings, accounts, or emails were changed.

@@ -87,7 +87,12 @@ class SupabaseConfig {
 
   static bool _isSupportedProjectUrl(String value) {
     final uri = Uri.tryParse(value.trim());
-    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+    if (uri == null ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        (uri.path.isNotEmpty && uri.path != '/') ||
+        uri.hasQuery ||
+        uri.hasFragment) {
       return false;
     }
     if (uri.scheme == 'https') return true;

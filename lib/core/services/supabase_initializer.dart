@@ -32,16 +32,7 @@ class SupabaseInitializer {
     SupabaseClientFactory? clientFactory,
   }) async {
     if (!config.isValid) {
-      final hasMissingValue =
-          config.url.trim().isEmpty || config.publishableKey.trim().isEmpty;
-      return SupabaseInitializationUnavailable(
-        SupabaseSetupError(
-          hasMissingValue
-              ? SupabaseSetupErrorKind.missingConfiguration
-              : SupabaseSetupErrorKind.invalidConfiguration,
-          config.validationIssues.join(' '),
-        ),
-      );
+      return SupabaseInitializationUnavailable(_configurationError(config));
     }
 
     try {
@@ -55,6 +46,29 @@ class SupabaseInitializer {
         ),
       );
     }
+  }
+
+  SupabaseSetupError _configurationError(SupabaseConfig config) {
+    final issues = config.validationIssues;
+    final kind = switch (true) {
+      _ when config.url.trim().isEmpty => SupabaseSetupErrorKind.missingUrl,
+      _ when issues.any((issue) => issue.startsWith('SUPABASE_URL')) =>
+        SupabaseSetupErrorKind.invalidUrl,
+      _ when config.publishableKey.trim().isEmpty =>
+        SupabaseSetupErrorKind.missingPublishableKey,
+      _
+          when issues.any(
+            (issue) => issue.startsWith('SUPABASE_PUBLISHABLE_KEY'),
+          ) =>
+        SupabaseSetupErrorKind.invalidPublishableKey,
+      _
+          when issues.any(
+            (issue) => issue.startsWith('SUPABASE_AUTH_REDIRECT_URI'),
+          ) =>
+        SupabaseSetupErrorKind.invalidAuthRedirect,
+      _ => SupabaseSetupErrorKind.invalidConfiguration,
+    };
+    return SupabaseSetupError(kind, issues.join(' '));
   }
 
   Future<SupabaseClient> _initializeWithSupabase(SupabaseConfig config) async {

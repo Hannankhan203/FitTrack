@@ -85,7 +85,9 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: AppSpacing.md,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Container(
                         width: 48,
@@ -99,7 +101,6 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
                           color: colors.onPrimaryContainer,
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.md),
                       Text(
                         'FitTrack',
                         style: Theme.of(context).textTheme.titleLarge,

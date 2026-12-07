@@ -54,6 +54,20 @@ void main() {
     expect(config.toString(), isNot(contains(config.publishableKey)));
   });
 
+  test('requires the project root URL rather than a REST endpoint path', () {
+    for (final url in [
+      'https://fittrack-example.supabase.co/rest/v1/',
+      'https://fittrack-example.supabase.co/?apikey=example',
+    ]) {
+      final config = SupabaseConfig(
+        url: url,
+        publishableKey: _validPublishableKey,
+      );
+      expect(config.isValid, isFalse, reason: url);
+      expect(config.validationIssues.single, contains('SUPABASE_URL'));
+    }
+  });
+
   test('accepts localhost HTTP for a local Supabase stack', () {
     const config = SupabaseConfig(
       url: 'http://127.0.0.1:54321',

@@ -20,10 +20,10 @@ FitTrack is a Flutter application for personal fitness, workout, and nutrition t
    flutter run --dart-define-from-file=config/supabase.local.json
    ```
 
-`config/supabase.local.json` is ignored by Git. The example file contains placeholders only. Compile-time defines are included in the client build, so use only Supabase's publishable key and protect database access with Row Level Security policies.
+`config/supabase.local.json` is ignored by Git. Keep project-specific settings in that local file and leave the example file as a placeholder template. Compile-time defines are included in the client build, so use only Supabase's publishable key and protect database access with Row Level Security policies.
 
 Password recovery will not send a request until `SUPABASE_AUTH_REDIRECT_URI` is configured. Recovery email feedback is generic so the interface does not disclose whether the email belongs to an account. Account deletion is deferred until a trusted server-side operation (for example, a Supabase Edge Function) is available; never put a service-role key in the Flutter client.
 
-The configuration validator checks the modern `sb_publishable_` key form and rejects secret/service-role keys. Without valid defines, FitTrack still starts and prints a safe configuration diagnostic in debug mode. With valid configuration, the SDK initializes and the auth gate restores session state before exposing the shell. A real project connection has not yet been verified.
+The configuration validator checks the modern `sb_publishable_` key form, requires the project root URL, and rejects secret/service-role keys. Without valid defines, FitTrack still starts in a safe unavailable state and prints only a sanitized configuration diagnostic in debug mode. With valid configuration, the SDK initializes, `SupabaseAuthRepository` is injected, and the auth gate restores session state before exposing the shell. Login and registration do not require a recovery redirect; password recovery does. The local config currently needs a valid publishable key before a real project connection can be verified.
 
 Run `flutter pub get`, `flutter analyze`, and `flutter test` from the repository root. See [AGENTS.md](AGENTS.md), [PROJECT_SPEC.md](PROJECT_SPEC.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for project guidance and current scope.

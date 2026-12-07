@@ -79,7 +79,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: AppSpacing.md,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Container(
                         width: 48,
@@ -93,7 +95,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                           color: colors.onPrimaryContainer,
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.md),
                       Text(
                         'FitTrack',
                         style: Theme.of(context).textTheme.titleLarge,

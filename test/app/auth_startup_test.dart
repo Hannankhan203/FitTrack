@@ -1,0 +1,42 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'package:fittrack/app/auth_startup.dart';
+import 'package:fittrack/core/config/supabase_config.dart';
+import 'package:fittrack/core/services/supabase_initializer.dart';
+import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
+
+void main() {
+  const initializer = SupabaseInitializer();
+  const validConfig = SupabaseConfig(
+    url: 'https://fittrack-example.supabase.co',
+    publishableKey: 'sb_publishable_aaaaaaaaaaaaaaaaaaaaaa_bbbbbbbb',
+  );
+
+  test(
+    'valid initialized configuration selects the Supabase repository',
+    () async {
+      final client = SupabaseClient(
+        validConfig.url,
+        validConfig.publishableKey,
+      );
+      addTearDown(client.dispose);
+      final initialized = await initializer.initialize(
+        validConfig,
+        clientFactory: (_) async => client,
+      );
+
+      final repository = authRepositoryForStartup(initialized);
+
+      expect(repository, isA<SupabaseAuthRepository>());
+    },
+  );
+
+  test('missing configuration keeps authentication unavailable', () async {
+    final initialized = await initializer.initialize(
+      const SupabaseConfig(url: '', publishableKey: ''),
+    );
+
+    expect(authRepositoryForStartup(initialized), isNull);
+  });
+}

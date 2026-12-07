@@ -81,7 +81,9 @@ class _LoginPageState extends State<LoginPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: AppSpacing.xl),
-                  Row(
+                  Wrap(
+                    spacing: AppSpacing.md,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Container(
                         width: 48,
@@ -95,7 +97,6 @@ class _LoginPageState extends State<LoginPage> {
                           color: colors.onPrimaryContainer,
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.md),
                       Text(
                         'FitTrack',
                         style: Theme.of(context).textTheme.titleLarge,
@@ -112,7 +113,7 @@ class _LoginPageState extends State<LoginPage> {
                       AuthRepositoryScope.controllerOf(context).status ==
                           AuthSessionStatus.unavailable) ...[
                     const _Notice(
-                      message: 'Sign-in is not connected yet. A Supabase project will be configured later.',
+                      message: 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],

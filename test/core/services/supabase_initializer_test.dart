@@ -25,8 +25,29 @@ void main() {
       expect(factoryCalled, isFalse);
       expect(result, isA<SupabaseInitializationUnavailable>());
       final failure = result as SupabaseInitializationUnavailable;
-      expect(failure.error.kind, SupabaseSetupErrorKind.missingConfiguration);
+      expect(failure.error.kind, SupabaseSetupErrorKind.missingUrl);
       expect(failure.error.message, contains('SUPABASE_URL'));
+      expect(failure.error.toString(), contains('missingUrl'));
+    },
+  );
+
+  test(
+    'invalid publishable key reports its sanitized validation reason',
+    () async {
+      const invalidKey = 'sb_publishable_REPLACE_WITH_A_REAL_KEY';
+      const config = SupabaseConfig(
+        url: 'https://fittrack-example.supabase.co',
+        publishableKey: invalidKey,
+      );
+
+      final result = await initializer.initialize(config);
+
+      expect(result, isA<SupabaseInitializationUnavailable>());
+      final failure = result as SupabaseInitializationUnavailable;
+      expect(failure.error.kind, SupabaseSetupErrorKind.invalidPublishableKey);
+      expect(failure.error.message, contains('SUPABASE_PUBLISHABLE_KEY'));
+      expect(failure.error.toString(), contains('invalidPublishableKey'));
+      expect(failure.error.toString(), isNot(contains(invalidKey)));
     },
   );
 
@@ -73,6 +94,8 @@ void main() {
       expect(failure.error.kind, SupabaseSetupErrorKind.initializationFailed);
       expect(failure.error.message, isNot(contains('sensitive SDK detail')));
       expect(failure.error.message, isNot(contains(config.publishableKey)));
+      expect(failure.error.toString(), contains('initializationFailed'));
+      expect(failure.error.toString(), isNot(contains('sensitive SDK detail')));
     },
   );
 }

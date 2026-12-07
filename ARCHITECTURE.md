@@ -5,7 +5,7 @@
 ```text
 lib/
   main.dart                    Startup entry point
-  app/                         App root, product configuration, and shell
+  app/                         App startup composition, root, and shell
     presentation/              Persistent application navigation shell
   core/
     constants/                 Shared design tokens
@@ -39,7 +39,7 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 ## Startup flow
 
-`main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. Valid settings initialize the official SDK and produce a client-backed `AuthRepository`; otherwise startup continues with an unavailable repository. `FitTrackApp` owns one `AuthSessionController`, subscribes to repository auth changes, and restores the existing SDK session before the gate selects a screen. The controller and optional repository are injected through `AuthRepositoryScope` above `MaterialApp`; UI code does not read Supabase globals or SDK types.
+`main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. `app/auth_startup.dart` maps successful initialization to `SupabaseAuthRepository`; invalid or missing settings produce an unavailable repository. `FitTrackApp` owns one `AuthSessionController`, subscribes to repository auth changes, and restores the existing SDK session before the gate selects a screen. The controller and optional repository are injected through `AuthRepositoryScope` above `MaterialApp`; UI code does not read Supabase globals or SDK types.
 
 ## Theme architecture
 
@@ -51,7 +51,7 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 ## Supabase and authentication boundary
 
-`SupabaseConfig` reads `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and optional `SUPABASE_AUTH_REDIRECT_URI` via `String.fromEnvironment`, validates the modern publishable-key structure and safe callback URI shape, and redacts its string representation. `AuthRepository` defines registration, sign-in/out, session restoration, recovery email, recovery-only password update, account metadata read/update, and app-owned auth-state events. `SupabaseAuthRepository` maps SDK sessions and failures to app-owned types; error text and credentials never reach widgets. `AuthSessionController` owns one subscription, protects restoration from stale asynchronous results, and distinguishes `passwordRecovery` from ordinary authenticated sessions. Only a recovery event with a live session reaches the password update form. The selected redirect URI must be added to Supabase Authentication → URL Configuration → Redirect URLs and matched by platform callback handling; no URI or scheme is assumed. Email-confirmation signup remains unauthenticated when Supabase returns no session.
+`SupabaseConfig` reads `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and optional `SUPABASE_AUTH_REDIRECT_URI` via matching `String.fromEnvironment` names, validates a root project URL, the modern publishable-key structure, and safe callback URI shape, and redacts its string representation. Login and registration do not depend on the optional recovery redirect; password recovery does. `AuthRepository` defines registration, sign-in/out, session restoration, recovery email, recovery-only password update, account metadata read/update, and app-owned auth-state events. `SupabaseAuthRepository` maps SDK sessions and failures to app-owned types; error text and credentials never reach widgets. `AuthSessionController` owns one subscription, protects restoration from stale asynchronous results, and distinguishes `passwordRecovery` from ordinary authenticated sessions. Only a recovery event with a live session reaches the password update form. The selected redirect URI must be added to Supabase Authentication → URL Configuration → Redirect URLs and matched by platform callback handling; no URI or scheme is assumed. Email-confirmation signup remains unauthenticated when Supabase returns no session.
 
 `LoginPage`, `ForgotPasswordPage`, `PasswordUpdatePage`, and `SignUpPage` own their form controllers, validation, loading, and feedback states. Recovery requests use generic success text and require the configured redirect. Profile reads email and `full_name` from the current Supabase user metadata and updates only that display-name field. Profile offers confirmation-gated sign-out; failed sign-out leaves the shell available. Account deletion is deliberately not exposed in the client: it needs a trusted Edge Function or backend using server-held privileged credentials.
 
