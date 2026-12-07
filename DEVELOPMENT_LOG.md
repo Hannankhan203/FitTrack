@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 2 Prompt 3 — Profile management and editing
+
+- **Date:** 2026-12-08
+- **Changes:** Redesigned the Profile tab to load authenticated email/account metadata, personal profile, and fitness profile. Added a cancelable editor for personal and fitness information, canonical unit conversion, targeted repository saves, safe load/save errors, and discard confirmation. Existing account display-name updates and sign-out remain available.
+- **Files created/modified:** See `docs/reports/PHASE_2_PROMPT_03_PROFILE_EDITING.md`.
+- **Verification:** `flutter analyze` reported no issues; `flutter test --concurrency=1 --reporter=compact` passed 96 tests with one compile-time config test skipped. No live Supabase connection or migration was used.
+- **Known limitations:** Fitness target editing and live Supabase verification remain outside this prompt.
+
 ## Phase 2 Prompt 2 — Profile creation and onboarding
 
 - **Date:** 2026-12-08

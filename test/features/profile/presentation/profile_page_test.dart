@@ -1,0 +1,389 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/profile/domain/profile_data_result.dart';
+import 'package:fittrack/features/profile/domain/personal_profile.dart';
+import 'package:fittrack/features/profile/domain/profile_values.dart';
+import 'package:fittrack/features/profile/presentation/profile_page.dart';
+import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+
+import '../../../fakes/fake_auth_repository.dart';
+import '../../../fakes/fake_profile_repositories.dart';
+
+void main() {
+  testWidgets('loads and displays real account, personal, and fitness data', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await _openProfile(tester, auth, data);
+    expect(find.text('alex@example.com'), findsOneWidget);
+    expect(find.text('Alex Morgan'), findsWidgets);
+    expect(find.text('180 cm'), findsOneWidget);
+    expect(find.text('75 kg'), findsOneWidget);
+    expect(find.text('Moderately active'), findsOneWidget);
+    expect(data.profile.loadCalls, 1);
+    expect(data.fitness.loadCalls, 1);
+  });
+
+  testWidgets(
+    'edits personal information and synchronizes account display name',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+      await _tapEdit(tester);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Jordan Lee',
+      );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(data.profile.saveCalls, 1);
+      expect(data.fitness.saveCalls, 0);
+      expect(data.profile.existingProfile?.fullName, 'Jordan Lee');
+      expect(auth.updatedName, 'Jordan Lee');
+      expect(find.text('Display name saved.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'edits fitness details without rewriting unchanged personal data',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_activity')));
+      await tester.tap(find.byKey(const Key('profile_activity')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Very active').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(data.profile.saveCalls, 0);
+      expect(data.fitness.saveCalls, 1);
+      expect(
+        data.fitness.existingProfile?.activityLevel,
+        ActivityLevel.veryActive,
+      );
+      expect(find.text('Profile changes saved.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'cancel confirms discarding edits and leaves repositories unchanged',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+      await _tapEdit(tester);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Changed Name',
+      );
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(data.profile.saveCalls, 0);
+      expect(find.text('Alex Morgan'), findsWidgets);
+    },
+  );
+
+  testWidgets('changing weight preference preserves canonical kilograms', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await _openProfile(tester, auth, data);
+    await _tapEdit(tester);
+    await tester.ensureVisible(find.byKey(const Key('profile_weight_unit')));
+    await tester.tap(find.byKey(const Key('profile_weight_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pounds (lb)').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(data.fitness.saveCalls, 1);
+    expect(
+      data.fitness.existingProfile!.currentWeightKg,
+      closeTo(75, 0.000001),
+    );
+    expect(data.fitness.existingProfile!.preferredWeightUnit, WeightUnit.lb);
+  });
+
+  testWidgets('changing height preference preserves canonical centimeters', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await _openProfile(tester, auth, data);
+    await _tapEdit(tester);
+    await tester.ensureVisible(find.byKey(const Key('profile_height_unit')));
+    await tester.tap(find.byKey(const Key('profile_height_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Feet and inches').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('profile_height_feet')))
+          .controller!
+          .text,
+      '5',
+    );
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('profile_height_inches')))
+          .controller!
+          .text,
+      '10.9',
+    );
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(data.profile.saveCalls, 1);
+    expect(data.profile.existingProfile!.heightCm, 180);
+    expect(
+      data.profile.existingProfile!.preferredMeasurementUnit,
+      MeasurementSystem.imperial,
+    );
+  });
+
+  testWidgets('profile load failure offers retry without exposing details', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    data.profile.loadOverride = const ProfileDataFailure(
+      ProfileFailureKind.unavailable,
+    );
+    await _openProfile(tester, auth, data);
+    expect(find.textContaining('service is unavailable'), findsOneWidget);
+    data.profile.loadOverride = null;
+    await tester.ensureVisible(find.byKey(const Key('profile_retry_load')));
+    await tester.tap(find.byKey(const Key('profile_retry_load')));
+    await tester.pumpAndSettle();
+    expect(find.text('Alex Morgan'), findsWidgets);
+    expect(data.profile.loadCalls, 2);
+  });
+
+  testWidgets('invalid required name is rejected before repository writes', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await _openProfile(tester, auth, data);
+    await _tapEdit(tester);
+    await tester.enterText(
+      find.byKey(const Key('profile_display_name')),
+      '   ',
+    );
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Enter a name'), findsOneWidget);
+    expect(data.profile.saveCalls, 0);
+    expect(data.fitness.saveCalls, 0);
+  });
+
+  testWidgets('failed save keeps entered edits and shows safe retry guidance', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    data.profile.saveResults.add(
+      const ProfileDataFailure(ProfileFailureKind.unavailable),
+    );
+    await _openProfile(tester, auth, data);
+    await _tapEdit(tester);
+    await tester.enterText(
+      find.byKey(const Key('profile_display_name')),
+      'Jordan Lee',
+    );
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('service is unavailable'), findsOneWidget);
+    expect(find.byKey(const Key('profile_display_name')), findsOneWidget);
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('profile_display_name')))
+          .controller!
+          .text,
+      'Jordan Lee',
+    );
+    expect(data.profile.saveCalls, 1);
+  });
+
+  testWidgets(
+    'partial profile save can retry without losing personal or fitness edits',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      data.fitness.saveResults.add(
+        const ProfileDataFailure(ProfileFailureKind.unavailable),
+      );
+      await _openProfile(tester, auth, data);
+      await _tapEdit(tester);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Taylor Park',
+      );
+      await tester.ensureVisible(find.byKey(const Key('profile_activity')));
+      await tester.tap(find.byKey(const Key('profile_activity')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Very active').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Personal information was saved'),
+        findsOneWidget,
+      );
+      expect(data.profile.existingProfile?.fullName, 'Taylor Park');
+      expect(
+        data.fitness.existingProfile?.activityLevel,
+        ActivityLevel.moderatelyActive,
+      );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Display name saved.'), findsOneWidget);
+      expect(data.profile.saveCalls, 2);
+      expect(data.fitness.saveCalls, 2);
+      expect(
+        data.fitness.existingProfile?.activityLevel,
+        ActivityLevel.veryActive,
+      );
+    },
+  );
+
+  testWidgets('missing records show optional empty values and can be edited', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories();
+    await _openProfile(tester, auth, data);
+    expect(find.text('Not provided'), findsWidgets);
+    await _tapEdit(tester);
+    expect(find.byKey(const Key('profile_display_name')), findsOneWidget);
+    expect(find.byKey(const Key('profile_height_unit')), findsOneWidget);
+  });
+
+  testWidgets(
+    'mismatched profile ownership is not displayed as current user data',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: PersonalProfile(
+          userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          fullName: 'Other User',
+          preferredMeasurementUnit: MeasurementSystem.metric,
+        ),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+      expect(
+        find.textContaining('does not match the signed-in account'),
+        findsOneWidget,
+      );
+      expect(find.text('Other User'), findsNothing);
+    },
+  );
+}
+
+Future<void> _openProfile(
+  WidgetTester tester,
+  FakeAuthRepository auth,
+  FakeProfileRepositories data,
+) async {
+  tester.view.physicalSize = const Size(420, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final controller = AuthSessionController(auth);
+  await controller.start();
+  await tester.pumpWidget(
+    MaterialApp(
+      home: AuthRepositoryScope(
+        repository: auth,
+        sessionController: controller,
+        child: ProfileRepositoryScope(
+          repositories: data.bundle,
+          child: const Scaffold(body: ProfilePage()),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(find.byType(ProfilePage), findsOneWidget);
+}
+
+Future<void> _tapEdit(WidgetTester tester) async {
+  await tester.ensureVisible(find.byKey(const Key('profile_edit')));
+  await tester.tap(find.byKey(const Key('profile_edit')));
+  await tester.pumpAndSettle();
+}

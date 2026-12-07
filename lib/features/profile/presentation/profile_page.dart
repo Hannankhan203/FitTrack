@@ -1,99 +1,845 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/destination_page.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
+import '../domain/fitness_profile.dart';
+import '../domain/personal_profile.dart';
+import '../domain/profile_data_result.dart';
+import '../domain/profile_unit_conversion.dart';
+import '../domain/profile_values.dart';
+import 'profile_repository_scope.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
+
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  final _nameController = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
-  bool _loaded = false, _loading = true, _saving = false, _signingOut = false;
-  String? _email, _error, _success;
+  final _name = TextEditingController();
+  final _gender = TextEditingController();
+  final _height = TextEditingController();
+  final _feet = TextEditingController();
+  final _inches = TextEditingController();
+  final _weight = TextEditingController();
+  bool _started = false;
+  bool _loading = true;
+  bool _loadFailed = false;
+  bool _editing = false;
+  bool _saving = false;
+  bool _signingOut = false;
+  bool _heightDirty = false;
+  bool _weightDirty = false;
+  String? _email;
+  String? _error;
+  String? _success;
+  PersonalProfile? _profile;
+  FitnessProfile? _fitness;
+  String? _originalAccountName;
+  DateTime? _birthDate;
+  String? _genderChoice;
+  MeasurementSystem? _heightUnit;
+  WeightUnit? _weightUnit;
+  double? _heightCm;
+  double? _weightKg;
+  ActivityLevel? _activity;
+  FitnessExperience? _experience;
+  FitnessGoalCategory? _goal;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_loaded) {
-      _loaded = true;
-      _loadProfile();
+    if (!_started) {
+      _started = true;
+      _load();
     }
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
+    _name.dispose();
+    _gender.dispose();
+    _height.dispose();
+    _feet.dispose();
+    _inches.dispose();
+    _weight.dispose();
     super.dispose();
   }
 
-  Future<void> _loadProfile() async {
+  Future<void> _load() async {
+    final repositories = ProfileRepositoryScope.maybeOf(context);
+    final auth = AuthRepositoryScope.controllerOf(context);
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+      _error = null;
+    });
     try {
-      final result = await AuthRepositoryScope.controllerOf(context)
-          .getAccountProfile();
-      if (!mounted) return;
-      if (result case AuthAccountLoaded(:final profile)) {
+      if (repositories == null ||
+          repositories.profile.currentUserId == null ||
+          repositories.fitnessProfile.currentUserId !=
+              repositories.profile.currentUserId) {
+        throw const _ProfileUiFailure(
+          'Your signed-in profile is unavailable. Sign in again and retry.',
+        );
+      }
+      final accountFuture = auth.getAccountProfile();
+      final profileFuture = repositories.profile.loadCurrentProfile();
+      final fitnessFuture = repositories.fitnessProfile
+          .loadCurrentFitnessProfile();
+      final account = await accountFuture;
+      final personal = await profileFuture;
+      final fitness = await fitnessFuture;
+      if (account case AuthAccountLoaded(:final profile)) {
+        _email = profile.email;
+        _originalAccountName = profile.fullName;
+      } else if (account case AuthAccountFailed(:final failure)) {
+        throw _ProfileUiFailure(failure.userMessage);
+      }
+      if (personal case ProfileDataSuccess<PersonalProfile?>(:final value)) {
+        _profile = value;
+      } else if (personal case ProfileDataFailure<PersonalProfile?>(
+        :final kind,
+      )) {
+        throw _ProfileUiFailure(_failureMessage(kind, 'personal profile'));
+      } else {
+        throw const _ProfileUiFailure(
+          'We could not load your personal details. Please retry.',
+        );
+      }
+      if (fitness case ProfileDataSuccess<FitnessProfile?>(:final value)) {
+        _fitness = value;
+      } else if (fitness case ProfileDataFailure<FitnessProfile?>(
+        :final kind,
+      )) {
+        throw _ProfileUiFailure(_failureMessage(kind, 'fitness profile'));
+      } else {
+        throw const _ProfileUiFailure(
+          'We could not load your fitness details. Please retry.',
+        );
+      }
+      if ((_profile != null &&
+              _profile!.userId != repositories.profile.currentUserId) ||
+          (_fitness != null &&
+              _fitness!.userId != repositories.profile.currentUserId)) {
+        _profile = null;
+        _fitness = null;
+        throw const _ProfileUiFailure(
+          'The loaded profile does not match the signed-in account.',
+        );
+      }
+      _fillForm();
+      if (mounted) setState(() => _loading = false);
+    } on _ProfileUiFailure catch (failure) {
+      if (mounted) {
         setState(() {
-          _email = profile.email;
-          _nameController.text = profile.fullName ?? '';
-          _error = null;
+          _loading = false;
+          _loadFailed = true;
+          _error = failure.message;
         });
-      } else if (result case AuthAccountFailed(:final failure)) {
-        setState(() => _error = failure.userMessage);
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _error =
-              'We could not load your account details. Please try again.',
-        );
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+          _error = 'We could not load your profile. Check your connection and retry.';
+        });
       }
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
-  String? _validateName(String? value) {
-    final name = value?.trim() ?? '';
-    if (name.isEmpty) return 'Enter your display name.';
-    if (name.length > 80) return 'Name must be 80 characters or fewer.';
-    return null;
+  void _fillForm() {
+    final profile = _profile;
+    final fitness = _fitness;
+    _name.text = profile?.fullName ?? '';
+    _birthDate = profile?.dateOfBirth;
+    _genderChoice = profile?.gender;
+    if (_genderChoice != null &&
+        !const [
+          'woman',
+          'man',
+          'nonbinary',
+          'prefer_not_to_say',
+        ].contains(_genderChoice)) {
+      _gender.text = _genderChoice!;
+      _genderChoice = 'self_describe';
+    } else {
+      _gender.clear();
+    }
+    _heightCm = profile?.heightCm;
+    _heightUnit = profile?.preferredMeasurementUnit;
+    _weightKg = fitness?.currentWeightKg;
+    _weightUnit = fitness?.preferredWeightUnit;
+    _activity = fitness?.activityLevel;
+    _experience = fitness?.experienceLevel;
+    _goal = fitness?.goalCategory;
+    _height.clear();
+    _feet.clear();
+    _inches.clear();
+    _weight.clear();
+    if (_heightCm != null && _heightUnit != null) _showHeight();
+    if (_weightKg != null && _weightUnit != null) _showWeight();
+    _heightDirty = false;
+    _weightDirty = false;
   }
 
-  Future<void> _saveProfile() async {
-    if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
+  void _showHeight() {
+    if (_heightCm == null) return;
+    if (_heightUnit == MeasurementSystem.imperial) {
+      final value = feetAndInchesFromCentimeters(_heightCm!);
+      _feet.text = '${value.feet}';
+      _inches.text = formatProfileMeasurement(value.inches, fractionDigits: 1);
+    } else {
+      _height.text = formatProfileMeasurement(_heightCm!, fractionDigits: 1);
+    }
+  }
+
+  void _showWeight() {
+    if (_weightKg == null) return;
+    _weight.text = formatProfileMeasurement(
+      _weightUnit == WeightUnit.lb
+          ? poundsFromKilograms(_weightKg!)
+          : _weightKg!,
+      fractionDigits: 2,
+    );
+  }
+
+  bool _captureHeight() {
+    try {
+      if (_heightUnit == MeasurementSystem.metric) {
+        _heightCm = _height.text.trim().isEmpty
+            ? null
+            : profilePositiveNumber(
+                double.parse(_height.text.trim()),
+                'height_cm',
+                maximum: 99999.99,
+              );
+      } else if (_heightUnit == MeasurementSystem.imperial) {
+        _heightCm = _feet.text.trim().isEmpty && _inches.text.trim().isEmpty
+            ? null
+            : centimetersFromFeetAndInches(
+                int.parse(_feet.text.trim().isEmpty ? '0' : _feet.text.trim()),
+                double.parse(
+                  _inches.text.trim().isEmpty ? '0' : _inches.text.trim(),
+                ),
+              );
+      }
+      return true;
+    } on ProfileValidationException catch (error) {
+      _error = error.message;
+    } on FormatException catch (error) {
+      _error = error.message.isEmpty ? 'Enter a valid height.' : error.message;
+    } catch (_) {
+      _error = 'Enter a valid height.';
+    }
+    return false;
+  }
+
+  bool _captureWeight() {
+    try {
+      if (_weight.text.trim().isEmpty) {
+        _weightKg = null;
+      } else {
+        final value = profilePositiveNumber(
+          double.parse(_weight.text.trim()),
+          'weight',
+        )!;
+        _weightKg = _weightUnit == WeightUnit.lb
+            ? kilogramsFromPounds(value)
+            : value;
+      }
+      return true;
+    } on ProfileValidationException catch (error) {
+      _error = error.message;
+    } on FormatException catch (error) {
+      _error = error.message.isEmpty ? 'Enter a valid weight.' : error.message;
+    } catch (_) {
+      _error = 'Enter a valid weight.';
+    }
+    return false;
+  }
+
+  void _beginEdit() {
+    setState(() {
+      _fillForm();
+      _editing = true;
+      _error = null;
+      _success = null;
+    });
+  }
+
+  Future<void> _cancelEdit() async {
+    final changed = _hasUnsavedChanges();
+    if (changed) {
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Discard changes?'),
+          content: const Text('Your unsaved profile edits will be lost.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep editing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Discard'),
+            ),
+          ],
+        ),
+      );
+      if (discard != true || !mounted) return;
+    }
+    setState(() {
+      _editing = false;
+      _error = null;
+      _fillForm();
+    });
+  }
+
+  bool _hasUnsavedChanges() =>
+      _name.text.trim() != (_profile?.fullName ?? '') ||
+      !_sameDate(_birthDate, _profile?.dateOfBirth) ||
+      _genderValue != _profile?.gender ||
+      _heightDirty ||
+      _weightDirty ||
+      _activity != _fitness?.activityLevel ||
+      _experience != _fitness?.experienceLevel ||
+      _goal != _fitness?.goalCategory ||
+      _heightUnit != _profile?.preferredMeasurementUnit ||
+      _weightUnit != _fitness?.preferredWeightUnit;
+
+  bool _sameDate(DateTime? left, DateTime? right) =>
+      left == null || right == null
+      ? left == right
+      : left.year == right.year &&
+            left.month == right.month &&
+            left.day == right.day;
+
+  String _failureMessage(ProfileFailureKind kind, String record) =>
+      switch (kind) {
+        ProfileFailureKind.unauthenticated =>
+          'Sign in again to load or save $record.',
+        ProfileFailureKind.ownershipMismatch =>
+          'The $record does not belong to the signed-in account.',
+        ProfileFailureKind.permissionDenied =>
+          'You do not have permission to access $record.',
+        ProfileFailureKind.unavailable =>
+          'The service is unavailable. Check your connection and retry.',
+        ProfileFailureKind.invalidData =>
+          'Some $record values are invalid. Review them and retry.',
+        ProfileFailureKind.unexpected =>
+          'We could not complete this $record request. Please retry.',
+      };
+
+  String? get _genderValue => switch (_genderChoice) {
+    'woman' => 'woman',
+    'man' => 'man',
+    'nonbinary' => 'nonbinary',
+    'prefer_not_to_say' => 'prefer_not_to_say',
+    'self_describe' => _gender.text.trim().isEmpty ? null : _gender.text.trim(),
+    _ => null,
+  };
+
+  Future<void> _save() async {
+    if (_saving) return;
+    if (_name.text.trim().isEmpty || _name.text.trim().length > 100) {
+      setState(() => _error = 'Enter a name between 1 and 100 characters.');
+      return;
+    }
+    if (_genderChoice == 'self_describe' && _gender.text.trim().isEmpty) {
+      setState(
+        () =>
+            _error = 'Enter your gender description or choose another option.',
+      );
+      return;
+    }
+    if (_heightUnit == null || _weightUnit == null) {
+      setState(() => _error = 'Choose a height and weight unit preference.');
+      return;
+    }
+    if (_heightDirty && !_captureHeight() ||
+        _weightDirty && !_captureWeight()) {
+      setState(() {});
+      return;
+    }
+    final repositories = ProfileRepositoryScope.maybeOf(context);
+    final sessionController = AuthRepositoryScope.controllerOf(context);
+    final userId = repositories?.profile.currentUserId;
+    if (repositories == null ||
+        userId == null ||
+        repositories.fitnessProfile.currentUserId != userId) {
+      setState(
+        () =>
+            _error = 'Your signed-in session changed. Sign in again and retry.',
+      );
+      return;
+    }
+    final currentProfile = _profile;
+    final currentFitness = _fitness;
+    late final PersonalProfile personal;
+    late final FitnessProfile fitness;
+    try {
+      personal = PersonalProfile(
+        userId: userId,
+        fullName: _name.text,
+        dateOfBirth: _birthDate,
+        gender: _genderValue,
+        heightCm: _heightCm,
+        preferredMeasurementUnit: _heightUnit!,
+        createdAt: currentProfile?.createdAt,
+        updatedAt: currentProfile?.updatedAt,
+      );
+      fitness = FitnessProfile(
+        userId: userId,
+        currentWeightKg: _weightKg,
+        preferredWeightUnit: _weightUnit!,
+        activityLevel: _activity,
+        experienceLevel: _experience,
+        goalCategory: _goal,
+        createdAt: currentFitness?.createdAt,
+        updatedAt: currentFitness?.updatedAt,
+      );
+    } on ProfileValidationException catch (error) {
+      setState(
+        () => _error =
+            'Please check ${error.field.replaceAll('_', ' ')}: ${error.message}',
+      );
+      return;
+    }
+
+    final personalChanged =
+        currentProfile == null ||
+        !_sameJson(personal.toJson(), currentProfile.toJson());
+    final fitnessChanged =
+        currentFitness == null ||
+        !_sameJson(fitness.toJson(), currentFitness.toJson());
+    final accountNameChanged =
+        personal.fullName != (currentProfile?.fullName ?? '') &&
+        personal.fullName.length <= 80;
+    var personalSavedDuringAttempt = false;
     setState(() {
       _saving = true;
       _error = null;
       _success = null;
     });
     try {
-      final result = await AuthRepositoryScope.controllerOf(context)
-          .updateDisplayName(_nameController.text.trim());
+      if (personalChanged) {
+        final result = await repositories.profile.saveProfile(personal);
+        if (result is ProfileDataFailure<PersonalProfile>) {
+          throw _ProfileUiFailure(
+            _failureMessage(result.kind, 'personal profile'),
+          );
+        }
+        if (result is! ProfileDataSuccess<PersonalProfile>) {
+          throw const _ProfileUiFailure(
+            'Your personal details could not be saved. Please retry.',
+          );
+        }
+        personalSavedDuringAttempt = true;
+      }
+      if (fitnessChanged) {
+        final result = await repositories.fitnessProfile.saveFitnessProfile(
+          fitness,
+        );
+        if (result is ProfileDataFailure<FitnessProfile>) {
+          throw _ProfileUiFailure(
+            personalSavedDuringAttempt
+                ? 'Personal information was saved, but fitness details were not: ${_failureMessage(result.kind, 'fitness details')}'
+                : _failureMessage(result.kind, 'fitness details'),
+          );
+        }
+        if (result is! ProfileDataSuccess<FitnessProfile>) {
+          throw const _ProfileUiFailure(
+            'Personal information may be saved, but fitness details were not. Retry to finish saving.',
+          );
+        }
+      }
+      if (accountNameChanged) {
+        final result = await sessionController.updateDisplayName(
+          personal.fullName,
+        );
+        if (result is! AuthOperationSuccess) {
+          throw const _ProfileUiFailure(
+            'Profile details were saved, but account display name was not. Retry to finish updating it.',
+          );
+        }
+      }
       if (!mounted) return;
-      if (result case AuthOperationSuccess()) {
+      setState(() {
+        _profile = personal;
+        _fitness = fitness;
+        if (accountNameChanged) _originalAccountName = personal.fullName;
+        _editing = false;
+        _saving = false;
+        _success = accountNameChanged
+            ? 'Display name saved.'
+            : 'Profile changes saved.';
+      });
+      await _load();
+      if (mounted) {
         setState(() {
-          _nameController.text = _nameController.text.trim();
-          _success = 'Display name saved.';
+          _editing = false;
+          _success = accountNameChanged
+              ? 'Display name saved.'
+              : 'Profile changes saved.';
         });
-      } else if (result case AuthOperationFailed(:final failure)) {
-        setState(() => _error = failure.userMessage);
+      }
+    } on _ProfileUiFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = failure.message;
+        });
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () =>
-              _error = 'We could not save your display name. Please try again.',
-        );
+        setState(() {
+          _saving = false;
+          _error = personalSavedDuringAttempt
+              ? 'Personal information was saved, but fitness details could not be saved. Check your connection and retry.'
+              : 'We could not save your changes. Check your connection and retry.';
+        });
       }
-    } finally {
-      if (mounted) setState(() => _saving = false);
     }
+  }
+
+  bool _sameJson(Map<String, Object?> a, Map<String, Object?> b) {
+    final ignored = {'created_at', 'updated_at'};
+    for (final key in a.keys) {
+      if (ignored.contains(key)) continue;
+      if (a[key] != b[key]) return false;
+    }
+    return true;
+  }
+
+  String _enumLabel(Enum? value) => value == null
+      ? 'Not provided'
+      : switch (value) {
+          ActivityLevel.sedentary => 'Sedentary',
+          ActivityLevel.lightlyActive => 'Lightly active',
+          ActivityLevel.moderatelyActive => 'Moderately active',
+          ActivityLevel.veryActive => 'Very active',
+          ActivityLevel.extraActive => 'Extra active',
+          FitnessExperience.beginner => 'Beginner',
+          FitnessExperience.intermediate => 'Intermediate',
+          FitnessExperience.advanced => 'Advanced',
+          FitnessGoalCategory.loseWeight => 'Lose weight',
+          FitnessGoalCategory.gainMuscle => 'Gain muscle',
+          FitnessGoalCategory.maintainWeight => 'Maintain weight',
+          FitnessGoalCategory.improveGeneralFitness => 'General fitness',
+          _ => 'Not provided',
+        };
+
+  Widget _info(String title, String? value) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(title),
+    subtitle: Text(
+      value == null || value.trim().isEmpty ? 'Not provided' : value,
+    ),
+    dense: true,
+  );
+
+  Widget _textField(
+    String label,
+    TextEditingController controller, {
+    String? keyName,
+    TextInputType? keyboard,
+    ValueChanged<String>? onChanged,
+  }) => TextFormField(
+    key: keyName == null ? null : Key(keyName),
+    controller: controller,
+    keyboardType: keyboard,
+    onChanged: onChanged,
+    decoration: InputDecoration(
+      labelText: label,
+      border: const OutlineInputBorder(),
+    ),
+  );
+
+  DropdownMenuItem<T> _item<T>(T value, String label) =>
+      DropdownMenuItem(value: value, child: Text(label));
+  Widget _select<T>({
+    required String label,
+    required T? value,
+    required List<DropdownMenuItem<T>> items,
+    required ValueChanged<T?> onChanged,
+    String? keyName,
+  }) => DropdownButtonFormField<T>(
+    key: keyName == null ? null : Key(keyName),
+    initialValue: value,
+    isExpanded: true,
+    decoration: InputDecoration(
+      labelText: label,
+      border: const OutlineInputBorder(),
+    ),
+    items: items,
+    onChanged: onChanged,
+  );
+
+  Widget _personalContent() {
+    if (!_editing) {
+      final profile = _profile;
+      return Column(
+        children: [
+          _info('Full name', profile?.fullName),
+          _info(
+            'Date of birth',
+            profile?.dateOfBirth == null
+                ? null
+                : profileDateToJson(profile!.dateOfBirth),
+          ),
+          _info('Gender', profile?.gender?.replaceAll('_', ' ')),
+          _info('Height', _formattedHeight(profile)),
+          _info(
+            'Height preference',
+            profile == null
+                ? null
+                : profile.preferredMeasurementUnit == MeasurementSystem.metric
+                ? 'Centimeters (cm)'
+                : 'Feet and inches',
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _textField(
+          'Full name *',
+          _name,
+          keyName: 'profile_display_name',
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final chosen = await showDatePicker(
+              context: context,
+              initialDate: _birthDate ?? DateTime(2000),
+              firstDate: DateTime(1900),
+              lastDate: DateTime.now(),
+            );
+            if (chosen != null) setState(() => _birthDate = chosen);
+          },
+          icon: const Icon(Icons.calendar_today_outlined),
+          label: Text(
+            _birthDate == null
+                ? 'Date of birth (optional)'
+                : profileDateToJson(_birthDate)!,
+          ),
+        ),
+        if (_birthDate != null)
+          TextButton(
+            onPressed: () => setState(() => _birthDate = null),
+            child: const Text('Clear date'),
+          ),
+        const SizedBox(height: AppSpacing.md),
+        _select<String>(
+          label: 'Gender (optional)',
+          value: _genderChoice,
+          keyName: 'profile_gender',
+          onChanged: (v) => setState(() {
+            _genderChoice = v;
+            _error = null;
+          }),
+          items: [
+            const DropdownMenuItem<String>(
+              value: null,
+              child: Text('Not provided'),
+            ),
+            _item('woman', 'Woman'),
+            _item('man', 'Man'),
+            _item('nonbinary', 'Non-binary'),
+            _item('prefer_not_to_say', 'Prefer not to say'),
+            _item('self_describe', 'Self-describe'),
+          ],
+        ),
+        if (_genderChoice == 'self_describe') ...[
+          const SizedBox(height: AppSpacing.md),
+          _textField(
+            'Describe gender',
+            _gender,
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        _select<MeasurementSystem>(
+          label: 'Height unit preference',
+          value: _heightUnit,
+          keyName: 'profile_height_unit',
+          onChanged: _changeHeightUnit,
+          items: [
+            _item(MeasurementSystem.metric, 'Centimeters (cm)'),
+            _item(MeasurementSystem.imperial, 'Feet and inches'),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        if (_heightUnit == MeasurementSystem.metric)
+          _textField(
+            'Height in cm (optional)',
+            _height,
+            keyName: 'profile_height',
+            keyboard: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => _heightDirty = true,
+          )
+        else if (_heightUnit == MeasurementSystem.imperial)
+          Row(
+            children: [
+              Expanded(
+                child: _textField(
+                  'Feet',
+                  _feet,
+                  keyName: 'profile_height_feet',
+                  keyboard: TextInputType.number,
+                  onChanged: (_) => _heightDirty = true,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _textField(
+                  'Inches',
+                  _inches,
+                  keyName: 'profile_height_inches',
+                  keyboard: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  onChanged: (_) => _heightDirty = true,
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _fitnessContent() {
+    if (!_editing) {
+      return Column(
+        children: [
+          _info('Current weight', _formattedWeight(_fitness)),
+          _info(
+            'Weight preference',
+            _fitness == null
+                ? null
+                : _fitness!.preferredWeightUnit == WeightUnit.kg
+                ? 'Kilograms (kg)'
+                : 'Pounds (lb)',
+          ),
+          _info('Activity level', _enumLabel(_fitness?.activityLevel)),
+          _info('Experience', _enumLabel(_fitness?.experienceLevel)),
+          _info('Fitness goal', _enumLabel(_fitness?.goalCategory)),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _select<WeightUnit>(
+          label: 'Weight unit preference',
+          value: _weightUnit,
+          keyName: 'profile_weight_unit',
+          onChanged: _changeWeightUnit,
+          items: [
+            _item(WeightUnit.kg, 'Kilograms (kg)'),
+            _item(WeightUnit.lb, 'Pounds (lb)'),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _textField(
+          'Current weight (optional)',
+          _weight,
+          keyName: 'profile_weight',
+          keyboard: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => _weightDirty = true,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _select<ActivityLevel>(
+          label: 'Activity level (optional)',
+          value: _activity,
+          keyName: 'profile_activity',
+          onChanged: (v) => setState(() => _activity = v),
+          items: [
+            DropdownMenuItem(value: null, child: const Text('Not provided')),
+            for (final v in ActivityLevel.values) _item(v, _enumLabel(v)),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _select<FitnessExperience>(
+          label: 'Fitness experience (optional)',
+          value: _experience,
+          keyName: 'profile_experience',
+          onChanged: (v) => setState(() => _experience = v),
+          items: [
+            DropdownMenuItem(value: null, child: const Text('Not provided')),
+            for (final v in FitnessExperience.values) _item(v, _enumLabel(v)),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _select<FitnessGoalCategory>(
+          label: 'Fitness goal (optional)',
+          value: _goal,
+          keyName: 'profile_goal',
+          onChanged: (v) => setState(() => _goal = v),
+          items: [
+            DropdownMenuItem(value: null, child: const Text('Not provided')),
+            for (final v in FitnessGoalCategory.values) _item(v, _enumLabel(v)),
+          ],
+        ),
+      ],
+    );
+  }
+
+  String? _formattedHeight(PersonalProfile? profile) {
+    final centimeters = profile?.heightCm;
+    if (centimeters == null) return null;
+    if (profile!.preferredMeasurementUnit == MeasurementSystem.metric) {
+      return '${formatProfileMeasurement(centimeters, fractionDigits: 1)} cm';
+    }
+    final imperial = feetAndInchesFromCentimeters(centimeters);
+    return "${imperial.feet} ft ${formatProfileMeasurement(imperial.inches, fractionDigits: 1)} in";
+  }
+
+  String? _formattedWeight(FitnessProfile? profile) {
+    final kilograms = profile?.currentWeightKg;
+    if (kilograms == null) return null;
+    final pounds = profile!.preferredWeightUnit == WeightUnit.lb;
+    final value = pounds ? poundsFromKilograms(kilograms) : kilograms;
+    return '${formatProfileMeasurement(value, fractionDigits: 2)} ${pounds ? 'lb' : 'kg'}';
+  }
+
+  void _changeHeightUnit(MeasurementSystem? unit) {
+    if (unit == null) return;
+    if (_heightDirty && !_captureHeight()) {
+      setState(() {});
+      return;
+    }
+    setState(() {
+      _heightUnit = unit;
+      _height.clear();
+      _feet.clear();
+      _inches.clear();
+      _heightDirty = false;
+      _showHeight();
+    });
+  }
+
+  void _changeWeightUnit(WeightUnit? unit) {
+    if (unit == null) return;
+    if (_weightDirty && !_captureWeight()) {
+      setState(() {});
+      return;
+    }
+    setState(() {
+      _weightUnit = unit;
+      _weightDirty = false;
+      _showWeight();
+    });
   }
 
   Future<void> _confirmSignOut() async {
@@ -121,13 +867,12 @@ class _ProfilePageState extends State<ProfilePage> {
     });
     try {
       final result = await AuthRepositoryScope.controllerOf(context).signOut();
-      if (!mounted) return;
       if (result case AuthOperationFailed(:final failure)) {
-        setState(() => _error = failure.userMessage);
+        if (mounted) setState(() => _error = failure.userMessage);
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'We could not sign you out. Please try again.');
+        setState(() => _error = 'We could not sign you out. Please retry.');
       }
     } finally {
       if (mounted) setState(() => _signingOut = false);
@@ -137,81 +882,162 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) => DestinationPage(
     title: 'Profile',
-    description: 'Manage your FitTrack account details.',
+    description: 'Your personal details and fitness preferences.',
     icon: Icons.person_outline_rounded,
-    emptyMessage: 'Your personal space is ready to be shaped.',
-    action: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Account', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: AppSpacing.md),
-        if (_loading)
-          const Center(child: CircularProgressIndicator())
-        else ...[
-          Text(
-            _email == null || _email!.isEmpty
-                ? 'Email address unavailable.'
-                : 'Email: $_email',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Form(
-            key: _formKey,
-            child: TextFormField(
-              key: const Key('profile_display_name'),
-              controller: _nameController,
-              decoration: const InputDecoration(
-                labelText: 'Display name',
-                hintText: 'Enter your name',
-              ),
-              textCapitalization: TextCapitalization.words,
-              maxLength: 80,
-              buildCounter: (
-                context, {
-                required currentLength,
-                required isFocused,
-                maxLength,
-              }) => null,
-              validator: _validateName,
+    emptyMessage: 'Your profile details will appear here.',
+    showEmptyState: false,
+    action: _loading
+        ? const Center(
+            child: Padding(
+              padding: EdgeInsets.all(AppSpacing.xl),
+              child: CircularProgressIndicator(),
             ),
-          ),
-          FilledButton(
-            key: const Key('profile_save_name'),
-            onPressed: _saving ? null : _saveProfile,
-            child: _saving
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Save display name'),
-          ),
-        ],
-        if (_success != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            _success!,
-            style: TextStyle(color: Theme.of(context).colorScheme.primary),
-          ),
-        ],
-        if (_error != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            _error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.xl),
-        OutlinedButton.icon(
-          key: const Key('profile_sign_out'),
-          onPressed: _signingOut ? null : _confirmSignOut,
-          icon: _signingOut
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _profile?.fullName ?? 'Profile',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      _email?.isNotEmpty == true
+                          ? _email!
+                          : 'Email address unavailable.',
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Personal information',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _personalContent(),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Fitness details',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _fitnessContent(),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Account',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _info('Account display name', _originalAccountName),
+                  ],
+                ),
+              ),
+              if (_success != null)
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  child: Text(
+                    _success!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  child: Text(
+                    _error!,
+                    key: const Key('profile_error'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              if (_loadFailed)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const Key('profile_retry_load'),
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry loading profile'),
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.md),
+              if (_editing)
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _saving ? null : _cancelEdit,
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: FilledButton(
+                        key: const Key('profile_save_name'),
+                        onPressed: _saving ? null : _save,
+                        child: _saving
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text('Save changes'),
+                      ),
+                    ),
+                  ],
                 )
-              : const Icon(Icons.logout_rounded),
-          label: Text(_signingOut ? 'Signing out…' : 'Sign out'),
-        ),
-      ],
-    ),
+              else
+                FilledButton.icon(
+                  key: const Key('profile_edit'),
+                  onPressed: _beginEdit,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Edit profile'),
+                ),
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton.icon(
+                key: const Key('profile_sign_out'),
+                onPressed: _signingOut ? null : _confirmSignOut,
+                icon: _signingOut
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.logout_rounded),
+                label: Text(_signingOut ? 'Signing out…' : 'Sign out'),
+              ),
+            ],
+          ),
   );
+}
+
+class _ProfileUiFailure implements Exception {
+  const _ProfileUiFailure(this.message);
+  final String message;
 }

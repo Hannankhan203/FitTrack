@@ -355,6 +355,7 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
   }) => DropdownButtonFormField<T>(
     key: keyName == null ? null : ValueKey(keyName),
     initialValue: value,
+    isExpanded: true,
     decoration: InputDecoration(
       labelText: label,
       border: const OutlineInputBorder(),

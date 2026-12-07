@@ -32,7 +32,7 @@ class FakeProfileRepositories {
 class FakeProfileRepository implements ProfileRepository {
   FakeProfileRepository(this.existingProfile);
 
-  final PersonalProfile? existingProfile;
+  PersonalProfile? existingProfile;
   int loadCalls = 0;
   int saveCalls = 0;
   final savedProfiles = <PersonalProfile>[];
@@ -55,6 +55,7 @@ class FakeProfileRepository implements ProfileRepository {
     saveCalls++;
     savedProfiles.add(profile);
     if (saveResults.isNotEmpty) return saveResults.removeAt(0);
+    existingProfile = profile;
     return ProfileDataSuccess(profile);
   }
 }
@@ -62,7 +63,7 @@ class FakeProfileRepository implements ProfileRepository {
 class FakeFitnessProfileRepository implements FitnessProfileRepository {
   FakeFitnessProfileRepository(this.existingProfile);
 
-  final FitnessProfile? existingProfile;
+  FitnessProfile? existingProfile;
   int loadCalls = 0;
   int saveCalls = 0;
   final savedProfiles = <FitnessProfile>[];
@@ -85,6 +86,7 @@ class FakeFitnessProfileRepository implements FitnessProfileRepository {
     saveCalls++;
     savedProfiles.add(profile);
     if (saveResults.isNotEmpty) return saveResults.removeAt(0);
+    existingProfile = profile;
     return ProfileDataSuccess(profile);
   }
 }

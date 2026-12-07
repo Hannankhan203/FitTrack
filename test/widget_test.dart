@@ -72,7 +72,12 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text(screenTitles[index - 1]).first, findsOneWidget);
-        expect(find.text(emptyStates[index - 1]), findsOneWidget);
+        if (index == 4) {
+          expect(find.text('Personal information'), findsOneWidget);
+          expect(find.text('Fitness details'), findsOneWidget);
+        } else {
+          expect(find.text(emptyStates[index - 1]), findsOneWidget);
+        }
         expect(
           tester
               .widget<NavigationBar>(find.byType(NavigationBar))

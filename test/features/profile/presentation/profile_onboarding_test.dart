@@ -39,8 +39,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ProfileOnboardingPage), findsNothing);
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(profiles.profile.loadCalls, 1);
-    expect(profiles.fitness.loadCalls, 1);
+    // The completion gate and the Profile tab each resolve current data.
+    expect(profiles.profile.loadCalls, 2);
+    expect(profiles.fitness.loadCalls, 2);
   });
 
   testWidgets('missing profile routes authenticated user to onboarding', (

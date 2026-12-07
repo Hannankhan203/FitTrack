@@ -16,7 +16,7 @@ Use emerald as the primary brand color, supported by teal and neutral surfaces. 
 
 ## Current integration foundation
 
-The app accepts a Supabase project URL and publishable key through Dart compile-time defines, validates the values, and initializes the official Flutter client when valid. Email/password registration, login, logout, session restoration, password recovery/update, and editable display-name metadata are implemented through an injected repository boundary. The recovery redirect URI is an optional compile-time setting that must be chosen and allowlisted before recovery requests work. Live authentication connectivity has not been verified. Profile and fitness data models, repository contracts/adapters, an owner-only RLS migration, and a first-time profile onboarding flow are defined. No live profile data or database migrations have been executed. Account deletion is deferred to a trusted backend.
+The app accepts a Supabase project URL and publishable key through Dart compile-time defines, validates the values, and initializes the official Flutter client when valid. Email/password registration, login, logout, session restoration, password recovery/update, and editable display-name metadata are implemented through an injected repository boundary. The recovery redirect URI is an optional compile-time setting that must be chosen and allowlisted before recovery requests work. Live authentication connectivity has not been verified. Profile and fitness data models, repository contracts/adapters, an owner-only RLS migration, first-time onboarding, and Profile tab editing are implemented. No live profile data or database migrations have been executed. Account deletion is deferred to a trusted backend.
 
 ## Extensibility
 
@@ -24,4 +24,4 @@ Keep feature code organized by feature and separate presentation, domain, and da
 
 ## Current application shell
 
-After session restoration, authenticated users with personal and fitness profile records enter the five-destination shell (Home, Workouts, Nutrition, Progress, and Profile). First-time users complete an optional-details profile flow before entry; unauthenticated users see Login with access to registration. Workouts, Nutrition, and Progress remain informational empty states. Profile includes account metadata presentation and the profile onboarding data foundation.
+After session restoration, authenticated users with personal and fitness profile records enter the five-destination shell (Home, Workouts, Nutrition, Progress, and Profile). First-time users complete an optional-details profile flow before entry; unauthenticated users see Login with access to registration. Workouts, Nutrition, and Progress remain informational empty states. Profile displays authenticated account/email metadata and repository-backed personal and fitness details with an edit/save/cancel flow.

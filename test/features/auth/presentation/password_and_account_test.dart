@@ -174,9 +174,12 @@ void main() {
       await tester.tap(find.text('Profile').last);
       await tester.pumpAndSettle();
       expect(find.byType(ProfilePage), findsOneWidget);
-      expect(find.text('Email: alex@example.com'), findsOneWidget);
-      expect(find.text('Alex Morgan'), findsOneWidget);
+      expect(find.text('alex@example.com'), findsOneWidget);
+      expect(find.text('Alex Morgan'), findsWidgets);
       expect(find.text('Delete account'), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('profile_edit')));
+      await tester.tap(find.byKey(const Key('profile_edit')));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('profile_display_name')),
         '  Alex M.  ',
@@ -201,6 +204,9 @@ void main() {
       await _pump(tester, repo);
       await tester.tap(find.text('Profile').last);
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('profile_edit')));
+      await tester.tap(find.byKey(const Key('profile_edit')));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('profile_display_name')),
         'Alex M.',
@@ -208,9 +214,7 @@ void main() {
       await tester.tap(find.byKey(const Key('profile_save_name')));
       await tester.pumpAndSettle();
       expect(
-        find.text(
-          'We could not load or update your account right now. Please try again.',
-        ),
+        find.textContaining('account display name was not'),
         findsOneWidget,
       );
       expect(find.byType(NavigationBar), findsOneWidget);
@@ -228,7 +232,11 @@ void main() {
       await tester.tap(find.text('Profile').last);
       await tester.pumpAndSettle();
       expect(find.text('Email address unavailable.'), findsOneWidget);
-      expect(find.text('Alex Morgan'), findsNothing);
+      expect(find.text('Not provided'), findsWidgets);
+      expect(find.text('Alex Morgan'), findsWidgets);
+      await tester.ensureVisible(find.byKey(const Key('profile_edit')));
+      await tester.tap(find.byKey(const Key('profile_edit')));
+      await tester.pumpAndSettle();
       expect(
         tester
             .widget<TextFormField>(
@@ -236,7 +244,7 @@ void main() {
             )
             .controller!
             .text,
-        isEmpty,
+        'Alex Morgan',
       );
     },
   );

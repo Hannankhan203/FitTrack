@@ -12,6 +12,7 @@ class DestinationPage extends StatelessWidget {
     required this.icon,
     required this.emptyMessage,
     this.action,
+    this.showEmptyState = true,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class DestinationPage extends StatelessWidget {
   final IconData icon;
   final String emptyMessage;
   final Widget? action;
+  final bool showEmptyState;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +35,8 @@ class DestinationPage extends StatelessWidget {
             children: [
               SectionHeader(title: title, subtitle: description),
               const SizedBox(height: AppSpacing.xl),
-              DestinationEmptyState(icon: icon, message: emptyMessage),
+              if (showEmptyState)
+                DestinationEmptyState(icon: icon, message: emptyMessage),
               if (action != null) ...[
                 const SizedBox(height: AppSpacing.lg),
                 action!,
