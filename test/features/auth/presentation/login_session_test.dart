@@ -1,0 +1,157 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/login_page.dart';
+import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
+
+import '../../../fakes/fake_auth_repository.dart';
+
+void main() {
+  testWidgets('validates required fields and malformed email', (tester) async {
+    final repo = FakeAuthRepository();
+    await _pump(tester, repo);
+    await tester.tap(find.byKey(const Key('login_submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter your email address.'), findsOneWidget);
+    expect(find.text('Enter your password.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('login_email')), 'wrong');
+    await tester.enterText(find.byKey(const Key('login_password')), 'x');
+    await tester.tap(find.byKey(const Key('login_submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid email address.'), findsOneWidget);
+    expect(repo.loginCalls, 0);
+  });
+
+  testWidgets('successful sign-in opens the existing five-tab shell', (
+    tester,
+  ) async {
+    final repo = FakeAuthRepository();
+    await _pump(tester, repo);
+    await tester.enterText(
+      find.byKey(const Key('login_email')),
+      '  alex@example.com ',
+    );
+    await tester.enterText(find.byKey(const Key('login_password')), 'secret');
+    await tester.tap(find.byKey(const Key('login_submit')));
+    await tester.pumpAndSettle();
+    expect(repo.loginCalls, 1);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
+  });
+
+  testWidgets(
+    'invalid credentials are safe and registration can return to login',
+    (tester) async {
+      final repo = FakeAuthRepository(
+        loginResult: const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.invalidCredentials),
+        ),
+      );
+      await _pump(tester, repo);
+      await tester.enterText(
+        find.byKey(const Key('login_email')),
+        'alex@example.com',
+      );
+      await tester.enterText(find.byKey(const Key('login_password')), 'secret');
+      await tester.tap(find.byKey(const Key('login_submit')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Email or password is incorrect. Check your details and try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('AuthException'), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('login_create_account')));
+      await tester.tap(find.byKey(const Key('login_create_account')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SignUpPage), findsOneWidget);
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsOneWidget);
+    },
+  );
+
+  testWidgets('confirmed logout removes protected shell and failure keeps it', (
+    tester,
+  ) async {
+    final repo = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    await _pump(tester, repo);
+    await tester.tap(find.text('Profile').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign out').first);
+    await tester.tap(find.text('Sign out').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Welcome back'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    final failed = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+      logoutResult: const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.unexpected),
+      ),
+    );
+    await _pump(tester, failed);
+    await tester.tap(find.text('Profile').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign out').first);
+    await tester.tap(find.text('Sign out').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(
+      find.text('Something went wrong. Please try again.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('login respects light and dark themes and narrow layouts', (
+    tester,
+  ) async {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(theme.brightness),
+          theme: theme,
+          home: const LoginPage(),
+        ),
+      );
+      expect(
+        Theme.of(tester.element(find.byType(LoginPage))).brightness,
+        theme.brightness,
+      );
+      await tester.pumpAndSettle();
+    }
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const LoginPage()),
+    );
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Future<void> _pump(WidgetTester tester, FakeAuthRepository repo) async {
+  final controller = AuthSessionController(repo);
+  addTearDown(() {
+    controller.dispose();
+    repo.changes.close();
+  });
+  await tester.pumpWidget(
+    FitTrackApp(authRepository: repo, sessionController: controller),
+  );
+  await tester.pumpAndSettle();
+}

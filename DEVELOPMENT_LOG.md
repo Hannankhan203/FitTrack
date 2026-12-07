@@ -39,3 +39,11 @@
 - **Files created/modified:** See `docs/reports/AUTH_PROMPT_02_USER_REGISTRATION.md` for the complete inventory.
 - **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 33 widget/unit tests passed.
 - **Known limitations:** No live Supabase project was configured or contacted; other account flows and email callback/deep-link handling remain pending.
+
+## Authentication Prompt 3 — Login, logout, and sessions
+
+- **Date:** 2026-12-07
+- **Changes:** Added a login entry screen, typed password sign-in/sign-out operations, centralized session restoration and auth-state subscription, an authenticated application gate, confirmation-gated sign-out in Profile, and working Login/Sign Up links. The five existing destinations remain in their original order.
+- **Files created/modified:** See `docs/reports/AUTH_PROMPT_03_LOGIN_SESSION_MANAGEMENT.md` for the complete inventory.
+- **Verification:** `flutter pub get` completed; `flutter analyze` reported no issues; all 42 tests passed.
+- **Known limitations:** No live Supabase project credentials or requests were used. Password reset (Prompt 04) and redirect/deep-link configuration remain pending.

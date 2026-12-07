@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
 import 'package:fittrack/features/auth/domain/registration.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
 
 void main() {
   test(
@@ -119,6 +120,58 @@ void main() {
       RegistrationFailureKind.connectionUnavailable,
     );
   });
+
+  test(
+    'normalizes sign-in email and maps invalid credentials safely',
+    () async {
+      String? submittedEmail;
+      final user = _testUser();
+      final session = Session(
+        accessToken: 'test_access_token',
+        tokenType: 'bearer',
+        user: user,
+      );
+      final success = SupabaseAuthRepository.withOperations(
+        signUp: ({required email, required password, data}) async =>
+            AuthResponse(),
+        signIn: ({required email, required password}) async {
+          submittedEmail = email;
+          return AuthResponse(session: session, user: user);
+        },
+        signOut: () async {},
+        restore: () async => AuthSessionStatus.unauthenticated,
+        authChanges: const Stream.empty(),
+      );
+      expect(
+        await success.signInWithPassword('  alex@example.com ', 'secret'),
+        isA<AuthOperationSuccess>(),
+      );
+      expect(submittedEmail, 'alex@example.com');
+
+      final invalid = SupabaseAuthRepository.withOperations(
+        signUp: ({required email, required password, data}) async =>
+            AuthResponse(),
+        signIn: ({required email, required password}) async =>
+            throw const AuthApiException(
+              'private provider detail alex@example.com',
+              code: 'invalid_credentials',
+            ),
+        signOut: () async {},
+        restore: () async => AuthSessionStatus.unauthenticated,
+        authChanges: const Stream.empty(),
+      );
+      final result = await invalid.signInWithPassword(
+        'alex@example.com',
+        'secret',
+      );
+      expect(result, isA<AuthOperationFailed>());
+      expect(
+        (result as AuthOperationFailed).failure.kind,
+        AuthFailureKind.invalidCredentials,
+      );
+      expect(result.toString(), isNot(contains('private provider detail')));
+    },
+  );
 }
 
 RegistrationRequest _testRequest() => const RegistrationRequest(

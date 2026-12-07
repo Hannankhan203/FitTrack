@@ -5,6 +5,7 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/registration.dart';
 import 'auth_repository_scope.dart';
+import 'login_page.dart';
 
 /// Responsive email-and-password registration screen.
 class SignUpPage extends StatefulWidget {
@@ -376,8 +377,10 @@ class _FutureSignInAction extends StatelessWidget {
     children: [
       const Text('Already have an account?'),
       TextButton(
-        onPressed: null,
-        child: const Text('Sign in (coming in Prompt 03)'),
+        onPressed: () => Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(builder: (_) => const LoginPage()),
+        ),
+        child: const Text('Sign in'),
       ),
     ],
   );

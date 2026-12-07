@@ -15,14 +15,14 @@
 
 - **Status:** Foundation implemented; project connection pending local credentials.
 - The official Supabase Flutter client, compile-time configuration validation, injectable initialization boundary, safe setup errors, and injected `AuthRepository` boundary are in place.
-- No real Supabase project has been configured or contacted. Authentication is not yet connected to a real project, and auth-state observation is not implemented.
+- No real Supabase project has been configured or contacted. SDK auth operations and auth-state observation are implemented behind the repository, but live login/logout have not been verified.
 
 ## User registration
 
 - **Status:** Sign-up UI and repository operation implemented; live registration deferred.
-- The Profile destination opens a validated full-name/email/password/confirmation form. The Supabase repository submits email, password, and `full_name` metadata and returns typed email-confirmation or active-session outcomes.
+- The unauthenticated entry screen supports validated email/password login and links to registration. The Supabase repository supports registration, login, sign-out, session restoration, and auth-state events with typed sanitized outcomes. Profile offers confirmation-gated logout.
 - Missing configuration remains a friendly UI state; tests use injected fake repositories and do not require credentials or network access.
-- Login, logout, password reset, email-link callback/deep-link handling, and remaining account-management flows are pending their prompts.
+- Password reset (Prompt 04), email-link callback/deep-link handling, and remaining account-management flows remain pending. Registration that returns no session remains unauthenticated.
 
 ## Modules
 
@@ -31,10 +31,10 @@
 
 ## Known issues and limitations
 
-- No real project credentials or registration requests have been used. Login, logout, password reset, email callback/deep-link handling, and fitness tracking are not implemented. Navigation uses the built-in `NavigationBar` and `IndexedStack`; there is no route/deep-link system.
+- No real project credentials or authentication requests have been used. Password reset, email callback/deep-link handling, and fitness tracking are not implemented. Navigation uses the built-in `NavigationBar` and `IndexedStack`; there is no route/deep-link system.
 - Supabase connection verification requires the user's Project URL and publishable key in ignored local config. Database access will require appropriate RLS policies.
-- Verification: Registration prompt `flutter pub get` completed; analysis clean; all 33 widget/unit tests passed with fake repositories and no live registration request.
+- Verification: Prompt 03 `flutter pub get`, `flutter analyze`, and `flutter test` results are recorded in `docs/reports/AUTH_PROMPT_03_LOGIN_SESSION_MANAGEMENT.md`; tests use fake repositories and no live request.
 
 ## Recommended next stage
 
-Continue the approved authentication phase with the next explicitly requested prompt. Do not add authentication flows or fitness features ahead of their approved scope.
+Continue the approved authentication phase with the next explicitly requested prompt. Password reset is the next planned account flow; do not add fitness features ahead of their approved scope.

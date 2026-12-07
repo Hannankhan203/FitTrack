@@ -16,7 +16,7 @@ Use emerald as the primary brand color, supported by teal and neutral surfaces. 
 
 ## Current integration foundation
 
-The app accepts a Supabase project URL and publishable key through Dart compile-time defines, validates the values, and initializes the official Flutter client when valid. Email/password registration is implemented through an injected repository boundary. Login, logout, password reset, account management, and fitness tracking are not implemented.
+The app accepts a Supabase project URL and publishable key through Dart compile-time defines, validates the values, and initializes the official Flutter client when valid. Email/password registration, login, logout, session restoration, and an authentication gate are implemented through an injected repository boundary. Password reset and email-link callback/deep-link handling are deferred; no project credentials have been configured or used.
 
 ## Extensibility
 
@@ -24,4 +24,4 @@ Keep feature code organized by feature and separate presentation, domain, and da
 
 ## Current application shell
 
-The foundation launches into a five-destination shell (Home, Workouts, Nutrition, Progress, and Profile). The four future feature destinations are informational empty states; this navigation scaffold does not provide fitness tracking behavior or store personal data.
+After session restoration, authenticated users enter the five-destination shell (Home, Workouts, Nutrition, Progress, and Profile); unauthenticated users see Login with access to registration. The four future feature destinations are informational empty states; this navigation scaffold does not provide fitness tracking behavior or store personal data.

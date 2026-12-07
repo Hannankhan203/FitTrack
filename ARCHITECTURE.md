@@ -16,8 +16,8 @@ lib/
   features/
     auth/
       data/                     Supabase Auth repository adapter
-      domain/                   Auth repository and registration results
-      presentation/             Sign-up page and repository scope
+      domain/                   Auth repository, session state, and results
+      presentation/             Login/sign-up pages, auth gate scope
     home/presentation/         Minimal foundation entry screen
     workouts/presentation/     Workout destination empty state
     nutrition/presentation/    Nutrition destination empty state
@@ -39,7 +39,7 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 ## Startup flow
 
-`main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. Valid settings initialize the official SDK and produce a client-backed `AuthRepository`. Missing, invalid, or failed initialization is reported with a sanitized debug diagnostic; startup continues into `FitTrackApp` and the existing `AppShell`. `FitTrackApp` wraps `MaterialApp` in `AuthRepositoryScope`, so both shell pages and pushed routes inherit the optional repository. UI code does not read the global Supabase singleton.
+`main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. Valid settings initialize the official SDK and produce a client-backed `AuthRepository`; otherwise startup continues with an unavailable repository. `FitTrackApp` owns one `AuthSessionController`, subscribes to repository auth changes, and restores the existing SDK session before the gate selects a screen. The controller and optional repository are injected through `AuthRepositoryScope` above `MaterialApp`; UI code does not read Supabase globals or SDK types.
 
 ## Theme architecture
 
@@ -47,12 +47,12 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 ## Navigation
 
-`AppShell` uses Flutter's built-in `NavigationBar` with five destinations in order: Home, Workouts, Nutrition, Progress, and Profile. A local selected index drives an `IndexedStack`, which keeps each destination widget mounted while another tab is selected. The shell owns the common app bar and navigation; destination pages share a responsive content layout and branded empty-state card. No third-party router or global navigation state is used.
+`_AuthGate` shows a loading state until session restoration completes, then renders `AppShell` only for authenticated state. Unauthenticated and unavailable states show `LoginPage`, where registration remains accessible. `AppShell` uses Flutter's built-in `NavigationBar` with five destinations in order: Home, Workouts, Nutrition, Progress, and Profile. A local selected index drives an `IndexedStack`, which keeps each destination widget mounted while another tab is selected. Sign-out changes the same centralized state and removes the shell. No third-party router or global navigation state is used.
 
 ## Supabase and authentication boundary
 
-`SupabaseConfig` reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` via `String.fromEnvironment`, validates the modern publishable key format and URL, and redacts its string representation. `SupabaseInitializer` wraps SDK startup and accepts an injected client factory for tests. It returns typed success/unavailable results and safe setup errors rather than leaking SDK exception text. `AuthRepository` is a domain interface; `SupabaseAuthRepository` implements it using the SDK and returns typed registration success/failure variants. It normalizes email/name, submits `full_name` metadata, distinguishes a returned session from email-confirmation-required signup, and maps SDK failures to sanitized app errors. `AuthRepositoryScope` makes the optional repository available without a global. Login and other account operations remain deferred.
+`SupabaseConfig` reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` via `String.fromEnvironment`, validates the modern publishable key format and URL, and redacts its string representation. `SupabaseInitializer` wraps SDK startup and accepts an injected client factory for tests. `AuthRepository` defines registration, password sign-in, sign-out, session restoration, and app-owned auth-state events. `SupabaseAuthRepository` maps SDK sessions and failures to app-owned types; error text and credentials never reach widgets. `AuthSessionController` owns one subscription, protects restoration from stale asynchronous results, and is injected so state can be tested with fakes. Email-confirmation signup remains unauthenticated when Supabase returns no session. Email verification redirect/deep-link configuration remains a later manual dashboard/platform task; no scheme is assumed.
 
-The `SignUpPage` owns form controllers, validation, loading and feedback states. It depends only on `AuthRepository` and remains testable with a fake; it has no Supabase SDK dependency. The Profile destination opens it using Flutter's built-in `MaterialPageRoute`.
+`LoginPage` and `SignUpPage` own their form controllers, validation, loading, and feedback states. Both depend on the app-owned auth boundary. Profile offers a confirmation-gated sign-out action; failed sign-out leaves the shell available and shows a safe message.
 
 For local development, copy `config/supabase.example.json` to the Git-ignored `config/supabase.local.json`, replace placeholders with a Project URL and publishable key, then run with `--dart-define-from-file=config/supabase.local.json`. Never use a secret/service-role key in the client. RLS is required before accessing user data.

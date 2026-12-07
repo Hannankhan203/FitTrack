@@ -2,26 +2,67 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 import '../features/auth/domain/auth_repository.dart';
+import '../features/auth/domain/auth_session.dart';
+import '../features/auth/domain/auth_session_controller.dart';
 import '../features/auth/presentation/auth_repository_scope.dart';
-import 'presentation/app_shell.dart';
+import '../features/auth/presentation/login_page.dart';
 import 'app_config.dart';
+import 'presentation/app_shell.dart';
 
-/// Root widget that configures FitTrack's global Material experience.
-class FitTrackApp extends StatelessWidget {
-  const FitTrackApp({this.authRepository, super.key});
-
+class FitTrackApp extends StatefulWidget {
+  const FitTrackApp({this.authRepository, this.sessionController, super.key});
   final AuthRepository? authRepository;
+  final AuthSessionController? sessionController;
+  @override
+  State<FitTrackApp> createState() => _FitTrackAppState();
+}
+
+class _FitTrackAppState extends State<FitTrackApp> {
+  late final AuthSessionController _controller =
+      widget.sessionController ?? AuthSessionController(widget.authRepository);
+  bool get _ownsController => widget.sessionController == null;
+  @override
+  void initState() {
+    super.initState();
+    _controller.start();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsController) _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => AuthRepositoryScope(
-    repository: authRepository,
+    repository: widget.authRepository,
+    sessionController: _controller,
     child: MaterialApp(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
-      home: const AppShell(),
+      home: const _AuthGate(),
     ),
   );
+}
+
+class _AuthGate extends StatelessWidget {
+  const _AuthGate();
+  @override
+  Widget build(BuildContext context) {
+    final controller = AuthRepositoryScope.controllerOf(context);
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) => switch (controller.status) {
+        AuthSessionStatus.initializing => const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        ),
+        AuthSessionStatus.authenticated => const AppShell(),
+        AuthSessionStatus.unauthenticated ||
+        AuthSessionStatus.unavailable => const LoginPage(),
+      },
+    );
+  }
 }

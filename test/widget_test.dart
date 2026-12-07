@@ -3,7 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/main.dart' as fittrack_entry;
+
+import 'fakes/fake_auth_repository.dart';
 
 void main() {
   const destinations = ['Home', 'Workouts', 'Nutrition', 'Progress', 'Profile'];
@@ -15,10 +19,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('FitTrack'), findsOneWidget);
-      expect(
-        find.text('A stronger routine,\nbuilt around you.'),
-        findsOneWidget,
-      );
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -26,7 +28,7 @@ void main() {
   testWidgets('shows all five navigation destinations in order', (
     tester,
   ) async {
-    await tester.pumpWidget(const FitTrackApp());
+    await _pumpAuthenticated(tester);
 
     final navigationDestinations = tester.widgetList<NavigationDestination>(
       find.descendant(
@@ -47,7 +49,7 @@ void main() {
   testWidgets(
     'selecting each destination shows its screen and updates selection',
     (tester) async {
-      await tester.pumpWidget(const FitTrackApp());
+      await _pumpAuthenticated(tester);
 
       expect(
         find.text('A stronger routine,\nbuilt around you.'),
@@ -98,7 +100,7 @@ void main() {
       tester.binding.platformDispatcher.clearPlatformBrightnessTestValue,
     );
 
-    await tester.pumpWidget(const FitTrackApp());
+    await _pumpAuthenticated(tester);
     expect(
       Theme.of(tester.element(find.byType(NavigationBar))).brightness,
       Brightness.light,
@@ -124,7 +126,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const FitTrackApp());
+    await _pumpAuthenticated(tester);
     expect(find.text('A stronger routine,\nbuilt around you.'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -153,4 +155,17 @@ void main() {
     expect(restoredScrollOffset, initialScrollOffset);
     expect(tester.takeException(), isNull);
   });
+}
+
+Future<void> _pumpAuthenticated(WidgetTester tester) async {
+  final repository = FakeAuthRepository(
+    initialStatus: AuthSessionStatus.authenticated,
+  );
+  await tester.pumpWidget(
+    FitTrackApp(
+      authRepository: repository,
+      sessionController: AuthSessionController(repository),
+    ),
+  );
+  await tester.pumpAndSettle();
 }

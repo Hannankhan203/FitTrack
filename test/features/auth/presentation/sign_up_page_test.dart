@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_repository.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/domain/registration.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
@@ -212,11 +214,11 @@ void main() {
     },
   );
 
-  testWidgets('Profile destination opens registration', (tester) async {
+  testWidgets('login screen opens registration', (tester) async {
     await tester.pumpWidget(const FitTrackApp());
-    await tester.tap(find.text('Profile').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Create account'));
+    await tester.ensureVisible(find.byKey(const Key('login_create_account')));
+    await tester.tap(find.byKey(const Key('login_create_account')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(_nameKey), findsOneWidget);
@@ -266,6 +268,7 @@ Future<void> _pumpSignUp(
   await tester.pumpWidget(
     AuthRepositoryScope(
       repository: repository,
+      sessionController: AuthSessionController(repository),
       child: MaterialApp(
         theme: theme ?? AppTheme.light,
         home: const SignUpPage(),
@@ -305,6 +308,18 @@ class FakeAuthRepository implements AuthRepository {
   final RegistrationResult? result;
   int calls = 0;
   RegistrationRequest? lastRequest;
+  @override
+  Future<AuthSessionStatus> restoreSession() async =>
+      AuthSessionStatus.unauthenticated;
+  @override
+  Stream<AuthSessionStatus> get authStateChanges => const Stream.empty();
+  @override
+  Future<AuthOperationResult> signInWithPassword(
+    String email,
+    String password,
+  ) async => const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
+  @override
+  Future<AuthOperationResult> signOut() async => const AuthOperationSuccess();
 
   @override
   Future<RegistrationResult> register(RegistrationRequest request) {
