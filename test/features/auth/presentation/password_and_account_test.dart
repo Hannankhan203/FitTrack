@@ -9,6 +9,7 @@ import 'package:fittrack/features/auth/presentation/password_update_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_page.dart';
 
 import '../../../fakes/fake_auth_repository.dart';
+import '../../../fakes/fake_profile_repositories.dart';
 
 void main() {
   testWidgets(
@@ -275,6 +276,10 @@ Future<void> _pump(
   String? redirectUri,
 }) async {
   final controller = AuthSessionController(repo);
+  final profiles = FakeProfileRepositories(
+    existingProfile: existingPersonalProfile(),
+    existingFitnessProfile: existingFitnessProfile(),
+  );
   addTearDown(() {
     controller.dispose();
     repo.changes.close();
@@ -282,6 +287,7 @@ Future<void> _pump(
   await tester.pumpWidget(
     FitTrackApp(
       authRepository: repo,
+      profileRepositories: profiles.bundle,
       sessionController: controller,
       recoveryRedirectUri: redirectUri,
     ),

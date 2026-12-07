@@ -1,0 +1,159 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/profile/domain/profile_data_result.dart';
+import 'package:fittrack/features/profile/domain/profile_unit_conversion.dart';
+import 'package:fittrack/features/profile/presentation/profile_onboarding_page.dart';
+
+import '../../../fakes/fake_auth_repository.dart';
+import '../../../fakes/fake_profile_repositories.dart';
+
+void main() {
+  test('unit conversions preserve the physical value to display precision', () {
+    expect(centimetersFromFeetAndInches(5, 10), closeTo(177.8, 0.0001));
+    expect(kilogramsFromPounds(150), closeTo(68.0388555, 0.000001));
+    expect(feetAndInchesFromCentimeters(177.8).feet, 5);
+    expect(feetAndInchesFromCentimeters(177.8).inches, 10);
+    expect(() => centimetersFromFeetAndInches(5, 12), throwsFormatException);
+  });
+
+  testWidgets('signed-in user with both records skips onboarding', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final profiles = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await tester.pumpWidget(
+      FitTrackApp(
+        authRepository: auth,
+        profileRepositories: profiles.bundle,
+        sessionController: AuthSessionController(auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileOnboardingPage), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(profiles.profile.loadCalls, 1);
+    expect(profiles.fitness.loadCalls, 1);
+  });
+
+  testWidgets('missing profile routes authenticated user to onboarding', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final profiles = FakeProfileRepositories();
+    await tester.pumpWidget(
+      FitTrackApp(
+        authRepository: auth,
+        profileRepositories: profiles.bundle,
+        sessionController: AuthSessionController(auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileOnboardingPage), findsOneWidget);
+    expect(find.text('Step 1 of 4'), findsOneWidget);
+  });
+
+  testWidgets('required name validation and skipped optional fields can save', (
+    tester,
+  ) async {
+    final profiles = FakeProfileRepositories();
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProfileOnboardingPage(
+          repositories: profiles.bundle,
+          onCompleted: () {},
+        ),
+      ),
+    );
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 and 100'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('full-name')),
+      'Sam Taylor',
+    );
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('height-unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Centimeters (cm)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('weight-unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kilograms (kg)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip for now'));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Not provided'), findsWidgets);
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Profile saved'), findsOneWidget);
+    expect(profiles.profile.savedProfiles.single.fullName, 'Sam Taylor');
+    expect(profiles.profile.savedProfiles.single.heightCm, isNull);
+    expect(profiles.fitness.savedProfiles.single.currentWeightKg, isNull);
+  });
+
+  testWidgets('partial save failure retains answers and retry completes', (
+    tester,
+  ) async {
+    final profiles = FakeProfileRepositories();
+    profiles.fitness.saveResults.add(
+      const ProfileDataFailure(ProfileFailureKind.unavailable),
+    );
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProfileOnboardingPage(
+          repositories: profiles.bundle,
+          onCompleted: () {},
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('full-name')),
+      'Casey Doe',
+    );
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('height-unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Centimeters (cm)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('weight-unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kilograms (kg)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('personal details were saved'), findsOneWidget);
+    expect(find.text('Casey Doe'), findsOneWidget);
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Profile saved'), findsOneWidget);
+    expect(profiles.profile.saveCalls, 2);
+    expect(profiles.fitness.saveCalls, 2);
+  });
+}

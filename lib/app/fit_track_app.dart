@@ -8,9 +8,9 @@ import '../features/auth/presentation/auth_repository_scope.dart';
 import '../features/auth/presentation/login_page.dart';
 import '../features/auth/presentation/password_update_page.dart';
 import '../features/profile/presentation/profile_repository_scope.dart';
+import '../features/profile/presentation/profile_completion_gate.dart';
 import '../features/profile/domain/profile_data_repositories.dart';
 import 'app_config.dart';
-import 'presentation/app_shell.dart';
 
 class FitTrackApp extends StatefulWidget {
   const FitTrackApp({
@@ -74,7 +74,10 @@ class _AuthGate extends StatelessWidget {
         AuthSessionStatus.initializing => const Scaffold(
           body: Center(child: CircularProgressIndicator()),
         ),
-        AuthSessionStatus.authenticated => const AppShell(),
+        AuthSessionStatus.authenticated => ProfileCompletionGate(
+          repositories: ProfileRepositoryScope.maybeOf(context),
+          sessionController: controller,
+        ),
         AuthSessionStatus.passwordRecovery => const PasswordUpdatePage(),
         AuthSessionStatus.recoveryUnavailable =>
           const PasswordRecoveryUnavailablePage(),

@@ -24,18 +24,19 @@
 - Valid initialization selects the client-backed `SupabaseAuthRepository`; missing or invalid configuration keeps the safe unavailable UI. Tests use injected fakes or an in-memory SDK client and do not require credentials or network access.
 - Password recovery and password update screens, recovery-session gating, configurable callback URI, and editable display-name metadata are implemented. Registration that returns no session remains unauthenticated. The exact URI allowlist and platform callback must be configured manually; actual account deletion is deferred to a trusted backend.
 
-## Profile and fitness data foundation
+## Profile and fitness foundation and onboarding
 
-- **Status:** Models, repository contracts/adapters, and migration source implemented; profile onboarding/editing UI and live deployment are pending.
+- **Status:** Models, repository contracts/adapters, migration source, first-time onboarding, and completion gate implemented; live deployment remains pending.
 - Personal profile, fitness profile, and fitness target models validate UUID ownership, optional values, enum values, date formats, numeric ranges, and timestamps. Height is centimeters, weights are kilograms, and macro targets are integer grams. Values remain nullable until the user provides them.
 - Three repositories are composed from the same initialized Supabase client as auth. They read the authenticated user ID from that session, reject mismatched model ownership, and use owner-scoped queries plus database RLS. Missing rows return a successful empty result.
 - `supabase/migrations/202612080001_profile_foundation.sql` defines the three tables, auth-user foreign keys, constraints, timestamp triggers, grants, and owner-only RLS. It has not been executed.
-- **Verification:** `flutter pub get` and `dart format lib test` completed; `flutter analyze` reported no issues; `flutter test --concurrency=1` passed 79 tests with one compile-time config test skipped. Details are in `docs/reports/PHASE_2_PROMPT_01_PROFILE_ARCHITECTURE.md`.
+- `ProfileCompletionGate` only shows the shell after both profile rows exist. Four-step onboarding validates required name and entered measurements, keeps optional data null, and retries the two upserts safely after partial failure. Unit display conversions preserve canonical cm/kg values.
+- **Verification (Prompt 1):** `flutter analyze` clean; 79 passed, 1 skipped. **Verification (Prompt 2):** `flutter analyze` clean; 84 passed, 1 skipped. Details are in the two Phase 2 reports.
 
 ## Modules
 
 - **Implemented:** Foundation home, profile data architecture, and empty-state destination shell.
-- **Pending:** Profile onboarding/editing UI and workout, nutrition, and progress functionality. Each requires its approved scope.
+- **Pending:** Profile editing UI beyond first-time onboarding and workout, nutrition, and progress functionality. Each requires its approved scope.
 
 ## Known issues and limitations
 

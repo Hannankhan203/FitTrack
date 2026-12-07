@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 2 Prompt 2 — Profile creation and onboarding
+
+- **Date:** 2026-12-08
+- **Changes:** Added authenticated profile-completion gate and four-step onboarding backed by existing profile repositories. The flow supports nullable personal and fitness details, date selection, required measurement-unit choices, canonical cm/kg conversion, review, ordered idempotent saves, and retry after partial failure. Existing users with both profile records bypass onboarding.
+- **Files created/modified:** See `docs/reports/PHASE_2_PROMPT_02_PROFILE_ONBOARDING.md`.
+- **Verification:** `flutter analyze` reported no issues; `flutter test --concurrency=1` passed 84 tests with one compile-time config test skipped. No live Supabase data access or migration was performed.
+- **Known limitations:** Editing the saved fitness profile from the Profile tab and live migration deployment are outside this prompt.
+
 ## Prompt 1 â€” Foundation
 
 - **Date:** 2026-12-07

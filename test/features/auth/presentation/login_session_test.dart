@@ -10,6 +10,7 @@ import 'package:fittrack/features/auth/presentation/login_page.dart';
 import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
 
 import '../../../fakes/fake_auth_repository.dart';
+import '../../../fakes/fake_profile_repositories.dart';
 
 void main() {
   testWidgets('validates required fields and malformed email', (tester) async {
@@ -72,9 +73,17 @@ void main() {
       authChanges: const Stream.empty(),
     );
     final controller = AuthSessionController(repository);
+    final profiles = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
     addTearDown(controller.dispose);
     await tester.pumpWidget(
-      FitTrackApp(authRepository: repository, sessionController: controller),
+      FitTrackApp(
+        authRepository: repository,
+        profileRepositories: profiles.bundle,
+        sessionController: controller,
+      ),
     );
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -193,12 +202,20 @@ void main() {
 
 Future<void> _pump(WidgetTester tester, FakeAuthRepository repo) async {
   final controller = AuthSessionController(repo);
+  final profiles = FakeProfileRepositories(
+    existingProfile: existingPersonalProfile(),
+    existingFitnessProfile: existingFitnessProfile(),
+  );
   addTearDown(() {
     controller.dispose();
     repo.changes.close();
   });
   await tester.pumpWidget(
-    FitTrackApp(authRepository: repo, sessionController: controller),
+    FitTrackApp(
+      authRepository: repo,
+      profileRepositories: profiles.bundle,
+      sessionController: controller,
+    ),
   );
   await tester.pumpAndSettle();
 }

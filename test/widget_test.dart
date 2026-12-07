@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fittrack/app/fit_track_app.dart';
+
+import 'fakes/fake_profile_repositories.dart';
+
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
@@ -161,9 +164,14 @@ Future<void> _pumpAuthenticated(WidgetTester tester) async {
   final repository = FakeAuthRepository(
     initialStatus: AuthSessionStatus.authenticated,
   );
+  final profiles = FakeProfileRepositories(
+    existingProfile: existingPersonalProfile(),
+    existingFitnessProfile: existingFitnessProfile(),
+  );
   await tester.pumpWidget(
     FitTrackApp(
       authRepository: repository,
+      profileRepositories: profiles.bundle,
       sessionController: AuthSessionController(repository),
     ),
   );
