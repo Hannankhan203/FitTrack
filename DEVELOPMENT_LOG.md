@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 6 Prompt 01 — Daily Steps architecture and database foundation
+
+- **Date:** 2026-12-08
+- **Changes:** Added date-only step record/draft models, manual/device/future-health source IDs, bounded per-user step goal models, validation, owner-scoped gateway/repository, duplicate-safe explicit date-key save behavior, nullable repository scope, startup injection, and source migration 007 with owner/date constraints and RLS.
+- **Files created/modified:** See `docs/reports/PHASE_6_PROMPT_01_STEPS_ARCHITECTURE.md`.
+- **Verification:** Focused and full suite, formatting, analyzer, and diff-check results are recorded in the report.
+- **Limitations:** Recording, history, goals, progress UI, sensors, and health integrations remain deferred; migration 007 was not deployed and no live Supabase operations occurred.
+
 ## Phase 5 Prompt 04 — Cardio Progress integration and final QA
 
 - **Date:** 2026-12-08

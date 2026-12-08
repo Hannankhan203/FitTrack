@@ -32,6 +32,10 @@ lib/
       data/                     Owner-scoped Supabase activity gateway/repository
       domain/                   Validated activity and aggregate analytics contracts
       presentation/             Repository injection scope; UI follows later
+    steps/
+      data/                     Owner-scoped Supabase gateway and repository
+      domain/                   Date-only step records, source and daily goal
+      presentation/             Optional repository scope; UI follows later
   shared/widgets/              Reusable app-level UI components
 config/                         Placeholder and ignored local define files
 ```
@@ -185,6 +189,40 @@ owner/date ordering index, timestamp trigger using
 `fittrack_set_updated_at()`, and authenticated owner-only RLS. The stable type
 ID allowlist is mirrored in the migration so unsupported identifiers are
 rejected at both Dart and database boundaries. The migration has not been run.
+
+## Daily Steps foundation
+
+`features/steps/domain` defines immutable validated daily records, record
+drafts, recording-source IDs, bounded per-user goals, and typed repository
+results. Stored calendar dates are `DateTime.utc(year, month, day)` carriers
+for a date-only value: conversion copies the user's local year/month/day
+components and serialization emits `YYYY-MM-DD` without calling `toUtc()` on
+local midnight. Parsing accepts only a valid date-only string. A draft rejects
+a date later than the device's local calendar day at entry time; existing
+stored date labels are never shifted when the device timezone changes. The
+database uses `DATE` and permits at most one UTC-day skew in its future boundary
+so a valid current date from a UTC+14 device is accepted. Device-local draft
+validation is stricter. No timezone identifier is persisted, so a date remains
+the calendar label originally recorded while travelling.
+
+`DailyStepsRepository` supports date lookup, inclusive date-window reads with
+exclusive pagination cursor and limits, create/update/delete, explicit
+date-keyed save, and goal lookup/save. It derives owner identity from the
+current session, verifies returned ownership, and rechecks the session after
+each asynchronous gateway operation. A date-keyed save inserts if absent; if a
+row already exists, callers must pass its current ID to update it. A duplicate
+without that explicit identity returns conflict, preventing a count from being
+silently overwritten. Goal storage is one row per user and uses a separate
+bounded target model rather than duplicating values in fitness profile data.
+`SupabaseDailyStepsGateway` performs owner-filtered queries and maps database
+errors to sanitized typed failures. `DailyStepsRepositoryScope` is optional and
+is composed from the same initialized Supabase client at startup; unavailable
+configuration keeps the app bootable with a null scope.
+
+Migration `202612080007_daily_steps.sql` follows source migration 006 and
+defines owner/date uniqueness and ordering index, typed source/count checks,
+one goal per auth user, timestamp triggers, grants, and owner-only RLS. It is
+source only and has not been deployed.
 
 ## Startup flow
 

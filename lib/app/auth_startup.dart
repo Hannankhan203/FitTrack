@@ -13,6 +13,9 @@ import '../features/workouts/data/workout_template_gateway.dart';
 import '../features/cardio/data/cardio_activity_gateway.dart';
 import '../features/cardio/data/supabase_cardio_activity_repository.dart';
 import '../features/cardio/domain/cardio_activity_repository.dart';
+import '../features/steps/data/daily_steps_gateway.dart';
+import '../features/steps/data/supabase_daily_steps_repository.dart';
+import '../features/steps/domain/daily_steps_repository.dart';
 import '../core/services/supabase_initializer.dart';
 
 /// Selects the app's real repository only after Supabase initialized cleanly.
@@ -80,5 +83,15 @@ CardioActivityRepository? cardioActivityRepositoryForStartup(
 ) => switch (startup) {
   SupabaseInitializationSuccess(:final client) =>
     SupabaseCardioActivityRepository(SupabaseCardioActivityGateway(client)),
+  SupabaseInitializationUnavailable() => null,
+};
+
+/// Builds Daily Steps persistence from the same initialized auth client.
+DailyStepsRepository? dailyStepsRepositoryForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) => SupabaseDailyStepsRepository(
+    SupabaseDailyStepsGateway(client),
+  ),
   SupabaseInitializationUnavailable() => null,
 };

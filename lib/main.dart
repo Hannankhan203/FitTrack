@@ -23,6 +23,7 @@ Future<void> main() async {
     exerciseRepository: exerciseRepository,
   );
   final cardioActivityRepository = cardioActivityRepositoryForStartup(startup);
+  final dailyStepsRepository = dailyStepsRepositoryForStartup(startup);
   if (startup case SupabaseInitializationUnavailable(:final error)) {
     _reportUnavailable(error);
   }
@@ -34,6 +35,7 @@ Future<void> main() async {
       exerciseRepository: exerciseRepository,
       workoutRepositories: workoutRepositories,
       cardioActivityRepository: cardioActivityRepository,
+      dailyStepsRepository: dailyStepsRepository,
       recoveryRedirectUri: config.authRedirectUri,
     ),
   );

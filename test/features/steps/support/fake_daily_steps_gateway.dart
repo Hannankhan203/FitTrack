@@ -1,0 +1,190 @@
+import 'package:fittrack/features/steps/data/daily_steps_gateway.dart';
+
+const stepsTestOwner = '123e4567-e89b-42d3-a456-426614174099';
+const stepsOtherOwner = '123e4567-e89b-42d3-a456-426614174098';
+final stepsTestNow = DateTime.utc(2026, 12, 8, 12);
+
+class FakeDailyStepsGateway implements DailyStepsGateway {
+  String? userId = stepsTestOwner;
+  final records = <String, DailyStepsDataRow>{};
+  final goals = <String, DailyStepsDataRow>{};
+  final ownerArguments = <String>[];
+  List<DailyStepsDataRow>? unorderedRangeRows;
+  bool returnForeignRowForDate = false;
+  bool skipRangeSorting = false;
+  DailyStepsGatewayException? failure;
+  bool switchUserAfterNextCall = false;
+  int sequence = 0;
+
+  @override
+  String? get authenticatedUserId => userId;
+
+  void _before(String owner) {
+    ownerArguments.add(owner);
+    final currentFailure = failure;
+    if (currentFailure != null) throw currentFailure;
+    if (userId != owner) {
+      throw const DailyStepsGatewayException(
+        DailyStepsGatewayFailureKind.permissionDenied,
+      );
+    }
+  }
+
+  void _after() {
+    if (!switchUserAfterNextCall) return;
+    userId = stepsOtherOwner;
+    switchUserAfterNextCall = false;
+  }
+
+  DailyStepsDataRow _persist(
+    String owner,
+    String id,
+    DailyStepsDataRow values, {
+    DateTime? createdAt,
+  }) => {
+    ...values,
+    'id': id,
+    'owner_user_id': owner,
+    'created_at': (createdAt ?? stepsTestNow).toIso8601String(),
+    'updated_at': stepsTestNow.toIso8601String(),
+  };
+
+  @override
+  Future<DailyStepsDataRow?> selectDate(String ownerId, String date) async {
+    _before(ownerId);
+    DailyStepsDataRow? row;
+    for (final value in records.values) {
+      if ((value['owner_user_id'] == ownerId || returnForeignRowForDate) &&
+          value['record_date'] == date) {
+        row = Map.of(value);
+        break;
+      }
+    }
+    _after();
+    return row;
+  }
+
+  @override
+  Future<DailyStepsDataRow> insertRecord(
+    String ownerId,
+    DailyStepsDataRow values,
+  ) async {
+    _before(ownerId);
+    if (records.values.any(
+      (row) =>
+          row['owner_user_id'] == ownerId &&
+          row['record_date'] == values['record_date'],
+    )) {
+      throw const DailyStepsGatewayException(
+        DailyStepsGatewayFailureKind.conflict,
+      );
+    }
+    final id = '123e4567-e89b-42d3-a456-426614174${100 + sequence++}';
+    final row = _persist(ownerId, id, values);
+    records[id] = row;
+    _after();
+    return Map.of(row);
+  }
+
+  @override
+  Future<DailyStepsDataRow?> updateRecord(
+    String ownerId,
+    String id,
+    DailyStepsDataRow values,
+  ) async {
+    _before(ownerId);
+    final current = records[id];
+    if (current == null || current['owner_user_id'] != ownerId) {
+      _after();
+      return null;
+    }
+    final duplicate = records.values.any(
+      (row) =>
+          row['id'] != id &&
+          row['owner_user_id'] == ownerId &&
+          row['record_date'] == values['record_date'],
+    );
+    if (duplicate) {
+      throw const DailyStepsGatewayException(
+        DailyStepsGatewayFailureKind.conflict,
+      );
+    }
+    final row = _persist(ownerId, id, {
+      ...current,
+      ...values,
+    }, createdAt: DateTime.parse(current['created_at'] as String));
+    records[id] = row;
+    _after();
+    return Map.of(row);
+  }
+
+  @override
+  Future<bool> deleteRecord(String ownerId, String id) async {
+    _before(ownerId);
+    final owned = records[id]?['owner_user_id'] == ownerId;
+    if (owned) records.remove(id);
+    _after();
+    return owned;
+  }
+
+  @override
+  Future<List<DailyStepsDataRow>> selectRange(
+    String ownerId, {
+    required String from,
+    required String through,
+    String? beforeDate,
+    required int limit,
+  }) async {
+    _before(ownerId);
+    final rows = (unorderedRangeRows ?? records.values.toList())
+        .where((row) => row['owner_user_id'] == ownerId)
+        .where((row) {
+          final date = row['record_date'] as String;
+          return date.compareTo(from) >= 0 &&
+              date.compareTo(through) <= 0 &&
+              (beforeDate == null || date.compareTo(beforeDate) < 0);
+        })
+        .toList();
+    if (!skipRangeSorting) {
+      rows.sort((a, b) {
+        final date = (b['record_date'] as String).compareTo(
+          a['record_date'] as String,
+        );
+        return date == 0
+            ? (b['id'] as String).compareTo(a['id'] as String)
+            : date;
+      });
+    }
+    _after();
+    return rows.take(limit).map(Map.of).toList();
+  }
+
+  @override
+  Future<DailyStepsDataRow?> selectGoal(String ownerId) async {
+    _before(ownerId);
+    final row = goals[ownerId];
+    _after();
+    return row == null ? null : Map.of(row);
+  }
+
+  @override
+  Future<DailyStepsDataRow> saveGoal(
+    String ownerId,
+    DailyStepsDataRow values,
+  ) async {
+    _before(ownerId);
+    final prior = goals[ownerId];
+    final row = _persist(
+      ownerId,
+      ownerId,
+      {'user_id': ownerId, ...values},
+      createdAt: prior == null
+          ? stepsTestNow
+          : DateTime.parse(prior['created_at'] as String),
+    );
+    row['user_id'] = ownerId;
+    goals[ownerId] = row;
+    _after();
+    return Map.of(row);
+  }
+}

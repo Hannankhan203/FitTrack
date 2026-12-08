@@ -75,9 +75,16 @@
 - **Prompt 03 verification:** See `docs/reports/PHASE_5_PROMPT_03_CARDIO_HISTORY.md` for focused/full test results. Migration 005 remains source only; no live Supabase operation occurred.
 - **Prompt 04 final QA:** See `docs/reports/PHASE_5_PROMPT_04_FINAL_QA.md` for integration coverage, tests, migration review, and outstanding live/device verification.
 
+## Phase 6 — Daily Steps
+
+- **Prompt 01 implemented:** Added validated date-only daily step records and drafts, typed recording sources, one-per-user bounded step goals, typed repository contracts/failures, owner-scoped Supabase gateway/repository, optional scope, and startup wiring. Migration `202612080007_daily_steps.sql` is source only. No recording, goal, history, automatic sensor, or progress UI was added.
+- Date-only values preserve the user's local year/month/day components and serialize as `YYYY-MM-DD` for PostgreSQL `DATE`; drafts reject future local dates. Existing stored dates are not timezone-shifted. `saveForDate` inserts if absent and requires the existing row ID before updating, so duplicates cannot silently replace a count.
+- Prompt 01 verification and exact results: see `docs/reports/PHASE_6_PROMPT_01_STEPS_ARCHITECTURE.md`.
+
 ## Known issues and limitations
 
 - Live Supabase authentication, RLS, database writes, cardio aggregate RPC behavior, and email callback delivery were not exercised during the final QA. Password recovery/update have not been verified with email links; account deletion remains deferred. Cardio migrations 005 and 006 have not been applied. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.
+- Daily Steps migration 007, RLS, and repository operations have only source/fake coverage; no live Supabase operations or automatic device/health tracking have occurred.
 - The profile migration has not been applied; repositories were tested with fake table gateways. No live profile reads or writes occurred. Current weight is represented in both `fitness_profiles` and `fitness_targets`; the UI synchronizes its writes and prefers the fitness profile value when displaying. A future schema decision could remove this duplication after a coordinated migration.
 - Supabase connection verification requires the user's Project URL and publishable key in ignored local config. Database access will require appropriate RLS policies.
 - Authentication configuration validates the documented publishable-key shape and accepts only HTTPS, localhost HTTP, or app custom-scheme callback URIs. A project owner must still choose and register the actual callback.

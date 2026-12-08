@@ -1,0 +1,303 @@
+import '../domain/daily_step_record.dart';
+import '../domain/daily_steps_repository.dart';
+import '../domain/daily_steps_values.dart';
+import '../domain/step_goal.dart';
+import 'daily_steps_gateway.dart';
+
+/// Owner-scoped Daily Steps adapter. The current user is always derived from
+/// the gateway's authenticated Supabase session.
+class SupabaseDailyStepsRepository implements DailyStepsRepository {
+  const SupabaseDailyStepsRepository(this._gateway);
+  final DailyStepsGateway _gateway;
+
+  String? get _userId {
+    final value = _gateway.authenticatedUserId;
+    if (value == null) return null;
+    try {
+      return stepsUuid(value, 'owner_user_id');
+    } on DailyStepsValidationException {
+      return null;
+    }
+  }
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord?>> getForDate(
+    DateTime calendarDate,
+  ) async {
+    final ownerId = _userId;
+    if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
+    final date = stepsCalendarDate(calendarDate);
+    return _getForDate(ownerId, date);
+  }
+
+  Future<DailyStepsResult<DailyStepRecord?>> _getForDate(
+    String ownerId,
+    DateTime date,
+  ) async {
+    final result = await _capture(
+      ownerId,
+      () => _gateway.selectDate(ownerId, formatStepsDate(date)),
+    );
+    if (result case DailyStepsFailure<DailyStepsDataRow?>(:final kind)) {
+      return _failure(kind);
+    }
+    final row = (result as DailyStepsSuccess<DailyStepsDataRow?>).value;
+    if (row == null) return const DailyStepsSuccess(null);
+    try {
+      return DailyStepsSuccess(_decode(row, ownerId));
+    } on DailyStepsValidationException {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
+  }
+
+  @override
+  Future<DailyStepsResult<List<DailyStepRecord>>> list({
+    required DateTime from,
+    required DateTime through,
+    DateTime? beforeDate,
+    int limit = 30,
+  }) async {
+    final ownerId = _userId;
+    if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
+    final start = stepsCalendarDate(from);
+    final end = stepsCalendarDate(through);
+    final before = beforeDate == null ? null : stepsCalendarDate(beforeDate);
+    if (limit < 1 ||
+        limit > 100 ||
+        start.isAfter(end) ||
+        (before != null && (before.isBefore(start) || before.isAfter(end)))) {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
+    final result = await _capture(
+      ownerId,
+      () => _gateway.selectRange(
+        ownerId,
+        from: formatStepsDate(start),
+        through: formatStepsDate(end),
+        beforeDate: before == null ? null : formatStepsDate(before),
+        limit: limit,
+      ),
+    );
+    if (result case DailyStepsFailure<List<DailyStepsDataRow>>(:final kind)) {
+      return _failure(kind);
+    }
+    try {
+      final rows = (result as DailyStepsSuccess<List<DailyStepsDataRow>>).value;
+      final records = rows.map((row) => _decode(row, ownerId)).toList();
+      for (var i = 1; i < records.length; i++) {
+        if (!records[i - 1].calendarDate.isAfter(records[i].calendarDate)) {
+          return _failure(DailyStepsFailureKind.invalidData);
+        }
+      }
+      return DailyStepsSuccess(List.unmodifiable(records));
+    } on DailyStepsValidationException {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
+  }
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord>> create(
+    DailyStepRecordDraft draft,
+  ) async {
+    final ownerId = _userId;
+    if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
+    return _createForOwner(ownerId, draft);
+  }
+
+  Future<DailyStepsResult<DailyStepRecord>> _createForOwner(
+    String ownerId,
+    DailyStepRecordDraft draft,
+  ) async {
+    final result = await _capture(
+      ownerId,
+      () => _gateway.insertRecord(ownerId, draft.toDatabaseJson()),
+    );
+    if (result case DailyStepsFailure<DailyStepsDataRow>(:final kind)) {
+      return _failure(kind);
+    }
+    try {
+      final record = _decode(
+        (result as DailyStepsSuccess<DailyStepsDataRow>).value,
+        ownerId,
+      );
+      if (record.calendarDate != draft.calendarDate) {
+        return _failure(DailyStepsFailureKind.invalidData);
+      }
+      return DailyStepsSuccess(record);
+    } on DailyStepsValidationException {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
+  }
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord>> update(
+    String id,
+    DailyStepRecordDraft draft,
+  ) async {
+    final ownerId = _userId;
+    if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
+    return _updateForOwner(ownerId, id, draft);
+  }
+
+  Future<DailyStepsResult<DailyStepRecord>> _updateForOwner(
+    String ownerId,
+    String id,
+    DailyStepRecordDraft draft,
+  ) async {
+    if (!_isUuid(id)) return _failure(DailyStepsFailureKind.invalidData);
+    final result = await _capture(
+      ownerId,
+      () => _gateway.updateRecord(ownerId, id, draft.toDatabaseJson()),
+    );
+    if (result case DailyStepsFailure<DailyStepsDataRow?>(:final kind)) {
+      return _failure(kind);
+    }
+    final row = (result as DailyStepsSuccess<DailyStepsDataRow?>).value;
+    if (row == null) return _failure(DailyStepsFailureKind.notFound);
+    try {
+      final record = _decode(row, ownerId);
+      if (record.id != id || record.calendarDate != draft.calendarDate) {
+        return _failure(DailyStepsFailureKind.invalidData);
+      }
+      return DailyStepsSuccess(record);
+    } on DailyStepsValidationException {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
+  }
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord>> saveForDate(
+    DailyStepRecordDraft draft, {
+    String? updateRecordId,
+  }) async {
+    final ownerId = _userId;
+    if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
+    if (updateRecordId != null && !_isUuid(updateRecordId)) {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
+    final existing = await _getForDate(ownerId, draft.calendarDate);
+    if (existing case DailyStepsFailure<DailyStepRecord?>(:final kind)) {
+      return _failure(kind);
+    }
+    final record = (existing as DailyStepsSuccess<DailyStepRecord?>).value;
+    if (record == null) {
+      if (updateRecordId != null) {
+        return _failure(DailyStepsFailureKind.notFound);
+      }
+      return _createForOwner(ownerId, draft);
+    }
+    if (updateRecordId != record.id) {
+      return _failure(DailyStepsFailureKind.conflict);
+    }
+    return _updateForOwner(ownerId, record.id, draft);
+  }
+
+  @override
+  Future<DailyStepsResult<void>> delete(String id) async {
+    final ownerId = _userId;
+    if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
+    if (!_isUuid(id)) return _failure(DailyStepsFailureKind.invalidData);
+    final result = await _capture(
+      ownerId,
+      () => _gateway.deleteRecord(ownerId, id),
+    );
+    if (result case DailyStepsFailure<bool>(:final kind)) {
+      return _failure(kind);
+    }
+    return (result as DailyStepsSuccess<bool>).value
+        ? const DailyStepsSuccess(null)
+        : _failure(DailyStepsFailureKind.notFound);
+  }
+
+  @override
+  Future<DailyStepsResult<StepGoal?>> getGoal() async {
+    final ownerId = _userId;
+    if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
+    final result = await _capture(ownerId, () => _gateway.selectGoal(ownerId));
+    if (result case DailyStepsFailure<DailyStepsDataRow?>(:final kind)) {
+      return _failure(kind);
+    }
+    final row = (result as DailyStepsSuccess<DailyStepsDataRow?>).value;
+    if (row == null) return const DailyStepsSuccess(null);
+    try {
+      final goal = StepGoal.fromJson(row);
+      if (goal.userId != ownerId) {
+        return _failure(DailyStepsFailureKind.ownershipMismatch);
+      }
+      return DailyStepsSuccess(goal);
+    } on DailyStepsValidationException {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
+  }
+
+  @override
+  Future<DailyStepsResult<StepGoal>> saveGoal(StepGoalDraft draft) async {
+    final ownerId = _userId;
+    if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
+    final result = await _capture(
+      ownerId,
+      () => _gateway.saveGoal(ownerId, {'daily_target': draft.dailyTarget}),
+    );
+    if (result case DailyStepsFailure<DailyStepsDataRow>(:final kind)) {
+      return _failure(kind);
+    }
+    try {
+      final goal = StepGoal.fromJson(
+        (result as DailyStepsSuccess<DailyStepsDataRow>).value,
+      );
+      return goal.userId == ownerId
+          ? DailyStepsSuccess(goal)
+          : _failure(DailyStepsFailureKind.ownershipMismatch);
+    } on DailyStepsValidationException {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
+  }
+
+  DailyStepRecord _decode(DailyStepsDataRow row, String ownerId) {
+    final record = DailyStepRecord.fromJson(row);
+    if (record.ownerUserId != ownerId) {
+      throw const DailyStepsValidationException('owner_user_id');
+    }
+    return record;
+  }
+
+  Future<DailyStepsResult<T>> _capture<T>(
+    String ownerId,
+    Future<T> Function() operation,
+  ) async {
+    try {
+      final value = await operation();
+      if (_gateway.authenticatedUserId != ownerId) {
+        return _failure(DailyStepsFailureKind.ownershipMismatch);
+      }
+      return DailyStepsSuccess(value);
+    } on DailyStepsGatewayException catch (error) {
+      return _failure(_map(error.kind));
+    } on Exception {
+      return _failure(
+        _gateway.authenticatedUserId == ownerId
+            ? DailyStepsFailureKind.unexpected
+            : DailyStepsFailureKind.ownershipMismatch,
+      );
+    }
+  }
+
+  bool _isUuid(String value) => RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+  ).hasMatch(value);
+
+  DailyStepsFailureKind _map(DailyStepsGatewayFailureKind kind) =>
+      switch (kind) {
+        DailyStepsGatewayFailureKind.permissionDenied =>
+          DailyStepsFailureKind.permissionDenied,
+        DailyStepsGatewayFailureKind.notFound => DailyStepsFailureKind.notFound,
+        DailyStepsGatewayFailureKind.invalidData =>
+          DailyStepsFailureKind.invalidData,
+        DailyStepsGatewayFailureKind.conflict => DailyStepsFailureKind.conflict,
+        DailyStepsGatewayFailureKind.unavailable =>
+          DailyStepsFailureKind.unavailable,
+      };
+
+  DailyStepsFailure<T> _failure<T>(DailyStepsFailureKind kind) =>
+      DailyStepsFailure(kind);
+}
