@@ -5,8 +5,79 @@ import 'workout_models.dart';
 abstract interface class WorkoutTemplateRepository {
   Future<WorkoutResult<List<WorkoutTemplate>>> listTemplates();
   Future<WorkoutResult<WorkoutTemplate?>> getTemplate(String id);
-  Future<WorkoutResult<WorkoutTemplate>> saveTemplate(WorkoutTemplate value);
+  Future<WorkoutResult<WorkoutTemplate>> createTemplate(
+    WorkoutTemplateDraft draft,
+  );
+  Future<WorkoutResult<WorkoutTemplate>> updateTemplate(
+    String id,
+    WorkoutTemplateDraft draft,
+  );
   Future<WorkoutResult<void>> deleteTemplate(String id);
+}
+
+/// User-authored template data. Owner and database IDs are repository-owned.
+class WorkoutTemplateDraft {
+  WorkoutTemplateDraft({
+    required String name,
+    String? description,
+    List<WorkoutTemplateExerciseDraft> exercises = const [],
+  }) : name = name.trim(),
+       description = description?.trim().isEmpty == true
+           ? null
+           : description?.trim(),
+       exercises = List.unmodifiable(exercises) {
+    if (this.name.isEmpty || this.name.length > 100) {
+      throw const WorkoutValidationException('name');
+    }
+    if (this.description != null && this.description!.length > 1000) {
+      throw const WorkoutValidationException('description');
+    }
+    final refs = <String>{};
+    final orders = <int>{};
+    for (final exercise in this.exercises) {
+      if (!refs.add(
+        '${exercise.exercise.isCustom}:${exercise.exercise.exerciseId}',
+      )) {
+        throw const WorkoutValidationException('duplicate_exercise');
+      }
+      if (!orders.add(exercise.order)) {
+        throw const WorkoutValidationException('duplicate_order');
+      }
+    }
+  }
+  final String name;
+  final String? description;
+  final List<WorkoutTemplateExerciseDraft> exercises;
+}
+
+class WorkoutTemplateExerciseDraft {
+  WorkoutTemplateExerciseDraft({
+    required this.exercise,
+    required this.order,
+    required this.plannedSets,
+    this.targetRepetitions,
+    double? targetWeightKg,
+    String? notes,
+  }) : targetWeightKg = targetWeightKg,
+       notes = notes?.trim().isEmpty == true ? null : notes?.trim() {
+    if (order < 1 ||
+        plannedSets < 1 ||
+        (targetRepetitions != null && targetRepetitions! < 1)) {
+      throw const WorkoutValidationException('template_exercise_values');
+    }
+    if (targetWeightKg != null &&
+        (!targetWeightKg.isFinite || targetWeightKg < 0)) {
+      throw const WorkoutValidationException('target_weight_kg');
+    }
+    if (this.notes != null && this.notes!.length > 1000) {
+      throw const WorkoutValidationException('notes');
+    }
+  }
+  final WorkoutExerciseReference exercise;
+  final int order, plannedSets;
+  final int? targetRepetitions;
+  final double? targetWeightKg;
+  final String? notes;
 }
 
 abstract interface class WorkoutSessionRepository {
@@ -68,10 +139,10 @@ enum WorkoutFailureKind {
 class WorkoutRepositories {
   const WorkoutRepositories({
     required this.templates,
-    required this.sessions,
-    required this.sets,
+    this.sessions,
+    this.sets,
   });
   final WorkoutTemplateRepository templates;
-  final WorkoutSessionRepository sessions;
-  final WorkoutSetRepository sets;
+  final WorkoutSessionRepository? sessions;
+  final WorkoutSetRepository? sets;
 }

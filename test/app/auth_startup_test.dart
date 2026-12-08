@@ -6,6 +6,7 @@ import 'package:fittrack/core/config/supabase_config.dart';
 import 'package:fittrack/core/services/supabase_initializer.dart';
 import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
 import 'package:fittrack/features/profile/data/supabase_profile_repositories.dart';
+import 'package:fittrack/features/workouts/data/supabase_workout_template_repository.dart';
 
 void main() {
   const initializer = SupabaseInitializer();
@@ -30,6 +31,10 @@ void main() {
       final repository = authRepositoryForStartup(initialized);
       final profileRepositories = profileRepositoriesForStartup(initialized);
       final exerciseRepository = exerciseRepositoryForStartup(initialized);
+      final workoutRepositories = workoutRepositoriesForStartup(
+        initialized,
+        exerciseRepository: exerciseRepository,
+      );
 
       expect(repository, isA<SupabaseAuthRepository>());
       expect(profileRepositories?.profile, isA<SupabaseProfileRepository>());
@@ -42,6 +47,10 @@ void main() {
         isA<SupabaseFitnessTargetsRepository>(),
       );
       expect(exerciseRepository.getAllBuiltInExercises(), hasLength(54));
+      expect(
+        workoutRepositories?.templates,
+        isA<SupabaseWorkoutTemplateRepository>(),
+      );
       expect(
         exerciseRepository.getBuiltInExerciseById('barbell_curl'),
         isNotNull,
@@ -57,6 +66,10 @@ void main() {
     expect(authRepositoryForStartup(initialized), isNull);
     expect(profileRepositoriesForStartup(initialized), isNull);
     final exercises = exerciseRepositoryForStartup(initialized);
+    expect(
+      workoutRepositoriesForStartup(initialized, exerciseRepository: exercises),
+      isNull,
+    );
     expect(exercises.getAllBuiltInExercises(), hasLength(54));
     expect(exercises.getBuiltInExercisesByCategory('chest'), hasLength(5));
   });

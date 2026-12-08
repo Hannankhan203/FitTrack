@@ -5,6 +5,9 @@ import '../features/profile/domain/profile_data_repositories.dart';
 import '../features/workouts/data/custom_exercise_gateway.dart';
 import '../features/workouts/data/exercise_repository.dart';
 import '../features/workouts/domain/exercise_repository.dart';
+import '../features/workouts/domain/workout_repositories.dart';
+import '../features/workouts/data/supabase_workout_template_repository.dart';
+import '../features/workouts/data/workout_template_gateway.dart';
 import '../core/services/supabase_initializer.dart';
 
 /// Selects the app's real repository only after Supabase initialized cleanly.
@@ -37,4 +40,19 @@ ExerciseRepository exerciseRepositoryForStartup(
     customGateway: SupabaseCustomExerciseGateway(client),
   ),
   SupabaseInitializationUnavailable() => const LocalExerciseRepository(),
+};
+
+/// Workout template persistence shares the initialized auth client and the
+/// same exercise repository that resolves built-in/custom references.
+WorkoutRepositories? workoutRepositoriesForStartup(
+  SupabaseInitializationResult startup, {
+  required ExerciseRepository exerciseRepository,
+}) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) => WorkoutRepositories(
+    templates: SupabaseWorkoutTemplateRepository.withGateway(
+      SupabaseWorkoutTemplateGateway(client),
+      exerciseRepository,
+    ),
+  ),
+  SupabaseInitializationUnavailable() => null,
 };

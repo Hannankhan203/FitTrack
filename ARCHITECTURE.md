@@ -46,18 +46,19 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 Workout domain records and repository contracts live in
 `lib/features/workouts/domain/`. `WorkoutRepositoryScope` accepts optional
-template, session, and set repository interfaces at app composition; it does
-not create fake data or imply workout persistence is already connected.
-Persisted weights are canonical kilograms. Exercise references distinguish
-bundled stable-slug built-ins from UUID custom exercises owned by the active
-user. Migration `202612080004_workout_foundation.sql` follows profile and
-exercise migrations and relies on the profile migration's updated-at trigger
-function. It is source only and has not been applied. A future data adapter
-must resolve custom exercise references against the signed-in user's records.
+template, session, and set repository interfaces at app composition. Prompt 2
+connects the template repository after successful Supabase startup; session
+and set adapters remain absent. Persisted weights are canonical kilograms.
+Exercise references distinguish bundled stable-slug built-ins from UUID
+custom exercises owned by the active user. Migration
+`202612080004_workout_foundation.sql` follows profile and exercise migrations,
+relies on the profile migration's updated-at trigger function, and defines
+atomic template creation/child replacement functions using `auth.uid()`. It
+is source only and has not been applied.
 
 ## Startup flow
 
-`main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. `app/auth_startup.dart` maps a successful initialization to `SupabaseAuthRepository` and three profile repositories, all backed by the same initialized `SupabaseClient`; invalid or missing settings produce unavailable repositories. `FitTrackApp` owns one `AuthSessionController`, subscribes to repository auth changes, and restores the existing SDK session before the gate selects a screen. Auth and profile repository contracts are injected above `MaterialApp`; UI code does not read Supabase globals or SDK types.
+`main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. `app/auth_startup.dart` maps a successful initialization to `SupabaseAuthRepository`, three profile repositories, the custom-exercise gateway, and the workout-template repository, all backed by the same initialized `SupabaseClient`; invalid or missing settings produce unavailable repositories while built-in exercises remain available offline. `FitTrackApp` owns one `AuthSessionController`, subscribes to repository auth changes, and restores the existing SDK session before the gate selects a screen. Repository contracts are injected above `MaterialApp`; UI code does not read Supabase globals or SDK types.
 
 ## Theme architecture
 

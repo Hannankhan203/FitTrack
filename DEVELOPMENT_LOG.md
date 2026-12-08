@@ -8,6 +8,14 @@
 - **Verification:** `flutter pub get` completed; `dart format` completed; `flutter analyze` reported no issues; workout model/scope focused tests and the full suite passed (exact final counts in the report).
 - **Known limitations:** No Supabase workout repository adapters, UI, migration deployment, or live Supabase operations were included.
 
+## Phase 4 Prompt 2 — Reusable workout templates
+
+- **Date:** 2026-12-08
+- **Changes:** Added owner-scoped Supabase template persistence with an injectable gateway, built-in/custom exercise validation, atomic database functions for template creation and child replacement, startup composition, and a Templates view/editor in the existing Workouts destination for create, edit, delete, configuration, and reordering.
+- **Files created/modified:** See `docs/reports/PHASE_4_PROMPT_02_WORKOUT_TEMPLATES.md`.
+- **Verification:** `flutter pub get`, formatting, analysis, focused repository/UI tests, and the full suite are recorded in the report.
+- **Known limitations:** Migration 004 is source-only; no live Supabase project was contacted. Session/set adapters and active workout logging remain out of scope.
+
 ## Phase 3 Prompt 5 — Exercise Library final QA and integration audit
 
 - **Date:** 2026-12-08

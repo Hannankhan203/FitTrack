@@ -1,0 +1,476 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/workouts/data/exercise_repository.dart';
+import 'package:fittrack/features/workouts/data/workout_template_gateway.dart';
+import 'package:fittrack/features/workouts/data/supabase_workout_template_repository.dart';
+import 'package:fittrack/features/workouts/domain/exercise.dart';
+import 'package:fittrack/features/workouts/domain/workout_models.dart';
+import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
+
+const user = '123e4567-e89b-42d3-a456-426614174000';
+const other = '123e4567-e89b-42d3-a456-426614174001';
+const templateId = '123e4567-e89b-42d3-a456-426614174002';
+const rowId = '123e4567-e89b-42d3-a456-426614174003';
+const customId = '123e4567-e89b-42d3-a456-426614174004';
+final now = DateTime.utc(2026, 12, 8).toIso8601String();
+
+class _MemoryGateway implements WorkoutTemplateGateway {
+  @override
+  String? authenticatedUserId = user;
+  final owners = <String, String>{};
+  final templates = <String, WorkoutDataRow>{};
+  final children = <String, List<WorkoutDataRow>>{};
+  final customExercises = <String, String>{customId: user};
+  final ownerArguments = <String>[];
+  bool failReads = false;
+  bool failWrites = false;
+  int atomicUpdateCalls = 0;
+
+  WorkoutDataRow _row(String id, String owner, Map<String, Object?> values) => {
+    'id': id,
+    'owner_user_id': owner,
+    'name': values['name'] ?? 'Morning plan',
+    'description': values['description'],
+    'created_at': now,
+    'updated_at': now,
+  };
+
+  void _record(String owner) => ownerArguments.add(owner);
+
+  @override
+  Future<List<WorkoutDataRow>> selectTemplates(String userId) async {
+    _record(userId);
+    if (failReads) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.unavailable,
+      );
+    }
+    return templates.values
+        .where((row) => row['owner_user_id'] == userId)
+        .toList();
+  }
+
+  @override
+  Future<WorkoutDataRow?> selectTemplate(String userId, String id) async {
+    _record(userId);
+    final row = templates[id];
+    return row?['owner_user_id'] == userId ? Map.of(row!) : null;
+  }
+
+  @override
+  Future<WorkoutDataRow> insertTemplateWithExercises(
+    String userId,
+    WorkoutDataRow values,
+    List<WorkoutDataRow> rows,
+  ) async {
+    _record(userId);
+    if (failWrites) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.unavailable,
+      );
+    }
+    final parent = _row(templateId, userId, values);
+    templates[templateId] = parent;
+    children[templateId] = _childRows(userId, templateId, rows);
+    return parent;
+  }
+
+  @override
+  Future<WorkoutDataRow?> updateTemplateWithExercises(
+    String userId,
+    String id,
+    WorkoutDataRow values,
+    List<WorkoutDataRow> rows,
+  ) async {
+    atomicUpdateCalls++;
+    _record(userId);
+    final old = templates[id];
+    if (old != null && old['owner_user_id'] != userId) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
+    if (old == null) return null;
+    final oldTemplate = Map<String, dynamic>.of(old);
+    final oldExercises = List<WorkoutDataRow>.of(children[id] ?? const []);
+    final row = {...oldTemplate, ...values};
+    templates[id] = row;
+    children[id] = _childRows(userId, id, rows);
+    if (failWrites) {
+      templates[id] = oldTemplate;
+      children[id] = oldExercises;
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.unavailable,
+      );
+    }
+    return Map.of(row);
+  }
+
+  @override
+  Future<bool> deleteTemplate(String userId, String id) async {
+    _record(userId);
+    if (templates[id]?['owner_user_id'] != userId) return false;
+    templates.remove(id);
+    children.remove(id);
+    return true;
+  }
+
+  @override
+  Future<List<WorkoutDataRow>> selectExercises(String userId, String id) async {
+    _record(userId);
+    return (children[id] ?? const [])
+        .where((row) => row['owner_user_id'] == userId)
+        .toList();
+  }
+
+  @override
+  Future<bool> customExerciseExists(String userId, String id) async {
+    _record(userId);
+    return customExercises[id] == userId;
+  }
+
+  List<WorkoutDataRow> _childRows(
+    String userId,
+    String id,
+    List<WorkoutDataRow> rows,
+  ) => [
+    for (var index = 0; index < rows.length; index++)
+      {
+        ...rows[index],
+        'id': '123e4567-e89b-42d3-a456-426614174${(300 + index)}',
+        'owner_user_id': userId,
+        'template_id': id,
+      },
+  ];
+}
+
+WorkoutTemplateDraft _draft({
+  required WorkoutExerciseReference exercise,
+  String name = 'Morning plan',
+}) => WorkoutTemplateDraft(
+  name: name,
+  description: 'Plan description',
+  exercises: [
+    WorkoutTemplateExerciseDraft(
+      exercise: exercise,
+      order: 1,
+      plannedSets: 3,
+      targetRepetitions: 8,
+      targetWeightKg: 25,
+    ),
+  ],
+);
+
+void main() {
+  late _MemoryGateway gateway;
+  late SupabaseWorkoutTemplateRepository repository;
+  late Exercise builtin;
+
+  setUp(() {
+    gateway = _MemoryGateway();
+    repository = SupabaseWorkoutTemplateRepository.withGateway(
+      gateway,
+      const LocalExerciseRepository(),
+    );
+    builtin = const LocalExerciseRepository().getAllBuiltInExercises().first;
+  });
+
+  test(
+    'creates, retrieves, edits, and deletes a built-in template owner-scoped',
+    () async {
+      final created = await repository.createTemplate(
+        _draft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin.id,
+            isCustom: false,
+          ),
+        ),
+      );
+      expect(created, isA<WorkoutSuccess<WorkoutTemplate>>());
+      final value = (created as WorkoutSuccess<WorkoutTemplate>).value;
+      expect(value.ownerId, user);
+      expect(value.exercises.single.exercise.exerciseId, builtin.id);
+      expect(gateway.ownerArguments, everyElement(user));
+
+      final loaded = await repository.getTemplate(value.id);
+      expect(
+        (loaded as WorkoutSuccess<WorkoutTemplate?>).value?.name,
+        'Morning plan',
+      );
+      final updated = await repository.updateTemplate(
+        value.id,
+        _draft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin.id,
+            isCustom: false,
+          ),
+          name: 'Updated plan',
+        ),
+      );
+      expect(
+        (updated as WorkoutSuccess<WorkoutTemplate>).value.name,
+        'Updated plan',
+      );
+      expect(gateway.atomicUpdateCalls, 1);
+      expect(
+        await repository.deleteTemplate(value.id),
+        isA<WorkoutSuccess<void>>(),
+      );
+      expect(
+        (await repository.getTemplate(
+          value.id,
+        ) as WorkoutSuccess<WorkoutTemplate?>).value,
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'accepts only existing custom exercises owned by current user',
+    () async {
+      final reference = WorkoutExerciseReference(
+        exerciseId: customId,
+        isCustom: true,
+        ownerUserId: user,
+      );
+      expect(
+        await repository.createTemplate(_draft(exercise: reference)),
+        isA<WorkoutSuccess<WorkoutTemplate>>(),
+      );
+      final foreign = WorkoutExerciseReference(
+        exerciseId: customId,
+        isCustom: true,
+        ownerUserId: other,
+      );
+      expect(
+        (await repository.createTemplate(
+          _draft(exercise: foreign),
+        ) as WorkoutFailure<WorkoutTemplate>).kind,
+        WorkoutFailureKind.ownershipMismatch,
+      );
+      gateway.customExercises.remove(customId);
+      expect(
+        (await repository.createTemplate(
+          _draft(exercise: reference),
+        ) as WorkoutFailure<WorkoutTemplate>).kind,
+        WorkoutFailureKind.invalidData,
+      );
+    },
+  );
+
+  test(
+    'a deleted custom exercise remains visible as a safe reference',
+    () async {
+      final reference = WorkoutExerciseReference(
+        exerciseId: customId,
+        isCustom: true,
+        ownerUserId: user,
+      );
+      final result = await repository.createTemplate(
+        _draft(exercise: reference),
+      );
+      final id = (result as WorkoutSuccess<WorkoutTemplate>).value.id;
+      gateway.customExercises.remove(customId);
+      final loaded = await repository.getTemplate(id);
+      expect(loaded, isA<WorkoutSuccess<WorkoutTemplate?>>());
+      expect(
+        (loaded as WorkoutSuccess<WorkoutTemplate?>)
+            .value!
+            .exercises
+            .single
+            .exercise
+            .exerciseId,
+        customId,
+      );
+      expect(
+        (await repository.createTemplate(
+          _draft(exercise: reference),
+        ) as WorkoutFailure<WorkoutTemplate>).kind,
+        WorkoutFailureKind.invalidData,
+      );
+    },
+  );
+
+  test(
+    'rejects invalid and duplicate draft entries before persistence',
+    () async {
+      expect(
+        () => WorkoutTemplateDraft(name: '  '),
+        throwsA(isA<WorkoutValidationException>()),
+      );
+      expect(
+        () => WorkoutTemplateDraft(
+          name: 'Plan',
+          exercises: [
+            WorkoutTemplateExerciseDraft(
+              exercise: WorkoutExerciseReference(
+                exerciseId: builtin.id,
+                isCustom: false,
+              ),
+              order: 1,
+              plannedSets: 2,
+            ),
+            WorkoutTemplateExerciseDraft(
+              exercise: WorkoutExerciseReference(
+                exerciseId: builtin.id,
+                isCustom: false,
+              ),
+              order: 2,
+              plannedSets: 2,
+            ),
+          ],
+        ),
+        throwsA(isA<WorkoutValidationException>()),
+      );
+      expect(gateway.templates, isEmpty);
+    },
+  );
+
+  test(
+    'missing and foreign templates are empty and cannot be modified',
+    () async {
+      expect(
+        (await repository.getTemplate(
+          templateId,
+        ) as WorkoutSuccess<WorkoutTemplate?>).value,
+        isNull,
+      );
+      gateway.templates[templateId] = gateway._row(templateId, other, {
+        'name': 'Private',
+      });
+      expect(
+        (await repository.getTemplate(
+          templateId,
+        ) as WorkoutSuccess<WorkoutTemplate?>).value,
+        isNull,
+      );
+      expect(
+        (await repository.updateTemplate(
+          templateId,
+          _draft(
+            exercise: WorkoutExerciseReference(
+              exerciseId: builtin.id,
+              isCustom: false,
+            ),
+          ),
+        ) as WorkoutFailure<WorkoutTemplate>).kind,
+        WorkoutFailureKind.permissionDenied,
+      );
+      expect(gateway.templates[templateId]?['name'], 'Private');
+      expect(gateway.atomicUpdateCalls, 1);
+      expect(
+        (await repository.deleteTemplate(
+          templateId,
+        ) as WorkoutFailure<void>).kind,
+        WorkoutFailureKind.notFound,
+      );
+    },
+  );
+
+  test('sanitizes gateway failures and rejects stale sessions', () async {
+    gateway.failReads = true;
+    expect(
+      (await repository.listTemplates()
+              as WorkoutFailure<List<WorkoutTemplate>>)
+          .kind,
+      WorkoutFailureKind.unavailable,
+    );
+    gateway.failReads = false;
+    gateway.authenticatedUserId = null;
+    expect(
+      (await repository.listTemplates()
+              as WorkoutFailure<List<WorkoutTemplate>>)
+          .kind,
+      WorkoutFailureKind.unauthenticated,
+    );
+  });
+
+  test(
+    'invalid built-in references are rejected before atomic update',
+    () async {
+      final created = await repository.createTemplate(
+        _draft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin.id,
+            isCustom: false,
+          ),
+        ),
+      );
+      final original = (created as WorkoutSuccess<WorkoutTemplate>).value;
+      final result = await repository.updateTemplate(
+        original.id,
+        _draft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: 'not_in_bundled_catalog',
+            isCustom: false,
+          ),
+          name: 'Should not persist',
+        ),
+      );
+      expect(
+        (result as WorkoutFailure<WorkoutTemplate>).kind,
+        WorkoutFailureKind.invalidData,
+      );
+      expect(gateway.templates[original.id]?['name'], original.name);
+      expect(gateway.children[original.id]?.single['exercise_id'], builtin.id);
+      expect(gateway.atomicUpdateCalls, 0);
+    },
+  );
+
+  test(
+    'exercise replacement failure rolls back metadata and child rows',
+    () async {
+      final created = await repository.createTemplate(
+        _draft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin.id,
+            isCustom: false,
+          ),
+        ),
+      );
+      final original = (created as WorkoutSuccess<WorkoutTemplate>).value;
+      final originalChild = Map<String, dynamic>.of(
+        gateway.children[original.id]!.single,
+      );
+      gateway.failWrites = true;
+      final replacementExercise = const LocalExerciseRepository()
+          .getAllBuiltInExercises()[1];
+      final result = await repository.updateTemplate(
+        original.id,
+        _draft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: replacementExercise.id,
+            isCustom: false,
+          ),
+          name: 'Partially changed',
+        ),
+      );
+      expect(
+        (result as WorkoutFailure<WorkoutTemplate>).kind,
+        WorkoutFailureKind.unavailable,
+      );
+      expect(gateway.templates[original.id]?['name'], original.name);
+      expect(gateway.children[original.id], [originalChild]);
+      expect(gateway.atomicUpdateCalls, 1);
+    },
+  );
+
+  test(
+    'sanitizes template write failures and leaves no created parent',
+    () async {
+      gateway.failWrites = true;
+      final result = await repository.createTemplate(
+        _draft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin.id,
+            isCustom: false,
+          ),
+        ),
+      );
+      expect(
+        (result as WorkoutFailure<WorkoutTemplate>).kind,
+        WorkoutFailureKind.unavailable,
+      );
+      expect(gateway.templates, isEmpty);
+    },
+  );
+}

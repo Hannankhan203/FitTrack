@@ -8,6 +8,7 @@ import 'exercise_category_icons.dart';
 import 'exercise_library_filter.dart';
 import 'exercise_form_page.dart';
 import 'exercise_repository_scope.dart';
+import 'workout_templates_page.dart';
 
 /// Offline-first browser for the app's bundled exercise catalog.
 class WorkoutsPage extends StatefulWidget {
@@ -32,6 +33,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   bool _customLoading = false;
   bool _loading = true;
   bool _started = false;
+  bool _showTemplates = false;
 
   @override
   void didChangeDependencies() {
@@ -169,6 +171,11 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_showTemplates) {
+      return WorkoutTemplatesPage(
+        onLibraryPressed: () => setState(() => _showTemplates = false),
+      );
+    }
     final theme = Theme.of(context);
     final visibleExercises = _visibleExercises;
     return CustomScrollView(
@@ -189,6 +196,25 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    SegmentedButton<bool>(
+                      key: const Key('workout_section_switcher'),
+                      segments: const [
+                        ButtonSegment(
+                          value: false,
+                          label: Text('Library'),
+                          icon: Icon(Icons.fitness_center_outlined),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          label: Text('Templates'),
+                          icon: Icon(Icons.view_list_outlined),
+                        ),
+                      ],
+                      selected: {_showTemplates},
+                      onSelectionChanged: (value) =>
+                          setState(() => _showTemplates = value.single),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
                     Text(
                       'Exercise Library',
                       key: const Key('exercise_library_heading'),
