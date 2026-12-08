@@ -1,0 +1,190 @@
+import '../domain/cardio_activity.dart';
+import '../domain/cardio_activity_repository.dart';
+import 'cardio_activity_gateway.dart';
+
+/// Supabase cardio persistence. User identity is taken from the gateway's
+/// current auth session, never from a caller or activity draft.
+class SupabaseCardioActivityRepository implements CardioActivityRepository {
+  const SupabaseCardioActivityRepository(this._gateway);
+  final CardioActivityGateway _gateway;
+
+  String? get _userId {
+    final id = _gateway.authenticatedUserId;
+    return id != null && _isUuid(id) ? id : null;
+  }
+
+  @override
+  Future<CardioResult<CardioActivity>> create(CardioActivityDraft draft) async {
+    final userId = _userId;
+    if (userId == null) return _failure(CardioFailureKind.unauthenticated);
+    final raw = await _capture(
+      userId,
+      () => _gateway.insertOwned(userId, draft.toDatabaseJson()),
+    );
+    if (raw case CardioFailure<CardioDataRow>(:final kind)) {
+      return _failure(kind);
+    }
+    try {
+      return CardioSuccess(
+        _decode((raw as CardioSuccess<CardioDataRow>).value, userId),
+      );
+    } catch (_) {
+      return _failure(CardioFailureKind.invalidData);
+    }
+  }
+
+  @override
+  Future<CardioResult<CardioActivity?>> get(String id) async {
+    final userId = _userId;
+    if (userId == null) return _failure(CardioFailureKind.unauthenticated);
+    if (!_isUuid(id)) return _failure(CardioFailureKind.invalidData);
+    final raw = await _capture(userId, () => _gateway.selectOwned(userId, id));
+    if (raw case CardioFailure<CardioDataRow?>(:final kind)) {
+      return _failure(kind);
+    }
+    final row = (raw as CardioSuccess<CardioDataRow?>).value;
+    if (row == null) return const CardioSuccess(null);
+    try {
+      return CardioSuccess(_decode(row, userId));
+    } catch (_) {
+      return _failure(CardioFailureKind.invalidData);
+    }
+  }
+
+  @override
+  Future<CardioResult<CardioActivity>> update(
+    String id,
+    CardioActivityDraft draft,
+  ) async {
+    final userId = _userId;
+    if (userId == null) return _failure(CardioFailureKind.unauthenticated);
+    if (!_isUuid(id)) return _failure(CardioFailureKind.invalidData);
+    final raw = await _capture(
+      userId,
+      () => _gateway.updateOwned(userId, id, draft.toDatabaseJson()),
+    );
+    if (raw case CardioFailure<CardioDataRow?>(:final kind)) {
+      return _failure(kind);
+    }
+    final row = (raw as CardioSuccess<CardioDataRow?>).value;
+    if (row == null) return _failure(CardioFailureKind.notFound);
+    try {
+      final activity = _decode(row, userId);
+      if (activity.id != id) return _failure(CardioFailureKind.invalidData);
+      return CardioSuccess(activity);
+    } catch (_) {
+      return _failure(CardioFailureKind.invalidData);
+    }
+  }
+
+  @override
+  Future<CardioResult<void>> delete(String id) async {
+    final userId = _userId;
+    if (userId == null) return _failure(CardioFailureKind.unauthenticated);
+    if (!_isUuid(id)) return _failure(CardioFailureKind.invalidData);
+    final raw = await _capture(userId, () => _gateway.deleteOwned(userId, id));
+    if (raw case CardioFailure<bool>(:final kind)) return _failure(kind);
+    return (raw as CardioSuccess<bool>).value
+        ? const CardioSuccess(null)
+        : _failure(CardioFailureKind.notFound);
+  }
+
+  @override
+  Future<CardioResult<List<CardioActivity>>> list({
+    DateTime? from,
+    DateTime? through,
+    CardioActivity? before,
+    int limit = 20,
+  }) async {
+    final userId = _userId;
+    if (userId == null) return _failure(CardioFailureKind.unauthenticated);
+    if (limit < 1 ||
+        limit > 100 ||
+        (from != null && through != null && !from.isBefore(through)) ||
+        (before != null &&
+            (before.ownerUserId != userId || !_isUuid(before.id)))) {
+      return _failure(
+        before != null && before.ownerUserId != userId
+            ? CardioFailureKind.ownershipMismatch
+            : CardioFailureKind.invalidData,
+      );
+    }
+    final raw = await _capture(
+      userId,
+      () => _gateway.selectPage(
+        userId,
+        from: from?.toUtc(),
+        through: through?.toUtc(),
+        before: before?.activityAt,
+        beforeId: before?.id,
+        limit: limit,
+      ),
+    );
+    if (raw case CardioFailure<List<CardioDataRow>>(:final kind)) {
+      return _failure(kind);
+    }
+    try {
+      final rows = (raw as CardioSuccess<List<CardioDataRow>>).value;
+      final activities = rows.map((row) => _decode(row, userId)).toList();
+      for (var index = 1; index < activities.length; index++) {
+        final previous = activities[index - 1];
+        final current = activities[index];
+        if (previous.activityAt.isBefore(current.activityAt) ||
+            (previous.activityAt.isAtSameMomentAs(current.activityAt) &&
+                previous.id.compareTo(current.id) < 0)) {
+          return _failure(CardioFailureKind.invalidData);
+        }
+      }
+      return CardioSuccess(List.unmodifiable(activities));
+    } catch (_) {
+      return _failure(CardioFailureKind.invalidData);
+    }
+  }
+
+  CardioActivity _decode(CardioDataRow row, String userId) {
+    final activity = CardioActivity.fromJson(row);
+    if (activity.ownerUserId != userId) {
+      throw const CardioValidationException('owner_user_id');
+    }
+    return activity;
+  }
+
+  Future<CardioResult<T>> _capture<T>(
+    String userId,
+    Future<T> Function() operation,
+  ) async {
+    try {
+      final result = await operation();
+      if (!_sameUser(userId)) {
+        return _failure(CardioFailureKind.ownershipMismatch);
+      }
+      return CardioSuccess(result);
+    } on CardioGatewayException catch (error) {
+      return _failure(_map(error.kind));
+    } on CardioValidationException {
+      return _failure(CardioFailureKind.invalidData);
+    } catch (_) {
+      return _failure(
+        _sameUser(userId)
+            ? CardioFailureKind.unexpected
+            : CardioFailureKind.ownershipMismatch,
+      );
+    }
+  }
+
+  bool _sameUser(String id) => _gateway.authenticatedUserId == id;
+  bool _isUuid(String value) => RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+  ).hasMatch(value);
+
+  CardioFailureKind _map(CardioGatewayFailureKind kind) => switch (kind) {
+    CardioGatewayFailureKind.permissionDenied =>
+      CardioFailureKind.permissionDenied,
+    CardioGatewayFailureKind.notFound => CardioFailureKind.notFound,
+    CardioGatewayFailureKind.invalidData => CardioFailureKind.invalidData,
+    CardioGatewayFailureKind.conflict => CardioFailureKind.conflict,
+    CardioGatewayFailureKind.unavailable => CardioFailureKind.unavailable,
+  };
+
+  CardioFailure<T> _failure<T>(CardioFailureKind kind) => CardioFailure(kind);
+}

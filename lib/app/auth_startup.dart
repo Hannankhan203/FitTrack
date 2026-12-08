@@ -10,6 +10,9 @@ import '../features/workouts/data/supabase_workout_template_repository.dart';
 import '../features/workouts/data/supabase_workout_session_repositories.dart';
 import '../features/workouts/data/workout_session_gateway.dart';
 import '../features/workouts/data/workout_template_gateway.dart';
+import '../features/cardio/data/cardio_activity_gateway.dart';
+import '../features/cardio/data/supabase_cardio_activity_repository.dart';
+import '../features/cardio/domain/cardio_activity_repository.dart';
 import '../core/services/supabase_initializer.dart';
 
 /// Selects the app's real repository only after Supabase initialized cleanly.
@@ -70,3 +73,12 @@ WorkoutRepositories? workoutRepositoriesForStartup(
       return null;
   }
 }
+
+/// Builds cardio persistence from the same initialized Supabase auth client.
+CardioActivityRepository? cardioActivityRepositoryForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) =>
+    SupabaseCardioActivityRepository(SupabaseCardioActivityGateway(client)),
+  SupabaseInitializationUnavailable() => null,
+};

@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 5 Prompt 01 — Cardio architecture and database foundation
+
+- **Date:** 2026-12-08
+- **Changes:** Added validated cardio activity types/records/drafts, nullable calorie and distance handling, typed owner-scoped CRUD and date-bounded cursor repository contracts, a sanitized Supabase adapter, startup composition and an optional cardio repository scope. Added source-only migration 005 with activity checks, history index, shared updated-at trigger and owner-only RLS.
+- **Files created/modified:** See `docs/reports/PHASE_5_PROMPT_01_CARDIO_ARCHITECTURE.md`.
+- **Verification:** Focused/full tests, analyzer, formatter and diff-check results are recorded in the report.
+- **Limitations:** No cardio UI, analytics, Progress changes or live Supabase operations were included. Migration 005 remains unapplied.
+
 ## Phase 4 Prompt 7 — Workout management final QA and integration audit
 
 - **Date:** 2026-12-08

@@ -22,12 +22,16 @@ lib/
     workouts/domain/            Exercise and workout models/repository contracts
     workouts/data/              Bundled exercise catalog and custom Supabase reader
     workouts/presentation/      Exercise UI and injectable exercise/workout scopes
-    nutrition/presentation/    Nutrition destination empty state
-    progress/presentation/     Progress destination empty state
+    nutrition/presentation/    Nutrition destination
+    progress/presentation/     Workout analytics and performance dashboard
     profile/
       data/                     Supabase profile table gateway/repositories
       domain/                   Validated profile and target models/contracts
       presentation/             Onboarding, profile editor, and repository scope
+    cardio/
+      data/                     Owner-scoped Supabase activity gateway/repository
+      domain/                   Validated activity types/model/contracts
+      presentation/             Repository injection scope; UI follows later
   shared/widgets/              Reusable app-level UI components
 config/                         Placeholder and ignored local define files
 ```
@@ -133,6 +137,32 @@ weighted volume, and 1RM trends with date/unit labels and chart semantics;
 category distribution uses labeled Material progress bars. Charts use theme
 colors and have data-aware empty states. No chart dependency was added, and the
 five-tab shell remains unchanged.
+
+## Cardio tracking foundation
+
+Cardio activities are separate from strength `WorkoutSession` records. The
+`features/cardio/domain` layer defines stable activity type IDs and validated
+activity/draft models. Duration is integer seconds, distance is canonical
+kilometers when present, and calories use nullable integer kcal so unavailable
+data differs from an explicitly recorded zero. Title and notes are optional
+and trimmed. The repository contract owns CRUD plus newest-first, date-bounded
+cursor reads; callers cannot supply user IDs. The Supabase repository derives
+the owner from the active auth session, filters every query by that owner,
+checks returned owner identity, rechecks the session after asynchronous work,
+and maps SDK/database errors to sanitized cardio failure kinds.
+
+`CardioRepositoryScope` exposes the optional repository to future screens.
+Startup builds it from the already initialized Supabase client, alongside the
+existing repositories. When Supabase startup is unavailable the scope contains
+null. This foundation does not add cardio logging/history UI or change the
+existing Progress dashboard/five-tab shell.
+
+Source migration `202612080005_cardio_activities.sql` follows migration 004.
+It creates one owner-scoped activity/history table, type/value/text checks,
+owner/date ordering index, timestamp trigger using
+`fittrack_set_updated_at()`, and authenticated owner-only RLS. The stable type
+ID allowlist is mirrored in the migration so unsupported identifiers are
+rejected at both Dart and database boundaries. The migration has not been run.
 
 ## Startup flow
 
