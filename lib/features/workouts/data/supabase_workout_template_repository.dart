@@ -28,11 +28,42 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
       if (!_sameUser(userId)) {
         return _failure(WorkoutFailureKind.ownershipMismatch);
       }
+      if (rows.any((row) => row['owner_user_id'] != userId)) {
+        return _failure(WorkoutFailureKind.invalidData);
+      }
+      final ids = <String>[];
+      for (final row in rows) {
+        final id = row['id'];
+        if (id is! String || !_uuid.hasMatch(id)) {
+          return _failure(WorkoutFailureKind.invalidData);
+        }
+        ids.add(id);
+      }
+      final exerciseRows = await _gateway.selectExercisesForTemplates(
+        userId,
+        ids,
+      );
+      if (!_sameUser(userId)) {
+        return _failure(WorkoutFailureKind.ownershipMismatch);
+      }
+      final rowsByTemplate = <String, List<WorkoutDataRow>>{};
+      for (final exerciseRow in exerciseRows) {
+        final templateId = exerciseRow['template_id'];
+        if (templateId is! String ||
+            exerciseRow['owner_user_id'] != userId ||
+            !ids.contains(templateId)) {
+          return _failure(WorkoutFailureKind.invalidData);
+        }
+        rowsByTemplate.putIfAbsent(templateId, () => []).add(exerciseRow);
+      }
       final result = <WorkoutTemplate>[];
       for (final row in rows) {
-        final template = await _loadTemplate(userId, row);
-        if (template == null) return _failure(WorkoutFailureKind.invalidData);
-        result.add(template);
+        final templateId = row['id'] as String;
+        final children = rowsByTemplate[templateId] ?? const [];
+        if (!_validExerciseRows(userId, children)) {
+          return _failure(WorkoutFailureKind.invalidData);
+        }
+        result.add(WorkoutTemplate.fromJson({...row, 'exercises': children}));
       }
       return WorkoutSuccess(List.unmodifiable(result));
     } on WorkoutGatewayException catch (error) {
@@ -208,19 +239,24 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
     final id = row['id'] as String;
     final exerciseRows = await _gateway.selectExercises(userId, id);
     if (!_sameUser(userId)) return null;
+    if (!_validExerciseRows(userId, exerciseRows)) return null;
+    return WorkoutTemplate.fromJson({...row, 'exercises': exerciseRows});
+  }
+
+  bool _validExerciseRows(String userId, List<WorkoutDataRow> exerciseRows) {
     for (final entry in exerciseRows) {
+      if (entry['owner_user_id'] != userId) return false;
       final ref = WorkoutExerciseReference.fromJson(entry);
       if (ref.isCustom) {
         if (ref.ownerUserId != userId) {
-          return null;
+          return false;
         }
       } else if (_exerciseRepository.getBuiltInExerciseById(ref.exerciseId) ==
           null) {
-        return null;
+        return false;
       }
-      if (!_sameUser(userId)) return null;
     }
-    return WorkoutTemplate.fromJson({...row, 'exercises': exerciseRows});
+    return true;
   }
 
   bool _sameUser(String userId) => _gateway.authenticatedUserId == userId;

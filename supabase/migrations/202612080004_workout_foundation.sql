@@ -112,6 +112,22 @@ create index if not exists workout_session_exercises_performance_idx
 create index if not exists workout_sets_parent_set_idx
   on public.workout_sets(session_exercise_id, set_number);
 
+-- Mirror model validation at the database boundary for callers that invoke
+-- authenticated RPCs directly. Template exercise identity is unique per plan.
+do $$ begin
+  alter table public.workout_template_exercises
+    add constraint workout_template_exercises_notes_length_check
+    check (notes is null or char_length(notes) <= 1000);
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.workout_template_exercises
+    add constraint workout_template_exercises_target_weight_finite_check
+    check (target_weight_kg is null or
+      (target_weight_kg >= 0 and target_weight_kg::text not in ('NaN', 'Infinity', '-Infinity')));
+exception when duplicate_object then null; end $$;
+create unique index if not exists workout_template_exercises_no_duplicate_ref_idx
+  on public.workout_template_exercises(template_id, exercise_source, exercise_id);
+
 drop trigger if exists workout_templates_set_updated_at on public.workout_templates;
 create trigger workout_templates_set_updated_at before update on public.workout_templates
 for each row execute function public.fittrack_set_updated_at();
@@ -196,6 +212,16 @@ begin
       )
   ) then
     raise check_violation using message = 'Custom exercise is unavailable.';
+  end if;
+  if exists (
+    select 1
+    from jsonb_to_recordset(coalesce(p_exercises, '[]'::jsonb)) as e(
+      exercise_id text, exercise_source text
+    )
+    group by e.exercise_id, e.exercise_source
+    having count(*) > 1
+  ) then
+    raise check_violation using message = 'Duplicate template exercise.';
   end if;
 
   delete from public.workout_template_exercises

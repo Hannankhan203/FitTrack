@@ -71,6 +71,10 @@ presentation-only and derive exercise names/configuration from repository
 records and the exercise repository. Missing custom exercise references stay
 visible as unavailable and prevent a destructive re-save. Migration 004 is
 source only and has not been applied.
+Template listing fetches owner-scoped parent rows and their child rows in one
+owner-filtered `IN` query, then groups by template ID locally. This avoids one
+child query per template while retaining owner/parent validation. Single-template
+detail and post-save refresh remain bounded to one parent and one child query.
 
 ## Workout history and session details
 
@@ -161,5 +165,13 @@ five-tab shell remains unchanged.
 `features/workouts/presentation` renders the exercise library in the existing Workouts tab. It combines the offline built-in catalog with the current user's custom rows, filters both by name, description, muscle, equipment, and category, and shows source labels and counts. Its add form creates and edits through the repository; the detail page exposes edit/delete only when its custom source and owner match the active session. Deletion is confirmed. Returning from create/detail refreshes custom rows while the shell's `IndexedStack` preserves query/category state. The detail page presents existing model fields and numbered instructions; built-ins are retrieved locally without network access. The five-tab shell order remains unchanged.
 
 `supabase/migrations/202612080002_exercise_library.sql` defines only the user-owned `custom_exercises` table, validation constraints, owner/name index, shared timestamp trigger, and `auth.uid() = user_id` RLS. It depends on `fittrack_set_updated_at()` from migration 001. `202612080003_custom_exercise_unique_names.sql` removes the earlier non-unique owner/name index and replaces it with the unique per-user case-insensitive index required for race-safe duplicate prevention. Apply migration sources in order 001, 002, 003. None has been deployed from this task. Migration 003 will fail if duplicate names already exist for a user; review and resolve those rows before applying it. If migration 002 was already applied to a different database, its updated constraints require a forward migration there.
+
+Migration 004 also enforces unique exercise references per template and caps
+template-entry notes and target weights at the same finite/non-negative rules
+used by the domain models. Exercise IDs for built-ins are checked against the
+bundled catalog by the Flutter repository; the SQL schema validates their
+stable slug shape but does not maintain a duplicate SQL catalog. Treat catalog
+membership parity as part of deployment/release review for future built-in
+catalog changes.
 
 For local development, copy `config/supabase.example.json` to the Git-ignored `config/supabase.local.json`, replace placeholders with a Project URL and publishable key, then run with `--dart-define-from-file=config/supabase.local.json`. Never use a secret/service-role key in the client. RLS is required before accessing user data.

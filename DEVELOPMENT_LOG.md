@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 4 Prompt 7 — Workout management final QA and integration audit
+
+- **Date:** 2026-12-08
+- **Audit/fixes:** Audited the end-to-end workout feature, migrations, ownership and lifecycle boundaries. Added a single owner-scoped batch query for template exercise rows to remove the template-list N+1 read pattern. Migration 004 now rejects duplicate exercise references per template and mirrors the model's template-entry notes length and finite/non-negative target-weight constraints.
+- **Files created/modified:** See `docs/reports/PHASE_4_PROMPT_07_FINAL_QA.md`.
+- **Verification:** Final focused/full-suite results, formatter and analyzer output are recorded in that report. Offline `flutter pub get` could not resolve `flutter_lints` because it is absent from the local cache; package configuration remained usable for tests and analysis.
+- **Limitations:** Migration SQL was reviewed statically only. No SQL parser, PostgreSQL/Supabase project, migration deployment, or physical device was used. Built-in exercise membership is enforced against the bundled catalog by Flutter; SQL checks the stable reference shape but does not keep a duplicate catalog table.
+
 ## Phase 4 Prompt 6 — Exercise performance and workout analytics
 
 - **Date:** 2026-12-08

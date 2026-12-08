@@ -24,6 +24,8 @@ class _MemoryGateway implements WorkoutTemplateGateway {
   bool failReads = false;
   bool failWrites = false;
   int atomicUpdateCalls = 0;
+  int exerciseBatchReads = 0;
+  int exerciseSingleReads = 0;
 
   WorkoutDataRow _row(String id, String owner, Map<String, Object?> values) => {
     'id': id,
@@ -117,9 +119,25 @@ class _MemoryGateway implements WorkoutTemplateGateway {
   @override
   Future<List<WorkoutDataRow>> selectExercises(String userId, String id) async {
     _record(userId);
+    exerciseSingleReads++;
     return (children[id] ?? const [])
         .where((row) => row['owner_user_id'] == userId)
         .toList();
+  }
+
+  @override
+  Future<List<WorkoutDataRow>> selectExercisesForTemplates(
+    String userId,
+    List<String> ids,
+  ) async {
+    _record(userId);
+    exerciseBatchReads++;
+    return [
+      for (final id in ids)
+        ...(children[id] ?? const []).where(
+          (row) => row['owner_user_id'] == userId,
+        ),
+    ];
   }
 
   @override
@@ -223,6 +241,37 @@ void main() {
       );
     },
   );
+
+  test('loads template exercises in one owner-scoped batch query', () async {
+    final primary = await repository.createTemplate(
+      _draft(
+        exercise: WorkoutExerciseReference(
+          exerciseId: builtin.id,
+          isCustom: false,
+        ),
+      ),
+    );
+    expect(primary, isA<WorkoutSuccess<WorkoutTemplate>>());
+    const secondId = '123e4567-e89b-42d3-a456-426614174005';
+    gateway.templates[secondId] = gateway._row(secondId, user, {
+      'name': 'Second plan',
+      'description': null,
+    });
+    gateway.children[secondId] = [];
+    gateway.exerciseBatchReads = 0;
+    gateway.exerciseSingleReads = 0;
+
+    final result = await repository.listTemplates();
+
+    expect(result, isA<WorkoutSuccess<List<WorkoutTemplate>>>());
+    expect(
+      (result as WorkoutSuccess<List<WorkoutTemplate>>).value,
+      hasLength(2),
+    );
+    expect(gateway.exerciseBatchReads, 1);
+    expect(gateway.exerciseSingleReads, 0);
+    expect(gateway.ownerArguments, everyElement(user));
+  });
 
   test(
     'accepts only existing custom exercises owned by current user',

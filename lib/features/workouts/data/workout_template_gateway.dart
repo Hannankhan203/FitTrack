@@ -35,6 +35,10 @@ abstract interface class WorkoutTemplateGateway {
     String userId,
     String templateId,
   );
+  Future<List<WorkoutDataRow>> selectExercisesForTemplates(
+    String userId,
+    List<String> templateIds,
+  );
   Future<bool> customExerciseExists(String userId, String exerciseId);
 }
 
@@ -137,6 +141,26 @@ class SupabaseWorkoutTemplateGateway implements WorkoutTemplateGateway {
         .eq('template_id', templateId)
         .order('exercise_order'),
   );
+
+  @override
+  Future<List<WorkoutDataRow>> selectExercisesForTemplates(
+    String userId,
+    List<String> templateIds,
+  ) async => _guard(() async {
+    if (authenticatedUserId != userId) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
+    if (templateIds.isEmpty) return <WorkoutDataRow>[];
+    return await _client
+        .from('workout_template_exercises')
+        .select()
+        .eq('owner_user_id', userId)
+        .inFilter('template_id', templateIds)
+        .order('template_id')
+        .order('exercise_order');
+  });
 
   @override
   Future<bool> customExerciseExists(String userId, String exerciseId) async =>
