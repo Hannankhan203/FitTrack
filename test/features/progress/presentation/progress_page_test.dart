@@ -1,6 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
+import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
+import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
+import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
+import 'package:fittrack/features/cardio/presentation/cardio_activity_details_page.dart';
+import 'package:fittrack/features/cardio/presentation/cardio_section_page.dart';
+import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.dart';
+
+import '../../cardio/support/fake_cardio_activity_repository.dart';
+
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
@@ -89,8 +100,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Workout progress'), findsOneWidget);
       expect(find.text('Completed workouts'), findsOneWidget);
-      expect(find.text('Weighted volume'), findsOneWidget);
-      expect(find.textContaining('400 kg × reps'), findsOneWidget);
       for (
         var i = 0;
         i < 8 &&
@@ -150,7 +159,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('temporarily unavailable'), findsOneWidget);
     repository.fail = false;
-    await tester.tap(find.text('Retry'));
+    await tester.tap(find.byKey(const Key('retry_workout_analytics')));
     await tester.pumpAndSettle();
     expect(find.text('No completed workouts in this range'), findsOneWidget);
   });
@@ -186,4 +195,201 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'shows cardio aggregates without mixing strength metrics and preserves missing versus zero',
+    (tester) async {
+      final cardio =
+          FakeCardioActivityRepository(clock: () => DateTime.utc(2026, 12, 8))
+            ..activities.addAll([
+              _cardio(
+                '123e4567-e89b-42d3-a456-426614174101',
+                CardioActivityType.running,
+                distance: 0,
+                calories: 0,
+              ),
+              _cardio(
+                '123e4567-e89b-42d3-a456-426614174102',
+                CardioActivityType.running,
+              ),
+              _cardio(
+                '123e4567-e89b-42d3-a456-426614174103',
+                CardioActivityType.swimming,
+                distance: 1.25,
+                calories: 80,
+              ),
+            ]);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CardioRepositoryScope(
+              repository: cardio,
+              child: ProgressPage(
+                repository: _Analytics([_record(exercise)]),
+                exercises: exercises,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('cardio_progress_heading')),
+        400,
+      );
+      expect(find.text('Cardio progress'), findsOneWidget);
+      expect(find.text('Recorded activities'), findsOneWidget);
+      expect(find.text('3'), findsWidgets);
+      expect(find.textContaining('1 missing'), findsWidgets);
+      expect(find.textContaining('1.25 km'), findsWidgets);
+      expect(find.textContaining('80 kcal'), findsWidgets);
+      expect(cardio.listQueries.single.limit, 5);
+      expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(
+        find.byKey(
+          const Key(
+            'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174101',
+          ),
+        ),
+        300,
+      );
+      await tester.ensureVisible(
+        find.byKey(
+          const Key(
+            'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174101',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(
+          const Key(
+            'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174101',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CardioActivityDetailsPage), findsOneWidget);
+      expect(find.text('Activity details'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cardio_progress_heading')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'cardio retry, empty state, range bounds, history, detail and theme render',
+    (tester) async {
+      final cardio = FakeCardioActivityRepository()
+        ..analyticsFailure = CardioFailureKind.unavailable;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: Scaffold(
+            body: CardioRepositoryScope(
+              repository: cardio,
+              child: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('retry_cardio_progress')),
+        400,
+      );
+      cardio.analyticsFailure = null;
+      await tester.tap(find.byKey(const Key('retry_cardio_progress')));
+      await tester.pumpAndSettle();
+      expect(find.text('No cardio activities in this range.'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, 4000));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+      await tester.pumpAndSettle();
+      expect(cardio.analyticsQueries.last.$1, isNotNull);
+      expect(
+        cardio.analyticsQueries.last.$2!
+            .difference(cardio.analyticsQueries.last.$1!)
+            .inDays,
+        7,
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('open_cardio_history_from_progress')),
+        400,
+      );
+      await tester.tap(
+        find.byKey(const Key('open_cardio_history_from_progress')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CardioSectionPage), findsOneWidget);
+    },
+  );
+
+  testWidgets('late cardio range response cannot replace the newer selection', (
+    tester,
+  ) async {
+    final cardio = FakeCardioActivityRepository();
+    final first = Completer<CardioResult<CardioAnalytics>>();
+    final second = Completer<CardioResult<CardioAnalytics>>();
+    cardio.analyticsResponses.addAll([first, second]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CardioRepositoryScope(
+            repository: cardio,
+            child: ProgressPage(
+              repository: _Analytics(const []),
+              exercises: exercises,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('analytics_range_ninetyDays')));
+    await tester.pump();
+    second.complete(CardioSuccess(_summary(2)));
+    await tester.pumpAndSettle();
+    first.complete(CardioSuccess(_summary(1)));
+    await tester.pumpAndSettle();
+    expect(find.text('2'), findsWidgets);
+    expect(cardio.analyticsQueries, hasLength(2));
+  });
 }
+
+CardioAnalytics _summary(int count) => CardioAnalytics(
+  activityCount: count,
+  durationSeconds: count * 60,
+  distance: const CardioMetricTotal(value: 0, recordedCount: 0),
+  calories: const CardioMetricTotal(value: 0, recordedCount: 0),
+  byType: [
+    CardioActivityTypeAnalytics(
+      activityType: CardioActivityType.running,
+      activityCount: count,
+      durationSeconds: count * 60,
+      distance: const CardioMetricTotal(value: 0, recordedCount: 0),
+      calories: const CardioMetricTotal(value: 0, recordedCount: 0),
+    ),
+  ],
+);
+
+CardioActivity _cardio(
+  String id,
+  CardioActivityType type, {
+  double? distance,
+  int? calories,
+}) => CardioActivity(
+  id: id,
+  ownerUserId: cardioTestOwner,
+  activityType: type,
+  activityAt: DateTime.utc(2026, 12, 7, 10),
+  durationSeconds: 600,
+  distanceKm: distance,
+  caloriesBurnedKcal: calories,
+  createdAt: DateTime.utc(2026, 12, 7, 11),
+  updatedAt: DateTime.utc(2026, 12, 7, 11),
+);

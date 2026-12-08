@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 5 Prompt 04 — Cardio Progress integration and final QA
+
+- **Date:** 2026-12-08
+- **Changes:** Added typed owner-scoped aggregate reads, a security-invoker SQL aggregate migration, date-ranged cardio summary/type breakdown, and a separate five-record recent section with details and history navigation. Added recorded-value counts so missing data remains distinct from explicit zero values. Preserved the strength analytics section and made range changes reject stale cardio responses.
+- **Files created/modified:** See `docs/reports/PHASE_5_PROMPT_04_FINAL_QA.md`.
+- **Verification:** Exact focused/full test, formatter, analyzer, and diff-check results are recorded in the final QA report.
+- **Limitations:** Migrations 005/006, live Supabase/RLS/RPC behavior, and physical-device rendering remain unverified; no live project operations occurred.
+
 ## Phase 5 Prompt 03 — Cardio history, filters, and activity details
 
 - **Date:** 2026-12-08

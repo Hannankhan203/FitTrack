@@ -1,4 +1,5 @@
 import 'cardio_activity.dart';
+import 'cardio_analytics.dart';
 
 /// Owner identity is obtained by the repository from the authenticated session.
 abstract interface class CardioActivityRepository {
@@ -9,6 +10,12 @@ abstract interface class CardioActivityRepository {
     CardioActivityDraft draft,
   );
   Future<CardioResult<void>> delete(String id);
+
+  /// Database aggregate for a selected window. It never transfers history rows.
+  Future<CardioResult<CardioAnalytics>> analytics({
+    DateTime? from,
+    DateTime? through,
+  });
 
   /// Newest-first page. The end of the date range is exclusive; cursor
   /// ordering is `(activityAt, id)` so records sharing a timestamp are stable.

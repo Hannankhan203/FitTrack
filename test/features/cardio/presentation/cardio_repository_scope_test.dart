@@ -1,10 +1,16 @@
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
+import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Repository implements CardioActivityRepository {
+  @override
+  Future<CardioResult<CardioAnalytics>> analytics({
+    DateTime? from,
+    DateTime? through,
+  }) => throw UnimplementedError();
   @override
   Future<CardioResult<CardioActivity>> create(CardioActivityDraft draft) =>
       throw UnimplementedError();

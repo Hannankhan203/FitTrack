@@ -69,19 +69,20 @@
 - **Prompt 01 implemented:** Cardio activity types, validated immutable activity/draft models, owner-scoped CRUD and date-bounded newest-first repository contracts, Supabase gateway/repository, and optional dependency injection. Migration `202612080005_cardio_activities.sql` is source only.
 - **Prompt 02 implemented:** A distinct Workouts entry point opens a cardio section with latest-record create/edit/confirmed-delete management and a manual form. Repository unavailability, loading, missing records, and sanitized failures are handled. The five-tab shell remains unchanged.
 - **Prompt 03 implemented:** Replaced latest-only management with bounded newest-first history pagination, activity-type and inclusive local-date filters, refresh, safe details routes, and edit/delete management for historical records. The repository remains the sole presentation data boundary and filters are applied in the owner-scoped gateway.
-- **Not implemented yet:** Cardio analytics and Progress integration; these remain for later prompts.
+- **Prompt 04 implemented:** Progress now shows a separate cardio summary, type breakdown, and bounded five-item recent list under the existing workout range selector. A typed repository aggregate reports totals and recorded-value counts without loading full history. Recent items open the existing details route and a Full history action opens the existing Workouts cardio history page. Strength analytics and the five-tab shell remain unchanged. Migration 006 is source only and depends on migration 005.
 - **Prompt 01 verification:** See `docs/reports/PHASE_5_PROMPT_01_CARDIO_ARCHITECTURE.md` for focused/full test results and migration limitations. No live Supabase operation occurred.
 - **Prompt 02 verification:** See `docs/reports/PHASE_5_PROMPT_02_CARDIO_LOGGING.md` for focused/full test results. Migration 005 remains source only; no live Supabase operation occurred.
 - **Prompt 03 verification:** See `docs/reports/PHASE_5_PROMPT_03_CARDIO_HISTORY.md` for focused/full test results. Migration 005 remains source only; no live Supabase operation occurred.
+- **Prompt 04 final QA:** See `docs/reports/PHASE_5_PROMPT_04_FINAL_QA.md` for integration coverage, tests, migration review, and outstanding live/device verification.
 
 ## Known issues and limitations
 
-- Live Supabase authentication, RLS, database writes, and email callback delivery were not exercised during the final QA. Password recovery/update have not been verified with email links; account deletion, cardio analytics, and Progress integration are not implemented. The cardio migration has not been applied. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.
+- Live Supabase authentication, RLS, database writes, cardio aggregate RPC behavior, and email callback delivery were not exercised during the final QA. Password recovery/update have not been verified with email links; account deletion remains deferred. Cardio migrations 005 and 006 have not been applied. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.
 - The profile migration has not been applied; repositories were tested with fake table gateways. No live profile reads or writes occurred. Current weight is represented in both `fitness_profiles` and `fitness_targets`; the UI synchronizes its writes and prefers the fitness profile value when displaying. A future schema decision could remove this duplication after a coordinated migration.
 - Supabase connection verification requires the user's Project URL and publishable key in ignored local config. Database access will require appropriate RLS policies.
 - Authentication configuration validates the documented publishable-key shape and accepts only HTTPS, localhost HTTP, or app custom-scheme callback URIs. A project owner must still choose and register the actual callback.
 - Verification: `flutter pub get` completed; `dart format lib test` completed; `flutter analyze` reported no issues; all 63 tests passed (one compile-time config test skips without defines). The configured local-file test passed and identified the placeholder key without a network request. Details are in `docs/reports/SUPABASE_AUTH_UNAVAILABLE_DIAGNOSIS.md`.
 
-## Recommended next stage
+## Remaining release verification
 
-Continue the cardio prompt sequence only when explicitly requested. The secure deletion backend and live project setup remain pending.
+Phase 5 implementation prompts are complete. Reviewed deployment of migrations 001–006 as appropriate for the target database, live Supabase/RLS/RPC verification, physical-device verification, and the separately scoped secure account-deletion backend remain outstanding.

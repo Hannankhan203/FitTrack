@@ -2,6 +2,7 @@ import 'package:fittrack/features/cardio/data/cardio_activity_gateway.dart';
 import 'package:fittrack/features/cardio/data/supabase_cardio_activity_repository.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
+import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const ownerId = '123e4567-e89b-42d3-a456-426614174010';
@@ -15,6 +16,7 @@ class _FakeGateway implements CardioActivityGateway {
   String? authenticatedUserId = ownerId;
   final rows = <String, CardioDataRow>{};
   final ownerArguments = <String>[];
+  CardioDataRow? aggregateResult;
   CardioGatewayException? failure;
   bool switchUserAfterNextCall = false;
 
@@ -88,6 +90,36 @@ class _FakeGateway implements CardioActivityGateway {
     if (owned) rows.remove(id);
     _after();
     return owned;
+  }
+
+  @override
+  Future<CardioDataRow> aggregateOwned(
+    String ownerId, {
+    DateTime? from,
+    DateTime? through,
+  }) async {
+    _before(ownerId);
+    _after();
+    return aggregateResult ??
+        {
+          'activity_count': 1,
+          'duration_seconds': 120,
+          'distance_recorded_count': 1,
+          'distance_value': 0,
+          'calories_recorded_count': 0,
+          'calories_value': 0,
+          'by_type': [
+            {
+              'activity_type_id': 'running',
+              'activity_count': 1,
+              'duration_seconds': 120,
+              'distance_recorded_count': 1,
+              'distance_value': 0,
+              'calories_recorded_count': 0,
+              'calories_value': 0,
+            },
+          ],
+        };
   }
 
   @override
@@ -282,6 +314,65 @@ void main() {
     expect(
       (await repository.list(limit: 101) as CardioFailure).kind,
       CardioFailureKind.invalidData,
+    );
+  });
+
+  test(
+    'analytics uses authenticated owner and decodes nullable metrics safely',
+    () async {
+      gateway.aggregateResult = {
+        'activity_count': 2,
+        'duration_seconds': 900,
+        'distance_recorded_count': 1,
+        'distance_value': 0,
+        'calories_recorded_count': 2,
+        'calories_value': 0,
+        'by_type': [
+          {
+            'activity_type_id': 'running',
+            'activity_count': 2,
+            'duration_seconds': 900,
+            'distance_recorded_count': 1,
+            'distance_value': 0,
+            'calories_recorded_count': 2,
+            'calories_value': 0,
+          },
+        ],
+      };
+      final result = await repository.analytics(
+        from: now.subtract(const Duration(days: 7)),
+        through: now,
+      );
+      expect(result, isA<CardioSuccess>());
+      final value = (result as CardioSuccess<CardioAnalytics>).value;
+      expect(value.activityCount, 2);
+      expect(value.durationSeconds, 900);
+      expect(value.distance.value, 0);
+      expect(value.distance.recordedCount, 1);
+      expect(value.distance.isCompleteFor(2), isFalse);
+      expect(value.calories.recordedCount, 2);
+      expect(gateway.ownerArguments.last, ownerId);
+    },
+  );
+
+  test('invalid analytics payload and session changes are sanitized', () async {
+    gateway.aggregateResult = {
+      'activity_count': 2,
+      'duration_seconds': 1,
+      'distance_recorded_count': 3,
+      'distance_value': 2,
+      'calories_recorded_count': 0,
+      'calories_value': 0,
+      'by_type': [],
+    };
+    expect(
+      (await repository.analytics() as CardioFailure).kind,
+      CardioFailureKind.invalidData,
+    );
+    gateway.switchUserAfterNextCall = true;
+    expect(
+      (await repository.analytics() as CardioFailure).kind,
+      CardioFailureKind.ownershipMismatch,
     );
   });
 

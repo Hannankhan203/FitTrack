@@ -1,5 +1,6 @@
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
+import '../domain/cardio_analytics.dart';
 import 'cardio_activity_gateway.dart';
 
 /// Supabase cardio persistence. User identity is taken from the gateway's
@@ -87,6 +88,36 @@ class SupabaseCardioActivityRepository implements CardioActivityRepository {
     return (raw as CardioSuccess<bool>).value
         ? const CardioSuccess(null)
         : _failure(CardioFailureKind.notFound);
+  }
+
+  @override
+  Future<CardioResult<CardioAnalytics>> analytics({
+    DateTime? from,
+    DateTime? through,
+  }) async {
+    final userId = _userId;
+    if (userId == null) return _failure(CardioFailureKind.unauthenticated);
+    if (from != null && through != null && !from.isBefore(through)) {
+      return _failure(CardioFailureKind.invalidData);
+    }
+    final raw = await _capture(
+      userId,
+      () => _gateway.aggregateOwned(
+        userId,
+        from: from?.toUtc(),
+        through: through?.toUtc(),
+      ),
+    );
+    if (raw case CardioFailure<CardioDataRow>(:final kind)) {
+      return _failure(kind);
+    }
+    try {
+      return CardioSuccess(
+        CardioAnalytics.fromJson((raw as CardioSuccess<CardioDataRow>).value),
+      );
+    } catch (_) {
+      return _failure(CardioFailureKind.invalidData);
+    }
   }
 
   @override

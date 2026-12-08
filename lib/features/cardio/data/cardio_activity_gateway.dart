@@ -28,6 +28,11 @@ abstract interface class CardioActivityGateway {
     CardioDataRow values,
   );
   Future<bool> deleteOwned(String ownerId, String id);
+  Future<CardioDataRow> aggregateOwned(
+    String ownerId, {
+    DateTime? from,
+    DateTime? through,
+  });
   Future<List<CardioDataRow>> selectPage(
     String ownerId, {
     CardioActivityType? activityType,
@@ -110,6 +115,26 @@ class SupabaseCardioActivityGateway implements CardioActivityGateway {
             .eq('id', id)
             .select('id'))
         .isNotEmpty;
+  });
+
+  @override
+  Future<CardioDataRow> aggregateOwned(
+    String ownerId, {
+    DateTime? from,
+    DateTime? through,
+  }) async => _guard(() async {
+    _requireUser(ownerId);
+    final result = await _client.rpc(
+      'fittrack_cardio_analytics',
+      params: {
+        'p_from': from?.toUtc().toIso8601String(),
+        'p_through': through?.toUtc().toIso8601String(),
+      },
+    );
+    if (result is! Map) {
+      throw const CardioGatewayException(CardioGatewayFailureKind.invalidData);
+    }
+    return Map<String, dynamic>.from(result);
   });
 
   @override

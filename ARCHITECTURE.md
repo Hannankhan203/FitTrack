@@ -23,14 +23,14 @@ lib/
     workouts/data/              Bundled exercise catalog and custom Supabase reader
     workouts/presentation/      Exercise UI and injectable exercise/workout scopes
     nutrition/presentation/    Nutrition destination
-    progress/presentation/     Workout analytics and performance dashboard
+    progress/presentation/     Separate strength and cardio analytics dashboard
     profile/
       data/                     Supabase profile table gateway/repositories
       domain/                   Validated profile and target models/contracts
       presentation/             Onboarding, profile editor, and repository scope
     cardio/
       data/                     Owner-scoped Supabase activity gateway/repository
-      domain/                   Validated activity types/model/contracts
+      domain/                   Validated activity and aggregate analytics contracts
       presentation/             Repository injection scope; UI follows later
   shared/widgets/              Reusable app-level UI components
 config/                         Placeholder and ignored local define files
@@ -168,7 +168,16 @@ calories remain null (entered zero remains zero), and errors do not expose raw
 database messages. Filter dates are interpreted as local calendar days; the
 start boundary is local midnight and the exclusive through boundary is the
 local midnight after the selected end day, both converted to UTC. The five-tab
-shell and Progress dashboard remain unchanged.
+shell remains unchanged. Progress adds cardio analytics separately from
+strength metrics. `CardioActivityRepository.analytics` obtains a typed summary
+through the cardio gateway; a security-invoker SQL aggregate filters by
+`auth.uid()` and the selected UTC inclusive-start/exclusive-end window, so the
+dashboard does not load full history to calculate totals. A separate bounded
+five-row page supplies recent activities. Recorded measurement counts travel
+with sums so missing values differ from explicitly saved zeroes and incomplete
+totals can be labeled. Migration
+`202612080006_cardio_progress_analytics.sql` depends on migration 005 and is
+source only; neither migration was applied in this task.
 
 Source migration `202612080005_cardio_activities.sql` follows migration 004.
 It creates one owner-scoped activity table, type/value/text checks,

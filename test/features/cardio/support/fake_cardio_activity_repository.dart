@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
+import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 
 const cardioTestOwner = '123e4567-e89b-42d3-a456-426614174099';
 
@@ -21,16 +22,84 @@ class FakeCardioActivityRepository implements CardioActivityRepository {
   int getCalls = 0;
   int deleteCalls = 0;
   int listCalls = 0;
+  int analyticsCalls = 0;
   CardioFailureKind? createFailure;
   CardioFailureKind? updateFailure;
   CardioFailureKind? getFailure;
   CardioFailureKind? deleteFailure;
   CardioFailureKind? listFailure;
+  CardioFailureKind? analyticsFailure;
   Completer<void>? createGate;
   Completer<void>? listGate;
+  Completer<void>? analyticsGate;
   int? failListOnCall;
+  final List<(DateTime?, DateTime?)> analyticsQueries = [];
+  final List<Completer<CardioResult<CardioAnalytics>>> analyticsResponses = [];
   final List<CardioListQuery> listQueries = [];
   int _sequence = 0;
+
+  @override
+  Future<CardioResult<CardioAnalytics>> analytics({
+    DateTime? from,
+    DateTime? through,
+  }) async {
+    analyticsCalls++;
+    analyticsQueries.add((from, through));
+    if (analyticsResponses.length >= analyticsCalls) {
+      return analyticsResponses[analyticsCalls - 1].future;
+    }
+    await analyticsGate?.future;
+    if (analyticsFailure case final failure?) return CardioFailure(failure);
+    final values = activities
+        .where(
+          (activity) =>
+              activity.ownerUserId == ownerId &&
+              (from == null || !activity.activityAt.isBefore(from.toUtc())) &&
+              (through == null ||
+                  activity.activityAt.isBefore(through.toUtc())),
+        )
+        .toList();
+    final byType = <CardioActivityType, List<CardioActivity>>{};
+    for (final activity in values) {
+      byType.putIfAbsent(activity.activityType, () => []).add(activity);
+    }
+    CardioMetricTotal metric(Iterable<num?> input) {
+      final present = input.whereType<num>().toList();
+      return CardioMetricTotal(
+        value: present.fold<num>(0, (sum, value) => sum + value),
+        recordedCount: present.length,
+      );
+    }
+
+    final summary = CardioAnalytics(
+      activityCount: values.length,
+      durationSeconds: values.fold(
+        0,
+        (sum, activity) => sum + activity.durationSeconds,
+      ),
+      distance: metric(values.map((activity) => activity.distanceKm)),
+      calories: metric(values.map((activity) => activity.caloriesBurnedKcal)),
+      byType: byType.entries
+          .map(
+            (entry) => CardioActivityTypeAnalytics(
+              activityType: entry.key,
+              activityCount: entry.value.length,
+              durationSeconds: entry.value.fold(
+                0,
+                (sum, activity) => sum + activity.durationSeconds,
+              ),
+              distance: metric(
+                entry.value.map((activity) => activity.distanceKm),
+              ),
+              calories: metric(
+                entry.value.map((activity) => activity.caloriesBurnedKcal),
+              ),
+            ),
+          )
+          .toList(),
+    );
+    return CardioSuccess(summary);
+  }
 
   @override
   Future<CardioResult<CardioActivity>> create(CardioActivityDraft draft) async {

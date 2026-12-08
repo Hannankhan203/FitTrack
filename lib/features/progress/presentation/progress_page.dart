@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../cardio/domain/cardio_activity.dart';
+import '../../cardio/domain/cardio_activity_repository.dart';
+import '../../cardio/domain/cardio_analytics.dart';
+import '../../cardio/presentation/cardio_activity_details_page.dart';
+import '../../cardio/presentation/cardio_section_page.dart';
+import '../../cardio/presentation/cardio_repository_scope.dart';
 import '../../workouts/domain/exercise.dart';
 import '../../workouts/domain/exercise_repository.dart';
 import '../../workouts/domain/workout_analytics.dart';
@@ -11,9 +17,15 @@ import '../../workouts/presentation/workout_repository_scope.dart';
 
 /// Workout analytics in the existing Progress destination; no new tab added.
 class ProgressPage extends StatefulWidget {
-  const ProgressPage({this.repository, this.exercises, super.key});
+  const ProgressPage({
+    this.repository,
+    this.exercises,
+    this.cardioRepository,
+    super.key,
+  });
   final WorkoutAnalyticsRepository? repository;
   final ExerciseRepository? exercises;
+  final CardioActivityRepository? cardioRepository;
   @override
   State<ProgressPage> createState() => _ProgressPageState();
 }
@@ -21,11 +33,17 @@ class ProgressPage extends StatefulWidget {
 class _ProgressPageState extends State<ProgressPage> {
   WorkoutAnalyticsRepository? _repository;
   ExerciseRepository? _exercises;
+  CardioActivityRepository? _cardioRepository;
   WorkoutAnalyticsRange _range = WorkoutAnalyticsRange.thirtyDays;
   WorkoutAnalyticsSummary? _summary;
   String? _selectedIdentity, _error;
   Map<String, Exercise> _catalog = const {};
   bool _started = false, _loading = true;
+  CardioAnalytics? _cardioSummary;
+  List<CardioActivity> _recentCardio = const [];
+  bool _cardioLoading = true;
+  String? _cardioError;
+  int _workoutRequest = 0, _cardioRequest = 0;
 
   @override
   void didChangeDependencies() {
@@ -35,7 +53,10 @@ class _ProgressPageState extends State<ProgressPage> {
     _repository =
         widget.repository ?? WorkoutRepositoryScope.maybeOf(context)?.analytics;
     _exercises = widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
+    _cardioRepository =
+        widget.cardioRepository ?? CardioRepositoryScope.maybeOf(context);
     _load();
+    _loadCardio();
   }
 
   (DateTime?, DateTime?) _bounds() {
@@ -56,6 +77,7 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   Future<void> _load() async {
+    final request = ++_workoutRequest;
     final repository = _repository;
     if (repository == null) {
       setState(() {
@@ -71,7 +93,7 @@ class _ProgressPageState extends State<ProgressPage> {
     });
     final (from, through) = _bounds();
     final result = await repository.analytics(from: from, through: through);
-    if (!mounted) return;
+    if (!mounted || request != _workoutRequest) return;
     if (result case WorkoutFailure<List<WorkoutAnalyticsRecord>>(:final kind)) {
       setState(() {
         _loading = false;
@@ -101,7 +123,7 @@ class _ProgressPageState extends State<ProgressPage> {
     };
     if (records.any((r) => r.exercise?.exercise.isCustom == true)) {
       final custom = await _exercises?.getCustomExercises();
-      if (!mounted) return;
+      if (!mounted || request != _workoutRequest) return;
       if (custom case ExerciseRepositorySuccess<List<Exercise>>(:final value)) {
         catalog.addAll({for (final e in value) _identity(e): e});
       }
@@ -117,6 +139,98 @@ class _ProgressPageState extends State<ProgressPage> {
     });
   }
 
+  Future<void> _loadCardio() async {
+    final request = ++_cardioRequest;
+    final repository = _cardioRepository;
+    if (repository == null) {
+      setState(() {
+        _cardioLoading = false;
+        _cardioError = 'Cardio progress is unavailable. Check your signed-in connection and retry.';
+        _cardioSummary = null;
+        _recentCardio = const [];
+      });
+      return;
+    }
+    setState(() {
+      _cardioLoading = true;
+      _cardioError = null;
+    });
+    final (from, through) = _bounds();
+    final summaryResult = await repository.analytics(
+      from: from,
+      through: through,
+    );
+    if (!mounted || request != _cardioRequest) return;
+    if (summaryResult case CardioFailure<CardioAnalytics>(:final kind)) {
+      setState(() {
+        _cardioLoading = false;
+        _cardioError = _cardioFailure(kind);
+      });
+      return;
+    }
+    final recentResult = await repository.list(
+      from: from,
+      through: through,
+      limit: 5,
+    );
+    if (!mounted || request != _cardioRequest) return;
+    if (recentResult case CardioFailure<List<CardioActivity>>(:final kind)) {
+      setState(() {
+        _cardioLoading = false;
+        _cardioError = _cardioFailure(kind);
+      });
+      return;
+    }
+    setState(() {
+      _cardioSummary = (summaryResult as CardioSuccess<CardioAnalytics>).value;
+      _recentCardio =
+          (recentResult as CardioSuccess<List<CardioActivity>>).value;
+      _cardioLoading = false;
+      _cardioError = null;
+    });
+  }
+
+  Future<void> _refreshAll() async {
+    await Future.wait<void>([_load(), _loadCardio()]);
+  }
+
+  String _cardioFailure(CardioFailureKind kind) => switch (kind) {
+    CardioFailureKind.unauthenticated =>
+      'Sign in again to view cardio progress.',
+    CardioFailureKind.permissionDenied || CardioFailureKind.ownershipMismatch =>
+      'Cardio progress is unavailable for the current account.',
+    CardioFailureKind.invalidData => 'Saved cardio progress could not be read.',
+    CardioFailureKind.notFound => 'Cardio data is no longer available.',
+    CardioFailureKind.conflict => 'Cardio data changed. Retry to refresh it.',
+    CardioFailureKind.unavailable || CardioFailureKind.unexpected =>
+      'Cardio progress is temporarily unavailable. Please retry.',
+  };
+
+  Future<void> _openCardioDetails(CardioActivity activity) async {
+    final repository = _cardioRepository;
+    if (repository == null) return;
+    await Navigator.of(context).push<CardioActivityDetailsResult>(
+      MaterialPageRoute<CardioActivityDetailsResult>(
+        builder: (_) => CardioActivityDetailsPage(
+          repository: repository,
+          activityId: activity.id,
+        ),
+      ),
+    );
+    if (mounted) _loadCardio();
+  }
+
+  Future<void> _openCardioHistory() async {
+    final repository = _cardioRepository;
+    if (repository == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CardioSectionPage(repository: repository),
+      ),
+    );
+    if (mounted) _loadCardio();
+  }
+
   String? _defaultIdentity(WorkoutAnalyticsSummary summary) {
     if (summary.exerciseFrequency.isEmpty) return null;
     final entries = summary.exerciseFrequency.entries.toList()
@@ -129,7 +243,7 @@ class _ProgressPageState extends State<ProgressPage> {
     final theme = Theme.of(context);
     final summary = _summary;
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: _refreshAll,
       child: ListView(
         key: const Key('progress_analytics_list'),
         physics: const AlwaysScrollableScrollPhysics(),
@@ -154,6 +268,7 @@ class _ProgressPageState extends State<ProgressPage> {
                   onSelected: (_) {
                     setState(() => _range = entry.key);
                     _load();
+                    _loadCardio();
                   },
                 ),
             ],
@@ -222,6 +337,16 @@ class _ProgressPageState extends State<ProgressPage> {
                 trailing: const Text('Completed'),
               ),
           ],
+          const SizedBox(height: AppSpacing.xl),
+          _CardioProgressSection(
+            loading: _cardioLoading,
+            error: _cardioError,
+            summary: _cardioSummary,
+            recent: _recentCardio,
+            onRetry: _loadCardio,
+            onOpenActivity: _openCardioDetails,
+            onOpenHistory: _openCardioHistory,
+          ),
         ],
       ),
     );
@@ -360,6 +485,238 @@ class _ProgressPageState extends State<ProgressPage> {
       ),
     );
   }
+}
+
+class _CardioProgressSection extends StatelessWidget {
+  const _CardioProgressSection({
+    required this.loading,
+    required this.error,
+    required this.summary,
+    required this.recent,
+    required this.onRetry,
+    required this.onOpenActivity,
+    required this.onOpenHistory,
+  });
+
+  final bool loading;
+  final String? error;
+  final CardioAnalytics? summary;
+  final List<CardioActivity> recent;
+  final VoidCallback onRetry;
+  final ValueChanged<CardioActivity> onOpenActivity;
+  final VoidCallback onOpenHistory;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Cardio progress',
+          key: const Key('cardio_progress_heading'),
+          style: theme.textTheme.headlineSmall,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        if (loading)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: CircularProgressIndicator(
+                key: Key('cardio_progress_loading'),
+              ),
+            ),
+          )
+        else if (error != null)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(error!, key: const Key('cardio_progress_error')),
+                  TextButton.icon(
+                    key: const Key('retry_cardio_progress'),
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry'),
+                  ),
+                  TextButton(
+                    onPressed: onOpenHistory,
+                    child: const Text('Open cardio history'),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else if (summary == null || summary!.activityCount == 0)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'No cardio activities in this range.',
+                    key: Key('cardio_progress_empty'),
+                  ),
+                  TextButton(
+                    key: const Key('open_cardio_history_from_progress'),
+                    onPressed: onOpenHistory,
+                    child: const Text('Open cardio history'),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else ...[
+          _cardioMetrics(summary!),
+          const SizedBox(height: AppSpacing.md),
+          Card(
+            key: const Key('cardio_type_breakdown'),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('By activity type', style: theme.textTheme.titleLarge),
+                  for (final row in summary!.byType)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(row.activityType.label),
+                      subtitle: Text(
+                        '${row.activityCount} ${row.activityCount == 1 ? 'activity' : 'activities'} · ${_cardioDuration(row.durationSeconds)} · Distance: ${_measurement(row.distance, row.activityCount, 'km')} · Calories: ${_measurement(row.calories, row.activityCount, 'kcal')}',
+                      ),
+                      isThreeLine: true,
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Recent cardio',
+                          style: theme.textTheme.titleLarge,
+                        ),
+                      ),
+                      TextButton(
+                        key: const Key('open_cardio_history_from_progress'),
+                        onPressed: onOpenHistory,
+                        child: const Text('Full history'),
+                      ),
+                    ],
+                  ),
+                  for (final activity in recent)
+                    ListTile(
+                      key: Key('progress_recent_cardio_${activity.id}'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.directions_run),
+                      title: Text(
+                        activity.title ?? activity.activityType.label,
+                      ),
+                      subtitle: Text(
+                        '${activity.activityType.label} · ${_date(activity.activityAt)} · ${_cardioDuration(activity.durationSeconds)}${activity.distanceKm == null ? '' : ' · ${activity.distanceKm} km'}${activity.caloriesBurnedKcal == null ? '' : ' · ${activity.caloriesBurnedKcal} kcal'}',
+                      ),
+                      onTap: () => onOpenActivity(activity),
+                    ),
+                  if (recent.isEmpty)
+                    const Text('No recent activities in this range.'),
+                ],
+              ),
+            ),
+          ),
+        ],
+        if (summary != null && summary!.activityCount > 0) ...[
+          if (summary!.distance.recordedCount < summary!.activityCount ||
+              summary!.calories.recordedCount < summary!.activityCount)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Text(
+                'Distance and calorie totals use recorded values only; missing entries are excluded.',
+                style: theme.textTheme.bodySmall,
+                key: const Key('cardio_missing_data_note'),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _cardioMetrics(CardioAnalytics value) {
+    final items = <(String, String)>[
+      ('Recorded activities', '${value.activityCount}'),
+      ('Total duration', _cardioDuration(value.durationSeconds)),
+      (
+        'Recorded distance',
+        _measurement(value.distance, value.activityCount, 'km'),
+      ),
+      (
+        'Manually recorded calories',
+        _measurement(value.calories, value.activityCount, 'kcal'),
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 600 ? 2 : 1;
+        final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final item in items)
+              SizedBox(
+                width: width,
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.$1,
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          item.$2,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+String _measurement(CardioMetricTotal metric, int activityCount, String unit) {
+  if (!metric.hasRecordedValues) return 'Unavailable';
+  final value = unit == 'km'
+      ? metric.value.toDouble().toStringAsFixed(2)
+      : metric.value.toInt().toString();
+  final total = '$value $unit';
+  return metric.isCompleteFor(activityCount)
+      ? total
+      : '$total · ${activityCount - metric.recordedCount} missing';
+}
+
+String _cardioDuration(int seconds) {
+  final duration = Duration(seconds: seconds);
+  return _durationTotal(duration);
 }
 
 const _rangeLabels = {
@@ -707,6 +1064,7 @@ class _AnalyticsError extends StatelessWidget {
         children: [
           Text(message, textAlign: TextAlign.center),
           TextButton.icon(
+            key: const Key('retry_workout_analytics'),
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),
             label: const Text('Retry'),
