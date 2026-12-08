@@ -12,7 +12,7 @@ import 'exercise_repository_scope.dart';
 class WorkoutsPage extends StatefulWidget {
   const WorkoutsPage({this.onExerciseSelected, super.key});
 
-  /// Callback seam used by the exercise details route in the next prompt.
+  /// Opens the selected exercise in the details route.
   final ValueChanged<Exercise>? onExerciseSelected;
 
   @override
@@ -292,7 +292,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
                                 content: Text(
-                                  'Exercise details will be available soon.',
+                                  'Exercise details are unavailable.',
                                 ),
                               ),
                             );

@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 3 Prompt 3 — Exercise details and instructions
+
+- **Date:** 2026-12-08
+- **Changes:** Connected the Workouts selection callback to an ID-based, repository-backed details page. Added category, description, primary/secondary muscles, equipment, difficulty, type, and numbered original instructions. Built-in details remain available offline, missing/error states are sanitized, and pushing the page preserves Workouts search/category state beneath it.
+- **Files created/modified:** See `docs/reports/PHASE_3_PROMPT_03_EXERCISE_DETAILS.md`.
+- **Verification:** `dart format lib test` completed with no files changed; `flutter analyze` reported no issues; focused details tests passed (6 tests); full `flutter test --concurrency=1` passed 133 tests with one compile-time-config test skipped; `git diff --check` passed.
+- **Known limitations:** `Exercise` does not model form/safety guidance separately; the existing instruction list is rendered once in order, including its catalog guidance text. No physical-device verification or live migration was performed.
+
 ## Phase 3 Prompt 2 — Exercise Library UI, search, and category filters
 
 - **Date:** 2026-12-08

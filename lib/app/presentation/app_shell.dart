@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../features/workouts/domain/exercise.dart';
+import '../../features/workouts/presentation/exercise_details_page.dart';
 import '../../features/home/presentation/home_page.dart';
 import '../../features/nutrition/presentation/nutrition_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
@@ -15,24 +17,34 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  static const List<Widget> _pages = [
-    HomePage(),
-    WorkoutsPage(),
-    NutritionPage(),
-    ProgressPage(),
-    ProfilePage(),
-  ];
-
   int _selectedIndex = 0;
+
+  void _openExerciseDetails(BuildContext context, Exercise exercise) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ExerciseDetailsPage(exerciseId: exercise.id),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final pages = [
+      const HomePage(),
+      WorkoutsPage(
+        onExerciseSelected: (exercise) =>
+            _openExerciseDetails(context, exercise),
+      ),
+      const NutritionPage(),
+      const ProgressPage(),
+      const ProfilePage(),
+    ];
     return Scaffold(
       appBar: AppBar(title: const Text('FitTrack')),
       body: SafeArea(
         top: false,
         bottom: false,
-        child: IndexedStack(index: _selectedIndex, children: _pages),
+        child: IndexedStack(index: _selectedIndex, children: pages),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
