@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 3 Prompt 5 — Exercise Library final QA and integration audit
+
+- **Date:** 2026-12-08
+- **Changes:** Audited catalog integrity, search/filtering, detail navigation, custom CRUD ownership, app integration, and migration ordering. Confirmed 12 categories and 54 unique built-ins. Added explicit Built-in labels and tightened the custom table source constraints for trimmed names/descriptions and non-empty trimmed instructions/muscles. Confirmed migration 003 replaces rather than duplicates migration 002's non-unique owner/name index.
+- **Files created/modified:** See `docs/reports/PHASE_3_PROMPT_05_FINAL_QA.md`.
+- **Verification:** `dart format lib test` completed; `flutter analyze` reported no issues; focused Exercise Library tests passed 34 tests; full `flutter test --concurrency=1` passed 141 tests with one compile-time-config test skipped; `git diff --check` passed.
+- **Known limitations:** No live migrations, Supabase operations, database-level RLS test, or physical-device test was performed. Migration 003 requires cleanup if same-owner duplicate names exist; changes to migration 002 only affect fresh applications of that source and need a forward migration if it is already deployed elsewhere.
+
 ## Phase 3 Prompt 4 — Custom exercise creation and management
 
 - **Date:** 2026-12-08

@@ -1,20 +1,42 @@
 -- User-owned custom exercises. Built-in catalog entries stay bundled in Flutter.
+create or replace function public.fittrack_is_trimmed_nonempty_text_array(
+  p_values text[]
+)
+returns boolean
+language sql
+immutable
+parallel safe
+set search_path = pg_catalog, public
+as $$
+  select coalesce(
+    bool_and(item = btrim(item, E' \t\n\r') and char_length(item) > 0),
+    true
+  )
+  from unnest(p_values) as items(item);
+$$;
+
 create table if not exists public.custom_exercises (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
-  name text not null check (char_length(btrim(name)) between 1 and 100),
+  name text not null check (
+    name = btrim(name, E' \t\n\r') and char_length(name) between 1 and 100
+  ),
   category_id text not null check (category_id in (
     'chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms',
     'legs', 'glutes', 'calves', 'core', 'cardio', 'full_body'
   )),
-  description text not null check (char_length(btrim(description)) between 1 and 600),
+  description text not null check (
+    description = btrim(description, E' \t\n\r') and char_length(description) between 1 and 600
+  ),
   instructions text[] not null check (
     cardinality(instructions) between 2 and 20 and
-    array_position(instructions, null) is null
+    array_position(instructions, null) is null and
+    public.fittrack_is_trimmed_nonempty_text_array(instructions)
   ),
   primary_muscles text[] not null check (
     cardinality(primary_muscles) between 1 and 10 and
-    array_position(primary_muscles, null) is null
+    array_position(primary_muscles, null) is null and
+    public.fittrack_is_trimmed_nonempty_text_array(primary_muscles)
   ),
   secondary_muscles text[] not null default '{}',
   equipment text[] not null default '{}',
@@ -22,7 +44,10 @@ create table if not exists public.custom_exercises (
   exercise_type text not null check (exercise_type in ('strength', 'cardio', 'bodyweight')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  check (array_position(secondary_muscles, null) is null),
+  check (
+    array_position(secondary_muscles, null) is null and
+    public.fittrack_is_trimmed_nonempty_text_array(secondary_muscles)
+  ),
   check (array_position(equipment, null) is null),
   check (equipment <@ array[
     'none', 'barbell', 'dumbbell', 'cable_machine', 'machine', 'bench',

@@ -11,9 +11,9 @@
 - Five Material 3 destinations (Home, Workouts, Nutrition, Progress, Profile) are available in a persistent app shell. Tabs use an `IndexedStack` and inherit the system-selected theme.
 - The four future feature destinations show explanatory empty states only; there is no tracking behavior or sample data.
 
-## Phase 3 — Exercise Library foundation
+## Phase 3 — Exercise Library (Complete)
 
-- **Status:** Domain/data foundation, catalog browsing, repository-backed exercise details, and custom exercise CRUD are implemented. Prompt 05 remains unstarted.
+- **Status:** Complete after final QA and integration audit.
 - Exactly 12 stable categories and 54 validated built-in exercises are bundled locally. The catalog has stable IDs, descriptions, practical steps/form guidance, primary/secondary muscles, equipment, difficulty, and type. Reads are available without authentication or network.
 - `ExerciseRepository` supports built-in collection/category/id reads and owner-scoped custom list/create/update/delete operations. Startup injects `LocalExerciseRepository` in valid and unavailable Supabase states; Supabase backs only custom persistence. Built-ins are immutable and never inserted into a user table.
 - `supabase/migrations/202612080002_exercise_library.sql` prepares a user-owned custom exercise table with constraints and RLS. It has not been deployed.
@@ -22,6 +22,7 @@
 - Prompt 02 verification: see `docs/reports/PHASE_3_PROMPT_02_EXERCISE_LIBRARY_UI.md`.
 - Prompt 03 verification: see `docs/reports/PHASE_3_PROMPT_03_EXERCISE_DETAILS.md`.
 - Prompt 04 verification: see `docs/reports/PHASE_3_PROMPT_04_CUSTOM_EXERCISES.md`.
+- Final QA: see `docs/reports/PHASE_3_PROMPT_05_FINAL_QA.md`. All five Phase 3 prompts are complete; no live migration, Supabase data mutation, or physical-device verification was performed.
 
 ## Supabase initialization and authentication architecture
 

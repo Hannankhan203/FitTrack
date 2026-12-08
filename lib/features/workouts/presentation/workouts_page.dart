@@ -475,11 +475,10 @@ class _ExerciseListCard extends StatelessWidget {
                         ),
                         if (exercise.source == ExerciseSource.custom) ...[
                           const SizedBox(width: AppSpacing.xs),
-                          const Chip(
-                            label: Text('Custom'),
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                          ),
+                          _SourceChip(label: 'Custom', custom: true),
+                        ] else ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          const _SourceChip(label: 'Built-in'),
                         ],
                       ],
                     ),
@@ -504,6 +503,29 @@ class _ExerciseListCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SourceChip extends StatelessWidget {
+  const _SourceChip({required this.label, this.custom = false});
+
+  final String label;
+  final bool custom;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Chip(
+      label: Text(label),
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      backgroundColor: custom
+          ? colors.tertiaryContainer
+          : colors.surfaceContainerHighest,
+      labelStyle: TextStyle(
+        color: custom ? colors.onTertiaryContainer : colors.onSurfaceVariant,
       ),
     );
   }

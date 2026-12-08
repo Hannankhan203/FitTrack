@@ -20,6 +20,7 @@ void main() {
     );
     expect(find.text('54 exercises'), findsOneWidget);
     expect(find.text('Barbell Bench Press'), findsOneWidget);
+    expect(find.text('Built-in'), findsWidgets);
     for (final category in const [
       'all',
       'chest',
@@ -215,11 +216,17 @@ void main() {
     await tester.tap(biceps);
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byKey(const Key('add_custom_exercise')));
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const Key('exercise_library_scroll')),
+      const Offset(0, 500),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('add_custom_exercise')));
     await tester.pumpAndSettle();
     expect(find.text('Add exercise'), findsOneWidget);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
     expect(tester.widget<TextField>(search).controller!.text, 'curl');

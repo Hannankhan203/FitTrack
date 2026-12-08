@@ -316,6 +316,11 @@ class _ExerciseDetailsContent extends StatelessWidget {
                           children: [
                             _Tag(label: category.displayName),
                             _Tag(
+                              label: exercise.source == ExerciseSource.custom
+                                  ? 'Custom'
+                                  : 'Built-in',
+                            ),
+                            _Tag(
                               label: exerciseDifficultyLabel(
                                 exercise.difficulty,
                               ),

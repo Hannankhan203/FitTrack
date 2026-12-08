@@ -24,6 +24,7 @@ void main() {
       expect(find.text('Barbell'), findsOneWidget);
       expect(find.text('Beginner'), findsOneWidget);
       expect(find.text('Strength'), findsOneWidget);
+      expect(find.text('Built-in'), findsOneWidget);
       expect(find.text('Instructions'), findsOneWidget);
       for (var index = 1; index <= 3; index++) {
         expect(find.byKey(Key('exercise_instruction_$index')), findsOneWidget);
@@ -92,6 +93,7 @@ void main() {
       repository: _FakeExerciseRepository(exercise: custom, ownsExercise: true),
     );
     expect(find.text('Saved custom exercise.'), findsOneWidget);
+    expect(find.text('Custom'), findsOneWidget);
     expect(find.byKey(const Key('edit_custom_exercise')), findsOneWidget);
     expect(find.byKey(const Key('delete_custom_exercise')), findsOneWidget);
 
@@ -123,7 +125,7 @@ void main() {
       id: 'long_exercise',
       name: 'Long Exercise',
       categoryId: 'chest',
-      description: 'A test description.',
+      description: List.filled(18, 'Detailed exercise background').join(' '),
       instructions: [
         List.filled(160, 'Detailed movement instruction').join(' '),
         'Finish the movement.',
