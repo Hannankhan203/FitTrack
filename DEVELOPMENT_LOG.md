@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 3 Prompt 2 — Exercise Library UI, search, and category filters
+
+- **Date:** 2026-12-08
+- **Changes:** Replaced the Workouts empty state with a responsive offline Exercise Library using the injected repository. Added cached search across names, primary/secondary muscles, equipment, and descriptions; 12 category chips; combined filters and result counts; empty/error/retry states; and an exercise-selection callback seam for the later details route.
+- **Files created/modified:** See `docs/reports/PHASE_3_PROMPT_02_EXERCISE_LIBRARY_UI.md`.
+- **Verification:** `dart format lib test` completed; `flutter analyze` reported no issues; focused Workouts/navigation tests passed. Full test results are recorded in the report after final rerun. No migration, live Supabase operation, or device verification was performed.
+- **Known limitations:** Exercise details and custom exercise authoring are not part of this prompt.
+
 ## Phase 3 Prompt 1 — Exercise library architecture and built-in catalog
 
 - **Date:** 2026-12-08

@@ -61,7 +61,7 @@ void main() {
 
       const screenTitles = ['Workouts', 'Nutrition', 'Progress', 'Profile'];
       const emptyStates = [
-        'Your workout space is ready to take shape.',
+        'Exercise Library',
         'Your nutrition space is ready when you are.',
         'Your progress space will grow with your journey.',
         'Your personal space is ready to be shaped.',

@@ -19,10 +19,9 @@ lib/
       domain/                   Auth repository, session state, and results
       presentation/             Login/sign-up pages, auth gate scope
     home/presentation/         Minimal foundation entry screen
-    workouts/presentation/     Workout destination empty state
     workouts/domain/            Exercise category/model/repository contracts
     workouts/data/              Bundled catalog and custom Supabase reader
-    workouts/presentation/      Exercise repository scope and category icons
+    workouts/presentation/      Exercise library UI, filters, scope, and icons
     nutrition/presentation/    Nutrition destination empty state
     progress/presentation/     Progress destination empty state
     profile/
@@ -71,6 +70,8 @@ Feature directories are added when a feature is implemented. Within a feature, k
 
 `features/workouts/domain` defines immutable exercise/category models, validated difficulty/type/source/equipment enums, and repository result contracts. The 12 stable category IDs and exactly 54 built-in entries are bundled in `ExerciseCatalog`; these synchronous local reads do not depend on authentication, Supabase startup, or network availability. `LocalExerciseRepository` serves built-ins and optionally reads custom rows through `SupabaseCustomExerciseGateway`. The repository is injected above `MaterialApp` with `ExerciseRepositoryScope`, even when Supabase is unavailable; in that state custom reads return an unavailable result while built-ins remain usable. Custom records are filtered by the active auth UUID and validated against owner and category after reading. Built-in entries are never copied into a user table.
 
-`supabase/migrations/202612080002_exercise_library.sql` defines only the user-owned `custom_exercises` table, constraints, owner/name index, shared timestamp trigger, and `auth.uid() = user_id` RLS. The migration is prepared but not deployed. The five-tab shell and Workouts destination remain unchanged; user-facing catalog browsing is a later prompt.
+`features/workouts/presentation` renders the local library in the existing Workouts tab. It loads the built-in catalog once, provides category chips, filters cached exercises by name, muscle, equipment, or description, and exposes a selection callback for the future detail route. Query and category filters compose without repository requests. The five-tab shell order remains unchanged.
+
+`supabase/migrations/202612080002_exercise_library.sql` defines only the user-owned `custom_exercises` table, constraints, owner/name index, shared timestamp trigger, and `auth.uid() = user_id` RLS. The migration is prepared but not deployed.
 
 For local development, copy `config/supabase.example.json` to the Git-ignored `config/supabase.local.json`, replace placeholders with a Project URL and publishable key, then run with `--dart-define-from-file=config/supabase.local.json`. Never use a secret/service-role key in the client. RLS is required before accessing user data.
