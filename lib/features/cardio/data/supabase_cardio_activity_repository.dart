@@ -91,6 +91,7 @@ class SupabaseCardioActivityRepository implements CardioActivityRepository {
 
   @override
   Future<CardioResult<List<CardioActivity>>> list({
+    CardioActivityType? activityType,
     DateTime? from,
     DateTime? through,
     CardioActivity? before,
@@ -113,6 +114,7 @@ class SupabaseCardioActivityRepository implements CardioActivityRepository {
       userId,
       () => _gateway.selectPage(
         userId,
+        activityType: activityType,
         from: from?.toUtc(),
         through: through?.toUtc(),
         before: before?.activityAt,

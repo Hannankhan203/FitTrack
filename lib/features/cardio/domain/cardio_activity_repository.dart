@@ -13,6 +13,7 @@ abstract interface class CardioActivityRepository {
   /// Newest-first page. The end of the date range is exclusive; cursor
   /// ordering is `(activityAt, id)` so records sharing a timestamp are stable.
   Future<CardioResult<List<CardioActivity>>> list({
+    CardioActivityType? activityType,
     DateTime? from,
     DateTime? through,
     CardioActivity? before,

@@ -15,6 +15,7 @@ class _Repository implements CardioActivityRepository {
       throw UnimplementedError();
   @override
   Future<CardioResult<List<CardioActivity>>> list({
+    CardioActivityType? activityType,
     DateTime? from,
     DateTime? through,
     CardioActivity? before,

@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
+import 'cardio_activity_details_page.dart';
 import 'cardio_activity_form_page.dart';
 import 'cardio_repository_scope.dart';
 
-/// Small cardio entry point with only the latest item; Prompt 03 owns history.
+/// Owner-scoped cardio history. The repository bounds every page request.
 class CardioSectionPage extends StatefulWidget {
   const CardioSectionPage({this.repository, super.key});
 
@@ -17,13 +18,21 @@ class CardioSectionPage extends StatefulWidget {
 }
 
 class _CardioSectionPageState extends State<CardioSectionPage> {
+  static const _pageSize = 20;
+
   CardioActivityRepository? _repository;
-  CardioActivity? _latest;
+  final List<CardioActivity> _activities = [];
+  final ScrollController _scrollController = ScrollController();
+  CardioActivityType? _activityType;
+  DateTime? _startDate;
+  DateTime? _endDate;
   bool _started = false;
   bool _loading = false;
-  bool _deleting = false;
-  String? _error;
-  String? _deleteError;
+  bool _loadingMore = false;
+  bool _hasMore = false;
+  String? _loadError;
+  String? _moreError;
+  String? _filterError;
 
   @override
   void didChangeDependencies() {
@@ -31,38 +40,158 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
     if (!_started) {
       _started = true;
       _repository = widget.repository ?? CardioRepositoryScope.maybeOf(context);
-      if (_repository != null) {
-        _loadLatest();
-      }
+      if (_repository != null) _reload(clearExisting: true);
     }
   }
 
-  Future<void> _loadLatest() async {
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  DateTime? get _fromUtc => _startDate == null
+      ? null
+      : DateTime(_startDate!.year, _startDate!.month, _startDate!.day).toUtc();
+
+  DateTime? get _throughUtc => _endDate == null
+      ? null
+      : DateTime(_endDate!.year, _endDate!.month, _endDate!.day + 1).toUtc();
+
+  bool get _hasFilters =>
+      _activityType != null || _startDate != null || _endDate != null;
+
+  Future<void> _reload({bool clearExisting = false}) async {
     final repository = _repository;
-    if (repository == null) return;
+    if (repository == null || _loading || _loadingMore) return;
+    if (clearExisting) _activities.clear();
     setState(() {
       _loading = true;
-      _error = null;
+      _loadingMore = false;
+      _hasMore = false;
+      _loadError = null;
+      _moreError = null;
     });
-    final result = await repository.list(limit: 1);
+    final result = await repository.list(
+      activityType: _activityType,
+      from: _fromUtc,
+      through: _throughUtc,
+      limit: _pageSize + 1,
+    );
     if (!mounted) return;
     switch (result) {
       case CardioSuccess<List<CardioActivity>>(:final value):
+        final hasMore = value.length > _pageSize;
         setState(() {
-          _latest = value.isEmpty ? null : value.first;
+          _activities
+            ..clear()
+            ..addAll(value.take(_pageSize));
+          _hasMore = hasMore;
           _loading = false;
         });
       case CardioFailure<List<CardioActivity>>(:final kind):
         setState(() {
           _loading = false;
-          _error = _failureMessage(kind);
+          _loadError = _failureMessage(kind);
         });
     }
   }
 
+  Future<void> _loadMore() async {
+    final repository = _repository;
+    if (repository == null || !_hasMore || _loading || _loadingMore) return;
+    if (_activities.isEmpty) return;
+    setState(() {
+      _loadingMore = true;
+      _moreError = null;
+    });
+    final result = await repository.list(
+      activityType: _activityType,
+      from: _fromUtc,
+      through: _throughUtc,
+      before: _activities.last,
+      limit: _pageSize + 1,
+    );
+    if (!mounted) return;
+    switch (result) {
+      case CardioSuccess<List<CardioActivity>>(:final value):
+        final hasMore = value.length > _pageSize;
+        final knownIds = _activities.map((activity) => activity.id).toSet();
+        setState(() {
+          _activities.addAll(
+            value
+                .take(_pageSize)
+                .where((activity) => knownIds.add(activity.id)),
+          );
+          _hasMore = hasMore;
+          _loadingMore = false;
+        });
+      case CardioFailure<List<CardioActivity>>(:final kind):
+        setState(() {
+          _loadingMore = false;
+          _moreError = _failureMessage(kind);
+        });
+    }
+  }
+
+  Future<void> _refresh() => _reload();
+
+  Future<void> _changeType(CardioActivityType? value) async {
+    if (_activityType == value) return;
+    setState(() {
+      _activityType = value;
+      _filterError = null;
+      _activities.clear();
+    });
+    await _reload(clearExisting: true);
+  }
+
+  Future<void> _selectDate({required bool start}) async {
+    final current = start ? _startDate : _endDate;
+    final today = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current ?? (start ? _endDate : _startDate) ?? today,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+      helpText: start ? 'Select start date' : 'Select end date',
+    );
+    if (picked == null || !mounted) return;
+    final selected = DateTime(picked.year, picked.month, picked.day);
+    final other = start ? _endDate : _startDate;
+    if (other != null &&
+        (start ? selected.isAfter(other) : selected.isBefore(other))) {
+      setState(() {
+        _filterError = 'End date cannot be earlier than the start date.';
+      });
+      return;
+    }
+    setState(() {
+      if (start) {
+        _startDate = selected;
+      } else {
+        _endDate = selected;
+      }
+      _filterError = null;
+      _activities.clear();
+    });
+    await _reload(clearExisting: true);
+  }
+
+  Future<void> _clearFilters() async {
+    setState(() {
+      _activityType = null;
+      _startDate = null;
+      _endDate = null;
+      _filterError = null;
+      _activities.clear();
+    });
+    await _reload(clearExisting: true);
+  }
+
   Future<void> _openForm({CardioActivity? activity}) async {
     final repository = _repository;
-    if (repository == null || _deleting) return;
+    if (repository == null) return;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => CardioActivityFormPage(
@@ -72,7 +201,7 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
       ),
     );
     if (!mounted || saved != true) return;
-    await _loadLatest();
+    await _reload();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -85,274 +214,409 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
     );
   }
 
-  Future<void> _deleteLatest(CardioActivity activity) async {
+  Future<void> _openDetails(CardioActivity activity) async {
     final repository = _repository;
-    if (repository == null || _deleting) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete cardio activity?'),
-        content: Text(
-          'This will remove “${activity.title ?? activity.activityType.label}”.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+    if (repository == null) return;
+    final result = await Navigator.of(context)
+        .push<CardioActivityDetailsResult>(
+          MaterialPageRoute<CardioActivityDetailsResult>(
+            builder: (_) => CardioActivityDetailsPage(
+              repository: repository,
+              activityId: activity.id,
+            ),
           ),
-          FilledButton(
-            key: const Key('confirm_delete_cardio_activity'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() {
-      _deleting = true;
-      _error = null;
-      _deleteError = null;
-    });
-    final result = await repository.delete(activity.id);
-    if (!mounted) return;
-    switch (result) {
-      case CardioSuccess<void>():
-        setState(() {
-          _latest = null;
-          _deleting = false;
-        });
+        );
+    if (!mounted || result == null) return;
+    if (result.deleted) {
+      setState(
+        () => _activities.removeWhere((item) => item.id == result.activity.id),
+      );
+      if (_activities.isEmpty) {
+        await _reload(clearExisting: true);
+      } else if (_hasMore && _activities.length < _pageSize) {
+        await _loadMore();
+      }
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Cardio activity deleted.')),
         );
-      case CardioFailure<void>(:final kind):
-        setState(() {
-          _deleting = false;
-          _deleteError = _failureMessage(kind);
-        });
+      }
+      return;
+    }
+    final updated = result.activity;
+    if (!updated.activityAt.isAtSameMomentAs(activity.activityAt)) {
+      await _reload(clearExisting: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Cardio activity updated.')),
+        );
+      }
+      return;
+    }
+    final matchesFilter =
+        (_activityType == null || updated.activityType == _activityType) &&
+        (_fromUtc == null || !updated.activityAt.isBefore(_fromUtc!)) &&
+        (_throughUtc == null || updated.activityAt.isBefore(_throughUtc!));
+    setState(() {
+      final index = _activities.indexWhere((item) => item.id == updated.id);
+      if (index >= 0) {
+        if (matchesFilter) {
+          _activities[index] = updated;
+        } else {
+          _activities.removeAt(index);
+        }
+      }
+      _activities.sort((a, b) {
+        final byDate = b.activityAt.compareTo(a.activityAt);
+        return byDate == 0 ? b.id.compareTo(a.id) : byDate;
+      });
+      if (_activities.length > _pageSize) {
+        _activities.removeRange(_pageSize, _activities.length);
+      }
+    });
+    if (_activities.isEmpty) {
+      await _reload(clearExisting: true);
+    } else if (_hasMore && _activities.length < _pageSize) {
+      await _loadMore();
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Cardio activity updated.')));
     }
   }
 
   String _failureMessage(CardioFailureKind kind) => switch (kind) {
     CardioFailureKind.unauthenticated =>
-      'Sign in again to manage cardio activities.',
+      'Sign in again to view cardio activities.',
     CardioFailureKind.permissionDenied || CardioFailureKind.ownershipMismatch =>
       'Your account changed. Reopen Cardio to continue.',
-    CardioFailureKind.notFound =>
-      'This activity is no longer available. Refresh to check again.',
-    CardioFailureKind.invalidData =>
-      'Saved cardio activity data could not be read.',
+    CardioFailureKind.notFound => 'A saved activity is no longer available.',
+    CardioFailureKind.invalidData => 'Saved cardio data could not be read.',
     CardioFailureKind.conflict =>
-      'This activity changed elsewhere. Refresh before trying again.',
+      'The activity list changed. Refresh to retry.',
     CardioFailureKind.unavailable || CardioFailureKind.unexpected =>
       'Cardio activities are temporarily unavailable. Please retry.',
   };
+
+  String _dateLabel(DateTime? date) => date == null
+      ? 'Any date'
+      : MaterialLocalizations.of(context).formatMediumDate(date);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final repository = _repository;
     return Scaffold(
-      appBar: AppBar(title: const Text('Cardio')),
+      appBar: AppBar(
+        title: const Text('Cardio history'),
+        actions: [
+          if (_hasFilters)
+            TextButton.icon(
+              key: const Key('clear_cardio_filters'),
+              onPressed: _loading || _loadingMore ? null : _clearFilters,
+              icon: const Icon(Icons.filter_alt_off_outlined),
+              label: const Text('Clear'),
+            ),
+          IconButton(
+            tooltip: 'Refresh cardio history',
+            onPressed: repository == null || _loading || _loadingMore
+                ? null
+                : _refresh,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: CustomScrollView(
-              key: const Key('cardio_section_scroll'),
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  sliver: SliverList.list(
-                    children: [
-                      Text(
-                        'Cardio activities',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        'Record cardio separately from strength workouts. Add duration, optional distance, and calories only when you have them.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      FilledButton.icon(
-                        key: const Key('log_cardio_activity'),
-                        onPressed: repository == null || _deleting
-                            ? null
-                            : () => _openForm(),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Log cardio activity'),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      if (repository == null)
-                        _MessageCard(
-                          key: const Key('cardio_unavailable_state'),
-                          icon: Icons.cloud_off_outlined,
-                          title: 'Cardio recording is unavailable',
-                          message: 'Connect to an available FitTrack account service to save cardio activities.',
-                        )
-                      else if (_loading)
-                        const Padding(
-                          padding: EdgeInsets.all(AppSpacing.xl),
-                          child: Center(child: CircularProgressIndicator()),
-                        )
-                      else if (_error != null) ...[
-                        _MessageCard(
-                          key: const Key('cardio_load_error'),
-                          icon: Icons.sync_problem_outlined,
-                          title: 'Could not load your latest activity',
-                          message: _error!,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        OutlinedButton.icon(
-                          key: const Key('retry_cardio_load'),
-                          onPressed: _loadLatest,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Retry'),
-                        ),
-                      ] else if (_latest == null)
-                        _MessageCard(
-                          key: const Key('cardio_empty_state'),
-                          icon: Icons.directions_run_outlined,
-                          title: 'No cardio activities yet',
-                          message: 'Your saved activity will appear here. No distance or calorie values are added unless you enter them.',
-                        )
-                      else ...[
-                        if (_deleteError != null) ...[
-                          _MessageCard(
-                            key: const Key('cardio_delete_error'),
-                            icon: Icons.sync_problem_outlined,
-                            title: 'Could not delete this activity',
-                            message: _deleteError!,
+            constraints: const BoxConstraints(maxWidth: 800),
+            child: repository == null
+                ? const _MessageState(
+                    key: Key('cardio_unavailable_state'),
+                    icon: Icons.cloud_off_outlined,
+                    title: 'Cardio history is unavailable',
+                    message: 'Connect to an available FitTrack account service to view and manage cardio activities.',
+                  )
+                : RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: CustomScrollView(
+                      key: const Key('cardio_history_scroll'),
+                      controller: _scrollController,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            AppSpacing.md,
+                            AppSpacing.lg,
+                            0,
                           ),
-                          const SizedBox(height: AppSpacing.sm),
-                        ],
-                        Text(
-                          'Latest activity',
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
+                          sliver: SliverList.list(
+                            children: [
+                              Text(
+                                'Record cardio separately from strength workouts.',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              FilledButton.icon(
+                                key: const Key('log_cardio_activity'),
+                                onPressed: _loading ? null : () => _openForm(),
+                                icon: const Icon(Icons.add),
+                                label: const Text('Log cardio activity'),
+                              ),
+                              const SizedBox(height: AppSpacing.lg),
+                              Text(
+                                'Filter history',
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              DropdownButtonFormField<CardioActivityType?>(
+                                key: const Key('cardio_history_type_filter'),
+                                isExpanded: true,
+                                initialValue: _activityType,
+                                decoration: const InputDecoration(
+                                  labelText: 'Activity type',
+                                  border: OutlineInputBorder(),
+                                ),
+                                items: [
+                                  const DropdownMenuItem<CardioActivityType?>(
+                                    value: null,
+                                    child: Text('All activity types'),
+                                  ),
+                                  for (final type in CardioActivityTypes.all)
+                                    DropdownMenuItem<CardioActivityType?>(
+                                      value: type,
+                                      child: Text(type.label),
+                                    ),
+                                ],
+                                onChanged: _loading || _loadingMore
+                                    ? null
+                                    : _changeType,
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Wrap(
+                                spacing: AppSpacing.sm,
+                                runSpacing: AppSpacing.sm,
+                                children: [
+                                  OutlinedButton.icon(
+                                    key: const Key('cardio_start_date_filter'),
+                                    onPressed: _loading || _loadingMore
+                                        ? null
+                                        : () => _selectDate(start: true),
+                                    icon: const Icon(
+                                      Icons.calendar_today_outlined,
+                                    ),
+                                    label: Text(
+                                      'From: ${_dateLabel(_startDate)}',
+                                    ),
+                                  ),
+                                  OutlinedButton.icon(
+                                    key: const Key('cardio_end_date_filter'),
+                                    onPressed: _loading || _loadingMore
+                                        ? null
+                                        : () => _selectDate(start: false),
+                                    icon: const Icon(Icons.event_outlined),
+                                    label: Text(
+                                      'Through: ${_dateLabel(_endDate)}',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (_filterError != null) ...[
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  _filterError!,
+                                  key: const Key('cardio_filter_error'),
+                                  style: TextStyle(
+                                    color: theme.colorScheme.error,
+                                  ),
+                                ),
+                              ],
+                              if (_hasFilters) ...[
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  _activeFilterLabel(),
+                                  key: const Key('cardio_active_filters'),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: AppSpacing.lg),
+                              Text(
+                                'Activities',
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (_loadError != null) ...[
+                                const SizedBox(height: AppSpacing.sm),
+                                _MessageState(
+                                  key: const Key('cardio_history_error'),
+                                  icon: Icons.sync_problem_outlined,
+                                  title: 'Could not load cardio history',
+                                  message: _loadError!,
+                                ),
+                                OutlinedButton.icon(
+                                  key: const Key('retry_cardio_history'),
+                                  onPressed: _loading ? null : _refresh,
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Retry'),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                        _LatestActivityCard(
-                          activity: _latest!,
-                          busy: _deleting,
-                          onEdit: () => _openForm(activity: _latest),
-                          onDelete: () => _deleteLatest(_latest!),
-                        ),
-                        if (_deleting) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          const LinearProgressIndicator(),
-                        ],
+                        if (_loading && _activities.isEmpty)
+                          const SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (_activities.isEmpty && _loadError == null)
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: _MessageState(
+                              key: const Key('cardio_history_empty'),
+                              icon: Icons.directions_run_outlined,
+                              title: _hasFilters
+                                  ? 'No activities match these filters'
+                                  : 'No cardio activities yet',
+                              message: _hasFilters
+                                  ? 'Try changing or clearing the selected filters.'
+                                  : 'Your manually recorded activities will appear here.',
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.lg,
+                              AppSpacing.sm,
+                              AppSpacing.lg,
+                              AppSpacing.lg,
+                            ),
+                            sliver: SliverList.builder(
+                              itemCount: _activities.length + 1,
+                              itemBuilder: (context, index) {
+                                if (index == _activities.length) {
+                                  return _paginationFooter();
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.sm,
+                                  ),
+                                  child: _ActivityListTile(
+                                    activity: _activities[index],
+                                    onTap: () =>
+                                        _openDetails(_activities[index]),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
     );
   }
+
+  String _activeFilterLabel() {
+    final parts = <String>[
+      if (_activityType != null) _activityType!.label,
+      if (_startDate != null || _endDate != null)
+        '${_dateLabel(_startDate)} – ${_dateLabel(_endDate)}',
+    ];
+    return 'Filtered by ${parts.join(' · ')}';
+  }
+
+  Widget _paginationFooter() {
+    if (_loadingMore) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.lg),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_moreError != null) {
+      return Column(
+        children: [
+          Text(_moreError!, textAlign: TextAlign.center),
+          OutlinedButton.icon(
+            key: const Key('retry_cardio_load_more'),
+            onPressed: _loadMore,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Retry loading more'),
+          ),
+        ],
+      );
+    }
+    if (_hasMore) {
+      return OutlinedButton(
+        key: const Key('load_more_cardio'),
+        onPressed: _loadMore,
+        child: const Text('Load more'),
+      );
+    }
+    return const SizedBox(height: AppSpacing.md);
+  }
 }
 
-class _LatestActivityCard extends StatelessWidget {
-  const _LatestActivityCard({
-    required this.activity,
-    required this.busy,
-    required this.onEdit,
-    required this.onDelete,
-  });
+class _ActivityListTile extends StatelessWidget {
+  const _ActivityListTile({required this.activity, required this.onTap});
 
   final CardioActivity activity;
-  final bool busy;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final localDate = activity.activityAt.toLocal();
-    final dateLabel = MaterialLocalizations.of(context)
-        .formatMediumDate(localDate);
-    final timeLabel = MaterialLocalizations.of(context)
-        .formatTimeOfDay(TimeOfDay.fromDateTime(localDate));
-    final details = <String>[
-      _formatDuration(activity.durationSeconds),
-      if (activity.distanceKm != null) '${activity.distanceKm!.toString()} km',
-      if (activity.caloriesBurnedKcal != null)
-        '${activity.caloriesBurnedKcal} kcal manually recorded',
-    ];
+    final local = activity.activityAt.toLocal();
+    final dateTime =
+        '${MaterialLocalizations.of(context).formatMediumDate(local)} · '
+        '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+    final optionalFacts = [
+      activity.distanceKm == null
+          ? 'Distance not recorded'
+          : '${activity.distanceKm} km',
+      activity.caloriesBurnedKcal == null
+          ? 'Calories not recorded'
+          : '${activity.caloriesBurnedKcal} kcal',
+    ].join(' · ');
+    final label = activity.title ?? activity.activityType.label;
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.directions_run_outlined,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        activity.title ?? activity.activityType.label,
-                        key: const Key('latest_cardio_title'),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(activity.activityType.label),
-                      Text('$dateLabel · $timeLabel'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(details.join(' · '), key: const Key('latest_cardio_details')),
-            if (activity.notes != null) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Text(activity.notes!),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              children: [
-                OutlinedButton.icon(
-                  key: const Key('edit_latest_cardio'),
-                  onPressed: busy ? null : onEdit,
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Edit'),
-                ),
-                TextButton.icon(
-                  key: const Key('delete_latest_cardio'),
-                  onPressed: busy ? null : onDelete,
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('Delete'),
-                ),
-              ],
-            ),
-          ],
+      child: Semantics(
+        button: true,
+        label:
+            '$label, ${activity.activityType.label}, $dateTime, '
+            '${_formatDuration(activity.durationSeconds)}, $optionalFacts',
+        child: ListTile(
+          key: Key('cardio_history_item_${activity.id}'),
+          leading: Icon(
+            Icons.directions_run_outlined,
+            color: theme.colorScheme.primary,
+          ),
+          title: Text(label),
+          subtitle: Text(
+            '${activity.activityType.label} · $dateTime\n'
+            '${_formatDuration(activity.durationSeconds)} · $optionalFacts',
+          ),
+          isThreeLine: true,
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
         ),
       ),
     );
   }
 }
 
-class _MessageCard extends StatelessWidget {
-  const _MessageCard({
+class _MessageState extends StatelessWidget {
+  const _MessageState({
     required this.icon,
     required this.title,
     required this.message,
@@ -364,20 +628,17 @@ class _MessageCard extends StatelessWidget {
   final String message;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => Center(
     child: Padding(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 36, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: AppSpacing.sm),
           Text(title, textAlign: TextAlign.center),
           const SizedBox(height: AppSpacing.xs),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+          Text(message, textAlign: TextAlign.center),
         ],
       ),
     ),
@@ -387,8 +648,8 @@ class _MessageCard extends StatelessWidget {
 String _formatDuration(int seconds) {
   final hours = seconds ~/ 3600;
   final minutes = (seconds % 3600) ~/ 60;
-  final remainingSeconds = seconds % 60;
-  if (hours > 0) return '${hours}h ${minutes}m ${remainingSeconds}s';
-  if (minutes > 0) return '${minutes}m ${remainingSeconds}s';
-  return '${remainingSeconds}s';
+  final remaining = seconds % 60;
+  if (hours > 0) return '${hours}h ${minutes}m ${remaining}s';
+  if (minutes > 0) return '${minutes}m ${remaining}s';
+  return '${remaining}s';
 }

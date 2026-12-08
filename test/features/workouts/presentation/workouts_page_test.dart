@@ -206,7 +206,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('cardio_entry_point')));
       await tester.pumpAndSettle();
-      expect(find.text('Cardio activities'), findsOneWidget);
+      expect(find.text('Cardio history'), findsOneWidget);
       expect(
         find.textContaining('Record cardio separately from strength workouts.'),
         findsOneWidget,

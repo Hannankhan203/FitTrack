@@ -155,14 +155,20 @@ and maps SDK/database errors to sanitized cardio failure kinds.
 Startup builds it from the already initialized Supabase client, alongside the
 existing repositories. When Supabase startup is unavailable the scope contains
 null. Workouts exposes a distinct Cardio action without adding a tab. The
-cardio section shows the latest record and supports create, edit, confirmed
-delete, and retryable safe errors; it does not become a history browser.
+cardio section is a bounded newest-first history browser with explicit
+load-more and pull-to-refresh. It supports repository-side activity-type and
+UTC date-bound filtering, safe load/pagination errors, and opens a read-only
+detail route for any loaded record. The details route supports edit through
+the existing form and confirmed delete through the owner-scoped repository.
 `CardioActivityFormPage` owns presentation state and validation feedback while
 persisting through `CardioActivityRepository`. Local date/time values are
 serialized to UTC; duration is entered as integer hours/minutes/seconds and
 stored as seconds. Distance stays optional in canonical kilometers, blank
 calories remain null (entered zero remains zero), and errors do not expose raw
-database messages. The five-tab shell and Progress dashboard remain unchanged.
+database messages. Filter dates are interpreted as local calendar days; the
+start boundary is local midnight and the exclusive through boundary is the
+local midnight after the selected end day, both converted to UTC. The five-tab
+shell and Progress dashboard remain unchanged.
 
 Source migration `202612080005_cardio_activities.sql` follows migration 004.
 It creates one owner-scoped activity table, type/value/text checks,

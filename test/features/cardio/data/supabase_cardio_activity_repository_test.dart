@@ -93,6 +93,7 @@ class _FakeGateway implements CardioActivityGateway {
   @override
   Future<List<CardioDataRow>> selectPage(
     String ownerId, {
+    CardioActivityType? activityType,
     DateTime? from,
     DateTime? through,
     DateTime? before,
@@ -104,6 +105,10 @@ class _FakeGateway implements CardioActivityGateway {
         rows.values.where((row) => row['owner_user_id'] == ownerId).where((
           row,
         ) {
+          if (activityType != null &&
+              row['activity_type_id'] != activityType.id) {
+            return false;
+          }
           final date = DateTime.parse(row['activity_at'] as String).toUtc();
           if (from != null && date.isBefore(from.toUtc())) return false;
           if (through != null && !date.isBefore(through.toUtc())) return false;
@@ -230,6 +235,29 @@ void main() {
       final values = (result as CardioSuccess<List<CardioActivity>>).value;
       expect(values.map((entry) => entry.ownerUserId), everyElement(ownerId));
       expect(values.map((entry) => entry.id), [anotherId, activityId]);
+    },
+  );
+
+  test(
+    'activity type filters are passed through and exclude other types',
+    () async {
+      gateway.rows[activityId] = gateway._persist(
+        ownerId,
+        activityId,
+        _draft().toDatabaseJson(),
+      );
+      gateway.rows[anotherId] = gateway._persist(
+        ownerId,
+        anotherId,
+        _draft(type: CardioActivityType.walking).toDatabaseJson(),
+      );
+
+      final result = await repository.list(
+        activityType: CardioActivityType.walking,
+      );
+      final values = (result as CardioSuccess<List<CardioActivity>>).value;
+      expect(values.map((entry) => entry.id), [anotherId]);
+      expect(values.single.activityType, CardioActivityType.walking);
     },
   );
 

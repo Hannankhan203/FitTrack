@@ -68,13 +68,15 @@
 
 - **Prompt 01 implemented:** Cardio activity types, validated immutable activity/draft models, owner-scoped CRUD and date-bounded newest-first repository contracts, Supabase gateway/repository, and optional dependency injection. Migration `202612080005_cardio_activities.sql` is source only.
 - **Prompt 02 implemented:** A distinct Workouts entry point opens a cardio section with latest-record create/edit/confirmed-delete management and a manual form. Repository unavailability, loading, missing records, and sanitized failures are handled. The five-tab shell remains unchanged.
-- **Not implemented yet:** Dedicated cardio history browsing, filters/pagination, analytics, and Progress integration; these remain for their later prompts.
+- **Prompt 03 implemented:** Replaced latest-only management with bounded newest-first history pagination, activity-type and inclusive local-date filters, refresh, safe details routes, and edit/delete management for historical records. The repository remains the sole presentation data boundary and filters are applied in the owner-scoped gateway.
+- **Not implemented yet:** Cardio analytics and Progress integration; these remain for later prompts.
 - **Prompt 01 verification:** See `docs/reports/PHASE_5_PROMPT_01_CARDIO_ARCHITECTURE.md` for focused/full test results and migration limitations. No live Supabase operation occurred.
 - **Prompt 02 verification:** See `docs/reports/PHASE_5_PROMPT_02_CARDIO_LOGGING.md` for focused/full test results. Migration 005 remains source only; no live Supabase operation occurred.
+- **Prompt 03 verification:** See `docs/reports/PHASE_5_PROMPT_03_CARDIO_HISTORY.md` for focused/full test results. Migration 005 remains source only; no live Supabase operation occurred.
 
 ## Known issues and limitations
 
-- Live Supabase authentication, RLS, database writes, and email callback delivery were not exercised during the final QA. Password recovery/update have not been verified with email links; account deletion, cardio history, and cardio analytics interfaces are not implemented. The cardio migration has not been applied. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.
+- Live Supabase authentication, RLS, database writes, and email callback delivery were not exercised during the final QA. Password recovery/update have not been verified with email links; account deletion, cardio analytics, and Progress integration are not implemented. The cardio migration has not been applied. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.
 - The profile migration has not been applied; repositories were tested with fake table gateways. No live profile reads or writes occurred. Current weight is represented in both `fitness_profiles` and `fitness_targets`; the UI synchronizes its writes and prefers the fitness profile value when displaying. A future schema decision could remove this duplication after a coordinated migration.
 - Supabase connection verification requires the user's Project URL and publishable key in ignored local config. Database access will require appropriate RLS policies.
 - Authentication configuration validates the documented publishable-key shape and accepts only HTTPS, localhost HTTP, or app custom-scheme callback URIs. A project owner must still choose and register the actual callback.

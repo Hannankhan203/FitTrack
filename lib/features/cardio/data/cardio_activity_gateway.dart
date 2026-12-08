@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../domain/cardio_activity.dart';
+
 typedef CardioDataRow = Map<String, dynamic>;
 
 enum CardioGatewayFailureKind {
@@ -28,6 +30,7 @@ abstract interface class CardioActivityGateway {
   Future<bool> deleteOwned(String ownerId, String id);
   Future<List<CardioDataRow>> selectPage(
     String ownerId, {
+    CardioActivityType? activityType,
     DateTime? from,
     DateTime? through,
     DateTime? before,
@@ -112,6 +115,7 @@ class SupabaseCardioActivityGateway implements CardioActivityGateway {
   @override
   Future<List<CardioDataRow>> selectPage(
     String ownerId, {
+    CardioActivityType? activityType,
     DateTime? from,
     DateTime? through,
     DateTime? before,
@@ -123,6 +127,9 @@ class SupabaseCardioActivityGateway implements CardioActivityGateway {
         .from('cardio_activities')
         .select()
         .eq('owner_user_id', ownerId);
+    if (activityType != null) {
+      query = query.eq('activity_type_id', activityType.id);
+    }
     if (from != null) {
       query = query.gte('activity_at', from.toUtc().toIso8601String());
     }

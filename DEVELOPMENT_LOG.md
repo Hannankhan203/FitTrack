@@ -1,11 +1,19 @@
 # Development log
 
+## Phase 5 Prompt 03 — Cardio history, filters, and activity details
+
+- **Date:** 2026-12-08
+- **Changes:** Extended the cardio repository list contract with server-side activity-type filtering. Replaced latest-only display with owner-scoped bounded cursor pages, newest-first history, explicit load-more, refresh, activity-type and inclusive local-date filters, filter validation/clear action, and a dedicated details route. Details opens the existing edit form, returns updated rows to the active list, and supports confirmed deletion with failure retention.
+- **Files created/modified:** See `docs/reports/PHASE_5_PROMPT_03_CARDIO_HISTORY.md`.
+- **Verification:** Focused cardio and Workouts tests, full suite, analyzer, formatter, and diff-check results are recorded in the report.
+- **Known limitations:** Cardio analytics and Progress integration remain deferred. Migration 005 is unapplied and no live Supabase operation occurred.
+
 ## Phase 5 Prompt 02 — Cardio activity logging and management
 
 - **Date:** 2026-12-08
 - **Changes:** Added a separate Cardio action within Workouts, a latest-record management surface, and a responsive manual create/edit form with optional distance, manually entered calories, date/time, integer duration, and notes. Added confirmed deletion and safe retry/error states. Failed deletion now leaves the record visible. Five-tab navigation and strength workout behavior are preserved.
 - **Files created/modified:** See `docs/reports/PHASE_5_PROMPT_02_CARDIO_LOGGING.md`.
-- **Verification:** Focused cardio presentation/scope tests passed (13); focused Workouts entry/navigation regression passed (1); the full suite passed 227 tests with one compile-time config test skipped. Analyzer, formatter, dependency-resolution, and diff results are recorded in the report.
+- **Verification:** Prompt 02 focused cardio tests passed (13), Workouts navigation regression passed (1), and its full suite passed 227 tests with one compile-time config test skipped. Prompt 03 full coverage passed across all 34 test files: 241 passed and one compile-time config test skipped. The single-process full command hit a Windows Flutter `output.dill` mapped-file lock; each test file passed when run sequentially with isolated temporary directories. See the Prompt 03 report for the verification details.
 - **Known limitations:** The latest-only surface is not a full history browser. Migration 005 remains unapplied; no live Supabase operations occurred.
 
 ## Phase 5 Prompt 01 — Cardio architecture and database foundation

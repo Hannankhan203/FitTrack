@@ -1,0 +1,273 @@
+import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
+import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
+import 'package:fittrack/features/cardio/presentation/cardio_activity_details_page.dart';
+import 'package:fittrack/features/cardio/presentation/cardio_section_page.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_cardio_activity_repository.dart';
+
+void main() {
+  testWidgets('details display all fields and distinguish blank from zero', (
+    tester,
+  ) async {
+    final activity = _activity(
+      title: 'River walk',
+      distance: 0,
+      calories: 0,
+      notes: 'Flat path',
+    );
+    final repository = FakeCardioActivityRepository(initial: [activity]);
+    await _openDetails(tester, repository, activity.id);
+
+    expect(find.text('River walk'), findsOneWidget);
+    expect(find.text('Walking'), findsWidgets);
+    expect(find.textContaining('Date and time'), findsOneWidget);
+    final localDate = MaterialLocalizations.of(
+      tester.element(find.text('Activity details')),
+    ).formatMediumDate(activity.activityAt.toLocal());
+    final localTime = MaterialLocalizations.of(
+      tester.element(find.text('Activity details')),
+    ).formatTimeOfDay(TimeOfDay.fromDateTime(activity.activityAt.toLocal()));
+    expect(find.textContaining('$localDate · $localTime'), findsOneWidget);
+    expect(find.text('30m 0s'), findsOneWidget);
+    expect(find.text('0.0 km'), findsOneWidget);
+    expect(find.text('0 kcal'), findsOneWidget);
+    expect(find.text('Flat path'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('null optional values and title fallback render readably', (
+    tester,
+  ) async {
+    final activity = _activity(
+      title: null,
+      distance: null,
+      calories: null,
+      notes: null,
+    );
+    await _openDetails(
+      tester,
+      FakeCardioActivityRepository(initial: [activity]),
+      activity.id,
+    );
+    expect(find.text('Walking'), findsWidgets);
+    expect(find.text('Not recorded'), findsNWidgets(2));
+    expect(find.text('No notes'), findsOneWidget);
+  });
+
+  testWidgets('missing activity offers a safe route back to history', (
+    tester,
+  ) async {
+    final foreign = _activity(ownerId: '223e4567-e89b-42d3-a456-426614174000');
+    await _openDetails(
+      tester,
+      FakeCardioActivityRepository(initial: [foreign]),
+      foreign.id,
+    );
+    expect(find.text('This cardio activity is unavailable'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('back_to_cardio_history')));
+    await tester.pumpAndSettle();
+    expect(find.text('History parent'), findsOneWidget);
+  });
+
+  testWidgets('editing from details refreshes details and history values', (
+    tester,
+  ) async {
+    final activity = _activity(title: 'Earlier walk');
+    final repository = FakeCardioActivityRepository(initial: [activity]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: CardioSectionPage(repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('cardio_history_item_${activity.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('edit_cardio_detail')));
+    await tester.pumpAndSettle();
+    await _enter(tester, 'cardio_title', 'Updated older walk');
+    await _visible(tester, 'save_cardio_activity');
+    await tester.tap(find.byKey(const Key('save_cardio_activity')));
+    await tester.pumpAndSettle();
+
+    expect(repository.updateCalls, 1);
+    expect(find.text('Cardio history'), findsOneWidget);
+    expect(find.text('Updated older walk'), findsOneWidget);
+    await tester.tap(find.byKey(Key('cardio_history_item_${activity.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cardio_details_title')), findsOneWidget);
+    expect(find.text('Updated older walk'), findsOneWidget);
+  });
+
+  testWidgets('failed edit keeps the draft visible for retry', (tester) async {
+    final activity = _activity(title: 'Keep me');
+    final repository = FakeCardioActivityRepository(initial: [activity])
+      ..updateFailure = CardioFailureKind.unavailable;
+    await _openDetails(tester, repository, activity.id);
+    await tester.tap(find.byKey(const Key('edit_cardio_detail')));
+    await tester.pumpAndSettle();
+    await _enter(tester, 'cardio_title', 'Attempted edit');
+    await _visible(tester, 'save_cardio_activity');
+    await tester.tap(find.byKey(const Key('save_cardio_activity')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Cardio activities are temporarily unavailable. Please try again.',
+      ),
+      findsOneWidget,
+    );
+    expect(repository.activities.single.title, 'Keep me');
+    repository.updateFailure = null;
+    await tester.tap(find.byKey(const Key('save_cardio_activity')));
+    await tester.pumpAndSettle();
+    expect(repository.activities.single.title, 'Attempted edit');
+  });
+
+  testWidgets('confirmed delete returns to history with the record removed', (
+    tester,
+  ) async {
+    final activity = _activity(title: 'Delete from history');
+    final repository = FakeCardioActivityRepository(initial: [activity]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: CardioSectionPage(repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('cardio_history_item_${activity.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('delete_cardio_detail')));
+    await tester.pumpAndSettle();
+    expect(repository.deleteCalls, 0);
+    await tester.tap(find.byKey(const Key('confirm_delete_cardio_detail')));
+    await tester.pumpAndSettle();
+    expect(repository.deleteCalls, 1);
+    expect(find.text('No cardio activities yet'), findsOneWidget);
+    expect(repository.activities, isEmpty);
+  });
+
+  testWidgets('failed delete keeps the detail and offers another attempt', (
+    tester,
+  ) async {
+    final activity = _activity(title: 'Keep after failure');
+    final repository = FakeCardioActivityRepository(initial: [activity])
+      ..deleteFailure = CardioFailureKind.unavailable;
+    await _openDetails(tester, repository, activity.id);
+    await tester.tap(find.byKey(const Key('delete_cardio_detail')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_delete_cardio_detail')));
+    await tester.pumpAndSettle();
+    expect(repository.activities.single.title, 'Keep after failure');
+    await tester.dragUntilVisible(
+      find.byKey(const Key('cardio_details_error')),
+      find.byKey(const Key('cardio_details_scroll')),
+      const Offset(0, -300),
+    );
+    expect(find.byKey(const Key('cardio_details_error')), findsOneWidget);
+    expect(find.byKey(const Key('delete_cardio_detail')), findsOneWidget);
+  });
+
+  testWidgets('details supports dark appearance and narrow scrolling', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final activity = _activity(notes: 'Long route details ' * 20);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.dark,
+        home: CardioActivityDetailsPage(
+          repository: FakeCardioActivityRepository(initial: [activity]),
+          activityId: activity.id,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cardio_details_scroll')), findsOneWidget);
+    expect(
+      Theme.of(tester.element(find.text('Activity details'))).brightness,
+      Brightness.dark,
+    );
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Future<void> _openDetails(
+  WidgetTester tester,
+  FakeCardioActivityRepository repository,
+  String id,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light,
+      home: Scaffold(
+        appBar: AppBar(title: const Text('History parent')),
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => CardioActivityDetailsPage(
+                  repository: repository,
+                  activityId: id,
+                ),
+              ),
+            ),
+            child: const Text('Open details'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open details'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _enter(WidgetTester tester, String key, String value) async {
+  await _visible(tester, key);
+  await tester.enterText(find.byKey(Key(key)), value);
+}
+
+Future<void> _visible(WidgetTester tester, String key) async {
+  if (key == 'save_cardio_activity') {
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+  }
+  final target = find.byKey(Key(key));
+  if (target.evaluate().isEmpty) {
+    await tester.dragUntilVisible(
+      target,
+      find.byKey(const Key('cardio_activity_form_scroll')),
+      const Offset(0, -360),
+    );
+  } else {
+    await tester.ensureVisible(target);
+  }
+}
+
+CardioActivity _activity({
+  String? title = 'Evening walk',
+  double? distance = 0,
+  int? calories = 0,
+  String? notes = 'Walk notes',
+  String ownerId = cardioTestOwner,
+}) => CardioActivity(
+  id: '123e4567-e89b-42d3-a456-426614174100',
+  ownerUserId: ownerId,
+  activityType: CardioActivityType.walking,
+  activityAt: DateTime.utc(2026, 12, 7, 10, 30),
+  durationSeconds: 1800,
+  distanceKm: distance,
+  caloriesBurnedKcal: calories,
+  title: title,
+  notes: notes,
+  createdAt: DateTime.utc(2026, 12, 7, 10, 30),
+  updatedAt: DateTime.utc(2026, 12, 7, 10, 30),
+);
