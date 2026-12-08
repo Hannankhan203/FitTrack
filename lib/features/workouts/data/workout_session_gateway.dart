@@ -47,6 +47,11 @@ abstract interface class WorkoutSessionGateway {
     String userId,
     String sessionId,
   );
+  Future<List<WorkoutDataRow>> selectAnalytics(
+    String userId, {
+    DateTime? from,
+    DateTime? through,
+  });
   Future<WorkoutDataRow> addSessionExercise(
     String userId,
     String sessionId,
@@ -250,6 +255,25 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
     final result = await _client.rpc(
       'fittrack_previous_workout_performance',
       params: {'p_session_id': sessionId},
+    );
+    return (result as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList(growable: false);
+  });
+
+  @override
+  Future<List<WorkoutDataRow>> selectAnalytics(
+    String userId, {
+    DateTime? from,
+    DateTime? through,
+  }) async => _guard(() async {
+    _requireUser(userId);
+    final result = await _client.rpc(
+      'fittrack_workout_analytics',
+      params: {
+        'p_from': from?.toUtc().toIso8601String(),
+        'p_through': through?.toUtc().toIso8601String(),
+      },
     );
     return (result as List)
         .map((row) => Map<String, dynamic>.from(row as Map))

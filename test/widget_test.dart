@@ -63,7 +63,7 @@ void main() {
       const emptyStates = [
         'Exercise Library',
         'Your nutrition space is ready when you are.',
-        'Your progress space will grow with your journey.',
+        'Workout analytics require an available signed-in workout service.',
         'Your personal space is ready to be shaped.',
       ];
 

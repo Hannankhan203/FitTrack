@@ -1,0 +1,306 @@
+import 'workout_models.dart';
+import 'workout_repositories.dart';
+
+enum WorkoutAnalyticsRange { sevenDays, thirtyDays, ninetyDays, allHistory }
+
+class WorkoutMetricPoint {
+  const WorkoutMetricPoint(this.date, this.value);
+  final DateTime date;
+  final double value;
+}
+
+class WorkoutRecordValue {
+  const WorkoutRecordValue({
+    required this.value,
+    required this.date,
+    required this.workoutName,
+  });
+  final double value;
+  final DateTime date;
+  final String workoutName;
+}
+
+class ExercisePerformanceSummary {
+  const ExercisePerformanceSummary({
+    required this.identity,
+    required this.sessions,
+    required this.loggedSets,
+    required this.repetitions,
+    required this.mostRecent,
+    required this.heaviest,
+    required this.highestRepetitions,
+    required this.bestEstimatedOneRepMax,
+    required this.trend,
+  });
+  final String identity;
+  final int sessions, loggedSets, repetitions;
+  final WorkoutSession? mostRecent;
+  final WorkoutRecordValue? heaviest,
+      highestRepetitions,
+      bestEstimatedOneRepMax;
+  final List<WorkoutMetricPoint> trend;
+}
+
+class WorkoutAnalyticsSummary {
+  const WorkoutAnalyticsSummary({
+    required this.completedWorkouts,
+    required this.duration,
+    required this.completedSets,
+    required this.repetitions,
+    required this.weightedVolumeKgReps,
+    required this.averageWorkoutsPerWeek,
+    required this.frequency,
+    required this.volume,
+    required this.categoryFrequency,
+    required this.exerciseFrequency,
+    required this.recentSessions,
+    required this.performanceByIdentity,
+  });
+  final int completedWorkouts, completedSets, repetitions;
+  final Duration duration;
+  final double weightedVolumeKgReps, averageWorkoutsPerWeek;
+  final List<WorkoutMetricPoint> frequency, volume;
+  final Map<String, int> categoryFrequency, exerciseFrequency;
+  final List<WorkoutSession> recentSessions;
+  final Map<String, ExercisePerformanceSummary> performanceByIdentity;
+}
+
+/// Exact identity includes source, stable ID, and owner. Never group by name.
+String exerciseIdentity(WorkoutExerciseReference reference) =>
+    '${reference.isCustom ? 'custom' : 'built_in'}:${reference.exerciseId}:${reference.ownerUserId ?? ''}';
+
+/// Pure deterministic aggregation over completed session records only.
+class WorkoutAnalyticsCalculator {
+  const WorkoutAnalyticsCalculator();
+
+  WorkoutAnalyticsSummary calculate(
+    List<WorkoutAnalyticsRecord> input, {
+    required DateTime periodStart,
+    required DateTime periodEndExclusive,
+    required bool allHistory,
+  }) {
+    final rows = input
+        .where(
+          (r) =>
+              r.session.status == WorkoutSessionStatus.completed &&
+              (allHistory ||
+                  !r.session.startedAt.isBefore(periodStart.toUtc())) &&
+              (allHistory ||
+                  r.session.startedAt.isBefore(periodEndExclusive.toUtc())),
+        )
+        .toList();
+    final sessions = <String, WorkoutSession>{};
+    final exercises = <String, WorkoutSessionExercise>{};
+    final exerciseCategories = <String, String>{};
+    for (final row in rows) {
+      sessions[row.session.id] = row.session;
+      final exercise = row.exercise;
+      if (exercise != null) {
+        final identity = exerciseIdentity(exercise.exercise);
+        exercises['${row.session.id}:$identity'] = exercise;
+        if (row.categoryId != null) {
+          exerciseCategories[identity] = row.categoryId!;
+        }
+      }
+    }
+    final sessionList = sessions.values.toList()
+      ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+    final completedSets = rows
+        .map((r) => r.set)
+        .whereType<WorkoutSet>()
+        .where((s) => s.isCompleted)
+        .toList();
+    final validDurations = sessionList
+        .map((s) {
+          final end = s.completedAt;
+          if (end == null || end.isBefore(s.startedAt)) return Duration.zero;
+          return end.difference(s.startedAt);
+        })
+        .where((d) => d > Duration.zero);
+    final totalDuration = validDurations.fold<Duration>(
+      Duration.zero,
+      (sum, value) => sum + value,
+    );
+    final categoryCounts = <String, int>{};
+    final exerciseCounts = <String, int>{};
+    for (final entry in exercises.entries) {
+      final identity = entry.key.substring(entry.key.indexOf(':') + 1);
+      exerciseCounts[identity] = (exerciseCounts[identity] ?? 0) + 1;
+      final category = exerciseCategories[identity];
+      if (category != null) {
+        categoryCounts[category] = (categoryCounts[category] ?? 0) + 1;
+      }
+    }
+    final performance = <String, ExercisePerformanceSummary>{};
+    for (final identity in exerciseCounts.keys) {
+      final sessionExerciseRows = rows
+          .where(
+            (r) =>
+                r.exercise != null &&
+                exerciseIdentity(r.exercise!.exercise) == identity,
+          )
+          .toList();
+      final sessionIds = sessionExerciseRows.map((r) => r.session.id).toSet();
+      final exerciseSets = sessionExerciseRows
+          .map((r) => r.set)
+          .whereType<WorkoutSet>()
+          .toList();
+      WorkoutRecordValue? heaviest, highestReps, bestE1rm;
+      final e1rmPoints = <WorkoutMetricPoint>[];
+      for (final row in sessionExerciseRows) {
+        final set = row.set;
+        if (set == null || !set.isCompleted) continue;
+        final value = WorkoutRecordValue(
+          value: set.weightKg,
+          date: row.session.startedAt,
+          workoutName: row.session.name,
+        );
+        if (set.weightKg > 0 &&
+            (heaviest == null || set.weightKg > heaviest.value)) {
+          heaviest = value;
+        }
+        if (highestReps == null || set.repetitions > highestReps.value) {
+          highestReps = WorkoutRecordValue(
+            value: set.repetitions.toDouble(),
+            date: row.session.startedAt,
+            workoutName: row.session.name,
+          );
+        }
+        // Epley is used only for loaded sets of 1–12 repetitions.
+        if (set.weightKg > 0 && set.repetitions <= 12) {
+          final estimated = set.weightKg * (1 + set.repetitions / 30);
+          final record = WorkoutRecordValue(
+            value: estimated,
+            date: row.session.startedAt,
+            workoutName: row.session.name,
+          );
+          if (bestE1rm == null || estimated > bestE1rm.value) bestE1rm = record;
+          e1rmPoints.add(WorkoutMetricPoint(row.session.startedAt, estimated));
+        }
+      }
+      final latestSession = sessionList
+          .where((s) => sessionIds.contains(s.id))
+          .lastOrNull;
+      e1rmPoints.sort((a, b) => a.date.compareTo(b.date));
+      performance[identity] = ExercisePerformanceSummary(
+        identity: identity,
+        sessions: sessionIds.length,
+        loggedSets: exerciseSets.length,
+        repetitions: exerciseSets.fold(0, (sum, s) => sum + s.repetitions),
+        mostRecent: latestSession,
+        heaviest: heaviest,
+        highestRepetitions: highestReps,
+        bestEstimatedOneRepMax: bestE1rm,
+        trend: List.unmodifiable(e1rmPoints),
+      );
+    }
+    final freq = <DateTime, int>{};
+    final vol = <DateTime, double>{};
+    final daily =
+        !allHistory &&
+        periodEndExclusive.difference(periodStart) <= const Duration(days: 30);
+    DateTime bucket(DateTime date) {
+      final local = date.toLocal();
+      if (daily) return DateTime(local.year, local.month, local.day);
+      final day = DateTime(local.year, local.month, local.day);
+      return day.subtract(Duration(days: day.weekday - 1));
+    }
+
+    for (final session in sessionList) {
+      final b = bucket(session.startedAt);
+      freq[b] = (freq[b] ?? 0) + 1;
+    }
+    for (final row in rows) {
+      final set = row.set;
+      if (set == null || !set.isCompleted || set.weightKg <= 0) continue;
+      final b = bucket(row.session.startedAt);
+      vol[b] = (vol[b] ?? 0) + set.weightKg * set.repetitions;
+    }
+    final frequencyPoints = _fillBuckets(
+      freq,
+      periodStart,
+      periodEndExclusive,
+      daily,
+      allHistory,
+    );
+    final volumePoints = _fillBuckets(
+      vol,
+      periodStart,
+      periodEndExclusive,
+      daily,
+      allHistory,
+    );
+    final denominator = allHistory
+        ? _allHistoryWeeks(sessionList)
+        : (periodEndExclusive.difference(periodStart).inDays / 7).clamp(
+            1.0,
+            double.infinity,
+          );
+    final sortedRecent = sessionList.reversed.take(5).toList();
+    return WorkoutAnalyticsSummary(
+      completedWorkouts: sessionList.length,
+      duration: totalDuration,
+      completedSets: completedSets.length,
+      repetitions: completedSets.fold(0, (sum, s) => sum + s.repetitions),
+      weightedVolumeKgReps: completedSets
+          .where((s) => s.weightKg > 0)
+          .fold(0.0, (sum, s) => sum + s.weightKg * s.repetitions),
+      averageWorkoutsPerWeek: sessionList.length / denominator,
+      frequency: frequencyPoints,
+      volume: volumePoints,
+      categoryFrequency: Map.unmodifiable(categoryCounts),
+      exerciseFrequency: Map.unmodifiable(exerciseCounts),
+      recentSessions: List.unmodifiable(sortedRecent),
+      performanceByIdentity: Map.unmodifiable(performance),
+    );
+  }
+
+  double _allHistoryWeeks(List<WorkoutSession> sessions) {
+    if (sessions.length < 2) return 1;
+    final days =
+        sessions.last.startedAt.difference(sessions.first.startedAt).inDays + 1;
+    return (days / 7).clamp(1.0, double.infinity);
+  }
+
+  List<WorkoutMetricPoint> _fillBuckets<T extends num>(
+    Map<DateTime, T> values,
+    DateTime start,
+    DateTime end,
+    bool daily,
+    bool all,
+  ) {
+    if (values.isEmpty) return const [];
+    final keys = values.keys.toList()..sort();
+    final current = all ? keys.first : _bucket(start, daily);
+    final last = all
+        ? keys.last
+        : _bucket(end.subtract(const Duration(microseconds: 1)), daily);
+    final daysPerBucket = daily ? 1 : 7;
+    final totalBuckets = (last.difference(current).inDays ~/ daysPerBucket) + 1;
+    final step = (totalBuckets / 600).ceil().clamp(1, 10000);
+    final orderedValues = values.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    final result = <WorkoutMetricPoint>[];
+    var valueIndex = 0;
+    for (var offset = 0; offset < totalBuckets; offset += step) {
+      final bucketStart = current.add(Duration(days: offset * daysPerBucket));
+      final bucketEnd = bucketStart.add(Duration(days: step * daysPerBucket));
+      var aggregate = 0.0;
+      while (valueIndex < orderedValues.length &&
+          orderedValues[valueIndex].key.isBefore(bucketEnd)) {
+        if (!orderedValues[valueIndex].key.isBefore(bucketStart)) {
+          aggregate += orderedValues[valueIndex].value.toDouble();
+        }
+        valueIndex++;
+      }
+      result.add(WorkoutMetricPoint(bucketStart, aggregate));
+    }
+    return List.unmodifiable(result);
+  }
+
+  DateTime _bucket(DateTime value, bool daily) {
+    final local = value.toLocal();
+    final day = DateTime(local.year, local.month, local.day);
+    return daily ? day : day.subtract(Duration(days: day.weekday - 1));
+  }
+}

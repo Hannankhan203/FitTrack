@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 4 Prompt 6 — Exercise performance and workout analytics
+
+- **Date:** 2026-12-08
+- **Changes:** Replaced the Progress empty state with date-ranged workout summaries, completed-session duration/sets/repetitions/volume/frequency, category and exercise frequency, exercise bests, Epley estimates, and theme-aware charts. Added a deterministic calculator and owner-scoped analytics RPC projection to migration 004.
+- **Files created/modified:** See `docs/reports/PHASE_4_PROMPT_06_PERFORMANCE_ANALYTICS.md`.
+- **Verification:** Focused and full-suite test totals, analysis, formatting, and diff-check are recorded in the report.
+- **Known limitations:** All-history is an explicit full-window read and can be sizable for accounts with extensive data. Migration 004 remains undeployed; no live Supabase or physical-device validation was performed.
+
 ## Phase 4 Prompt 5 — Workout history and session details
 
 - **Date:** 2026-12-08

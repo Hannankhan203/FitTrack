@@ -1,16 +1,759 @@
 import 'package:flutter/material.dart';
 
-import '../../../shared/widgets/destination_page.dart';
+import '../../../core/constants/app_spacing.dart';
+import '../../workouts/domain/exercise.dart';
+import '../../workouts/domain/exercise_repository.dart';
+import '../../workouts/domain/workout_analytics.dart';
+import '../../workouts/domain/workout_models.dart';
+import '../../workouts/domain/workout_repositories.dart';
+import '../../workouts/presentation/exercise_repository_scope.dart';
+import '../../workouts/presentation/workout_repository_scope.dart';
 
-/// Empty destination for future personal progress experiences.
-class ProgressPage extends StatelessWidget {
-  const ProgressPage({super.key});
+/// Workout analytics in the existing Progress destination; no new tab added.
+class ProgressPage extends StatefulWidget {
+  const ProgressPage({this.repository, this.exercises, super.key});
+  final WorkoutAnalyticsRepository? repository;
+  final ExerciseRepository? exercises;
+  @override
+  State<ProgressPage> createState() => _ProgressPageState();
+}
+
+class _ProgressPageState extends State<ProgressPage> {
+  WorkoutAnalyticsRepository? _repository;
+  ExerciseRepository? _exercises;
+  WorkoutAnalyticsRange _range = WorkoutAnalyticsRange.thirtyDays;
+  WorkoutAnalyticsSummary? _summary;
+  String? _selectedIdentity, _error;
+  Map<String, Exercise> _catalog = const {};
+  bool _started = false, _loading = true;
 
   @override
-  Widget build(BuildContext context) => const DestinationPage(
-    title: 'Progress',
-    description: 'A future home for reflecting on your personal progress.',
-    icon: Icons.show_chart_outlined,
-    emptyMessage: 'Your progress space will grow with your journey.',
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _repository =
+        widget.repository ?? WorkoutRepositoryScope.maybeOf(context)?.analytics;
+    _exercises = widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
+    _load();
+  }
+
+  (DateTime?, DateTime?) _bounds() {
+    if (_range == WorkoutAnalyticsRange.allHistory) return (null, null);
+    final now = DateTime.now();
+    final end = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).add(const Duration(days: 1));
+    final count = switch (_range) {
+      WorkoutAnalyticsRange.sevenDays => 7,
+      WorkoutAnalyticsRange.thirtyDays => 30,
+      WorkoutAnalyticsRange.ninetyDays => 90,
+      WorkoutAnalyticsRange.allHistory => 0,
+    };
+    return (end.subtract(Duration(days: count)), end);
+  }
+
+  Future<void> _load() async {
+    final repository = _repository;
+    if (repository == null) {
+      setState(() {
+        _loading = false;
+        _error =
+            'Workout analytics require an available signed-in workout service.';
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final (from, through) = _bounds();
+    final result = await repository.analytics(from: from, through: through);
+    if (!mounted) return;
+    if (result case WorkoutFailure<List<WorkoutAnalyticsRecord>>(:final kind)) {
+      setState(() {
+        _loading = false;
+        _error = _failure(kind);
+      });
+      return;
+    }
+    final records =
+        (result as WorkoutSuccess<List<WorkoutAnalyticsRecord>>).value;
+    final start =
+        from ??
+        (records
+                .map((r) => r.session.startedAt)
+                .reduceOrNull((a, b) => a.isBefore(b) ? a : b) ??
+            DateTime.now().subtract(const Duration(days: 30)));
+    final end = through ?? DateTime.now().add(const Duration(days: 1));
+    final summary = const WorkoutAnalyticsCalculator().calculate(
+      records,
+      periodStart: start,
+      periodEndExclusive: end,
+      allHistory: _range == WorkoutAnalyticsRange.allHistory,
+    );
+    final catalog = <String, Exercise>{
+      for (final e
+          in _exercises?.getAllBuiltInExercises() ?? const <Exercise>[])
+        _identity(e): e,
+    };
+    if (records.any((r) => r.exercise?.exercise.isCustom == true)) {
+      final custom = await _exercises?.getCustomExercises();
+      if (!mounted) return;
+      if (custom case ExerciseRepositorySuccess<List<Exercise>>(:final value)) {
+        catalog.addAll({for (final e in value) _identity(e): e});
+      }
+    }
+    setState(() {
+      _summary = summary;
+      _catalog = catalog;
+      if (_selectedIdentity == null ||
+          !summary.performanceByIdentity.containsKey(_selectedIdentity)) {
+        _selectedIdentity = _defaultIdentity(summary);
+      }
+      _loading = false;
+    });
+  }
+
+  String? _defaultIdentity(WorkoutAnalyticsSummary summary) {
+    if (summary.exerciseFrequency.isEmpty) return null;
+    final entries = summary.exerciseFrequency.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return entries.first.key;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final summary = _summary;
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        key: const Key('progress_analytics_list'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          Text(
+            'Workout progress',
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final entry in _rangeLabels.entries)
+                ChoiceChip(
+                  key: Key('analytics_range_${entry.key.name}'),
+                  label: Text(entry.value),
+                  selected: _range == entry.key,
+                  onSelected: (_) {
+                    setState(() => _range = entry.key);
+                    _load();
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (_loading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(28),
+                child: CircularProgressIndicator(key: Key('analytics_loading')),
+              ),
+            ),
+          if (!_loading && _error != null)
+            _AnalyticsError(message: _error!, onRetry: _load),
+          if (!_loading &&
+              _error == null &&
+              (summary == null || summary.completedWorkouts == 0))
+            const _AnalyticsEmpty(),
+          if (!_loading &&
+              _error == null &&
+              summary != null &&
+              summary.completedWorkouts > 0) ...[
+            _MetricGrid(summary: summary),
+            const SizedBox(height: AppSpacing.md),
+            _ChartCard(
+              title: 'Workout frequency',
+              subtitle:
+                  'Completed workouts by ${summary.frequency.length > 31 ? 'week' : 'day'}',
+              child: _TrendChart(
+                points: summary.frequency,
+                color: theme.colorScheme.primary,
+                unit: 'workouts',
+                integer: true,
+              ),
+            ),
+            _ChartCard(
+              title: 'Training volume',
+              subtitle: 'Completed weighted sets only · kg × reps; zero-weight sets excluded',
+              child: _TrendChart(
+                points: summary.volume,
+                color: theme.colorScheme.tertiary,
+                unit: 'kg × reps',
+              ),
+            ),
+            _ChartCard(
+              title: 'Exercise frequency by category',
+              subtitle: 'Exercise entries in completed workouts',
+              child: _CategoryChart(
+                values: summary.categoryFrequency,
+                repository: _exercises,
+              ),
+            ),
+            if (summary.exerciseFrequency.isNotEmpty)
+              _topExercises(summary, theme),
+            _exercisePerformanceCard(summary, theme),
+            const SizedBox(height: AppSpacing.md),
+            Text('Recent workouts', style: theme.textTheme.titleLarge),
+            for (final session in summary.recentSessions)
+              ListTile(
+                key: Key('analytics_recent_${session.id}'),
+                leading: const Icon(Icons.check_circle_outline),
+                title: Text(session.name),
+                subtitle: Text(
+                  '${_date(session.startedAt)} · ${_duration(session)}',
+                ),
+                trailing: const Text('Completed'),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _exercisePerformanceCard(
+    WorkoutAnalyticsSummary summary,
+    ThemeData theme,
+  ) {
+    final entries = summary.performanceByIdentity.entries.toList()
+      ..sort(
+        (a, b) => (summary.exerciseFrequency[b.key] ?? 0).compareTo(
+          summary.exerciseFrequency[a.key] ?? 0,
+        ),
+      );
+    final selected = summary.performanceByIdentity[_selectedIdentity];
+    final exercise = _selectedIdentity == null
+        ? null
+        : _catalog[_selectedIdentity];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Exercise performance & bests in this range',
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            DropdownButtonFormField<String>(
+              key: const Key('analytics_exercise_selector'),
+              initialValue: _selectedIdentity,
+              decoration: const InputDecoration(
+                labelText: 'Exercise',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final entry in entries)
+                  DropdownMenuItem(
+                    value: entry.key,
+                    child: Text(
+                      _catalog[entry.key]?.name ?? 'Unavailable exercise',
+                    ),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _selectedIdentity = value),
+            ),
+            if (selected != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '${selected.sessions} completed sessions · ${selected.loggedSets} logged sets · ${selected.repetitions} logged reps',
+              ),
+              Text(
+                'Most recent: ${selected.mostRecent == null ? 'Not available' : '${_date(selected.mostRecent!.startedAt)} · ${selected.mostRecent!.name}'}',
+              ),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  _RecordPill(
+                    title: 'Heaviest set',
+                    record: selected.heaviest,
+                    suffix: 'kg',
+                  ),
+                  _RecordPill(
+                    title: 'Most reps in a set',
+                    record: selected.highestRepetitions,
+                    suffix: 'reps',
+                    integer: true,
+                  ),
+                  _RecordPill(
+                    title: 'Estimated 1RM · Epley',
+                    record: selected.bestEstimatedOneRepMax,
+                    suffix: 'kg',
+                  ),
+                ],
+              ),
+              if (selected.bestEstimatedOneRepMax != null)
+                Text(
+                  'Estimate only; calculated from completed weighted sets of 1–12 reps. It is not a tested maximum.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              if (selected.trend.isNotEmpty)
+                _ChartCard(
+                  title: '${exercise?.name ?? 'Exercise'} performance trend',
+                  subtitle: 'Estimated 1RM in kg · Epley estimate',
+                  child: _TrendChart(
+                    points: selected.trend,
+                    color: theme.colorScheme.secondary,
+                    unit: 'kg',
+                  ),
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Text(
+                    'No eligible weighted sets for an estimated 1RM trend.',
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Values summarize completed workouts within the selected range. They are not labeled as newly achieved records.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _topExercises(WorkoutAnalyticsSummary summary, ThemeData theme) {
+    final entries = summary.exerciseFrequency.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Most frequently performed',
+              style: theme.textTheme.titleMedium,
+            ),
+            for (final entry in entries.take(5))
+              ListTile(
+                dense: true,
+                title: Text(
+                  _catalog[entry.key]?.name ?? 'Unavailable exercise',
+                ),
+                trailing: Text('${entry.value}'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+const _rangeLabels = {
+  WorkoutAnalyticsRange.sevenDays: '7 days',
+  WorkoutAnalyticsRange.thirtyDays: '30 days',
+  WorkoutAnalyticsRange.ninetyDays: '90 days',
+  WorkoutAnalyticsRange.allHistory: 'All history',
+};
+
+class _MetricGrid extends StatelessWidget {
+  const _MetricGrid({required this.summary});
+  final WorkoutAnalyticsSummary summary;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 600 ? 3 : 2;
+      final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
+      final items = [
+        ('Completed workouts', '${summary.completedWorkouts}'),
+        ('Total duration', _durationTotal(summary.duration)),
+        ('Completed sets', '${summary.completedSets}'),
+        ('Completed reps', '${summary.repetitions}'),
+        (
+          'Weighted volume',
+          '${summary.weightedVolumeKgReps.toStringAsFixed(0)} kg × reps',
+        ),
+        ('Average per week', summary.averageWorkoutsPerWeek.toStringAsFixed(1)),
+      ];
+      return Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final item in items)
+            SizedBox(
+              width: width,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.$1,
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.$2,
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
   );
+}
+
+class _ChartCard extends StatelessWidget {
+  const _ChartCard({
+    required this.title,
+    required this.subtitle,
+    required this.child,
+  });
+  final String title, subtitle;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: AppSpacing.md),
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            subtitle,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          child,
+        ],
+      ),
+    ),
+  );
+}
+
+class _TrendChart extends StatelessWidget {
+  const _TrendChart({
+    required this.points,
+    required this.color,
+    required this.unit,
+    this.integer = false,
+  });
+  final List<WorkoutMetricPoint> points;
+  final Color color;
+  final String unit;
+  final bool integer;
+  @override
+  Widget build(BuildContext context) {
+    if (points.isEmpty) {
+      return const SizedBox(
+        height: 80,
+        child: Center(child: Text('No data for this range.')),
+      );
+    }
+    final label = points
+        .map(
+          (p) =>
+              '${_date(p.date)}: ${integer ? p.value.toInt() : p.value.toStringAsFixed(1)} $unit',
+        )
+        .join(', ');
+    return Semantics(
+      label: label,
+      child: SizedBox(
+        height: 210,
+        width: double.infinity,
+        child: CustomPaint(
+          painter: _TrendPainter(
+            points,
+            color,
+            Theme.of(context).colorScheme.onSurfaceVariant,
+            integer,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TrendPainter extends CustomPainter {
+  _TrendPainter(this.points, this.color, this.labelColor, this.integer);
+  final List<WorkoutMetricPoint> points;
+  final Color color, labelColor;
+  final bool integer;
+  @override
+  void paint(Canvas canvas, Size size) {
+    const left = 42.0, right = 8.0, top = 12.0, bottom = 28.0;
+    final w = size.width - left - right, h = size.height - top - bottom;
+    final maxValue = points
+        .map((p) => p.value)
+        .fold<double>(0, (m, v) => v > m ? v : m);
+    final scale = maxValue == 0 ? 1.0 : maxValue * 1.12;
+    final grid = Paint()
+      ..color = labelColor.withValues(alpha: .2)
+      ..strokeWidth = 1;
+    final textStyle = TextStyle(color: labelColor, fontSize: 10);
+    for (var i = 0; i <= 3; i++) {
+      final y = top + h * i / 3;
+      canvas.drawLine(Offset(left, y), Offset(left + w, y), grid);
+      final value = scale * (1 - i / 3);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: integer ? value.round().toString() : value.toStringAsFixed(0),
+          style: textStyle,
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(0, y - 6));
+    }
+    if (points.length == 1) {
+      final p = Offset(
+        left + w / 2,
+        top + h - (points.first.value / scale * h),
+      );
+      canvas.drawCircle(p, 5, Paint()..color = color);
+    } else if (points.length > 1) {
+      final path = Path();
+      for (var i = 0; i < points.length; i++) {
+        final x = left + w * i / (points.length - 1);
+        final y = top + h - (points[i].value / scale * h);
+        if (i == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..strokeWidth = 2.5
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round,
+      );
+      for (
+        var i = 0;
+        i < points.length;
+        i += ((points.length / 20).ceil().clamp(1, 100))
+      ) {
+        final x = left + w * i / (points.length - 1);
+        final y = top + h - (points[i].value / scale * h);
+        canvas.drawCircle(Offset(x, y), 3, Paint()..color = color);
+      }
+    }
+    for (final i in {0, points.length - 1}) {
+      final text = points[i].date.toLocal();
+      final label = '${text.month}/${text.day}';
+      final tp = TextPainter(
+        text: TextSpan(text: label, style: textStyle),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(
+        canvas,
+        Offset((i == 0 ? left : left + w - tp.width), top + h + 8),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrendPainter old) =>
+      old.points != points ||
+      old.color != color ||
+      old.labelColor != labelColor;
+}
+
+class _CategoryChart extends StatelessWidget {
+  const _CategoryChart({required this.values, required this.repository});
+  final Map<String, int> values;
+  final ExerciseRepository? repository;
+  @override
+  Widget build(BuildContext context) {
+    if (values.isEmpty) {
+      return const SizedBox(
+        height: 60,
+        child: Center(child: Text('No categorized exercises in this range.')),
+      );
+    }
+    final sorted = values.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final max = sorted.first.value;
+    return Column(
+      children: [
+        for (final e in sorted)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 100,
+                  child: Text(
+                    repository?.categories
+                            .where((c) => c.id == e.key)
+                            .firstOrNull
+                            ?.displayName ??
+                        e.key,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Expanded(
+                  child: Semantics(
+                    label: '${e.value} exercise entries',
+                    child: LinearProgressIndicator(
+                      value: e.value / max,
+                      minHeight: 10,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text('${e.value}'),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _RecordPill extends StatelessWidget {
+  const _RecordPill({
+    required this.title,
+    required this.record,
+    required this.suffix,
+    this.integer = false,
+  });
+  final String title, suffix;
+  final WorkoutRecordValue? record;
+  final bool integer;
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Chip(
+        label: Text(
+          '$title: ${record == null ? 'Not set' : '${integer ? record!.value.toInt() : record!.value.toStringAsFixed(1)} $suffix'}',
+        ),
+        avatar: const Icon(Icons.emoji_events_outlined, size: 18),
+      ),
+      if (record != null)
+        Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: Text(
+            '${_date(record!.date)} · ${record!.workoutName}',
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ),
+    ],
+  );
+}
+
+class _AnalyticsEmpty extends StatelessWidget {
+  const _AnalyticsEmpty();
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          Icon(
+            Icons.insights_outlined,
+            size: 38,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'No completed workouts in this range',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const Text(
+            'Complete a workout to start building your progress history.',
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _AnalyticsError extends StatelessWidget {
+  const _AnalyticsError({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          Text(message, textAlign: TextAlign.center),
+          TextButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+String _identity(Exercise exercise) =>
+    '${exercise.source == ExerciseSource.custom ? 'custom' : 'built_in'}:${exercise.id}:${exercise.ownerUserId ?? ''}';
+String _failure(WorkoutFailureKind kind) => switch (kind) {
+  WorkoutFailureKind.unauthenticated =>
+    'Sign in again to view workout analytics.',
+  WorkoutFailureKind.permissionDenied || WorkoutFailureKind.ownershipMismatch =>
+    'Workout analytics are not available to this account.',
+  WorkoutFailureKind.notFound => 'Some workout data is no longer available.',
+  WorkoutFailureKind.invalidData =>
+    'Some saved workout data could not be read.',
+  WorkoutFailureKind.conflict =>
+    'Workout data changed while loading. Refresh and retry.',
+  WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected =>
+    'Workout analytics are temporarily unavailable. Please retry.',
+};
+String _date(DateTime d) =>
+    '${d.toLocal().year}-${d.toLocal().month.toString().padLeft(2, '0')}-${d.toLocal().day.toString().padLeft(2, '0')}';
+String _duration(WorkoutSession session) {
+  final end = session.completedAt;
+  if (end == null || end.isBefore(session.startedAt)) {
+    return 'Duration unavailable';
+  }
+  final m = end.difference(session.startedAt).inMinutes;
+  return '${m ~/ 60}h ${m % 60}m';
+}
+
+String _durationTotal(Duration d) =>
+    '${d.inHours}h ${d.inMinutes.remainder(60)}m';
+
+extension _NullableDateReduce on Iterable<DateTime> {
+  DateTime? reduceOrNull(DateTime Function(DateTime, DateTime) combine) {
+    final it = iterator;
+    if (!it.moveNext()) return null;
+    var value = it.current;
+    while (it.moveNext()) {
+      value = combine(value, it.current);
+    }
+    return value;
+  }
 }

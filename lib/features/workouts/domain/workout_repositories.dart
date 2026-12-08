@@ -148,6 +148,29 @@ class WorkoutPreviousPerformance {
   final WorkoutSessionExercise? previousExercise;
 }
 
+/// Read-only projection of one completed session and its logged set rows.
+/// Multiple rows can reference the same session/exercise; these are query
+/// projections over the existing records, not a second persistence model.
+class WorkoutAnalyticsRecord {
+  const WorkoutAnalyticsRecord({
+    required this.session,
+    this.exercise,
+    this.set,
+    this.categoryId,
+  });
+  final WorkoutSession session;
+  final WorkoutSessionExercise? exercise;
+  final WorkoutSet? set;
+  final String? categoryId;
+}
+
+abstract interface class WorkoutAnalyticsRepository {
+  Future<WorkoutResult<List<WorkoutAnalyticsRecord>>> analytics({
+    DateTime? from,
+    DateTime? through,
+  });
+}
+
 class WorkoutSessionExerciseDraft {
   WorkoutSessionExerciseDraft({
     required this.exercise,
@@ -250,4 +273,9 @@ class WorkoutRepositories {
   final WorkoutTemplateRepository templates;
   final WorkoutSessionRepository? sessions;
   final WorkoutSetRepository? sets;
+
+  WorkoutAnalyticsRepository? get analytics =>
+      sessions is WorkoutAnalyticsRepository
+      ? sessions as WorkoutAnalyticsRepository
+      : null;
 }

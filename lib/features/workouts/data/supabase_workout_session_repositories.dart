@@ -10,7 +10,10 @@ typedef WorkoutTemplateLookup =
 /// Session persistence derives its owner from the Supabase session and passes
 /// that ID only to owner-filtered reads. RPC writes independently use auth.uid().
 class SupabaseWorkoutSessionRepository
-    implements WorkoutSessionRepository, WorkoutHistoryRepository {
+    implements
+        WorkoutSessionRepository,
+        WorkoutHistoryRepository,
+        WorkoutAnalyticsRepository {
   const SupabaseWorkoutSessionRepository(
     this._gateway,
     this._exercises, {
@@ -20,6 +23,83 @@ class SupabaseWorkoutSessionRepository
   final WorkoutSessionGateway _gateway;
   final exercise_domain.ExerciseRepository _exercises;
   final WorkoutTemplateLookup _getTemplate;
+
+  @override
+  Future<WorkoutResult<List<WorkoutAnalyticsRecord>>> analytics({
+    DateTime? from,
+    DateTime? through,
+  }) async {
+    final userId = _userId;
+    if (userId == null) return _failure(WorkoutFailureKind.unauthenticated);
+    if (from != null && through != null && !from.isBefore(through)) {
+      return _failure(WorkoutFailureKind.invalidData);
+    }
+    try {
+      final rows = await _gateway.selectAnalytics(
+        userId,
+        from: from,
+        through: through,
+      );
+      if (!_sameUser(userId)) {
+        return _failure(WorkoutFailureKind.ownershipMismatch);
+      }
+      final records = <WorkoutAnalyticsRecord>[];
+      for (final row in rows) {
+        final sessionJson = row['session_record'] as Map?;
+        if (sessionJson == null) {
+          return _failure(WorkoutFailureKind.invalidData);
+        }
+        final session = WorkoutSession.fromJson(
+          Map<String, dynamic>.from(sessionJson),
+        );
+        if (session.ownerId != userId ||
+            session.status != WorkoutSessionStatus.completed) {
+          return _failure(WorkoutFailureKind.invalidData);
+        }
+        final exerciseJson = row['exercise_record'] as Map?;
+        WorkoutSessionExercise? exercise;
+        String? categoryId = row['category_id'] as String?;
+        if (exerciseJson != null) {
+          final exerciseData = Map<String, dynamic>.from(exerciseJson);
+          exercise = _parseExercise(exerciseData, session.id, userId);
+          if (exercise == null) return _failure(WorkoutFailureKind.invalidData);
+          categoryId ??= _exercises
+              .getBuiltInExerciseById(exercise.exercise.exerciseId)
+              ?.categoryId;
+        }
+        final setJson = row['set_record'] as Map?;
+        WorkoutSet? set;
+        if (setJson != null) {
+          if (exercise == null) return _failure(WorkoutFailureKind.invalidData);
+          final setData = Map<String, dynamic>.from(setJson);
+          if (setData['owner_user_id'] != userId ||
+              setData['session_exercise_id'] != exercise.id) {
+            return _failure(WorkoutFailureKind.invalidData);
+          }
+          set = WorkoutSet.fromJson(setData);
+        }
+        records.add(
+          WorkoutAnalyticsRecord(
+            session: session,
+            exercise: exercise,
+            set: set,
+            categoryId: categoryId,
+          ),
+        );
+      }
+      return WorkoutSuccess(List.unmodifiable(records));
+    } on WorkoutGatewayException catch (error) {
+      return _failure(_map(error.kind));
+    } on WorkoutValidationException {
+      return _failure(WorkoutFailureKind.invalidData);
+    } catch (_) {
+      return _failure(
+        _sameUser(userId)
+            ? WorkoutFailureKind.unexpected
+            : WorkoutFailureKind.ownershipMismatch,
+      );
+    }
+  }
 
   @override
   Future<WorkoutResult<List<WorkoutSession>>> history({

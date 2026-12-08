@@ -94,6 +94,42 @@ exercise ID, and custom-owner identity. The screen displays previous date and
 set values without inferring improvement. Migration 004 remains source only;
 no live migration or Supabase operation was performed.
 
+## Workout analytics and performance summaries
+
+The existing Progress destination uses `WorkoutAnalyticsRepository`, exposed
+through the same authenticated `SupabaseWorkoutSessionRepository`; it reuses
+`WorkoutSession`, `WorkoutSessionExercise`, `WorkoutSet`, and existing exact
+exercise references. The repository calls the migration 004
+`fittrack_workout_analytics` RPC once for the chosen date window. The
+security-invoker function derives `auth.uid()`, filters completed sessions,
+returns joined session/exercise/set JSON rows plus a custom category when
+available, and relies on RLS as well as explicit owner predicates. Existing
+owner/start, session/order, and parent/set indexes cover the joins; no new index
+was needed. Built-in category metadata is resolved locally from the offline
+catalog; deleted custom references remain in saved workout rows and display as
+unavailable.
+
+`WorkoutAnalyticsCalculator` is pure and deterministic. It applies the selected
+date boundaries, ignores abandoned/unfinished sessions, calculates completed
+session counts/duration/sets/repetitions/weighted volume, and groups exercise
+and category frequency by source + stable ID + custom owner identity. Training
+volume uses completed sets with positive kg loads only. Performance summaries
+count logged sets/repetitions within completed sessions; best-set records use
+completed sets. Epley estimated 1RM is `kg × (1 + reps / 30)` and only uses
+positive-weight sets of 1–12 reps. Results are shown as bests in the selected
+period, with date and workout attached; the UI does not call them newly
+achieved. Bodyweight/zero-load sets do not produce a weight or 1RM estimate.
+
+Progress defaults to 30 local calendar days and offers 7, 30, 90 days, or all
+history. Local boundaries are sent as a UTC inclusive start/exclusive end.
+All-history reads are requested only when selected; charts use daily buckets
+for ranges up to 30 days and weekly buckets otherwise, downsampling longer
+series into at most 600 points. Flutter `CustomPainter` renders frequency,
+weighted volume, and 1RM trends with date/unit labels and chart semantics;
+category distribution uses labeled Material progress bars. Charts use theme
+colors and have data-aware empty states. No chart dependency was added, and the
+five-tab shell remains unchanged.
+
 ## Startup flow
 
 `main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. `app/auth_startup.dart` maps a successful initialization to `SupabaseAuthRepository`, profile repositories, custom-exercise and workout-template gateways, and workout session/set repositories, all backed by the same initialized `SupabaseClient`; invalid or missing settings produce unavailable repositories while built-in exercises remain available offline. `FitTrackApp` owns one `AuthSessionController`, subscribes to repository auth changes, and restores the existing SDK session before the gate selects a screen. Repository contracts are injected above `MaterialApp`; UI code does not read Supabase globals or SDK types.
