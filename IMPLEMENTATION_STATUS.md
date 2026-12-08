@@ -11,6 +11,14 @@
 - Five Material 3 destinations (Home, Workouts, Nutrition, Progress, Profile) are available in a persistent app shell. Tabs use an `IndexedStack` and inherit the system-selected theme.
 - The four future feature destinations show explanatory empty states only; there is no tracking behavior or sample data.
 
+## Phase 3 — Exercise Library foundation
+
+- **Status:** Domain/data foundation implemented; catalog UI and custom exercise authoring are not part of Prompt 1.
+- Exactly 12 stable categories and 54 validated built-in exercises are bundled locally. The catalog has stable IDs, descriptions, practical steps/form guidance, primary/secondary muscles, equipment, difficulty, and type. Reads are available without authentication or network.
+- `ExerciseRepository` supports built-in collection/category/id reads and authenticated custom collection reads. Startup injects `LocalExerciseRepository` in both valid and unavailable Supabase states; Supabase only backs custom row retrieval. Built-ins are not inserted into a user table.
+- `supabase/migrations/202612080002_exercise_library.sql` prepares a user-owned custom exercise table with constraints and RLS. It has not been deployed.
+- The five-tab shell is unchanged; Workouts remains an empty presentation destination until a later prompt builds catalog UI.
+
 ## Supabase initialization and authentication architecture
 
 - **Status:** Authentication integration implemented; local project configuration needs a valid publishable key.

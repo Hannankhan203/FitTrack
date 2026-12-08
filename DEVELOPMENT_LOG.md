@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 3 Prompt 1 — Exercise library architecture and built-in catalog
+
+- **Date:** 2026-12-08
+- **Changes:** Verified the existing feature-oriented architecture, startup repository composition, and unchanged Workouts destination. Added 12 stable exercise categories, 54 complete local built-in exercises, immutable validated models and enums, local-first repository contracts/implementation, a sanitized authenticated custom-row reader, dependency injection that remains present when Supabase is unavailable, and an owner-only SQL migration for custom records.
+- **Files created/modified:** See `docs/reports/PHASE_3_PROMPT_01_EXERCISE_ARCHITECTURE.md` for inventory and the grouped catalog.
+- **Verification:** `flutter pub get` completed; `dart format lib test` completed; `flutter analyze` reported no issues; focused exercise tests passed 11 tests. Full-suite result is recorded in the report after final rerun. No migration or live Supabase operation was performed.
+- **Known limitations:** Workouts remains an empty presentation destination; browsing UI, custom exercise authoring, search, and deployed RLS checks are outside this prompt.
+
 ## Phase 2 Prompt 5 — Final QA and integration audit
 
 - **Date:** 2026-12-08

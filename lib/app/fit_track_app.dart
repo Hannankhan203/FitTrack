@@ -10,18 +10,23 @@ import '../features/auth/presentation/password_update_page.dart';
 import '../features/profile/presentation/profile_repository_scope.dart';
 import '../features/profile/presentation/profile_completion_gate.dart';
 import '../features/profile/domain/profile_data_repositories.dart';
+import '../features/workouts/data/exercise_repository.dart';
+import '../features/workouts/domain/exercise_repository.dart';
+import '../features/workouts/presentation/exercise_repository_scope.dart';
 import 'app_config.dart';
 
 class FitTrackApp extends StatefulWidget {
   const FitTrackApp({
     this.authRepository,
     this.profileRepositories,
+    this.exerciseRepository,
     this.sessionController,
     this.recoveryRedirectUri,
     super.key,
   });
   final AuthRepository? authRepository;
   final ProfileDataRepositories? profileRepositories;
+  final ExerciseRepository? exerciseRepository;
   final AuthSessionController? sessionController;
   final String? recoveryRedirectUri;
   @override
@@ -31,6 +36,8 @@ class FitTrackApp extends StatefulWidget {
 class _FitTrackAppState extends State<FitTrackApp> {
   late final AuthSessionController _controller =
       widget.sessionController ?? AuthSessionController(widget.authRepository);
+  late final ExerciseRepository _exerciseRepository =
+      widget.exerciseRepository ?? const LocalExerciseRepository();
   bool get _ownsController => widget.sessionController == null;
   @override
   void initState() {
@@ -45,19 +52,22 @@ class _FitTrackAppState extends State<FitTrackApp> {
   }
 
   @override
-  Widget build(BuildContext context) => ProfileRepositoryScope(
-    repositories: widget.profileRepositories,
-    child: AuthRepositoryScope(
-      repository: widget.authRepository,
-      sessionController: _controller,
-      recoveryRedirectUri: widget.recoveryRedirectUri,
-      child: MaterialApp(
-        title: AppConfig.appName,
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: ThemeMode.system,
-        home: const _AuthGate(),
+  Widget build(BuildContext context) => ExerciseRepositoryScope(
+    repository: _exerciseRepository,
+    child: ProfileRepositoryScope(
+      repositories: widget.profileRepositories,
+      child: AuthRepositoryScope(
+        repository: widget.authRepository,
+        sessionController: _controller,
+        recoveryRedirectUri: widget.recoveryRedirectUri,
+        child: MaterialApp(
+          title: AppConfig.appName,
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: ThemeMode.system,
+          home: const _AuthGate(),
+        ),
       ),
     ),
   );

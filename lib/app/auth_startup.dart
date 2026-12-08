@@ -2,6 +2,9 @@ import '../features/auth/data/supabase_auth_repository.dart';
 import '../features/auth/domain/auth_repository.dart';
 import '../features/profile/data/supabase_profile_repositories.dart';
 import '../features/profile/domain/profile_data_repositories.dart';
+import '../features/workouts/data/custom_exercise_gateway.dart';
+import '../features/workouts/data/exercise_repository.dart';
+import '../features/workouts/domain/exercise_repository.dart';
 import '../core/services/supabase_initializer.dart';
 
 /// Selects the app's real repository only after Supabase initialized cleanly.
@@ -24,4 +27,14 @@ ProfileDataRepositories? profileRepositoriesForStartup(
     fitnessTargets: SupabaseFitnessTargetsRepository(client),
   ),
   SupabaseInitializationUnavailable() => null,
+};
+
+/// Always provides the local catalog; Supabase is used only for custom rows.
+ExerciseRepository exerciseRepositoryForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) => LocalExerciseRepository(
+    customGateway: SupabaseCustomExerciseGateway(client),
+  ),
+  SupabaseInitializationUnavailable() => const LocalExerciseRepository(),
 };

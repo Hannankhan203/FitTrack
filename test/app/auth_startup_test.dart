@@ -29,6 +29,7 @@ void main() {
 
       final repository = authRepositoryForStartup(initialized);
       final profileRepositories = profileRepositoriesForStartup(initialized);
+      final exerciseRepository = exerciseRepositoryForStartup(initialized);
 
       expect(repository, isA<SupabaseAuthRepository>());
       expect(profileRepositories?.profile, isA<SupabaseProfileRepository>());
@@ -40,6 +41,11 @@ void main() {
         profileRepositories?.fitnessTargets,
         isA<SupabaseFitnessTargetsRepository>(),
       );
+      expect(exerciseRepository.getAllBuiltInExercises(), hasLength(54));
+      expect(
+        exerciseRepository.getBuiltInExerciseById('barbell_curl'),
+        isNotNull,
+      );
     },
   );
 
@@ -50,5 +56,8 @@ void main() {
 
     expect(authRepositoryForStartup(initialized), isNull);
     expect(profileRepositoriesForStartup(initialized), isNull);
+    final exercises = exerciseRepositoryForStartup(initialized);
+    expect(exercises.getAllBuiltInExercises(), hasLength(54));
+    expect(exercises.getBuiltInExercisesByCategory('chest'), hasLength(5));
   });
 }
