@@ -255,3 +255,11 @@
 - **Files created/modified:** See `docs/reports/PHASE_4_PROMPT_04_ACTIVE_WORKOUT_LOGGING.md`.
 - **Verification:** `flutter pub get` completed; focused startup/session/UI tests passed (16); `dart format lib test` checked 96 files; `flutter analyze` reported no issues; full suite passed 181 tests with one compile-time Supabase-config test skipped; `git diff --check` passed.
 - **Known limitations:** Migration 004 remains unapplied. Database RPC/RLS behavior was covered by fake-gateway and source review only; no live Supabase call or PostgreSQL execution occurred. Workout history, analytics, and offline persistence remain out of scope.
+
+## Phase 6 Prompt 2 — Daily step recording and goals
+
+- **Date:** 2026-12-08
+- **Changes:** Added a Home entry to a repository-backed Daily Steps screen, manual create/edit for today and historical dates, optional goal create/update, explicit refresh, safe validation/loading/save/retry states, and deterministic goal progress. Existing updates now send the loaded `updated_at` through owner-scoped repository and gateway filters to prevent stale-form overwrites. The five-tab shell remains unchanged; history is a placeholder route.
+- **Files created/modified:** See `docs/reports/PHASE_6_PROMPT_02_STEP_RECORDING_AND_GOALS.md`.
+- **Verification:** `flutter pub get` completed; focused Daily Steps suite passed 41 tests; full suite passed 290 tests with one environment-dependent compile-time config test skipped; `dart format lib test` formatted 136 files with no changes; `flutter analyze` reported no issues; `git diff --check` passed.
+- **Known limitations:** Migration 007 remains source only. No live Supabase request, migration execution, automatic sensor tracking, or history browser was performed/implemented.

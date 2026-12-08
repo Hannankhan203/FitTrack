@@ -90,11 +90,18 @@ class FakeDailyStepsGateway implements DailyStepsGateway {
   Future<DailyStepsDataRow?> updateRecord(
     String ownerId,
     String id,
-    DailyStepsDataRow values,
-  ) async {
+    DailyStepsDataRow values, {
+    DateTime? expectedUpdatedAt,
+  }) async {
     _before(ownerId);
     final current = records[id];
     if (current == null || current['owner_user_id'] != ownerId) {
+      _after();
+      return null;
+    }
+    if (expectedUpdatedAt != null &&
+        DateTime.parse(current['updated_at'] as String).toUtc() !=
+            expectedUpdatedAt.toUtc()) {
       _after();
       return null;
     }

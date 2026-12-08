@@ -35,7 +35,7 @@ lib/
     steps/
       data/                     Owner-scoped Supabase gateway and repository
       domain/                   Date-only step records, source and daily goal
-      presentation/             Optional repository scope; UI follows later
+      presentation/             Daily steps, recording, goal and history placeholder routes
   shared/widgets/              Reusable app-level UI components
 config/                         Placeholder and ignored local define files
 ```
@@ -223,6 +223,22 @@ Migration `202612080007_daily_steps.sql` follows source migration 006 and
 defines owner/date uniqueness and ordering index, typed source/count checks,
 one goal per auth user, timestamp triggers, grants, and owner-only RLS. It is
 source only and has not been deployed.
+
+`DailyStepsPage` is pushed from a Home action, leaving the five tab destinations
+untouched. It loads today's record and goal through the injected repository,
+distinguishes a missing row from an explicitly recorded zero, and supports
+refresh, manual recording, and goal management. `DailyStepsRecordFormPage`
+uses the local current date by default, allows past dates only, and calls the
+date-keyed repository save. Existing edits carry the loaded row ID and
+`updated_at`; the gateway applies both owner/ID and timestamp filters to prevent
+overwriting a record changed after the form opened. A conflict or deleted row
+keeps the draft available for an explicit reload. `StepGoalFormPage` creates or
+updates the optional positive integer goal without suggesting a default.
+`StepGoalProgress` is a pure calculation: missing count/goal stays unavailable,
+remaining steps bottom at zero, and only the visual indicator clamps to 100%.
+The history action has a placeholder route; browsing history and automatic
+sensors are deferred. Repositories remain the only persistence boundary and
+presentation does not receive owner IDs or Supabase types.
 
 ## Startup flow
 

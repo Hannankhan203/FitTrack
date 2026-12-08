@@ -132,28 +132,49 @@ class SupabaseDailyStepsRepository implements DailyStepsRepository {
   @override
   Future<DailyStepsResult<DailyStepRecord>> update(
     String id,
-    DailyStepRecordDraft draft,
-  ) async {
+    DailyStepRecordDraft draft, {
+    DateTime? expectedUpdatedAt,
+  }) async {
     final ownerId = _userId;
     if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
-    return _updateForOwner(ownerId, id, draft);
+    return _updateForOwner(
+      ownerId,
+      id,
+      draft,
+      expectedUpdatedAt: expectedUpdatedAt,
+    );
   }
 
   Future<DailyStepsResult<DailyStepRecord>> _updateForOwner(
     String ownerId,
     String id,
-    DailyStepRecordDraft draft,
-  ) async {
+    DailyStepRecordDraft draft, {
+    DateTime? expectedUpdatedAt,
+  }) async {
     if (!_isUuid(id)) return _failure(DailyStepsFailureKind.invalidData);
     final result = await _capture(
       ownerId,
-      () => _gateway.updateRecord(ownerId, id, draft.toDatabaseJson()),
+      () => _gateway.updateRecord(
+        ownerId,
+        id,
+        draft.toDatabaseJson(),
+        expectedUpdatedAt: expectedUpdatedAt,
+      ),
     );
     if (result case DailyStepsFailure<DailyStepsDataRow?>(:final kind)) {
       return _failure(kind);
     }
     final row = (result as DailyStepsSuccess<DailyStepsDataRow?>).value;
-    if (row == null) return _failure(DailyStepsFailureKind.notFound);
+    if (row == null) {
+      if (expectedUpdatedAt != null) {
+        final latest = await _getForDate(ownerId, draft.calendarDate);
+        if (latest case DailyStepsSuccess<DailyStepRecord?>(:final value)
+            when value?.id == id) {
+          return _failure(DailyStepsFailureKind.conflict);
+        }
+      }
+      return _failure(DailyStepsFailureKind.notFound);
+    }
     try {
       final record = _decode(row, ownerId);
       if (record.id != id || record.calendarDate != draft.calendarDate) {
@@ -169,6 +190,7 @@ class SupabaseDailyStepsRepository implements DailyStepsRepository {
   Future<DailyStepsResult<DailyStepRecord>> saveForDate(
     DailyStepRecordDraft draft, {
     String? updateRecordId,
+    DateTime? expectedUpdatedAt,
   }) async {
     final ownerId = _userId;
     if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
@@ -189,7 +211,16 @@ class SupabaseDailyStepsRepository implements DailyStepsRepository {
     if (updateRecordId != record.id) {
       return _failure(DailyStepsFailureKind.conflict);
     }
-    return _updateForOwner(ownerId, record.id, draft);
+    if (expectedUpdatedAt != null &&
+        !record.updatedAt.isAtSameMomentAs(expectedUpdatedAt.toUtc())) {
+      return _failure(DailyStepsFailureKind.conflict);
+    }
+    return _updateForOwner(
+      ownerId,
+      record.id,
+      draft,
+      expectedUpdatedAt: expectedUpdatedAt,
+    );
   }
 
   @override

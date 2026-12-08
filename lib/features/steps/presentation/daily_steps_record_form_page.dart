@@ -1,0 +1,301 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/constants/app_spacing.dart';
+import '../domain/daily_step_record.dart';
+import '../domain/daily_steps_repository.dart';
+import '../domain/daily_steps_values.dart';
+
+class DailyStepsRecordFormPage extends StatefulWidget {
+  const DailyStepsRecordFormPage({
+    required this.repository,
+    required this.initialDate,
+    super.key,
+  });
+
+  final DailyStepsRepository repository;
+  final DateTime initialDate;
+
+  @override
+  State<DailyStepsRecordFormPage> createState() =>
+      _DailyStepsRecordFormPageState();
+}
+
+class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _countController = TextEditingController();
+  late DateTime _selectedDate;
+  String? _recordId;
+  DateTime? _recordUpdatedAt;
+  String? _error;
+  bool _loading = true;
+  bool _saving = false;
+  bool _dirty = false;
+  bool _loadFailed = false;
+  int _loadRequest = 0;
+
+  DateTime get _today {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDate = _localDate(widget.initialDate);
+    _loadSelectedDate();
+  }
+
+  DateTime _localDate(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
+
+  Future<void> _loadSelectedDate() async {
+    final request = ++_loadRequest;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final result = await widget.repository.getForDate(_selectedDate);
+    if (!mounted || request != _loadRequest) return;
+    switch (result) {
+      case DailyStepsSuccess<DailyStepRecord?>(:final value):
+        _recordId = value?.id;
+        _recordUpdatedAt = value?.updatedAt;
+        _countController.text = value?.stepCount.toString() ?? '';
+        setState(() {
+          _loading = false;
+          _error = null;
+          _dirty = false;
+          _loadFailed = false;
+        });
+      case DailyStepsFailure<DailyStepRecord?>(:final kind):
+        setState(() {
+          _loading = false;
+          _error = _failureMessage(kind);
+          _loadFailed = true;
+        });
+    }
+  }
+
+  Future<void> _selectDate() async {
+    if (_saving || _loading) return;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(1900),
+      lastDate: _today,
+      helpText: 'Select step record date',
+    );
+    if (picked == null || !mounted) return;
+    final next = _localDate(picked);
+    if (next == _selectedDate) return;
+    if (_dirty) {
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Change record date?'),
+          content: const Text(
+            'Changing the date reloads the saved count for that day and discards your current edits.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep editing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Change date'),
+            ),
+          ],
+        ),
+      );
+      if (discard != true || !mounted) return;
+    }
+    setState(() {
+      _selectedDate = next;
+      _recordId = null;
+      _recordUpdatedAt = null;
+      _dirty = false;
+      _loadFailed = false;
+    });
+    await _loadSelectedDate();
+  }
+
+  String? _validateCount(String? raw) {
+    final input = raw?.trim() ?? '';
+    if (input.startsWith('-') && int.tryParse(input) != null) {
+      return 'Step count cannot be negative.';
+    }
+    final value = RegExp(r'^\d+$').hasMatch(input) ? int.tryParse(input) : null;
+    if (value == null) return 'Enter a whole-number step count.';
+    if (value < 0) return 'Step count cannot be negative.';
+    if (value > maxStepCount) return 'Step count is above the supported limit.';
+    return null;
+  }
+
+  Future<void> _save() async {
+    if (_saving ||
+        _loading ||
+        _loadFailed ||
+        !_formKey.currentState!.validate()) {
+      return;
+    }
+    final count = int.parse(_countController.text.trim());
+    late final DailyStepRecordDraft draft;
+    try {
+      draft = DailyStepRecordDraft(
+        calendarDate: _selectedDate,
+        stepCount: count,
+        source: StepRecordingSource.manual,
+      );
+    } on DailyStepsValidationException catch (error) {
+      setState(
+        () => _error = error.field == 'record_date'
+            ? 'Future dates cannot be recorded.'
+            : 'Check the entered step count.',
+      );
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final result = await widget.repository.saveForDate(
+      draft,
+      updateRecordId: _recordId,
+      expectedUpdatedAt: _recordUpdatedAt,
+    );
+    if (!mounted) return;
+    switch (result) {
+      case DailyStepsSuccess<DailyStepRecord>():
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _recordId == null ? 'Step count saved.' : 'Step count updated.',
+            ),
+          ),
+        );
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop(true);
+        } else {
+          setState(() => _saving = false);
+        }
+      case DailyStepsFailure<DailyStepRecord>(:final kind):
+        setState(() {
+          _saving = false;
+          _error = _failureMessage(kind);
+        });
+    }
+  }
+
+  String _failureMessage(DailyStepsFailureKind kind) => switch (kind) {
+    DailyStepsFailureKind.unauthenticated =>
+      'Sign in again before saving steps.',
+    DailyStepsFailureKind.permissionDenied ||
+    DailyStepsFailureKind.ownershipMismatch =>
+      'Your account changed. Reopen this form to continue.',
+    DailyStepsFailureKind.notFound =>
+      'The saved record changed or was removed. Reload the date and try again.',
+    DailyStepsFailureKind.invalidData =>
+      'Check the date and whole-number step count.',
+    DailyStepsFailureKind.conflict => 'A record for this date changed elsewhere. Reload the date before updating it.',
+    DailyStepsFailureKind.unavailable || DailyStepsFailureKind.unexpected => 'Steps could not be saved right now. Your entry is still here; retry when ready.',
+  };
+
+  @override
+  void dispose() {
+    _countController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(_recordId == null ? 'Record steps' : 'Update steps'),
+    ),
+    body: SafeArea(
+      child: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            if (_loading)
+              const LinearProgressIndicator(key: Key('step_record_loading')),
+            OutlinedButton.icon(
+              key: const Key('step_record_date'),
+              onPressed: _saving || _loading ? null : _selectDate,
+              icon: const Icon(Icons.calendar_today_outlined),
+              label: Text(
+                'Date · ${MaterialLocalizations.of(context).formatMediumDate(_selectedDate)}',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              key: const Key('step_count_field'),
+              controller: _countController,
+              enabled: !_saving && !_loading,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: false,
+                signed: false,
+              ),
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(
+                labelText: 'Step count',
+                hintText: 'Enter today’s recorded steps',
+                helperText: 'Use a whole number. Zero is allowed.',
+                border: OutlineInputBorder(),
+              ),
+              validator: _validateCount,
+              onChanged: (_) => setState(() => _dirty = true),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<StepRecordingSource>(
+              key: const Key('step_record_source'),
+              initialValue: StepRecordingSource.manual,
+              decoration: const InputDecoration(
+                labelText: 'Recording source',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: StepRecordingSource.manual,
+                  child: Text('Manual'),
+                ),
+              ],
+              onChanged: _saving || _loading ? null : (_) {},
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                _error!,
+                key: const Key('step_record_error'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              if (_error!.contains('Reload the date'))
+                TextButton(
+                  onPressed: _loadSelectedDate,
+                  child: const Text('Reload date'),
+                ),
+              if (_loadFailed)
+                TextButton(
+                  onPressed: _loadSelectedDate,
+                  child: const Text('Retry loading'),
+                ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            FilledButton.icon(
+              key: const Key('save_step_record'),
+              onPressed: _saving || _loading || _loadFailed ? null : _save,
+              icon: _saving
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.save_outlined),
+              label: Text(_saving ? 'Saving…' : 'Save steps'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../steps/presentation/daily_steps_page.dart';
+import '../../steps/presentation/daily_steps_repository_scope.dart';
 
 /// Minimal branded home screen for the FitTrack application shell.
 class HomePage extends StatelessWidget {
@@ -62,6 +64,41 @@ class HomePage extends StatelessWidget {
                         title: 'Your foundation is ready',
                         subtitle: 'A calm, flexible space to build healthy habits at your own pace.',
                       ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.directions_walk, color: colors.primary),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: SectionHeader(
+                            title: 'Daily Steps',
+                            subtitle: 'Record today’s steps and manage your daily goal.',
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    FilledButton.icon(
+                      key: const Key('home_open_daily_steps'),
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => DailyStepsPage(
+                            repository: DailyStepsRepositoryScope.maybeOf(
+                              context,
+                            ),
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.arrow_forward),
+                      label: const Text('Open Daily Steps'),
                     ),
                   ],
                 ),

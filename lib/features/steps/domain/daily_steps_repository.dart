@@ -16,8 +16,9 @@ abstract interface class DailyStepsRepository {
   Future<DailyStepsResult<DailyStepRecord>> create(DailyStepRecordDraft draft);
   Future<DailyStepsResult<DailyStepRecord>> update(
     String id,
-    DailyStepRecordDraft draft,
-  );
+    DailyStepRecordDraft draft, {
+    DateTime? expectedUpdatedAt,
+  });
 
   /// Creates when the date is empty. If a row exists, [updateRecordId] must
   /// match it; omitted/mismatched identity returns conflict without replacing
@@ -25,6 +26,7 @@ abstract interface class DailyStepsRepository {
   Future<DailyStepsResult<DailyStepRecord>> saveForDate(
     DailyStepRecordDraft draft, {
     String? updateRecordId,
+    DateTime? expectedUpdatedAt,
   });
 
   Future<DailyStepsResult<void>> delete(String id);

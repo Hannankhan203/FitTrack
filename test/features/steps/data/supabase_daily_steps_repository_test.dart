@@ -108,6 +108,29 @@ void main() {
     expect(created.value.id, isNotEmpty);
   });
 
+  test('saveForDate rejects an edit opened before the record was changed elsewhere', () async {
+    final saved = (await repository.saveForDate(
+      _draft(1, 100),
+    )) as DailyStepsSuccess<DailyStepRecord>;
+    gateway.records[saved.value.id]!['updated_at'] = stepsTestNow
+        .add(const Duration(minutes: 1))
+        .toIso8601String();
+
+    final stale = await repository.saveForDate(
+      _draft(1, 200),
+      updateRecordId: saved.value.id,
+      expectedUpdatedAt: saved.value.updatedAt,
+    );
+
+    expect((stale as DailyStepsFailure).kind, DailyStepsFailureKind.conflict);
+    expect(
+      (await repository.getForDate(
+        _day(1),
+      ) as DailyStepsSuccess<DailyStepRecord?>).value!.stepCount,
+      100,
+    );
+  });
+
   test(
     'bounded inclusive range is newest first and cursor is exclusive',
     () async {

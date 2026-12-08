@@ -1,0 +1,153 @@
+import 'dart:async';
+
+import 'package:fittrack/features/steps/domain/daily_step_record.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
+import 'package:fittrack/features/steps/domain/step_goal.dart';
+
+const fakeStepsOwner = '123e4567-e89b-42d3-a456-426614174099';
+
+class FakeDailyStepsRepository implements DailyStepsRepository {
+  FakeDailyStepsRepository({DateTime? now}) : now = now ?? DateTime.now();
+
+  final DateTime now;
+  final records = <String, DailyStepRecord>{};
+  StepGoal? goal;
+  DailyStepsFailureKind? recordReadFailure;
+  DailyStepsFailureKind? goalReadFailure;
+  DailyStepsFailureKind? saveRecordFailure;
+  DailyStepsFailureKind? saveGoalFailure;
+  Completer<void>? recordSaveGate;
+  Completer<void>? goalSaveGate;
+  int getForDateCalls = 0;
+  int getGoalCalls = 0;
+  int saveForDateCalls = 0;
+  int saveGoalCalls = 0;
+  String? lastUpdatedId;
+  DailyStepRecordDraft? lastRecordDraft;
+  final requestedDates = <DateTime>[];
+
+  String _key(DateTime date) => formatStepsDate(date);
+
+  DailyStepRecord _record(String id, DailyStepRecordDraft draft) =>
+      DailyStepRecord(
+        id: id,
+        ownerUserId: fakeStepsOwner,
+        calendarDate: draft.calendarDate,
+        stepCount: draft.stepCount,
+        source: draft.source,
+        createdAt: records[id]?.createdAt ?? DateTime.utc(2026, 1, 1),
+        updatedAt: DateTime.now().toUtc(),
+      );
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord?>> getForDate(
+    DateTime calendarDate,
+  ) async {
+    getForDateCalls++;
+    requestedDates.add(calendarDate);
+    if (recordReadFailure case final kind?) return DailyStepsFailure(kind);
+    final dateKey = _key(calendarDate);
+    return DailyStepsSuccess(records[dateKey]);
+  }
+
+  @override
+  Future<DailyStepsResult<List<DailyStepRecord>>> list({
+    required DateTime from,
+    required DateTime through,
+    DateTime? beforeDate,
+    int limit = 30,
+  }) async {
+    final result =
+        records.values
+            .where(
+              (record) =>
+                  !record.calendarDate.isBefore(from) &&
+                  !record.calendarDate.isAfter(through) &&
+                  (beforeDate == null ||
+                      record.calendarDate.isBefore(beforeDate)),
+            )
+            .toList()
+          ..sort((a, b) => b.calendarDate.compareTo(a.calendarDate));
+    return DailyStepsSuccess(List.unmodifiable(result.take(limit)));
+  }
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord>> create(
+    DailyStepRecordDraft draft,
+  ) => saveForDate(draft);
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord>> update(
+    String id,
+    DailyStepRecordDraft draft, {
+    DateTime? expectedUpdatedAt,
+  }) => saveForDate(
+    draft,
+    updateRecordId: id,
+    expectedUpdatedAt: expectedUpdatedAt,
+  );
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord>> saveForDate(
+    DailyStepRecordDraft draft, {
+    String? updateRecordId,
+    DateTime? expectedUpdatedAt,
+  }) async {
+    saveForDateCalls++;
+    lastUpdatedId = updateRecordId;
+    lastRecordDraft = draft;
+    await recordSaveGate?.future;
+    if (saveRecordFailure case final kind?) return DailyStepsFailure(kind);
+    final key = _key(draft.calendarDate);
+    final existing = records[key];
+    if (existing == null && updateRecordId != null) {
+      return const DailyStepsFailure(DailyStepsFailureKind.notFound);
+    }
+    if (existing != null && existing.id != updateRecordId) {
+      return const DailyStepsFailure(DailyStepsFailureKind.conflict);
+    }
+    if (existing != null &&
+        expectedUpdatedAt != null &&
+        !existing.updatedAt.isAtSameMomentAs(expectedUpdatedAt.toUtc())) {
+      return const DailyStepsFailure(DailyStepsFailureKind.conflict);
+    }
+    final id = existing?.id ?? '123e4567-e89b-42d3-a456-426614174001';
+    final record = _record(id, draft);
+    records[key] = record;
+    return DailyStepsSuccess(record);
+  }
+
+  @override
+  Future<DailyStepsResult<void>> delete(String id) async {
+    final entry = records.entries
+        .where((entry) => entry.value.id == id)
+        .firstOrNull;
+    if (entry == null) {
+      return const DailyStepsFailure(DailyStepsFailureKind.notFound);
+    }
+    records.remove(entry.key);
+    return const DailyStepsSuccess(null);
+  }
+
+  @override
+  Future<DailyStepsResult<StepGoal?>> getGoal() async {
+    getGoalCalls++;
+    if (goalReadFailure case final kind?) return DailyStepsFailure(kind);
+    return DailyStepsSuccess(goal);
+  }
+
+  @override
+  Future<DailyStepsResult<StepGoal>> saveGoal(StepGoalDraft draft) async {
+    saveGoalCalls++;
+    await goalSaveGate?.future;
+    if (saveGoalFailure case final kind?) return DailyStepsFailure(kind);
+    goal = StepGoal(
+      userId: fakeStepsOwner,
+      dailyTarget: draft.dailyTarget,
+      createdAt: goal?.createdAt ?? DateTime.utc(2026, 1, 1),
+      updatedAt: DateTime.now().toUtc(),
+    );
+    return DailyStepsSuccess(goal!);
+  }
+}
