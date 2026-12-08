@@ -53,8 +53,14 @@ Exercise references distinguish bundled stable-slug built-ins from UUID
 custom exercises owned by the active user. Migration
 `202612080004_workout_foundation.sql` follows profile and exercise migrations,
 relies on the profile migration's updated-at trigger function, and defines
-atomic template creation/child replacement functions using `auth.uid()`. It
-is source only and has not been applied.
+atomic template creation/child replacement functions using `auth.uid()`. The
+template editor uses the same owner-scoped repository for create/edit/delete;
+duplication creates a new template through the create operation so IDs and
+ownership come from persistence/session context. Template list summaries are
+presentation-only and derive exercise names/configuration from repository
+records and the exercise repository. Missing custom exercise references stay
+visible as unavailable and prevent a destructive re-save. Migration 004 is
+source only and has not been applied.
 
 ## Startup flow
 

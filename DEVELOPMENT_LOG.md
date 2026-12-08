@@ -175,3 +175,11 @@
 - **Files created/modified:** See `docs/reports/PHASE_2_PROMPT_01_PROFILE_ARCHITECTURE.md` for the complete inventory and schema decisions.
 - **Verification:** `flutter pub get` completed; `dart format lib test` completed; `flutter analyze` reported no issues; `flutter test --concurrency=1` passed 79 tests (one compile-time config test skipped).
 - **Known limitations:** The migration was not run, as required. No profile UI, target-calculation formulas, live database access, or live RLS verification were added.
+
+## Phase 4 Prompt 3 — Advanced workout creation and template management
+
+- **Date:** 2026-12-08
+- **Changes:** Added template duplication through the existing create repository operation, editable “Copy of …” names, complete ordered list summaries with planned-set totals and configured targets, and explicit empty-template labels. Existing descriptions, exercise configuration, and ordering copy to the new draft. Missing custom references remain visible and block saving so duplication cannot silently discard unavailable entries. Existing edit/delete confirmation behavior and five-tab navigation remain intact. No extra category/group schema was introduced.
+- **Files created/modified:** See `docs/reports/PHASE_4_PROMPT_03_ADVANCED_TEMPLATE_MANAGEMENT.md`.
+- **Verification:** `flutter pub get` completed; focused workout template tests passed (11); `dart format` completed; `flutter analyze` reported no issues; full suite passed 167 tests with one compile-time configuration test skipped; `git diff --check` passed.
+- **Known limitations:** Migration 004 remains source only and was not applied. No live Supabase request, account operation, workout logging/history, or analytics was performed.

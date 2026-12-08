@@ -18,6 +18,7 @@ class _TemplateRepository implements WorkoutTemplateRepository {
   List<WorkoutTemplate> values = [];
   bool failList = false;
   WorkoutFailureKind? failSave;
+  int createCount = 100;
 
   WorkoutTemplate _map(
     WorkoutTemplateDraft draft,
@@ -32,7 +33,7 @@ class _TemplateRepository implements WorkoutTemplateRepository {
       exercises: [
         for (var i = 0; i < draft.exercises.length; i++)
           WorkoutTemplateExercise(
-            id: '123e4567-e89b-42d3-a456-426614174${(200 + i)}',
+            id: '123e4567-e89b-42d3-a456-42661417${id.substring(id.length - 3)}${i + 1}',
             templateId: id,
             exercise: draft.exercises[i].exercise,
             order: draft.exercises[i].order,
@@ -61,7 +62,9 @@ class _TemplateRepository implements WorkoutTemplateRepository {
     WorkoutTemplateDraft draft,
   ) async {
     if (failSave case final kind?) return WorkoutFailure(kind);
-    final value = _map(draft, templateKey);
+    final id =
+        '123e4567-e89b-42d3-a456-426614174${(createCount++).toString().padLeft(3, '0')}';
+    final value = _map(draft, id);
     values = [...values, value];
     return WorkoutSuccess(value);
   }
@@ -258,6 +261,139 @@ void main() {
     },
   );
 
+  testWidgets('duplicates template content with new owner-scoped identity', (
+    tester,
+  ) async {
+    final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
+    final original = WorkoutTemplate(
+      id: templateKey,
+      ownerId: ownerId,
+      name: 'Strength plan',
+      description: 'Three day rotation',
+      createdAt: created,
+      updatedAt: created,
+      exercises: [
+        WorkoutTemplateExercise(
+          id: exerciseKey,
+          templateId: templateKey,
+          exercise: WorkoutExerciseReference(
+            exerciseId: catalog[0].id,
+            isCustom: false,
+          ),
+          order: 1,
+          plannedSets: 4,
+          targetRepetitions: 6,
+          targetWeightKg: 42.5,
+          notes: 'Controlled tempo',
+        ),
+        WorkoutTemplateExercise(
+          id: '123e4567-e89b-42d3-a456-426614174012',
+          templateId: templateKey,
+          exercise: WorkoutExerciseReference(
+            exerciseId: catalog[1].id,
+            isCustom: false,
+          ),
+          order: 2,
+          plannedSets: 2,
+          targetRepetitions: 12,
+        ),
+      ],
+    );
+    final repository = _TemplateRepository()..values = [original];
+    await _pump(tester, repository);
+    await _openTemplates(tester);
+    expect(find.textContaining('2 exercises · 6 planned sets'), findsOneWidget);
+    expect(find.textContaining('1. ${catalog[0].name}'), findsOneWidget);
+    expect(find.textContaining('2. ${catalog[1].name}'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Template actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duplicate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Duplicate template'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.widgetWithText(TextField, 'Template name'))
+          .controller
+          ?.text,
+      'Copy of Strength plan',
+    );
+    expect(find.text('Controlled tempo'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Template name'),
+      'Strength plan v2',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Duplicate template'), findsOneWidget);
+    repository.failSave = WorkoutFailureKind.unavailable;
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1200));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('save_workout_template')));
+    await tester.tap(find.byKey(const Key('save_workout_template')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Your edits are still here'), findsOneWidget);
+    expect(repository.values, hasLength(1));
+    await tester.drag(find.byType(ListView).last, const Offset(0, 1200));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.widgetWithText(TextField, 'Template name'))
+          .controller
+          ?.text,
+      'Strength plan v2',
+    );
+
+    repository.failSave = null;
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1200));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save_workout_template')));
+    await tester.pumpAndSettle();
+    expect(repository.values, hasLength(2));
+    final copy = repository.values.last;
+    expect(copy.id, isNot(original.id));
+    expect(copy.ownerId, ownerId);
+    expect(copy.name, 'Strength plan v2');
+    expect(copy.description, original.description);
+    expect(copy.exercises, hasLength(2));
+    for (var index = 0; index < copy.exercises.length; index++) {
+      final oldEntry = original.exercises[index];
+      final newEntry = copy.exercises[index];
+      expect(newEntry.id, isNot(oldEntry.id));
+      expect(newEntry.templateId, copy.id);
+      expect(newEntry.exercise.exerciseId, oldEntry.exercise.exerciseId);
+      expect(newEntry.exercise.isCustom, oldEntry.exercise.isCustom);
+      expect(newEntry.exercise.ownerUserId, oldEntry.exercise.ownerUserId);
+      expect(newEntry.order, oldEntry.order);
+      expect(newEntry.plannedSets, oldEntry.plannedSets);
+      expect(newEntry.targetRepetitions, oldEntry.targetRepetitions);
+      expect(newEntry.targetWeightKg, oldEntry.targetWeightKg);
+      expect(newEntry.notes, oldEntry.notes);
+    }
+  });
+
+  testWidgets('allows creating an explicitly empty template', (tester) async {
+    final repository = _TemplateRepository();
+    await _pump(tester, repository);
+    await _openTemplates(tester);
+    await tester.tap(find.byKey(const Key('create_workout_template')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Template name'),
+      'Plan for later',
+    );
+    expect(
+      find.text('Add exercises from your library to build this template.'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.byKey(const Key('save_workout_template')));
+    await tester.tap(find.byKey(const Key('save_workout_template')));
+    await tester.pumpAndSettle();
+    expect(repository.values.single.name, 'Plan for later');
+    expect(repository.values.single.exercises, isEmpty);
+    expect(find.text('Empty template'), findsOneWidget);
+  });
+
   testWidgets('up and down actions persist exercise order', (tester) async {
     final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
     final first = catalog[0];
@@ -386,6 +522,50 @@ void main() {
       expect(repository.values.single.exercises, hasLength(1));
     },
   );
+
+  testWidgets('duplicate preserves unavailable custom refs and cannot save', (
+    tester,
+  ) async {
+    final repository = _TemplateRepository()
+      ..values = [
+        WorkoutTemplate(
+          id: templateKey,
+          ownerId: ownerId,
+          name: 'Custom plan',
+          createdAt: created,
+          updatedAt: created,
+          exercises: [
+            WorkoutTemplateExercise(
+              id: exerciseKey,
+              templateId: templateKey,
+              exercise: WorkoutExerciseReference(
+                exerciseId: '123e4567-e89b-42d3-a456-426614174099',
+                isCustom: true,
+                ownerUserId: ownerId,
+              ),
+              order: 1,
+              plannedSets: 3,
+            ),
+          ],
+        ),
+      ];
+    await _pump(tester, repository);
+    await _openTemplates(tester);
+    expect(find.textContaining('Unavailable custom exercise'), findsOneWidget);
+    await tester.tap(find.byTooltip('Template actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duplicate'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('no longer available'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('save_workout_template')))
+          .onPressed,
+      isNull,
+    );
+    expect(repository.values, hasLength(1));
+    expect(repository.values.single.exercises, hasLength(1));
+  });
 }
 
 void _noop() {}

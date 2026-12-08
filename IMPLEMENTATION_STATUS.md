@@ -53,8 +53,10 @@
 
 ## Modules
 
-- **Implemented:** Foundation home, profile data architecture, workout domain models/repository contracts, owner-scoped template persistence and management UI, workout migration source, and empty-state destination shell.
+- **Implemented:** Foundation home, profile data architecture, workout domain models/repository contracts, owner-scoped template persistence and management UI (create, edit, duplicate, organize exercise order, and confirmed delete), workout migration source, and empty-state destination shell.
+- Template cards show ordered exercise names, exercise count, planned-set total, and saved targets. Empty reusable templates are supported and explicitly labeled. Duplication creates a fresh template through the authenticated repository while retaining metadata and exercise configuration; missing custom references are surfaced and block save rather than being dropped.
 - **Pending:** Active workout logging, workout history/analytics, goal progress calculations/history, and nutrition/progress tracking. The workout migration has not been applied. Each requires its approved scope.
+- **Phase 4 Prompt 3 verification:** See `docs/reports/PHASE_4_PROMPT_03_ADVANCED_TEMPLATE_MANAGEMENT.md`. This work made no live Supabase calls and did not apply migrations.
 
 ## Known issues and limitations
 

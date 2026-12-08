@@ -20,6 +20,7 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
   WorkoutTemplateRepository? _repository;
   ExerciseRepository? _exercises;
   List<WorkoutTemplate> _templates = const [];
+  Map<String, String> _exerciseNames = const {};
   bool _loading = true;
   String? _error;
   bool _started = false;
@@ -51,8 +52,28 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
     if (!mounted) return;
     switch (result) {
       case WorkoutSuccess<List<WorkoutTemplate>>(:final value):
+        final names = {
+          for (final exercise in _exercises!.getAllBuiltInExercises())
+            '${exercise.source.name}:${exercise.id}': exercise.name,
+        };
+        if (value.any(
+          (template) =>
+              template.exercises.any((item) => item.exercise.isCustom),
+        )) {
+          final custom = await _exercises!.getCustomExercises();
+          if (!mounted) return;
+          if (custom case ExerciseRepositorySuccess<List<Exercise>>(
+            :final value,
+          )) {
+            names.addAll({
+              for (final exercise in value)
+                '${exercise.source.name}:${exercise.id}': exercise.name,
+            });
+          }
+        }
         setState(() {
           _templates = value;
+          _exerciseNames = names;
           _loading = false;
         });
       case WorkoutFailure<List<WorkoutTemplate>>(:final kind):
@@ -63,7 +84,10 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
     }
   }
 
-  Future<void> _edit([WorkoutTemplate? existing]) async {
+  Future<void> _edit({
+    WorkoutTemplate? existing,
+    bool duplicate = false,
+  }) async {
     final repository = _repository;
     final exercises = _exercises;
     if (repository == null || exercises == null) return;
@@ -73,10 +97,29 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
           repository: repository,
           exerciseRepository: exercises,
           template: existing,
+          duplicate: duplicate,
         ),
       ),
     );
     if (changed == true && mounted) await _load();
+  }
+
+  Future<void> _duplicate(WorkoutTemplate template) =>
+      _edit(existing: template, duplicate: true);
+
+  String _summary(WorkoutTemplate template) {
+    if (template.exercises.isEmpty) return 'Empty template';
+    final plannedSets = template.exercises.fold<int>(
+      0,
+      (total, item) => total + item.plannedSets,
+    );
+    final lines = <String>[
+      '${template.exercises.length} ${template.exercises.length == 1 ? 'exercise' : 'exercises'} · $plannedSets planned ${plannedSets == 1 ? 'set' : 'sets'}',
+      if (template.description != null) template.description!,
+      for (final item in template.exercises)
+        '${item.order}. ${_exerciseNames['${item.exercise.isCustom ? 'custom' : 'builtIn'}:${item.exercise.exerciseId}'] ?? (item.exercise.isCustom ? 'Unavailable custom exercise' : item.exercise.exerciseId)} · ${item.plannedSets} ${item.plannedSets == 1 ? 'set' : 'sets'}${item.targetRepetitions == null ? '' : ' × ${item.targetRepetitions} reps'}${item.targetWeightKg == null ? '' : ' · ${item.targetWeightKg} kg'}',
+    ];
+    return lines.join('\n');
   }
 
   Future<void> _delete(WorkoutTemplate template) async {
@@ -218,30 +261,82 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
               separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
               itemBuilder: (context, index) {
                 final template = _templates[index];
+                final summary = _summary(template).split('\n');
                 return Card(
-                  child: ListTile(
-                    key: Key('workout_template_${template.id}'),
-                    leading: const CircleAvatar(
-                      child: Icon(Icons.fitness_center_outlined),
-                    ),
-                    title: Text(template.name),
-                    subtitle: Text(
-                      '${template.exercises.length} ${template.exercises.length == 1 ? 'exercise' : 'exercises'}${template.description == null ? '' : '\n${template.description}'}',
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    isThreeLine: template.description != null,
-                    trailing: PopupMenuButton<String>(
-                      tooltip: 'Template actions',
-                      onSelected: (action) => action == 'edit'
-                          ? _edit(template)
-                          : _delete(template),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'edit', child: Text('Edit')),
-                        PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  key: Key('workout_template_${template.id}'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const CircleAvatar(
+                              child: Icon(Icons.fitness_center_outlined),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: InkWell(
+                                onTap: () => _edit(existing: template),
+                                child: Text(
+                                  template.name,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                              ),
+                            ),
+                            PopupMenuButton<String>(
+                              tooltip: 'Template actions',
+                              onSelected: (action) {
+                                switch (action) {
+                                  case 'edit':
+                                    _edit(existing: template);
+                                  case 'duplicate':
+                                    _duplicate(template);
+                                  case 'delete':
+                                    _delete(template);
+                                }
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'edit',
+                                  child: Text('Edit'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'duplicate',
+                                  child: Text('Duplicate'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  child: Text('Delete'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        for (var line = 0; line < summary.length; line++)
+                          Padding(
+                            padding: EdgeInsets.only(
+                              left: line > 1 ? AppSpacing.lg : 0,
+                              top: line == 0 ? AppSpacing.xs : 2,
+                            ),
+                            child: Text(
+                              summary[line],
+                              style: line == 0
+                                  ? theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    )
+                                  : theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () => _edit(existing: template),
+                            child: const Text('Edit template'),
+                          ),
+                        ),
                       ],
                     ),
-                    onTap: () => _edit(template),
                   ),
                 );
               },
@@ -257,11 +352,13 @@ class WorkoutTemplateEditorPage extends StatefulWidget {
     required this.repository,
     required this.exerciseRepository,
     this.template,
+    this.duplicate = false,
     super.key,
   });
   final WorkoutTemplateRepository repository;
   final ExerciseRepository exerciseRepository;
   final WorkoutTemplate? template;
+  final bool duplicate;
 
   @override
   State<WorkoutTemplateEditorPage> createState() =>
@@ -270,7 +367,9 @@ class WorkoutTemplateEditorPage extends StatefulWidget {
 
 class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
   late final TextEditingController _name = TextEditingController(
-    text: widget.template?.name ?? '',
+    text: widget.duplicate
+        ? 'Copy of ${widget.template?.name ?? ''}'
+        : widget.template?.name ?? '',
   );
   late final TextEditingController _description = TextEditingController(
     text: widget.template?.description ?? '',
@@ -393,7 +492,7 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
         _formError = null;
       });
       final existing = widget.template;
-      final result = existing == null
+      final result = existing == null || widget.duplicate
           ? await widget.repository.createTemplate(draft)
           : await widget.repository.updateTemplate(existing.id, draft);
       if (!mounted) return;
@@ -423,7 +522,11 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        widget.template == null ? 'Create template' : 'Edit template',
+        widget.duplicate
+            ? 'Duplicate template'
+            : widget.template == null
+            ? 'Create template'
+            : 'Edit template',
       ),
     ),
     body: SafeArea(
