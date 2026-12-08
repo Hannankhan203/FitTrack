@@ -287,3 +287,11 @@
 - **Files created/modified:** See `docs/reports/PHASE_7_PROMPT_01_FOOD_DATABASE_AND_PAKISTANI_CATALOG.md`.
 - **Verification:** Focused nutrition tests passed (9); five-tab widget tests passed (5); full suite passed 320 tests with one compile-time Supabase configuration test skipped; `flutter analyze` reported no issues; Dart format checked 16 files with no changes; `git diff --check` passed.
 - **Known limitations:** No custom-food management or meal logging. Migration 008 was not deployed, and no live Supabase or physical-device verification was done. Catalog source variability and serving definitions require future nutrition-domain review.
+
+## Phase 7 Prompt 2 — Custom foods and meal logging
+
+- **Date:** 2026-12-09
+- **Changes:** Added session-owned custom food CRUD and combined offline/custom search; added daily meal create/edit/delete, meal-type sections, date browsing, and immutable nutrient/name snapshots; introduced typed repositories and gateways, Supabase startup injection, and source-only migration 009 with owner RLS. Library paging uses bounded offsets and preserves filters. Migration 008's user-provided provenance rule now requires the core nutrients needed for logging.
+- **Files created/modified:** See `docs/reports/PHASE_7_PROMPT_02_CUSTOM_FOODS_AND_MEAL_LOGGING.md`.
+- **Verification:** `flutter pub get` completed (no dependency changes); focused nutrition tests passed (21); full `flutter test --concurrency=1 --reporter=compact` passed 332 tests with one environment-dependent compile-time Supabase configuration test skipped; `dart format lib test` checked 168 files with no changes; `flutter analyze` reported no issues; `git diff --check` passed.
+- **Known limitations:** Migrations 008 and 009 remain source only. Live Supabase custom-food/meal operations and physical-device behavior were not verified.

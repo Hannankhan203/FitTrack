@@ -22,7 +22,7 @@ create table if not exists public.food_items (
   servings jsonb not null default '[]'::jsonb check (jsonb_typeof(servings) = 'array'),
   source_name text not null,
   source_reference text not null,
-  data_quality text not null check (data_quality in ('reference','estimated','unavailable')),
+  data_quality text not null check (data_quality in ('reference','estimated','userProvided','unavailable')),
   provenance_notes text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -32,7 +32,8 @@ create table if not exists public.food_items (
   check (fiber_g is null or carbohydrates_g is null or fiber_g <= carbohydrates_g),
   check (saturated_fat_g is null or fat_g is null or saturated_fat_g <= fat_g),
   check ((data_quality = 'unavailable' and calories_kcal is null and protein_g is null and carbohydrates_g is null and fat_g is null) or
-         (data_quality <> 'unavailable' and (calories_kcal is not null or protein_g is not null or carbohydrates_g is not null or fat_g is not null)) )
+         (data_quality = 'userProvided' and calories_kcal is not null and protein_g is not null and carbohydrates_g is not null and fat_g is not null) or
+         (data_quality in ('reference','estimated') and (calories_kcal is not null or protein_g is not null or carbohydrates_g is not null or fat_g is not null)))
 );
 
 create index if not exists food_items_owner_category_idx

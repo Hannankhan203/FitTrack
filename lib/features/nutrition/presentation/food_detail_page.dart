@@ -4,6 +4,11 @@ import '../domain/food_item.dart';
 import '../domain/food_nutrition.dart';
 import '../domain/food_repository.dart';
 import '../domain/food_serving.dart';
+import '../domain/custom_food_repository.dart';
+import '../domain/meal_entry.dart';
+import 'custom_food_form_page.dart';
+import 'food_repository_scope.dart';
+import 'meal_entry_form_page.dart';
 
 class FoodDetailPage extends StatefulWidget {
   const FoodDetailPage({
@@ -32,6 +37,80 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
     _selection = id;
     _weight = grams;
   });
+
+  Future<void> _edit(FoodItem food) async {
+    final CustomFoodRepository? repository =
+        widget.repository is CustomFoodRepository
+        ? widget.repository as CustomFoodRepository
+        : null;
+    if (repository == null || !repository.canManage(food)) return;
+    await Navigator.of(context).push<FoodItem>(
+      MaterialPageRoute(
+        builder: (_) =>
+            CustomFoodFormPage(repository: repository, existing: food),
+      ),
+    );
+    if (mounted) {
+      setState(() => _food = widget.repository.getById(widget.foodId));
+    }
+  }
+
+  Future<void> _delete(FoodItem food) async {
+    final CustomFoodRepository? repository =
+        widget.repository is CustomFoodRepository
+        ? widget.repository as CustomFoodRepository
+        : null;
+    if (repository == null || !repository.canManage(food)) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete custom food?'),
+        content: Text(
+          'Delete ${food.englishName}? Existing meal entries remain in your history.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    final result = await repository.deleteCustom(
+      food.id,
+      expectedUpdatedAt: food.updatedAt,
+    );
+    if (!mounted) return;
+    if (result is CustomFoodSuccess<void>) {
+      Navigator.of(context).pop();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Food could not be deleted. Refresh and try again.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _log(FoodItem food) async {
+    final repository = FoodRepositoryScope.mealOf(context);
+    if (repository == null) return;
+    await Navigator.of(context).push<MealEntry>(
+      MaterialPageRoute(
+        builder: (_) => MealEntryFormPage(
+          date: DateTime.now(),
+          repository: widget.repository,
+          mealRepository: repository,
+          initialFood: food,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -68,6 +147,11 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
               food.englishName,
               style: Theme.of(context).textTheme.headlineSmall,
             ),
+            if (!food.isBuiltIn)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Chip(label: Text('Custom · user provided')),
+              ),
             if (food.localName != null)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -87,6 +171,35 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
               food.description,
               style: Theme.of(context).textTheme.bodyLarge,
             ),
+            if (widget.repository case final CustomFoodRepository custom
+                when custom.canManage(food))
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _edit(food),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Edit custom food'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _delete(food),
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Delete'),
+                    ),
+                  ],
+                ),
+              ),
+            if (FoodRepositoryScope.mealOf(context) != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: FilledButton.icon(
+                  onPressed: () => _log(food),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Log this food'),
+                ),
+              ),
             const SizedBox(height: 20),
             _sectionTitle(context, 'Nutrition'),
             Text(

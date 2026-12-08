@@ -86,10 +86,11 @@
 - Prompt 03 verification and exact results: see `docs/reports/PHASE_6_PROMPT_03_DAILY_STEPS_HISTORY_AND_PROGRESS.md`.
 - **Prompt 04 final QA:** Complete Daily Steps flow, authenticated ownership/RLS source, date-only compatibility, concurrency, bounded pagination, analytics, light/dark and narrow layouts, and five-tab/strength/cardio regressions were audited. Fixed all-history year-bound construction so dates earlier than 1901 remain included, and extended date-only conversion/tests for years 0001–0099. **Phase 6 implementation status: complete.** See `docs/reports/PHASE_6_PROMPT_04_DAILY_STEPS_FINAL_QA.md` for full audit and exact results.
 
-## Phase 7 — Food database foundation
+## Phase 7 — Food database and meal logging
 
 - **Prompt 01 implemented:** Added validated food/nutrition/serving/provenance models, a 47-item offline Pakistani catalog, deterministic combined name/alias/category filtering with bounded pagination, and a searchable Nutrition library with food detail/portion scaling. Values without a selected credible reference remain unavailable rather than estimated. Migration `202612090008_food_catalog.sql` supports future custom-food records with `auth.uid()` owner policies and authenticated built-in reads; it remains source-only.
-- Custom food creation and meal logging are not implemented. The local food repository does not query or seed Supabase; the migration is a future compatible foundation only.
+- **Prompt 02 implemented:** The library now merges offline built-in foods with authenticated owner-scoped custom foods and supports custom create/edit/delete. Nutrition includes daily Breakfast/Lunch/Dinner/Snacks logging, manual gram quantities, optional serving shortcuts, and persisted immutable nutrient snapshots with bounded date/history reads. Migration `202612090009_meal_logging.sql` and the related pre-deployment user-provided nutrient constraint update are source only.
+- Custom-food and meal persistence are implemented through Supabase-backed repositories but live connectivity/RLS execution has not been verified. Neither migration 008 nor 009 has been deployed; no account or email was created or sent.
 - Prompt 01 verification and complete file inventory: see `docs/reports/PHASE_7_PROMPT_01_FOOD_DATABASE_AND_PAKISTANI_CATALOG.md`.
 
 ## Known issues and limitations

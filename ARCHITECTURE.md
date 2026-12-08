@@ -23,9 +23,9 @@ lib/
     workouts/data/              Bundled exercise catalog and custom Supabase reader
     workouts/presentation/      Exercise UI and injectable exercise/workout scopes
     nutrition/
-      data/                     Bundled Pakistani food catalog and local repository
-      domain/                   Validated food, serving, nutrition and repository contracts
-      presentation/             Searchable library, repository scope and food details
+      data/                     Bundled Pakistani catalog, combined/custom and meal repositories
+      domain/                   Validated food, serving, meal snapshots and repository contracts
+      presentation/             Food/meal views, entry forms and repository scope
     progress/presentation/     Separate strength and cardio analytics dashboard
     profile/
       data/                     Supabase profile table gateway/repositories
@@ -53,11 +53,17 @@ repository supports stable ID lookup, normalized name/local-name/alias search,
 category filtering, deterministic ordering, and bounded pages. Domain values
 store nutrients per 100 g and scale them using explicit serving weights.
 Catalog entries preserve source and quality notes; entries without sourced
-values carry null nutrition. The Nutrition tab pushes a details route above the
-existing shell, so search text and category selection stay mounted when users
-return. Migration `202612090008_food_catalog.sql` prepares authenticated
-built-in reads and owner-scoped custom food rows with RLS; it is source only.
-Custom food authoring and meal logging are future prompts.
+values carry null nutrition. After Supabase initialization, the combined
+repository merges the offline catalog with the authenticated user's custom
+foods. Custom-food writes derive ownership from the active Supabase session and
+use optimistic `updated_at` checks. Nutrition keeps the Food Library and daily
+meal sections mounted in the existing tab; offset pages preserve stable search
+and category state. Meal records store a complete per-entry nutrient snapshot
+and source name so history remains stable after foods change or are deleted.
+`202612090008_food_catalog.sql` and `202612090009_meal_logging.sql` define the
+custom-food and meal tables/RLS as source only. No migration is applied during
+implementation; live database behavior requires reviewed deployment and
+separate connectivity verification.
 
 ## Responsibilities
 

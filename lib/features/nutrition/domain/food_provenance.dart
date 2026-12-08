@@ -1,6 +1,6 @@
 import 'food_validation_exception.dart';
 
-enum FoodDataQuality { reference, estimated, unavailable }
+enum FoodDataQuality { reference, estimated, userProvided, unavailable }
 
 final class FoodProvenance {
   FoodProvenance({

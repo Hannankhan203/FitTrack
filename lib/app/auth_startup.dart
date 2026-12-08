@@ -17,6 +17,14 @@ import '../features/steps/data/daily_steps_gateway.dart';
 import '../features/steps/data/supabase_daily_steps_repository.dart';
 import '../features/steps/domain/daily_steps_repository.dart';
 import '../core/services/supabase_initializer.dart';
+import '../features/nutrition/data/combined_food_repository.dart';
+import '../features/nutrition/data/custom_food_gateway.dart';
+import '../features/nutrition/data/meal_gateway.dart';
+import '../features/nutrition/data/pakistani_food_catalog.dart';
+import '../features/nutrition/data/supabase_custom_food_repository.dart';
+import '../features/nutrition/data/supabase_meal_repository.dart';
+import '../features/nutrition/domain/food_repository.dart';
+import '../features/nutrition/domain/meal_repository.dart';
 
 /// Selects the app's real repository only after Supabase initialized cleanly.
 AuthRepository? authRepositoryForStartup(
@@ -92,6 +100,24 @@ DailyStepsRepository? dailyStepsRepositoryForStartup(
 ) => switch (startup) {
   SupabaseInitializationSuccess(:final client) => SupabaseDailyStepsRepository(
     SupabaseDailyStepsGateway(client),
+  ),
+  SupabaseInitializationUnavailable() => null,
+};
+
+FoodRepository foodRepositoryForStartup(SupabaseInitializationResult startup) =>
+    switch (startup) {
+      SupabaseInitializationSuccess(:final client) => CombinedFoodRepository(
+        builtIn: const BuiltInFoodRepository(),
+        custom: SupabaseCustomFoodRepository(SupabaseCustomFoodGateway(client)),
+      ),
+      SupabaseInitializationUnavailable() => const BuiltInFoodRepository(),
+    };
+
+MealRepository? mealRepositoryForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) => SupabaseMealRepository(
+    SupabaseMealGateway(client),
   ),
   SupabaseInitializationUnavailable() => null,
 };

@@ -16,7 +16,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Food Library'), findsOneWidget);
+      expect(find.text('Food Library'), findsNWidgets(2));
       await tester.enterText(find.byType(TextField), 'biryani');
       await tester.pumpAndSettle();
       expect(find.text('Chicken biryani'), findsOneWidget);
@@ -69,7 +69,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Food Library'), findsOneWidget);
+    expect(find.text('Food Library'), findsNWidgets(2));
     expect(
       Theme.of(tester.element(find.byType(NutritionPage))).brightness,
       Brightness.dark,
