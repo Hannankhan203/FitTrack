@@ -53,8 +53,8 @@
 
 ## Modules
 
-- **Implemented:** Foundation home, profile data architecture, and empty-state destination shell.
-- **Pending:** Goal progress calculations/history and workout, nutrition, and progress tracking. Each requires its approved scope.
+- **Implemented:** Foundation home, profile data architecture, workout domain models/repository contracts and migration source, and empty-state destination shell.
+- **Pending:** Workout UI and Supabase workout repositories, goal progress calculations/history, and nutrition/progress tracking. The workout migration has not been applied. Each requires its approved scope.
 
 ## Known issues and limitations
 

@@ -13,6 +13,8 @@ import '../features/profile/domain/profile_data_repositories.dart';
 import '../features/workouts/data/exercise_repository.dart';
 import '../features/workouts/domain/exercise_repository.dart';
 import '../features/workouts/presentation/exercise_repository_scope.dart';
+import '../features/workouts/domain/workout_repositories.dart';
+import '../features/workouts/presentation/workout_repository_scope.dart';
 import 'app_config.dart';
 
 class FitTrackApp extends StatefulWidget {
@@ -20,6 +22,7 @@ class FitTrackApp extends StatefulWidget {
     this.authRepository,
     this.profileRepositories,
     this.exerciseRepository,
+    this.workoutRepositories,
     this.sessionController,
     this.recoveryRedirectUri,
     super.key,
@@ -27,6 +30,7 @@ class FitTrackApp extends StatefulWidget {
   final AuthRepository? authRepository;
   final ProfileDataRepositories? profileRepositories;
   final ExerciseRepository? exerciseRepository;
+  final WorkoutRepositories? workoutRepositories;
   final AuthSessionController? sessionController;
   final String? recoveryRedirectUri;
   @override
@@ -52,21 +56,24 @@ class _FitTrackAppState extends State<FitTrackApp> {
   }
 
   @override
-  Widget build(BuildContext context) => ExerciseRepositoryScope(
-    repository: _exerciseRepository,
-    child: ProfileRepositoryScope(
-      repositories: widget.profileRepositories,
-      child: AuthRepositoryScope(
-        repository: widget.authRepository,
-        sessionController: _controller,
-        recoveryRedirectUri: widget.recoveryRedirectUri,
-        child: MaterialApp(
-          title: AppConfig.appName,
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          themeMode: ThemeMode.system,
-          home: const _AuthGate(),
+  Widget build(BuildContext context) => WorkoutRepositoryScope(
+    repositories: widget.workoutRepositories,
+    child: ExerciseRepositoryScope(
+      repository: _exerciseRepository,
+      child: ProfileRepositoryScope(
+        repositories: widget.profileRepositories,
+        child: AuthRepositoryScope(
+          repository: widget.authRepository,
+          sessionController: _controller,
+          recoveryRedirectUri: widget.recoveryRedirectUri,
+          child: MaterialApp(
+            title: AppConfig.appName,
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: ThemeMode.system,
+            home: const _AuthGate(),
+          ),
         ),
       ),
     ),

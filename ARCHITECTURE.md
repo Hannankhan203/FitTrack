@@ -19,9 +19,9 @@ lib/
       domain/                   Auth repository, session state, and results
       presentation/             Login/sign-up pages, auth gate scope
     home/presentation/         Minimal foundation entry screen
-    workouts/domain/            Exercise category/model/repository contracts
-    workouts/data/              Bundled catalog and custom Supabase reader
-    workouts/presentation/      Exercise library UI, filters, scope, and icons
+    workouts/domain/            Exercise and workout models/repository contracts
+    workouts/data/              Bundled exercise catalog and custom Supabase reader
+    workouts/presentation/      Exercise UI and injectable exercise/workout scopes
     nutrition/presentation/    Nutrition destination empty state
     progress/presentation/     Progress destination empty state
     profile/
@@ -41,6 +41,19 @@ Feature directories are added when a feature is implemented. Within a feature, k
 - **Data:** Persistence and service adapters, introduced with approved data sources.
 - **Core:** Cross-feature configuration, design tokens, theme, and error foundations.
 - **Shared:** Reusable presentation components without feature-specific business rules.
+
+## Workout foundation
+
+Workout domain records and repository contracts live in
+`lib/features/workouts/domain/`. `WorkoutRepositoryScope` accepts optional
+template, session, and set repository interfaces at app composition; it does
+not create fake data or imply workout persistence is already connected.
+Persisted weights are canonical kilograms. Exercise references distinguish
+bundled stable-slug built-ins from UUID custom exercises owned by the active
+user. Migration `202612080004_workout_foundation.sql` follows profile and
+exercise migrations and relies on the profile migration's updated-at trigger
+function. It is source only and has not been applied. A future data adapter
+must resolve custom exercise references against the signed-in user's records.
 
 ## Startup flow
 

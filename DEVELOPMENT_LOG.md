@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 4 Prompt 1 — Workout architecture and database foundation
+
+- **Date:** 2026-12-08
+- **Changes:** Added validated workout template, session, session-exercise, exercise-reference, and set records; kg-canonical weight serialization; domain repository interfaces/results; optional app-level repository injection; and migration source with ownership constraints, indexes, timestamp triggers, and owner-only RLS.
+- **Files created/modified:** See `docs/reports/PHASE_4_PROMPT_01_WORKOUT_ARCHITECTURE.md`.
+- **Verification:** `flutter pub get` completed; `dart format` completed; `flutter analyze` reported no issues; workout model/scope focused tests and the full suite passed (exact final counts in the report).
+- **Known limitations:** No Supabase workout repository adapters, UI, migration deployment, or live Supabase operations were included.
+
 ## Phase 3 Prompt 5 — Exercise Library final QA and integration audit
 
 - **Date:** 2026-12-08
