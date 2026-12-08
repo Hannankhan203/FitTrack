@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart' as domain;
@@ -9,6 +11,20 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
   const LocalExerciseRepository({this.customGateway});
 
   final CustomExerciseGateway? customGateway;
+
+  @override
+  bool get canManageCustomExercises => _activeUserId != null;
+
+  String? get _activeUserId {
+    final userId = customGateway?.authenticatedUserId;
+    return userId != null && _uuid.hasMatch(userId) ? userId : null;
+  }
+
+  @override
+  bool canManageExercise(Exercise exercise) =>
+      exercise.source == ExerciseSource.custom &&
+      exercise.ownerUserId != null &&
+      exercise.ownerUserId == _activeUserId;
 
   @override
   List<ExerciseCategory> get categories => ExerciseCatalog.categories;
@@ -56,8 +72,8 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
         domain.ExerciseRepositoryFailureKind.unavailable,
       );
     }
-    final userId = gateway.authenticatedUserId;
-    if (userId == null || !_uuid.hasMatch(userId)) {
+    final userId = _activeUserId;
+    if (userId == null) {
       return const domain.ExerciseRepositoryFailure(
         domain.ExerciseRepositoryFailureKind.unauthenticated,
       );
@@ -69,25 +85,8 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
           domain.ExerciseRepositoryFailureKind.ownershipMismatch,
         );
       }
-      final categoryIds = categories.map((category) => category.id).toSet();
       final exercises = rows
-          .map((row) {
-            final exercise = Exercise.fromJson(row);
-            if (exercise.source != ExerciseSource.custom ||
-                exercise.ownerUserId != userId) {
-              throw const ExerciseValidationException(
-                'owner_user_id',
-                'Custom exercise owner does not match the active account.',
-              );
-            }
-            if (!categoryIds.contains(exercise.categoryId)) {
-              throw const ExerciseValidationException(
-                'category_id',
-                'Custom exercise references an unknown category.',
-              );
-            }
-            return exercise;
-          })
+          .map((row) => _parseCustomExercise(row, userId))
           .toList(growable: false);
       return domain.ExerciseRepositorySuccess(List.unmodifiable(exercises));
     } on CustomExerciseGatewayException catch (error) {
@@ -106,6 +105,244 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       );
     }
   }
+
+  @override
+  Future<domain.ExerciseRepositoryResult<Exercise>> createCustomExercise(
+    domain.ExerciseDraft draft,
+  ) async {
+    final gateway = customGateway;
+    final userId = _activeUserId;
+    if (gateway == null) {
+      return _failure(domain.ExerciseRepositoryFailureKind.unavailable);
+    }
+    if (userId == null) {
+      return _failure(domain.ExerciseRepositoryFailureKind.unauthenticated);
+    }
+    try {
+      final existing = await getCustomExercises();
+      if (existing case domain.ExerciseRepositoryFailure<List<Exercise>>(
+        :final kind,
+      )) {
+        return _failure(kind);
+      }
+      if (gateway.authenticatedUserId != userId) {
+        return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
+      }
+      final exercises =
+          (existing as domain.ExerciseRepositorySuccess<List<Exercise>>).value;
+      if (_duplicateName(exercises, draft.name)) {
+        return _failure(domain.ExerciseRepositoryFailureKind.duplicateName);
+      }
+      final exercise = Exercise(
+        id: _newUuid(),
+        name: draft.name,
+        categoryId: draft.categoryId,
+        description: draft.description,
+        instructions: draft.instructions,
+        primaryMuscles: draft.primaryMuscles,
+        secondaryMuscles: draft.secondaryMuscles,
+        equipment: draft.equipment,
+        difficulty: draft.difficulty,
+        type: draft.type,
+        source: ExerciseSource.custom,
+        ownerUserId: userId,
+      );
+      _validateForStorage(exercise);
+      final row = await gateway.insertOwned(userId, _toStorageRow(exercise));
+      if (gateway.authenticatedUserId != userId) {
+        return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
+      }
+      return domain.ExerciseRepositorySuccess(
+        _parseCustomExercise(row, userId),
+      );
+    } on ExerciseValidationException {
+      return _failure(domain.ExerciseRepositoryFailureKind.invalidData);
+    } on CustomExerciseGatewayException catch (error) {
+      return _failure(error.kind);
+    } on FormatException {
+      return _failure(domain.ExerciseRepositoryFailureKind.invalidData);
+    } catch (_) {
+      return _failure(domain.ExerciseRepositoryFailureKind.unexpected);
+    }
+  }
+
+  @override
+  Future<domain.ExerciseRepositoryResult<Exercise>> updateCustomExercise(
+    Exercise exercise,
+  ) async {
+    final gateway = customGateway;
+    final userId = _activeUserId;
+    if (gateway == null) {
+      return _failure(domain.ExerciseRepositoryFailureKind.unavailable);
+    }
+    if (userId == null) {
+      return _failure(domain.ExerciseRepositoryFailureKind.unauthenticated);
+    }
+    if (!canManageExercise(exercise)) {
+      return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
+    }
+    try {
+      _validateForStorage(exercise);
+      final existing = await getCustomExercises();
+      if (existing case domain.ExerciseRepositoryFailure<List<Exercise>>(
+        :final kind,
+      )) {
+        return _failure(kind);
+      }
+      if (gateway.authenticatedUserId != userId) {
+        return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
+      }
+      final exercises =
+          (existing as domain.ExerciseRepositorySuccess<List<Exercise>>).value;
+      if (_duplicateName(exercises, exercise.name, exceptId: exercise.id)) {
+        return _failure(domain.ExerciseRepositoryFailureKind.duplicateName);
+      }
+      final row = await gateway.updateOwned(
+        userId,
+        exercise.id,
+        _toStorageRow(exercise),
+      );
+      if (gateway.authenticatedUserId != userId) {
+        return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
+      }
+      if (row == null) {
+        return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
+      }
+      return domain.ExerciseRepositorySuccess(
+        _parseCustomExercise(row, userId),
+      );
+    } on ExerciseValidationException {
+      return _failure(domain.ExerciseRepositoryFailureKind.invalidData);
+    } on CustomExerciseGatewayException catch (error) {
+      return _failure(error.kind);
+    } on FormatException {
+      return _failure(domain.ExerciseRepositoryFailureKind.invalidData);
+    } catch (_) {
+      return _failure(domain.ExerciseRepositoryFailureKind.unexpected);
+    }
+  }
+
+  @override
+  Future<domain.ExerciseRepositoryResult<void>> deleteCustomExercise(
+    String id,
+  ) async {
+    final gateway = customGateway;
+    final userId = _activeUserId;
+    if (gateway == null) {
+      return _failure(domain.ExerciseRepositoryFailureKind.unavailable);
+    }
+    if (userId == null) {
+      return _failure(domain.ExerciseRepositoryFailureKind.unauthenticated);
+    }
+    if (!_uuid.hasMatch(id)) {
+      return _failure(domain.ExerciseRepositoryFailureKind.invalidData);
+    }
+    try {
+      final result = await getCustomExercises();
+      if (result case domain.ExerciseRepositoryFailure<List<Exercise>>(
+        :final kind,
+      )) {
+        return _failure(kind);
+      }
+      if (gateway.authenticatedUserId != userId) {
+        return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
+      }
+      final exercises =
+          (result as domain.ExerciseRepositorySuccess<List<Exercise>>).value;
+      if (!exercises.any(
+        (exercise) => exercise.id == id && canManageExercise(exercise),
+      )) {
+        return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
+      }
+      final deleted = await gateway.deleteOwned(userId, id);
+      if (gateway.authenticatedUserId != userId) {
+        return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
+      }
+      if (!deleted) {
+        return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
+      }
+      return const domain.ExerciseRepositorySuccess(null);
+    } on CustomExerciseGatewayException catch (error) {
+      return _failure(error.kind);
+    } catch (_) {
+      return _failure(domain.ExerciseRepositoryFailureKind.unexpected);
+    }
+  }
+}
+
+domain.ExerciseRepositoryFailure<T> _failure<T>(
+  domain.ExerciseRepositoryFailureKind kind,
+) => domain.ExerciseRepositoryFailure<T>(kind);
+
+Exercise _parseCustomExercise(ExerciseDataRow row, String userId) {
+  final exercise = Exercise.fromJson(row);
+  if (exercise.source != ExerciseSource.custom ||
+      exercise.ownerUserId != userId) {
+    throw const ExerciseValidationException(
+      'owner_user_id',
+      'Custom exercise owner does not match the active account.',
+    );
+  }
+  if (!ExerciseCatalog.categories.any(
+    (category) => category.id == exercise.categoryId,
+  )) {
+    throw const ExerciseValidationException(
+      'category_id',
+      'Custom exercise references an unknown category.',
+    );
+  }
+  _validateForStorage(exercise);
+  return exercise;
+}
+
+void _validateForStorage(Exercise exercise) {
+  if (exercise.source != ExerciseSource.custom ||
+      exercise.instructions.length > 20 ||
+      exercise.primaryMuscles.length > 10) {
+    throw const ExerciseValidationException(
+      'exercise',
+      'The exercise exceeds storage limits.',
+    );
+  }
+}
+
+ExerciseDataRow _toStorageRow(Exercise exercise) => {
+  'id': exercise.id,
+  'name': exercise.name.trim(),
+  'category_id': exercise.categoryId,
+  'description': exercise.description.trim(),
+  'instructions': exercise.instructions,
+  'primary_muscles': exercise.primaryMuscles,
+  'secondary_muscles': exercise.secondaryMuscles,
+  'equipment': exercise.equipment
+      .map(
+        (value) => value.name.replaceAllMapped(
+          RegExp(r'[A-Z]'),
+          (match) => '_${match[0]!.toLowerCase()}',
+        ),
+      )
+      .toList(growable: false),
+  'difficulty': exercise.difficulty.name,
+  'exercise_type': exercise.type.name,
+};
+
+bool _duplicateName(List<Exercise> exercises, String name, {String? exceptId}) {
+  final normalized = name.trim().toLowerCase();
+  return exercises.any(
+    (exercise) =>
+        exercise.id != exceptId && exercise.name.toLowerCase() == normalized,
+  );
+}
+
+String _newUuid() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes
+      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+      .join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
 Exercise? _findById(List<Exercise> exercises, String exerciseId) {

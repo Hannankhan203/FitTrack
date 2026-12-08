@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 3 Prompt 4 — Custom exercise creation and management
+
+- **Date:** 2026-12-08
+- **Changes:** Added owner-scoped custom exercise create/read/update/delete repository operations and Supabase gateway mutations; custom exercise form and owner-only details actions; custom items in library counts, search, and category filters; refresh after returning from forms/details; and a source-only unique name index migration. Built-in data remains available offline and immutable.
+- **Files created/modified:** See `docs/reports/PHASE_3_PROMPT_04_CUSTOM_EXERCISES.md`.
+- **Verification:** `flutter pub get` completed without dependency changes; `dart format lib test` completed with 0 files changed on final run; `flutter analyze` reported no issues; focused exercise tests passed (28 tests); `flutter test --concurrency=1` passed 141 tests with one compile-time config test skipped; `git diff --check` passed.
+- **Known limitations:** Custom persistence requires configured, authenticated Supabase and deployed migrations. The migration was not deployed; duplicate legacy names must be reviewed before the new unique index is applied.
+
 ## Phase 3 Prompt 3 — Exercise details and instructions
 
 - **Date:** 2026-12-08

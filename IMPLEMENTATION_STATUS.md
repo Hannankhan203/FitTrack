@@ -13,14 +13,15 @@
 
 ## Phase 3 — Exercise Library foundation
 
-- **Status:** Domain/data foundation, catalog browsing, and repository-backed exercise details are implemented; custom exercise authoring is not part of Prompts 1–3.
+- **Status:** Domain/data foundation, catalog browsing, repository-backed exercise details, and custom exercise CRUD are implemented. Prompt 05 remains unstarted.
 - Exactly 12 stable categories and 54 validated built-in exercises are bundled locally. The catalog has stable IDs, descriptions, practical steps/form guidance, primary/secondary muscles, equipment, difficulty, and type. Reads are available without authentication or network.
-- `ExerciseRepository` supports built-in collection/category/id reads and authenticated custom collection reads. Startup injects `LocalExerciseRepository` in both valid and unavailable Supabase states; Supabase only backs custom row retrieval. Built-ins are not inserted into a user table.
+- `ExerciseRepository` supports built-in collection/category/id reads and owner-scoped custom list/create/update/delete operations. Startup injects `LocalExerciseRepository` in valid and unavailable Supabase states; Supabase backs only custom persistence. Built-ins are immutable and never inserted into a user table.
 - `supabase/migrations/202612080002_exercise_library.sql` prepares a user-owned custom exercise table with constraints and RLS. It has not been deployed.
 - The five-tab shell is unchanged; Workouts now hosts the catalog browser while Nutrition and Progress remain empty-state destinations.
 - Workouts now displays all built-in entries with result counts, category chips, and case-insensitive search over names, primary/secondary muscles, equipment, and descriptions. Search and category selection compose, preserve the query, and operate on the cached local catalog. Selection opens a scrollable detail page with the model's description, category, muscles, equipment, difficulty, type, and ordered numbered instructions. Built-in detail reads stay offline, and back navigation preserves the library state. The model currently has no separate safety/form field; existing instructions are shown once, in order.
 - Prompt 02 verification: see `docs/reports/PHASE_3_PROMPT_02_EXERCISE_LIBRARY_UI.md`.
 - Prompt 03 verification: see `docs/reports/PHASE_3_PROMPT_03_EXERCISE_DETAILS.md`.
+- Prompt 04 verification: see `docs/reports/PHASE_3_PROMPT_04_CUSTOM_EXERCISES.md`.
 
 ## Supabase initialization and authentication architecture
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
+import 'package:fittrack/features/workouts/data/custom_exercise_gateway.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workouts_page.dart';
@@ -13,7 +14,10 @@ void main() {
     await _open(tester);
 
     expect(find.text('Exercise Library'), findsOneWidget);
-    expect(find.text('54 exercises available offline'), findsOneWidget);
+    expect(
+      find.text('54 built-in exercises available offline · 0 custom'),
+      findsOneWidget,
+    );
     expect(find.text('54 exercises'), findsOneWidget);
     expect(find.text('Barbell Bench Press'), findsOneWidget);
     for (final category in const [
@@ -156,11 +160,71 @@ void main() {
 
   testWidgets('exercise card exposes a selection callback', (tester) async {
     Exercise? selected;
-    await _open(tester, onExerciseSelected: (exercise) => selected = exercise);
+    await _open(
+      tester,
+      onExerciseSelected: (exercise) async => selected = exercise,
+    );
     await tester.tap(
       find.byKey(const Key('exercise_item_barbell_bench_press')),
     );
     expect(selected?.name, 'Barbell Bench Press');
+  });
+
+  testWidgets('custom exercises appear and filters include their data', (
+    tester,
+  ) async {
+    final repository = LocalExerciseRepository(
+      customGateway: _LibraryGateway(),
+    );
+    await _open(tester, repository: repository);
+    expect(
+      find.text('54 built-in exercises available offline · 1 custom'),
+      findsOneWidget,
+    );
+    expect(find.text('55 exercises'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('exercise_search_field')),
+      'harbor pulley',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Kneeling Cable Curl'), findsOneWidget);
+    expect(find.text('1 exercise'), findsOneWidget);
+    expect(find.text('Custom'), findsOneWidget);
+    final biceps = find.byKey(const Key('exercise_category_biceps'));
+    await tester.ensureVisible(biceps);
+    await tester.tap(biceps);
+    await tester.pumpAndSettle();
+    expect(find.text('Kneeling Cable Curl'), findsOneWidget);
+    final legs = find.byKey(const Key('exercise_category_legs'));
+    await tester.ensureVisible(legs);
+    await tester.tap(legs);
+    await tester.pumpAndSettle();
+    expect(find.text('Kneeling Cable Curl'), findsNothing);
+  });
+
+  testWidgets('returning from Add exercise retains the library filters', (
+    tester,
+  ) async {
+    await _open(tester);
+    final search = find.byKey(const Key('exercise_search_field'));
+    await tester.enterText(search, 'curl');
+    await tester.pumpAndSettle();
+    final biceps = find.byKey(const Key('exercise_category_biceps'));
+    await tester.ensureVisible(biceps);
+    await tester.tap(biceps);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('add_custom_exercise')));
+    await tester.tap(find.byKey(const Key('add_custom_exercise')));
+    await tester.pumpAndSettle();
+    expect(find.text('Add exercise'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextField>(search).controller!.text, 'curl');
+    expect(tester.widget<FilterChip>(biceps).selected, isTrue);
+    expect(find.text('Barbell Curl'), findsOneWidget);
   });
 
   testWidgets('library fits a narrow viewport and follows the dark theme', (
@@ -182,12 +246,13 @@ void main() {
 
 Future<void> _open(
   WidgetTester tester, {
-  ValueChanged<Exercise>? onExerciseSelected,
+  Future<void> Function(Exercise)? onExerciseSelected,
+  LocalExerciseRepository? repository,
   ThemeMode themeMode = ThemeMode.light,
 }) async {
   await tester.pumpWidget(
     ExerciseRepositoryScope(
-      repository: const LocalExerciseRepository(),
+      repository: repository ?? const LocalExerciseRepository(),
       child: MaterialApp(
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
@@ -199,4 +264,46 @@ Future<void> _open(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+class _LibraryGateway implements CustomExerciseGateway {
+  static const _owner = '123e4567-e89b-42d3-a456-426614174000';
+
+  @override
+  String? get authenticatedUserId => _owner;
+
+  @override
+  Future<List<ExerciseDataRow>> selectOwned(String userId) async => [
+    {
+      'id': '223e4567-e89b-42d3-a456-426614174001',
+      'user_id': userId,
+      'name': 'Kneeling Cable Curl',
+      'category_id': 'biceps',
+      'description': 'Harbor pulley variation for controlled curls.',
+      'instructions': ['Set up at a harbor pulley.', 'Curl slowly.'],
+      'primary_muscles': ['Biceps'],
+      'secondary_muscles': ['Forearms'],
+      'equipment': ['cable_machine'],
+      'difficulty': 'beginner',
+      'exercise_type': 'strength',
+      'created_at': '2026-12-08T00:00:00.000Z',
+      'updated_at': '2026-12-08T00:00:00.000Z',
+    },
+  ];
+
+  @override
+  Future<ExerciseDataRow> insertOwned(
+    String userId,
+    ExerciseDataRow row,
+  ) async => row;
+
+  @override
+  Future<ExerciseDataRow?> updateOwned(
+    String userId,
+    String exerciseId,
+    ExerciseDataRow row,
+  ) async => null;
+
+  @override
+  Future<bool> deleteOwned(String userId, String exerciseId) async => false;
 }

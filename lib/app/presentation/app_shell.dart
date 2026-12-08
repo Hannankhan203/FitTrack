@@ -19,8 +19,11 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
 
-  void _openExerciseDetails(BuildContext context, Exercise exercise) {
-    Navigator.of(context).push<void>(
+  Future<void> _openExerciseDetails(
+    BuildContext context,
+    Exercise exercise,
+  ) async {
+    await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => ExerciseDetailsPage(exerciseId: exercise.id),
       ),

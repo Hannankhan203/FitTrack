@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/workouts/data/custom_exercise_gateway.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
+import 'package:fittrack/features/workouts/data/exercise_catalog.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/exercise_repository.dart';
 
@@ -115,6 +116,112 @@ void main() {
     },
   );
 
+  test('creates a validated custom exercise for the current owner', () async {
+    final gateway = _FakeCustomExerciseGateway(_userId);
+    final repository = LocalExerciseRepository(customGateway: gateway);
+    final result = await repository.createCustomExercise(_draft());
+
+    expect(result, isA<ExerciseRepositorySuccess<Exercise>>());
+    final exercise = (result as ExerciseRepositorySuccess<Exercise>).value;
+    expect(exercise.source, ExerciseSource.custom);
+    expect(exercise.ownerUserId, _userId);
+    expect(exercise.id, matches(RegExp(r'^[0-9a-f-]{36}$')));
+    expect(gateway.insertedRow?['user_id'], _userId);
+    expect(gateway.insertedRow?.containsKey('source'), isFalse);
+    expect(gateway.insertedRow?.containsKey('owner_user_id'), isFalse);
+    expect(repository.canManageExercise(exercise), isTrue);
+  });
+
+  test('rejects invalid or duplicate names before writing', () async {
+    final gateway = _FakeCustomExerciseGateway(_userId)
+      ..rows = [_customRow(_userId)];
+    final repository = LocalExerciseRepository(customGateway: gateway);
+    final duplicate = await repository.createCustomExercise(
+      _draft(name: ' my CABLE press '),
+    );
+    expect(
+      (duplicate as ExerciseRepositoryFailure<Exercise>).kind,
+      ExerciseRepositoryFailureKind.duplicateName,
+    );
+    final invalid = await repository.createCustomExercise(_draft(name: ' '));
+    expect(
+      (invalid as ExerciseRepositoryFailure<Exercise>).kind,
+      ExerciseRepositoryFailureKind.invalidData,
+    );
+    expect(gateway.insertCount, 0);
+  });
+
+  test('updates and deletes owned custom exercises only', () async {
+    final gateway = _FakeCustomExerciseGateway(_userId)
+      ..rows = [_customRow(_userId)];
+    final repository = LocalExerciseRepository(customGateway: gateway);
+    final current = Exercise.fromJson(_customRow(_userId));
+    final changed = Exercise(
+      id: current.id,
+      name: 'Cable Press Updated',
+      categoryId: current.categoryId,
+      description: 'Updated description.',
+      instructions: const ['Set up carefully.', 'Press with control.'],
+      primaryMuscles: current.primaryMuscles,
+      secondaryMuscles: current.secondaryMuscles,
+      equipment: current.equipment,
+      difficulty: current.difficulty,
+      type: current.type,
+      source: ExerciseSource.custom,
+      ownerUserId: _userId,
+      createdAt: current.createdAt,
+      updatedAt: current.updatedAt,
+    );
+    final update = await repository.updateCustomExercise(changed);
+    expect(
+      (update as ExerciseRepositorySuccess<Exercise>).value.name,
+      changed.name,
+    );
+    expect(gateway.updatedUserId, _userId);
+
+    final wrongOwner = Exercise(
+      id: changed.id,
+      name: changed.name,
+      categoryId: changed.categoryId,
+      description: changed.description,
+      instructions: changed.instructions,
+      primaryMuscles: changed.primaryMuscles,
+      secondaryMuscles: changed.secondaryMuscles,
+      equipment: changed.equipment,
+      difficulty: changed.difficulty,
+      type: changed.type,
+      source: ExerciseSource.custom,
+      ownerUserId: '323e4567-e89b-42d3-a456-426614174002',
+    );
+    final unauthorized = await repository.updateCustomExercise(wrongOwner);
+    expect(
+      (unauthorized as ExerciseRepositoryFailure<Exercise>).kind,
+      ExerciseRepositoryFailureKind.ownershipMismatch,
+    );
+    expect(
+      repository.canManageExercise(ExerciseCatalog.builtInExercises.first),
+      isFalse,
+    );
+    final builtInUpdate = await repository.updateCustomExercise(
+      ExerciseCatalog.builtInExercises.first,
+    );
+    expect(
+      (builtInUpdate as ExerciseRepositoryFailure<Exercise>).kind,
+      ExerciseRepositoryFailureKind.ownershipMismatch,
+    );
+
+    final deleted = await repository.deleteCustomExercise(changed.id);
+    expect(deleted, isA<ExerciseRepositorySuccess<void>>());
+    expect(gateway.rows, isEmpty);
+    expect(gateway.deletedUserId, _userId);
+    final builtInDelete = await repository.deleteCustomExercise('barbell_curl');
+    expect(
+      (builtInDelete as ExerciseRepositoryFailure<void>).kind,
+      ExerciseRepositoryFailureKind.invalidData,
+    );
+    expect(repository.getAllBuiltInExercises(), hasLength(54));
+  });
+
   test('sanitizes custom query failures', () async {
     final gateway = _FakeCustomExerciseGateway(_userId)
       ..failure = const CustomExerciseGatewayException(
@@ -162,6 +269,10 @@ class _FakeCustomExerciseGateway implements CustomExerciseGateway {
   List<ExerciseDataRow> rows = [];
   Exception? failure;
   String? requestedUserId;
+  ExerciseDataRow? insertedRow;
+  int insertCount = 0;
+  String? updatedUserId;
+  String? deletedUserId;
 
   @override
   Future<List<ExerciseDataRow>> selectOwned(String userId) async {
@@ -171,4 +282,67 @@ class _FakeCustomExerciseGateway implements CustomExerciseGateway {
     _changedUser = changeUserAfterRead;
     return result;
   }
+
+  @override
+  Future<ExerciseDataRow> insertOwned(
+    String userId,
+    ExerciseDataRow row,
+  ) async {
+    insertCount++;
+    insertedRow = {
+      ...row,
+      'user_id': userId,
+      'created_at': _time,
+      'updated_at': _time,
+    };
+    rows.add(insertedRow!);
+    return insertedRow!;
+  }
+
+  @override
+  Future<ExerciseDataRow?> updateOwned(
+    String userId,
+    String exerciseId,
+    ExerciseDataRow row,
+  ) async {
+    updatedUserId = userId;
+    final index = rows.indexWhere(
+      (row) => row['id'] == exerciseId && row['user_id'] == userId,
+    );
+    if (index < 0) return null;
+    rows[index] = {
+      ...rows[index],
+      ...row,
+      'user_id': userId,
+      'updated_at': '2026-12-08T01:00:00.000Z',
+    };
+    return rows[index];
+  }
+
+  @override
+  Future<bool> deleteOwned(String userId, String exerciseId) async {
+    deletedUserId = userId;
+    final length = rows.length;
+    rows.removeWhere(
+      (row) => row['id'] == exerciseId && row['user_id'] == userId,
+    );
+    return rows.length < length;
+  }
 }
+
+const _time = '2026-12-08T00:00:00.000Z';
+
+ExerciseDraft _draft({String name = 'My Cable Press'}) => ExerciseDraft(
+  name: name,
+  categoryId: 'chest',
+  description: 'A custom cable press variation.',
+  instructions: const [
+    'Set the pulleys at chest height.',
+    'Press forward with control.',
+  ],
+  primaryMuscles: const ['Chest'],
+  secondaryMuscles: const ['Triceps'],
+  equipment: const [Equipment.cableMachine],
+  difficulty: ExerciseDifficulty.beginner,
+  type: ExerciseType.strength,
+);

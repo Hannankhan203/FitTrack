@@ -6,6 +6,7 @@ import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
 import 'exercise_category_icons.dart';
 import 'exercise_library_filter.dart';
+import 'exercise_form_page.dart';
 import 'exercise_repository_scope.dart';
 
 /// Repository-backed exercise information page, pushed above the five-tab shell.
@@ -22,6 +23,7 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
   bool _started = false;
   bool _loading = true;
   bool _canRetry = false;
+  bool _deleting = false;
   Exercise? _exercise;
   String? _errorTitle;
   String? _errorMessage;
@@ -90,6 +92,8 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
                 'This exercise does not belong to the active account.',
               ExerciseRepositoryFailureKind.invalidData =>
                 'The saved exercise details are invalid.',
+              ExerciseRepositoryFailureKind.duplicateName =>
+                'A custom exercise with this name already exists.',
               ExerciseRepositoryFailureKind.unavailable ||
               ExerciseRepositoryFailureKind.unexpected => 'Check your connection and retry. Built-in exercises remain available from the library.',
             };
@@ -112,6 +116,65 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
         r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
       ).hasMatch(value);
 
+  Future<void> _editExercise() async {
+    final exercise = _exercise;
+    if (exercise == null) return;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => ExerciseFormPage(initialExercise: exercise),
+      ),
+    );
+    if (saved == true && mounted) await _loadExercise();
+  }
+
+  Future<void> _deleteExercise() async {
+    final exercise = _exercise;
+    if (exercise == null || _deleting) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete custom exercise?'),
+        content: Text('“${exercise.name}” will be removed from your library.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirm_delete_custom_exercise'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final repository = ExerciseRepositoryScope.of(context);
+    if (!repository.canManageExercise(exercise)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'This exercise cannot be changed by the current account.',
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() => _deleting = true);
+    final result = await repository.deleteCustomExercise(exercise.id);
+    if (!mounted) return;
+    switch (result) {
+      case ExerciseRepositorySuccess<void>():
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Exercise deleted.')));
+        Navigator.of(context).pop(true);
+      case ExerciseRepositoryFailure<void>(:final kind):
+        setState(() => _deleting = false);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_failureMessage(kind))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final exercise = _exercise;
@@ -121,6 +184,8 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
             ExerciseRepositoryScope.of(context).categories,
             exercise.categoryId,
           );
+    final repository = ExerciseRepositoryScope.of(context);
+    final canEdit = exercise != null && repository.canManageExercise(exercise);
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -128,6 +193,27 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
+        actions: [
+          if (canEdit) ...[
+            IconButton(
+              key: const Key('edit_custom_exercise'),
+              tooltip: 'Edit custom exercise',
+              onPressed: _deleting ? null : _editExercise,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+            IconButton(
+              key: const Key('delete_custom_exercise'),
+              tooltip: 'Delete custom exercise',
+              onPressed: _deleting ? null : _deleteExercise,
+              icon: _deleting
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.delete_outline),
+            ),
+          ],
+        ],
       ),
       body: SafeArea(
         child: _loading
@@ -149,6 +235,20 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
     );
   }
 }
+
+String _failureMessage(ExerciseRepositoryFailureKind kind) => switch (kind) {
+  ExerciseRepositoryFailureKind.unauthenticated =>
+    'Sign in again to manage this exercise.',
+  ExerciseRepositoryFailureKind.permissionDenied ||
+  ExerciseRepositoryFailureKind.ownershipMismatch =>
+    'This exercise cannot be changed by the current account.',
+  ExerciseRepositoryFailureKind.invalidData => 'The exercise data is invalid.',
+  ExerciseRepositoryFailureKind.duplicateName =>
+    'You already have a custom exercise with this name.',
+  ExerciseRepositoryFailureKind.unavailable ||
+  ExerciseRepositoryFailureKind.unexpected =>
+    'The exercise could not be deleted. Please retry.',
+};
 
 ExerciseCategory? _findCategory(
   List<ExerciseCategory> categories,

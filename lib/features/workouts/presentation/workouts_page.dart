@@ -6,6 +6,7 @@ import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
 import 'exercise_category_icons.dart';
 import 'exercise_library_filter.dart';
+import 'exercise_form_page.dart';
 import 'exercise_repository_scope.dart';
 
 /// Offline-first browser for the app's bundled exercise catalog.
@@ -13,7 +14,7 @@ class WorkoutsPage extends StatefulWidget {
   const WorkoutsPage({this.onExerciseSelected, super.key});
 
   /// Opens the selected exercise in the details route.
-  final ValueChanged<Exercise>? onExerciseSelected;
+  final Future<void> Function(Exercise)? onExerciseSelected;
 
   @override
   State<WorkoutsPage> createState() => _WorkoutsPageState();
@@ -23,9 +24,12 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   final _searchController = TextEditingController();
   ExerciseRepository? _repository;
   List<Exercise> _exercises = const [];
+  List<Exercise> _customExercises = const [];
   List<ExerciseCategory> _categories = const [];
   String? _selectedCategoryId;
   String? _error;
+  String? _customError;
+  bool _customLoading = false;
   bool _loading = true;
   bool _started = false;
 
@@ -73,6 +77,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
         _exercises = exercises;
         _loading = false;
       });
+      _loadCustomExercises();
     } catch (_) {
       setState(() {
         _loading = false;
@@ -81,8 +86,69 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     }
   }
 
+  Future<void> _loadCustomExercises() async {
+    final repository = _repository;
+    if (repository == null) return;
+    setState(() {
+      _customLoading = true;
+      _customError = null;
+    });
+    final result = await repository.getCustomExercises();
+    if (!mounted) return;
+    switch (result) {
+      case ExerciseRepositorySuccess<List<Exercise>>(:final value):
+        setState(() {
+          _customExercises = value;
+          _customLoading = false;
+        });
+      case ExerciseRepositoryFailure<List<Exercise>>(:final kind):
+        setState(() {
+          _customExercises = const [];
+          _customLoading = false;
+          _customError = switch (kind) {
+            ExerciseRepositoryFailureKind.unauthenticated =>
+              'Sign in to load and manage custom exercises.',
+            ExerciseRepositoryFailureKind.permissionDenied =>
+              'Custom exercises are not available to this account.',
+            ExerciseRepositoryFailureKind.ownershipMismatch => 'Your session changed. Refresh to load exercises for the active account.',
+            ExerciseRepositoryFailureKind.invalidData =>
+              'Some saved custom exercises could not be read.',
+            ExerciseRepositoryFailureKind.duplicateName =>
+              'Duplicate custom exercise names need to be resolved.',
+            ExerciseRepositoryFailureKind.unavailable ||
+            ExerciseRepositoryFailureKind.unexpected =>
+              'Custom exercises require an available Supabase connection.',
+          };
+        });
+    }
+  }
+
+  Future<void> _openCreateForm() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const ExerciseFormPage()),
+    );
+    if (!mounted) return;
+    await _loadCustomExercises();
+  }
+
+  Future<void> _selectExercise(Exercise exercise) async {
+    final callback = widget.onExerciseSelected;
+    if (callback == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Exercise details are unavailable.')),
+      );
+      return;
+    }
+    await callback(exercise);
+    if (!mounted) return;
+    await _loadCustomExercises();
+  }
+
+  List<Exercise> get _allExercises =>
+      List.unmodifiable([..._exercises, ..._customExercises]);
+
   List<Exercise> get _visibleExercises => filterExercises(
-    exercises: _exercises,
+    exercises: _allExercises,
     categoryId: _selectedCategoryId,
     query: _searchController.text,
   );
@@ -97,8 +163,9 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   String _categoryName(String categoryId) =>
       _category(categoryId)?.displayName ?? 'Exercise';
 
-  int _countForCategory(String categoryId) =>
-      _exercises.where((exercise) => exercise.categoryId == categoryId).length;
+  int _countForCategory(String categoryId) => _allExercises
+      .where((exercise) => exercise.categoryId == categoryId)
+      .length;
 
   @override
   Widget build(BuildContext context) {
@@ -131,12 +198,35 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      '${_exercises.length} exercises available offline',
+                      '${_exercises.length} built-in exercises available offline · ${_customExercises.length} custom',
                       key: const Key('exercise_library_total_count'),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.md),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FilledButton.icon(
+                        key: const Key('add_custom_exercise'),
+                        onPressed: _openCreateForm,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add exercise'),
+                      ),
+                    ),
+                    if (_customError case final error?) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        error,
+                        key: const Key('custom_exercise_load_error'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ] else if (_customLoading) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      const LinearProgressIndicator(),
+                    ],
                     const SizedBox(height: AppSpacing.md),
                     TextField(
                       key: const Key('exercise_search_field'),
@@ -180,7 +270,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                       padding: const EdgeInsets.only(right: AppSpacing.sm),
                       child: FilterChip(
                         key: const Key('exercise_category_all'),
-                        label: Text('All (${_exercises.length})'),
+                        label: Text('All (${_allExercises.length})'),
                         selected: _selectedCategoryId == null,
                         onSelected: (_) =>
                             setState(() => _selectedCategoryId = null),
@@ -285,18 +375,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                         exercise: exercise,
                         category: _category(exercise.categoryId),
                         onTap: () {
-                          final callback = widget.onExerciseSelected;
-                          if (callback != null) {
-                            callback(exercise);
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Exercise details are unavailable.',
-                                ),
-                              ),
-                            );
-                          }
+                          _selectExercise(exercise);
                         },
                       ),
                     ),
@@ -381,14 +460,28 @@ class _ExerciseListCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      exercise.name,
-                      key: Key('exercise_name_${exercise.id}'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            exercise.name,
+                            key: Key('exercise_name_${exercise.id}'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (exercise.source == ExerciseSource.custom) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          const Chip(
+                            label: Text('Custom'),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(

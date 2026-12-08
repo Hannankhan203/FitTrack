@@ -71,6 +71,39 @@ void main() {
     expect(find.text('No equipment required'), findsOneWidget);
   });
 
+  testWidgets('custom edit and delete controls require matching ownership', (
+    tester,
+  ) async {
+    final custom = Exercise(
+      id: '223e4567-e89b-42d3-a456-426614174001',
+      name: 'My Exercise',
+      categoryId: 'chest',
+      description: 'Saved custom exercise.',
+      instructions: const ['Set up.', 'Move with control.'],
+      primaryMuscles: const ['Chest'],
+      difficulty: ExerciseDifficulty.beginner,
+      type: ExerciseType.strength,
+      source: ExerciseSource.custom,
+      ownerUserId: _ownerId,
+    );
+    await _openDetails(
+      tester,
+      custom.id,
+      repository: _FakeExerciseRepository(exercise: custom, ownsExercise: true),
+    );
+    expect(find.text('Saved custom exercise.'), findsOneWidget);
+    expect(find.byKey(const Key('edit_custom_exercise')), findsOneWidget);
+    expect(find.byKey(const Key('delete_custom_exercise')), findsOneWidget);
+
+    await _openDetails(
+      tester,
+      custom.id,
+      repository: _FakeExerciseRepository(exercise: custom),
+    );
+    expect(find.byKey(const Key('edit_custom_exercise')), findsNothing);
+    expect(find.byKey(const Key('delete_custom_exercise')), findsNothing);
+  });
+
   testWidgets('invalid and missing exercise IDs show safe empty states', (
     tester,
   ) async {
@@ -175,8 +208,8 @@ Future<void> _openLibraryWithDetails(WidgetTester tester) async {
         home: Builder(
           builder: (context) => Scaffold(
             body: WorkoutsPage(
-              onExerciseSelected: (exercise) {
-                Navigator.of(context).push<void>(
+              onExerciseSelected: (exercise) async {
+                await Navigator.of(context).push<void>(
                   MaterialPageRoute<void>(
                     builder: (_) =>
                         ExerciseDetailsPage(exerciseId: exercise.id),
@@ -193,11 +226,25 @@ Future<void> _openLibraryWithDetails(WidgetTester tester) async {
 }
 
 class _FakeExerciseRepository implements ExerciseRepository {
-  _FakeExerciseRepository({this.exercise, this.fail = false});
+  _FakeExerciseRepository({
+    this.exercise,
+    this.fail = false,
+    this.ownsExercise = false,
+  });
 
   final Exercise? exercise;
   final bool fail;
+  final bool ownsExercise;
   int lookupCount = 0;
+
+  @override
+  bool get canManageCustomExercises => ownsExercise;
+
+  @override
+  bool canManageExercise(Exercise exercise) =>
+      ownsExercise &&
+      exercise.source == ExerciseSource.custom &&
+      exercise.ownerUserId == _ownerId;
 
   @override
   List<ExerciseCategory> get categories =>
@@ -233,4 +280,27 @@ class _FakeExerciseRepository implements ExerciseRepository {
   @override
   Future<ExerciseRepositoryResult<List<Exercise>>> getCustomExercises() async =>
       const ExerciseRepositorySuccess([]);
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise>> createCustomExercise(
+    ExerciseDraft draft,
+  ) async => const ExerciseRepositoryFailure(
+    ExerciseRepositoryFailureKind.unavailable,
+  );
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise>> updateCustomExercise(
+    Exercise exercise,
+  ) async => const ExerciseRepositoryFailure(
+    ExerciseRepositoryFailureKind.unavailable,
+  );
+
+  @override
+  Future<ExerciseRepositoryResult<void>> deleteCustomExercise(
+    String id,
+  ) async => const ExerciseRepositoryFailure(
+    ExerciseRepositoryFailureKind.unavailable,
+  );
 }
+
+const _ownerId = '123e4567-e89b-42d3-a456-426614174000';
