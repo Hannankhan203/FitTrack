@@ -81,35 +81,103 @@ class WorkoutTemplateExerciseDraft {
 }
 
 abstract interface class WorkoutSessionRepository {
-  Future<WorkoutResult<WorkoutSession>> createSession(
-    WorkoutSession session, {
-    List<WorkoutSessionExercise> exercises = const [],
+  Future<WorkoutResult<WorkoutSession>> startSession({
+    String? templateId,
+    String? name,
   });
+  Future<WorkoutResult<WorkoutSession?>> activeSession();
   Future<WorkoutResult<WorkoutSession?>> getSession(String id);
-  Future<WorkoutResult<WorkoutSession>> updateSession(WorkoutSession session);
-  Future<WorkoutResult<WorkoutSession>> completeSession(
-    String id,
-    DateTime completedAt,
-  );
-  Future<WorkoutResult<WorkoutSession>> abandonSession(String id);
-  Future<WorkoutResult<List<WorkoutSession>>> history({
-    int limit = 50,
-    DateTime? before,
+  Future<WorkoutResult<WorkoutSession>> updateSession(
+    String id, {
+    required String name,
+    required String? notes,
   });
+  Future<WorkoutResult<WorkoutSession>> completeSession(String id);
+  Future<WorkoutResult<WorkoutSession>> abandonSession(String id);
   Future<WorkoutResult<List<WorkoutSessionExercise>>> sessionExercises(
     String sessionId,
   );
+  Future<WorkoutResult<WorkoutSessionExercise>> addExercise(
+    String sessionId,
+    WorkoutSessionExerciseDraft draft,
+  );
+  Future<WorkoutResult<void>> removeExercise(
+    String sessionId,
+    String sessionExerciseId,
+  );
+  Future<WorkoutResult<List<WorkoutSessionExercise>>> reorderExercises(
+    String sessionId,
+    List<String> sessionExerciseIds,
+  );
+}
+
+class WorkoutSessionExerciseDraft {
+  WorkoutSessionExerciseDraft({
+    required this.exercise,
+    this.plannedSets = 1,
+    this.targetRepetitions,
+    this.targetWeightKg,
+    this.notes,
+  }) {
+    if (plannedSets < 1 ||
+        (targetRepetitions != null && targetRepetitions! < 1)) {
+      throw const WorkoutValidationException('session_exercise_values');
+    }
+    if (targetWeightKg != null &&
+        (!targetWeightKg!.isFinite || targetWeightKg! < 0)) {
+      throw const WorkoutValidationException('target_weight_kg');
+    }
+    if (notes != null && notes!.trim().length > 1000) {
+      throw const WorkoutValidationException('notes');
+    }
+  }
+  final WorkoutExerciseReference exercise;
+  final int plannedSets;
+  final int? targetRepetitions;
+  final double? targetWeightKg;
+  final String? notes;
+}
+
+class WorkoutSetDraft {
+  WorkoutSetDraft({
+    this.id,
+    required this.repetitions,
+    required this.weightKg,
+    this.isCompleted = false,
+    this.notes,
+  }) {
+    if (id != null && !_isUuid(id!)) {
+      throw const WorkoutValidationException('id');
+    }
+    if (repetitions < 1) {
+      throw const WorkoutValidationException('repetitions');
+    }
+    if (!weightKg.isFinite || weightKg < 0) {
+      throw const WorkoutValidationException('weight_kg');
+    }
+    if (notes != null && notes!.trim().length > 1000) {
+      throw const WorkoutValidationException('notes');
+    }
+  }
+  final String? id;
+  final int repetitions;
+  final double weightKg;
+  final bool isCompleted;
+  final String? notes;
 }
 
 abstract interface class WorkoutSetRepository {
   Future<WorkoutResult<List<WorkoutSet>>> listSets(String sessionExerciseId);
-  Future<WorkoutResult<WorkoutSet>> saveSet(WorkoutSet set);
+  Future<WorkoutResult<WorkoutSet>> saveSet(
+    String sessionExerciseId,
+    WorkoutSetDraft draft,
+  );
   Future<WorkoutResult<void>> deleteSet(String id);
-  Future<WorkoutResult<List<WorkoutSet>>> performanceForExercise(
-    WorkoutExerciseReference exercise, {
-    int limit = 100,
-  });
 }
+
+bool _isUuid(String value) => RegExp(
+  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+).hasMatch(value);
 
 sealed class WorkoutResult<T> {
   const WorkoutResult();

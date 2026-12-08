@@ -197,21 +197,35 @@ class WorkoutSessionExercise {
     required this.sessionId,
     required this.exercise,
     required this.order,
+    this.plannedSets = 1,
+    this.targetRepetitions,
+    double? targetWeightKg,
     String? notes,
-  }) : notes = _text(notes, 'notes') {
+  }) : targetWeightKg = _weight(targetWeightKg, 'target_weight_kg'),
+       notes = _text(notes, 'notes') {
     _id(id, 'id');
     _id(sessionId, 'session_id');
-    if (order < 1) throw const WorkoutValidationException('exercise_order');
+    if (order < 1 ||
+        plannedSets < 1 ||
+        (targetRepetitions != null && targetRepetitions! < 1)) {
+      throw const WorkoutValidationException('exercise_order');
+    }
   }
   final String id, sessionId;
   final WorkoutExerciseReference exercise;
   final int order;
+  final int plannedSets;
+  final int? targetRepetitions;
+  final double? targetWeightKg;
   final String? notes;
   Map<String, Object?> toJson() => {
     'id': id,
     'session_id': sessionId,
     ...exercise.toJson(),
     'exercise_order': order,
+    'planned_sets': plannedSets,
+    'target_repetitions': targetRepetitions,
+    'target_weight_kg': targetWeightKg,
     'notes': notes,
   };
   factory WorkoutSessionExercise.fromJson(Map<String, dynamic> j) =>
@@ -220,6 +234,9 @@ class WorkoutSessionExercise {
         sessionId: j['session_id'] as String,
         exercise: WorkoutExerciseReference.fromJson(j),
         order: j['exercise_order'] as int,
+        plannedSets: j['planned_sets'] as int? ?? 1,
+        targetRepetitions: j['target_repetitions'] as int?,
+        targetWeightKg: (j['target_weight_kg'] as num?)?.toDouble(),
         notes: j['notes'] as String?,
       );
 }

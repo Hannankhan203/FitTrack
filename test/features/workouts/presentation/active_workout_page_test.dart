@@ -1,0 +1,681 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/workouts/data/exercise_repository.dart';
+import 'package:fittrack/features/workouts/domain/exercise.dart';
+import 'package:fittrack/features/workouts/domain/exercise_repository.dart';
+import 'package:fittrack/features/workouts/domain/workout_models.dart';
+import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
+import 'package:fittrack/features/workouts/presentation/active_workout_page.dart';
+import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
+import 'package:fittrack/features/workouts/presentation/workout_repository_scope.dart';
+import 'package:fittrack/features/workouts/presentation/workout_templates_page.dart';
+
+const ownerId = '123e4567-e89b-42d3-a456-426614174000';
+const sessionId = '123e4567-e89b-42d3-a456-426614174100';
+const exerciseRow1 = '123e4567-e89b-42d3-a456-426614174101';
+const exerciseRow2 = '123e4567-e89b-42d3-a456-426614174102';
+const setId1 = '123e4567-e89b-42d3-a456-426614174103';
+const templateId = '123e4567-e89b-42d3-a456-426614174104';
+final now = DateTime.utc(2026, 12, 8, 10);
+
+WorkoutSession _session({
+  WorkoutSessionStatus status = WorkoutSessionStatus.unfinished,
+  DateTime? completedAt,
+  String? sourceTemplateId,
+  String? notes,
+}) => WorkoutSession(
+  id: sessionId,
+  ownerId: ownerId,
+  sourceTemplateId: sourceTemplateId,
+  name: 'Training day',
+  startedAt: now,
+  completedAt: completedAt,
+  status: status,
+  notes: notes,
+);
+
+class _SessionRepository implements WorkoutSessionRepository {
+  _SessionRepository({this.session, this.exercises = const [], this.template});
+  WorkoutSession? session;
+  List<WorkoutSessionExercise> exercises;
+  final WorkoutTemplate? template;
+  int next = 200;
+  bool failSave = false;
+  bool failReads = false;
+
+  String _id() => '123e4567-e89b-42d3-a456-426614174${(next++).toString()}';
+
+  WorkoutSessionExercise _entry(
+    String id,
+    String parent,
+    WorkoutExerciseReference reference,
+    int order, {
+    int plannedSets = 3,
+    int? repetitions,
+    double? weight,
+    String? notes,
+  }) => WorkoutSessionExercise(
+    id: id,
+    sessionId: parent,
+    exercise: reference,
+    order: order,
+    plannedSets: plannedSets,
+    targetRepetitions: repetitions,
+    targetWeightKg: weight,
+    notes: notes,
+  );
+
+  @override
+  Future<WorkoutResult<WorkoutSession>> startSession({
+    String? templateId,
+    String? name,
+  }) async {
+    if (session?.status == WorkoutSessionStatus.unfinished) {
+      return const WorkoutFailure(WorkoutFailureKind.conflict);
+    }
+    final selected = templateId == null ? null : template;
+    session = WorkoutSession(
+      id: sessionId,
+      ownerId: ownerId,
+      sourceTemplateId: templateId,
+      name: name ?? selected?.name ?? 'Workout',
+      startedAt: now,
+      status: WorkoutSessionStatus.unfinished,
+    );
+    exercises = [
+      for (final item
+          in selected?.exercises ?? const <WorkoutTemplateExercise>[])
+        _entry(
+          _id(),
+          sessionId,
+          item.exercise,
+          item.order,
+          plannedSets: item.plannedSets,
+          repetitions: item.targetRepetitions,
+          weight: item.targetWeightKg,
+          notes: item.notes,
+        ),
+    ];
+    return WorkoutSuccess(session!);
+  }
+
+  @override
+  Future<WorkoutResult<WorkoutSession?>> activeSession() async =>
+      WorkoutSuccess(
+        session?.status == WorkoutSessionStatus.unfinished ? session : null,
+      );
+
+  @override
+  Future<WorkoutResult<WorkoutSession?>> getSession(String id) async =>
+      failReads
+      ? const WorkoutFailure(WorkoutFailureKind.unavailable)
+      : WorkoutSuccess(session?.id == id ? session : null);
+
+  @override
+  Future<WorkoutResult<WorkoutSession>> updateSession(
+    String id, {
+    required String name,
+    required String? notes,
+  }) async {
+    if (failSave) return const WorkoutFailure(WorkoutFailureKind.unavailable);
+    final old = session;
+    if (old == null || old.status != WorkoutSessionStatus.unfinished) {
+      return const WorkoutFailure(WorkoutFailureKind.notFound);
+    }
+    session = WorkoutSession(
+      id: old.id,
+      ownerId: old.ownerId,
+      sourceTemplateId: old.sourceTemplateId,
+      name: name,
+      startedAt: old.startedAt,
+      status: old.status,
+      notes: notes,
+    );
+    return WorkoutSuccess(session!);
+  }
+
+  @override
+  Future<WorkoutResult<WorkoutSession>> completeSession(String id) async {
+    final old = session;
+    if (old == null || old.status != WorkoutSessionStatus.unfinished) {
+      return const WorkoutFailure(WorkoutFailureKind.notFound);
+    }
+    session = WorkoutSession(
+      id: old.id,
+      ownerId: old.ownerId,
+      sourceTemplateId: old.sourceTemplateId,
+      name: old.name,
+      startedAt: old.startedAt,
+      completedAt: now.add(const Duration(minutes: 40)),
+      status: WorkoutSessionStatus.completed,
+      notes: old.notes,
+    );
+    return WorkoutSuccess(session!);
+  }
+
+  @override
+  Future<WorkoutResult<WorkoutSession>> abandonSession(String id) async {
+    final old = session;
+    if (old == null || old.status != WorkoutSessionStatus.unfinished) {
+      return const WorkoutFailure(WorkoutFailureKind.notFound);
+    }
+    session = WorkoutSession(
+      id: old.id,
+      ownerId: old.ownerId,
+      sourceTemplateId: old.sourceTemplateId,
+      name: old.name,
+      startedAt: old.startedAt,
+      status: WorkoutSessionStatus.abandoned,
+      notes: old.notes,
+    );
+    return WorkoutSuccess(session!);
+  }
+
+  @override
+  Future<WorkoutResult<List<WorkoutSessionExercise>>> sessionExercises(
+    String id,
+  ) async => WorkoutSuccess(exercises);
+
+  @override
+  Future<WorkoutResult<WorkoutSessionExercise>> addExercise(
+    String id,
+    WorkoutSessionExerciseDraft draft,
+  ) async {
+    if (failSave) return const WorkoutFailure(WorkoutFailureKind.unavailable);
+    if (exercises.any(
+      (item) => item.exercise.exerciseId == draft.exercise.exerciseId,
+    )) {
+      return const WorkoutFailure(WorkoutFailureKind.conflict);
+    }
+    final entry = _entry(
+      _id(),
+      id,
+      draft.exercise,
+      exercises.length + 1,
+      plannedSets: draft.plannedSets,
+      repetitions: draft.targetRepetitions,
+      weight: draft.targetWeightKg,
+      notes: draft.notes,
+    );
+    exercises = [...exercises, entry];
+    return WorkoutSuccess(entry);
+  }
+
+  @override
+  Future<WorkoutResult<void>> removeExercise(
+    String id,
+    String exerciseId,
+  ) async {
+    exercises = exercises.where((item) => item.id != exerciseId).toList();
+    exercises = [
+      for (var i = 0; i < exercises.length; i++)
+        _entry(
+          exercises[i].id,
+          id,
+          exercises[i].exercise,
+          i + 1,
+          plannedSets: exercises[i].plannedSets,
+          repetitions: exercises[i].targetRepetitions,
+          weight: exercises[i].targetWeightKg,
+          notes: exercises[i].notes,
+        ),
+    ];
+    return const WorkoutSuccess(null);
+  }
+
+  @override
+  Future<WorkoutResult<List<WorkoutSessionExercise>>> reorderExercises(
+    String id,
+    List<String> orderedIds,
+  ) async {
+    exercises = [
+      for (var i = 0; i < orderedIds.length; i++)
+        ...exercises
+            .where((item) => item.id == orderedIds[i])
+            .map(
+              (item) => _entry(
+                item.id,
+                id,
+                item.exercise,
+                i + 1,
+                plannedSets: item.plannedSets,
+                repetitions: item.targetRepetitions,
+                weight: item.targetWeightKg,
+                notes: item.notes,
+              ),
+            ),
+    ];
+    return WorkoutSuccess(exercises);
+  }
+}
+
+class _SetRepository implements WorkoutSetRepository {
+  Map<String, List<WorkoutSet>> values;
+  bool failSave = false;
+  int next = 300;
+  _SetRepository() : values = const {};
+
+  @override
+  Future<WorkoutResult<List<WorkoutSet>>> listSets(String id) async =>
+      WorkoutSuccess(values[id] ?? const []);
+
+  @override
+  Future<WorkoutResult<WorkoutSet>> saveSet(
+    String parent,
+    WorkoutSetDraft draft,
+  ) async {
+    if (failSave) return const WorkoutFailure(WorkoutFailureKind.unavailable);
+    final old = values[parent] ?? const <WorkoutSet>[];
+    final existing = old.where((item) => item.id == draft.id).firstOrNull;
+    final saved = WorkoutSet(
+      id: draft.id ?? '123e4567-e89b-42d3-a456-426614174${(next++).toString()}',
+      ownerId: ownerId,
+      sessionExerciseId: parent,
+      setNumber: existing?.setNumber ?? old.length + 1,
+      repetitions: draft.repetitions,
+      weightKg: draft.weightKg,
+      isCompleted: draft.isCompleted,
+      notes: draft.notes,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    );
+    values = {
+      ...values,
+      parent: [...old.where((item) => item.id != draft.id), saved]
+        ..sort((a, b) => a.setNumber.compareTo(b.setNumber)),
+    };
+    return WorkoutSuccess(saved);
+  }
+
+  @override
+  Future<WorkoutResult<void>> deleteSet(String id) async {
+    for (final entry in values.entries) {
+      if (entry.value.any((item) => item.id == id)) {
+        final remaining = entry.value.where((item) => item.id != id).toList();
+        values = {
+          ...values,
+          entry.key: [
+            for (var i = 0; i < remaining.length; i++)
+              WorkoutSet(
+                id: remaining[i].id,
+                ownerId: ownerId,
+                sessionExerciseId: entry.key,
+                setNumber: i + 1,
+                repetitions: remaining[i].repetitions,
+                weightKg: remaining[i].weightKg,
+                isCompleted: remaining[i].isCompleted,
+                notes: remaining[i].notes,
+                createdAt: remaining[i].createdAt,
+                updatedAt: now,
+              ),
+          ],
+        };
+      }
+    }
+    return const WorkoutSuccess(null);
+  }
+}
+
+class _Templates implements WorkoutTemplateRepository {
+  _Templates(this.values);
+  final List<WorkoutTemplate> values;
+  @override
+  Future<WorkoutResult<List<WorkoutTemplate>>> listTemplates() async =>
+      WorkoutSuccess(values);
+  @override
+  Future<WorkoutResult<WorkoutTemplate?>> getTemplate(String id) async =>
+      WorkoutSuccess(values.where((item) => item.id == id).firstOrNull);
+  @override
+  Future<WorkoutResult<WorkoutTemplate>> createTemplate(
+    WorkoutTemplateDraft draft,
+  ) async => throw UnimplementedError();
+  @override
+  Future<WorkoutResult<WorkoutTemplate>> updateTemplate(
+    String id,
+    WorkoutTemplateDraft draft,
+  ) async => throw UnimplementedError();
+  @override
+  Future<WorkoutResult<void>> deleteTemplate(String id) async =>
+      const WorkoutSuccess(null);
+}
+
+WorkoutSessionExercise _fixtureExercise(
+  Exercise exercise,
+  String id,
+  int order,
+) => WorkoutSessionExercise(
+  id: id,
+  sessionId: sessionId,
+  exercise: WorkoutExerciseReference(exerciseId: exercise.id, isCustom: false),
+  order: order,
+  plannedSets: 3,
+  targetRepetitions: 8,
+  targetWeightKg: 20,
+);
+
+Future<void> _pumpActive(
+  WidgetTester tester, {
+  required WorkoutSession session,
+  required _SessionRepository sessions,
+  required _SetRepository sets,
+  required ExerciseRepository exercises,
+  Size viewport = const Size(800, 1000),
+}) async {
+  tester.view.physicalSize = viewport;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+      ),
+      darkTheme: ThemeData.dark(useMaterial3: true),
+      home: ActiveWorkoutPage(
+        session: session,
+        sessionRepository: sessions,
+        setRepository: sets,
+        exerciseRepository: exercises,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('active workout load failure can retry', (tester) async {
+    final repository = const LocalExerciseRepository();
+    final entry = _fixtureExercise(
+      repository.getAllBuiltInExercises().first,
+      exerciseRow1,
+      1,
+    );
+    final sessions = _SessionRepository(session: _session(), exercises: [entry])
+      ..failReads = true;
+    await _pumpActive(
+      tester,
+      session: _session(),
+      sessions: sessions,
+      sets: _SetRepository(),
+      exercises: repository,
+    );
+    expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+    sessions.failReads = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('3 planned sets complete'), findsOneWidget);
+  });
+
+  testWidgets('logs, toggles, edits and deletes sets then completes workout', (
+    tester,
+  ) async {
+    final repository = const LocalExerciseRepository();
+    final exercise = repository.getAllBuiltInExercises().first;
+    final entry = _fixtureExercise(exercise, exerciseRow1, 1);
+    final sessions = _SessionRepository(
+      session: _session(),
+      exercises: [entry],
+    );
+    final sets = _SetRepository()
+      ..values = {
+        exerciseRow1: [
+          WorkoutSet(
+            id: setId1,
+            ownerId: ownerId,
+            sessionExerciseId: exerciseRow1,
+            setNumber: 1,
+            repetitions: 8,
+            weightKg: 20,
+            isCompleted: false,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      };
+    await _pumpActive(
+      tester,
+      session: _session(),
+      sessions: sessions,
+      sets: sets,
+      exercises: repository,
+    );
+    expect(find.textContaining(exercise.name), findsOneWidget);
+    expect(find.textContaining('Elapsed'), findsOneWidget);
+    expect(find.text('Set 1: 20.0 kg × 8 reps'), findsOneWidget);
+    await tester.ensureVisible(find.textContaining('Set 1:'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit set 1'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Weight (kg)'), '25');
+    await tester.tap(find.text('Save set'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set 1: 25.0 kg × 8 reps'), findsOneWidget);
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 of 1 logged sets completed'), findsOneWidget);
+    await tester.tap(find.byTooltip('Delete set 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('No logged sets'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('complete_workout')));
+    await tester.tap(find.byKey(const Key('complete_workout')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Complete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.byKey(const Key('complete_workout')), findsNothing);
+  });
+
+  testWidgets('set save failure retains entered values for retry', (
+    tester,
+  ) async {
+    final repository = const LocalExerciseRepository();
+    final exercise = repository.getAllBuiltInExercises().first;
+    final entry = _fixtureExercise(exercise, exerciseRow1, 1);
+    final sessions = _SessionRepository(
+      session: _session(),
+      exercises: [entry],
+    );
+    final sets = _SetRepository()..failSave = true;
+    await _pumpActive(
+      tester,
+      session: _session(),
+      sessions: sessions,
+      sets: sets,
+      exercises: repository,
+    );
+    await tester.ensureVisible(find.byKey(Key('log_set_${entry.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('log_set_${entry.id}')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Weight (kg)'), '-2');
+    await tester.enterText(find.widgetWithText(TextField, 'Repetitions'), '0');
+    await tester.tap(find.text('Save set'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('positive whole-number repetitions'),
+      findsOneWidget,
+    );
+    expect(sets.values, isEmpty);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Weight (kg)'),
+      '12.5',
+    );
+    await tester.enterText(find.widgetWithText(TextField, 'Repetitions'), '6');
+    await tester.tap(find.text('Save set'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.widgetWithText(TextField, 'Weight (kg)'))
+          .controller
+          ?.text,
+      '12.5',
+    );
+    sets.failSave = false;
+    await tester.tap(find.text('Save set'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set 1: 12.5 kg × 6 reps'), findsOneWidget);
+  });
+
+  testWidgets('adds, reorders and removes exercises in the active session', (
+    tester,
+  ) async {
+    final repository = const LocalExerciseRepository();
+    final catalog = repository.getAllBuiltInExercises();
+    final first = _fixtureExercise(catalog[0], exerciseRow1, 1);
+    final sessions = _SessionRepository(
+      session: _session(),
+      exercises: [first],
+    );
+    final sets = _SetRepository();
+    await _pumpActive(
+      tester,
+      session: _session(),
+      sessions: sessions,
+      sets: sets,
+      exercises: repository,
+    );
+    await tester.tap(find.byKey(const Key('active_add_exercise')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('active_pick_builtIn_${catalog[1].id}')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.textContaining(catalog[1].name));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2. ${catalog[1].name}'), findsOneWidget);
+    await tester.tap(find.byTooltip('Move up').last);
+    await tester.pumpAndSettle();
+    expect(sessions.exercises.first.exercise.exerciseId, catalog[1].id);
+    await tester.tap(find.byTooltip('Remove exercise').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.pumpAndSettle();
+    expect(sessions.exercises, hasLength(1));
+  });
+
+  testWidgets(
+    'template start snapshots plan and offers resume for active session',
+    (tester) async {
+      final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
+      final template = WorkoutTemplate(
+        id: templateId,
+        ownerId: ownerId,
+        name: 'Template plan',
+        createdAt: now,
+        updatedAt: now,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: exerciseRow2,
+            templateId: templateId,
+            exercise: WorkoutExerciseReference(
+              exerciseId: catalog.first.id,
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 4,
+            targetRepetitions: 10,
+            targetWeightKg: 35,
+          ),
+        ],
+      );
+      final sessions = _SessionRepository(template: template);
+      final sets = _SetRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WorkoutRepositoryScope(
+              repositories: WorkoutRepositories(
+                templates: _Templates([template]),
+                sessions: sessions,
+                sets: sets,
+              ),
+              child: const ExerciseRepositoryScope(
+                repository: LocalExerciseRepository(),
+                child: WorkoutTemplatesPage(onLibraryPressed: _noop),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('start_template_$templateId')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ActiveWorkoutPage), findsOneWidget);
+      expect(
+        find.textContaining('Plan: 4 sets · 10 reps · 35.0 kg'),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('start_template_$templateId')));
+      await tester.pumpAndSettle();
+      expect(find.text('Workout in progress'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Resume'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ActiveWorkoutPage), findsOneWidget);
+    },
+  );
+
+  testWidgets('abandon confirmation preserves logged sets and locks editing', (
+    tester,
+  ) async {
+    final repository = const LocalExerciseRepository();
+    final entry = _fixtureExercise(
+      repository.getAllBuiltInExercises().first,
+      exerciseRow1,
+      1,
+    );
+    final sessions = _SessionRepository(
+      session: _session(),
+      exercises: [entry],
+    );
+    final sets = _SetRepository();
+    await _pumpActive(
+      tester,
+      session: _session(),
+      sessions: sessions,
+      sets: sets,
+      exercises: repository,
+    );
+    await tester.ensureVisible(find.byKey(const Key('abandon_workout')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('abandon_workout')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Abandon'));
+    await tester.pumpAndSettle();
+    expect(find.text('Abandoned'), findsOneWidget);
+    expect(find.byKey(Key('log_set_${entry.id}')), findsNothing);
+    expect(sessions.session?.status, WorkoutSessionStatus.abandoned);
+  });
+
+  testWidgets('active workout remains scrollable on a narrow screen', (
+    tester,
+  ) async {
+    final repository = const LocalExerciseRepository();
+    final entry = _fixtureExercise(
+      repository.getAllBuiltInExercises().first,
+      exerciseRow1,
+      1,
+    );
+    final sessions = _SessionRepository(
+      session: _session(),
+      exercises: [entry],
+    );
+    await _pumpActive(
+      tester,
+      session: _session(),
+      sessions: sessions,
+      sets: _SetRepository(),
+      exercises: repository,
+      viewport: const Size(360, 640),
+    );
+    expect(find.byType(ActiveWorkoutPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('complete_workout')), findsOneWidget);
+  });
+}
+
+void _noop() {}

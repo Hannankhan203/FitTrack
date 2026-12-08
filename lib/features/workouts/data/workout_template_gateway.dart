@@ -4,6 +4,7 @@ typedef WorkoutDataRow = Map<String, dynamic>;
 
 enum WorkoutGatewayFailureKind {
   permissionDenied,
+  notFound,
   invalidData,
   unavailable,
   conflict,

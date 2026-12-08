@@ -11,11 +11,14 @@ class ExerciseRepositoryScope extends InheritedWidget {
 
   final ExerciseRepository repository;
 
+  static ExerciseRepository? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<ExerciseRepositoryScope>()
+      ?.repository;
+
   static ExerciseRepository of(BuildContext context) {
-    final scope = context
-        .dependOnInheritedWidgetOfExactType<ExerciseRepositoryScope>();
+    final scope = maybeOf(context);
     assert(scope != null, 'ExerciseRepositoryScope is missing.');
-    return scope!.repository;
+    return scope!;
   }
 
   @override

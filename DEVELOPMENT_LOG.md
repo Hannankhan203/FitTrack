@@ -183,3 +183,11 @@
 - **Files created/modified:** See `docs/reports/PHASE_4_PROMPT_03_ADVANCED_TEMPLATE_MANAGEMENT.md`.
 - **Verification:** `flutter pub get` completed; focused workout template tests passed (11); `dart format` completed; `flutter analyze` reported no issues; full suite passed 167 tests with one compile-time configuration test skipped; `git diff --check` passed.
 - **Known limitations:** Migration 004 remains source only and was not applied. No live Supabase request, account operation, workout logging/history, or analytics was performed.
+
+## Phase 4 Prompt 4 — Active workout logging and session management
+
+- **Date:** 2026-12-08
+- **Changes:** Added Supabase session/set gateways and repositories, session-scoped start/resume and lifecycle flows, template-to-session snapshots, active workout exercise management, and logged-set create/edit/complete/delete workflows. Extended the existing undeployed migration 004 with atomic session/exercise/set RPCs, one-active-session uniqueness, snapshot target columns, RLS restrictions for active child writes, validation constraints, and set-number compaction. The Workouts section now starts empty/template workouts and offers resume. Set entries use canonical kg and require positive integer repetitions.
+- **Files created/modified:** See `docs/reports/PHASE_4_PROMPT_04_ACTIVE_WORKOUT_LOGGING.md`.
+- **Verification:** `flutter pub get` completed; focused startup/session/UI tests passed (16); `dart format lib test` checked 96 files; `flutter analyze` reported no issues; full suite passed 181 tests with one compile-time Supabase-config test skipped; `git diff --check` passed.
+- **Known limitations:** Migration 004 remains unapplied. Database RPC/RLS behavior was covered by fake-gateway and source review only; no live Supabase call or PostgreSQL execution occurred. Workout history, analytics, and offline persistence remain out of scope.

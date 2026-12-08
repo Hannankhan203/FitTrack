@@ -8,6 +8,7 @@ import 'exercise_category_icons.dart';
 import 'exercise_library_filter.dart';
 import 'exercise_form_page.dart';
 import 'exercise_repository_scope.dart';
+import 'workout_session_navigation.dart';
 import 'workout_templates_page.dart';
 
 /// Offline-first browser for the app's bundled exercise catalog.
@@ -231,14 +232,23 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: FilledButton.icon(
-                        key: const Key('add_custom_exercise'),
-                        onPressed: _openCreateForm,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add exercise'),
-                      ),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        FilledButton.icon(
+                          key: const Key('add_custom_exercise'),
+                          onPressed: _openCreateForm,
+                          icon: const Icon(Icons.add),
+                          label: const Text('Add exercise'),
+                        ),
+                        OutlinedButton.icon(
+                          key: const Key('start_empty_workout'),
+                          onPressed: () => startOrResumeWorkout(context),
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text('Start workout'),
+                        ),
+                      ],
                     ),
                     if (_customError case final error?) ...[
                       const SizedBox(height: AppSpacing.sm),

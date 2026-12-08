@@ -7,6 +7,8 @@ import '../features/workouts/data/exercise_repository.dart';
 import '../features/workouts/domain/exercise_repository.dart';
 import '../features/workouts/domain/workout_repositories.dart';
 import '../features/workouts/data/supabase_workout_template_repository.dart';
+import '../features/workouts/data/supabase_workout_session_repositories.dart';
+import '../features/workouts/data/workout_session_gateway.dart';
 import '../features/workouts/data/workout_template_gateway.dart';
 import '../core/services/supabase_initializer.dart';
 
@@ -47,12 +49,24 @@ ExerciseRepository exerciseRepositoryForStartup(
 WorkoutRepositories? workoutRepositoriesForStartup(
   SupabaseInitializationResult startup, {
   required ExerciseRepository exerciseRepository,
-}) => switch (startup) {
-  SupabaseInitializationSuccess(:final client) => WorkoutRepositories(
-    templates: SupabaseWorkoutTemplateRepository.withGateway(
-      SupabaseWorkoutTemplateGateway(client),
-      exerciseRepository,
-    ),
-  ),
-  SupabaseInitializationUnavailable() => null,
-};
+}) {
+  switch (startup) {
+    case SupabaseInitializationSuccess(:final client):
+      final templates = SupabaseWorkoutTemplateRepository.withGateway(
+        SupabaseWorkoutTemplateGateway(client),
+        exerciseRepository,
+      );
+      final sessions = SupabaseWorkoutSessionGateway(client);
+      return WorkoutRepositories(
+        templates: templates,
+        sessions: SupabaseWorkoutSessionRepository(
+          sessions,
+          exerciseRepository,
+          getTemplate: templates.getTemplate,
+        ),
+        sets: SupabaseWorkoutSetRepository(sessions),
+      );
+    case SupabaseInitializationUnavailable():
+      return null;
+  }
+}

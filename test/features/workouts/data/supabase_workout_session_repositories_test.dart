@@ -1,0 +1,618 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/workouts/data/exercise_repository.dart';
+import 'package:fittrack/features/workouts/data/supabase_workout_session_repositories.dart';
+import 'package:fittrack/features/workouts/data/workout_session_gateway.dart';
+import 'package:fittrack/features/workouts/data/workout_template_gateway.dart';
+import 'package:fittrack/features/workouts/domain/workout_models.dart';
+import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
+
+const user = '123e4567-e89b-42d3-a456-426614174000';
+const otherUser = '123e4567-e89b-42d3-a456-426614174001';
+const templateId = '123e4567-e89b-42d3-a456-426614174010';
+const sessionId = '123e4567-e89b-42d3-a456-426614174020';
+const templateExerciseId = '123e4567-e89b-42d3-a456-426614174030';
+final now = DateTime.utc(2026, 12, 8, 10);
+
+class _Gateway implements WorkoutSessionGateway {
+  @override
+  String? authenticatedUserId = user;
+  final sessions = <String, WorkoutDataRow>{};
+  final exercises = <String, WorkoutDataRow>{};
+  final sets = <String, WorkoutDataRow>{};
+  WorkoutTemplate? template;
+  bool failWrites = false;
+  int nextSession = 20;
+  int nextExercise = 30;
+  int nextSet = 40;
+
+  String _id(int value) =>
+      '123e4567-e89b-42d3-a456-426614174${value.toString().padLeft(3, '0')}';
+
+  WorkoutDataRow _sessionRow({
+    required String id,
+    required String owner,
+    required String name,
+    String? sourceTemplateId,
+    String status = 'unfinished',
+    String? completedAt,
+    String? notes,
+  }) => {
+    'id': id,
+    'owner_user_id': owner,
+    'source_template_id': sourceTemplateId,
+    'workout_name': name,
+    'started_at': now.toIso8601String(),
+    'completed_at': completedAt,
+    'status': status,
+    'notes': notes,
+  };
+
+  @override
+  Future<WorkoutDataRow> startSession(
+    String userId, {
+    String? templateId,
+    String? name,
+  }) async {
+    if (failWrites) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.unavailable,
+      );
+    }
+    if (authenticatedUserId != userId) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
+    if (sessions.values.any(
+      (row) => row['owner_user_id'] == userId && row['status'] == 'unfinished',
+    )) {
+      throw const WorkoutGatewayException(WorkoutGatewayFailureKind.conflict);
+    }
+    final source = templateId == null ? null : template;
+    if (templateId != null &&
+        (source == null ||
+            source.id != templateId ||
+            source.ownerId != userId)) {
+      throw const WorkoutGatewayException(WorkoutGatewayFailureKind.notFound);
+    }
+    final id = _id(nextSession++);
+    final row = _sessionRow(
+      id: id,
+      owner: userId,
+      name: name ?? source?.name ?? 'Workout',
+      sourceTemplateId: templateId,
+    );
+    sessions[id] = row;
+    if (source != null) {
+      for (final entry in source.exercises) {
+        final childId = _id(nextExercise++);
+        exercises[childId] = {
+          'id': childId,
+          'owner_user_id': userId,
+          'session_id': id,
+          ...entry.exercise.toJson(),
+          'exercise_order': entry.order,
+          'planned_sets': entry.plannedSets,
+          'target_repetitions': entry.targetRepetitions,
+          'target_weight_kg': entry.targetWeightKg,
+          'notes': entry.notes,
+        };
+      }
+    }
+    return row;
+  }
+
+  @override
+  Future<WorkoutDataRow?> selectActiveSession(String userId) async {
+    final found = sessions.values.where(
+      (row) => row['owner_user_id'] == userId && row['status'] == 'unfinished',
+    );
+    return found.isEmpty ? null : Map.of(found.first);
+  }
+
+  @override
+  Future<WorkoutDataRow?> selectSession(String userId, String id) async {
+    final row = sessions[id];
+    return row?['owner_user_id'] == userId ? Map.of(row!) : null;
+  }
+
+  @override
+  Future<WorkoutDataRow> updateActiveSession(
+    String userId,
+    String id,
+    String name,
+    String? notes,
+  ) async {
+    final row = sessions[id];
+    if (row == null ||
+        row['owner_user_id'] != userId ||
+        row['status'] != 'unfinished') {
+      throw const WorkoutGatewayException(WorkoutGatewayFailureKind.notFound);
+    }
+    row['workout_name'] = name;
+    row['notes'] = notes;
+    return Map.of(row);
+  }
+
+  @override
+  Future<WorkoutDataRow> finishSession(
+    String userId,
+    String id,
+    String status,
+  ) async {
+    final row = sessions[id];
+    if (row == null ||
+        row['owner_user_id'] != userId ||
+        row['status'] != 'unfinished') {
+      throw const WorkoutGatewayException(WorkoutGatewayFailureKind.notFound);
+    }
+    row['status'] = status;
+    row['completed_at'] = status == 'completed'
+        ? now.add(const Duration(hours: 1)).toIso8601String()
+        : null;
+    return Map.of(row);
+  }
+
+  @override
+  Future<List<WorkoutDataRow>> selectSessionExercises(
+    String userId,
+    String id,
+  ) async =>
+      exercises.values
+          .where(
+            (row) => row['owner_user_id'] == userId && row['session_id'] == id,
+          )
+          .toList()
+        ..sort(
+          (a, b) => (a['exercise_order'] as int).compareTo(
+            b['exercise_order'] as int,
+          ),
+        );
+
+  @override
+  Future<WorkoutDataRow> addSessionExercise(
+    String userId,
+    String id,
+    WorkoutDataRow values,
+  ) async {
+    if (failWrites) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.unavailable,
+      );
+    }
+    final session = sessions[id];
+    if (session?['owner_user_id'] != userId ||
+        session?['status'] != 'unfinished') {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
+    if (exercises.values.any(
+      (row) =>
+          row['session_id'] == id &&
+          row['exercise_id'] == values['exercise_id'],
+    )) {
+      throw const WorkoutGatewayException(WorkoutGatewayFailureKind.conflict);
+    }
+    final childId = _id(nextExercise++);
+    final row = {
+      'id': childId,
+      'owner_user_id': userId,
+      'session_id': id,
+      ...values,
+      'exercise_order':
+          exercises.values.where((row) => row['session_id'] == id).length + 1,
+    };
+    exercises[childId] = row;
+    return Map.of(row);
+  }
+
+  @override
+  Future<void> removeSessionExercise(
+    String userId,
+    String sessionId,
+    String exerciseId,
+  ) async {
+    final session = sessions[sessionId];
+    final row = exercises[exerciseId];
+    if (session?['owner_user_id'] != userId ||
+        session?['status'] != 'unfinished' ||
+        row?['session_id'] != sessionId) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
+    exercises.remove(exerciseId);
+    sets.removeWhere((_, value) => value['session_exercise_id'] == exerciseId);
+    _numberExercises(sessionId);
+  }
+
+  @override
+  Future<List<WorkoutDataRow>> reorderSessionExercises(
+    String userId,
+    String sessionId,
+    List<String> orderedIds,
+  ) async {
+    final session = sessions[sessionId];
+    final current = exercises.values
+        .where((row) => row['session_id'] == sessionId)
+        .toList();
+    if (session?['owner_user_id'] != userId ||
+        session?['status'] != 'unfinished' ||
+        current.length != orderedIds.length ||
+        orderedIds.toSet().length != orderedIds.length) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.invalidData,
+      );
+    }
+    for (var index = 0; index < orderedIds.length; index++) {
+      final row = exercises[orderedIds[index]];
+      if (row == null ||
+          row['session_id'] != sessionId ||
+          row['owner_user_id'] != userId) {
+        throw const WorkoutGatewayException(
+          WorkoutGatewayFailureKind.permissionDenied,
+        );
+      }
+      row['exercise_order'] = index + 1;
+    }
+    return selectSessionExercises(userId, sessionId);
+  }
+
+  void _numberExercises(String sessionId) {
+    final ordered =
+        exercises.values.where((row) => row['session_id'] == sessionId).toList()
+          ..sort(
+            (a, b) => (a['exercise_order'] as int).compareTo(
+              b['exercise_order'] as int,
+            ),
+          );
+    for (var index = 0; index < ordered.length; index++) {
+      ordered[index]['exercise_order'] = index + 1;
+    }
+  }
+
+  @override
+  Future<List<WorkoutDataRow>> selectSets(
+    String userId,
+    String sessionExerciseId,
+  ) async =>
+      sets.values
+          .where(
+            (row) =>
+                row['owner_user_id'] == userId &&
+                row['session_exercise_id'] == sessionExerciseId,
+          )
+          .toList()
+        ..sort(
+          (a, b) => (a['set_number'] as int).compareTo(b['set_number'] as int),
+        );
+
+  @override
+  Future<WorkoutDataRow> saveSet(
+    String userId,
+    String parentId,
+    WorkoutDataRow values,
+  ) async {
+    if (failWrites) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.unavailable,
+      );
+    }
+    final exercise = exercises[parentId];
+    final session = sessions[exercise?['session_id']];
+    if (exercise?['owner_user_id'] != userId ||
+        session?['status'] != 'unfinished') {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
+    final oldId = values['id'] as String?;
+    final id = oldId ?? _id(nextSet++);
+    final existing = sets[id];
+    final number =
+        existing?['set_number'] as int? ??
+        (sets.values
+                .where((row) => row['session_exercise_id'] == parentId)
+                .length +
+            1);
+    final row = {
+      'id': id,
+      'owner_user_id': userId,
+      'session_exercise_id': parentId,
+      'set_number': number,
+      'repetitions': values['repetitions'],
+      'weight_kg': values['weight_kg'],
+      'is_completed': values['is_completed'],
+      'notes': values['notes'],
+      'created_at': existing?['created_at'] ?? now.toIso8601String(),
+      'updated_at': now.toIso8601String(),
+    };
+    sets[id] = row;
+    return Map.of(row);
+  }
+
+  @override
+  Future<void> deleteSet(String userId, String id) async {
+    final row = sets[id];
+    final exercise = exercises[row?['session_exercise_id']];
+    final session = sessions[exercise?['session_id']];
+    if (row?['owner_user_id'] != userId || session?['status'] != 'unfinished') {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
+    final parent = row!['session_exercise_id'];
+    final removed = row['set_number'] as int;
+    sets.remove(id);
+    final siblings = sets.values
+        .where((item) => item['session_exercise_id'] == parent)
+        .toList();
+    for (final item in siblings) {
+      if ((item['set_number'] as int) > removed) {
+        item['set_number'] = (item['set_number'] as int) - 1;
+      }
+    }
+  }
+}
+
+void main() {
+  late _Gateway gateway;
+  late LocalExerciseRepository exercises;
+  late WorkoutTemplate? template;
+  late SupabaseWorkoutSessionRepository sessions;
+  late SupabaseWorkoutSetRepository setRepo;
+
+  setUp(() {
+    gateway = _Gateway();
+    exercises = const LocalExerciseRepository();
+    final selected = exercises.getAllBuiltInExercises().first;
+    template = WorkoutTemplate(
+      id: templateId,
+      ownerId: user,
+      name: 'Leg day',
+      description: 'Saved plan',
+      createdAt: now,
+      updatedAt: now,
+      exercises: [
+        WorkoutTemplateExercise(
+          id: templateExerciseId,
+          templateId: templateId,
+          exercise: WorkoutExerciseReference(
+            exerciseId: selected.id,
+            isCustom: false,
+          ),
+          order: 1,
+          plannedSets: 4,
+          targetRepetitions: 8,
+          targetWeightKg: 55.5,
+          notes: 'Warm up first',
+        ),
+      ],
+    );
+    gateway.template = template;
+    sessions = SupabaseWorkoutSessionRepository(
+      gateway,
+      exercises,
+      getTemplate: (id) async {
+        expect(id, templateId);
+        expect(template, isNotNull);
+        return WorkoutSuccess<WorkoutTemplate?>(template);
+      },
+    );
+    setRepo = SupabaseWorkoutSetRepository(gateway);
+  });
+
+  test(
+    'creates an empty workout and retrieves it as the active session',
+    () async {
+      final result = await sessions.startSession();
+      expect(result, isA<WorkoutSuccess<WorkoutSession>>());
+      final session = (result as WorkoutSuccess<WorkoutSession>).value;
+      expect(session.name, 'Workout');
+      expect(session.sourceTemplateId, isNull);
+      expect((await sessions.activeSession()).valueOrNull?.id, session.id);
+      expect(
+        (await sessions.sessionExercises(session.id)).valueOrNull,
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'atomically snapshots template rows and preserves configuration',
+    () async {
+      final result = await sessions.startSession(templateId: templateId);
+      if (result case WorkoutFailure<WorkoutSession>(:final kind)) {
+        fail('Template start failed with $kind');
+      }
+      final session = (result as WorkoutSuccess<WorkoutSession>).value;
+      expect(session.name, 'Leg day');
+      expect(session.sourceTemplateId, templateId);
+      final rows = (await sessions.sessionExercises(
+        session.id,
+      ) as WorkoutSuccess<List<WorkoutSessionExercise>>).value;
+      expect(rows, hasLength(1));
+      expect(rows.single.plannedSets, 4);
+      expect(rows.single.targetRepetitions, 8);
+      expect(rows.single.targetWeightKg, 55.5);
+      expect(rows.single.notes, 'Warm up first');
+      template = null;
+      expect(
+        (await sessions.sessionExercises(session.id)).valueOrNull?.single.id,
+        rows.single.id,
+      );
+    },
+  );
+
+  test(
+    'session owner comes from auth and duplicate active start is rejected',
+    () async {
+      final started =
+          (await sessions.startSession() as WorkoutSuccess<WorkoutSession>)
+              .value;
+      expect(started.ownerId, user);
+      expect(
+        await sessions.startSession(),
+        isA<WorkoutFailure<WorkoutSession>>(),
+      );
+      gateway.authenticatedUserId = otherUser;
+      expect((await sessions.getSession(started.id)).valueOrNull, isNull);
+    },
+  );
+
+  test(
+    'supports exercise add, reorder, remove, and contiguous ordering',
+    () async {
+      final session =
+          (await sessions.startSession() as WorkoutSuccess<WorkoutSession>)
+              .value;
+      final catalog = exercises.getAllBuiltInExercises();
+      final rejectedCustom = await sessions.addExercise(
+        session.id,
+        WorkoutSessionExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: '123e4567-e89b-42d3-a456-426614174099',
+            isCustom: true,
+            ownerUserId: otherUser,
+          ),
+        ),
+      );
+      expect(rejectedCustom, isA<WorkoutFailure<WorkoutSessionExercise>>());
+      expect(gateway.exercises, isEmpty);
+      final first = await sessions.addExercise(
+        session.id,
+        WorkoutSessionExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: catalog[0].id,
+            isCustom: false,
+          ),
+        ),
+      );
+      final second = await sessions.addExercise(
+        session.id,
+        WorkoutSessionExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: catalog[1].id,
+            isCustom: false,
+          ),
+        ),
+      );
+      final a = (first as WorkoutSuccess<WorkoutSessionExercise>).value;
+      final b = (second as WorkoutSuccess<WorkoutSessionExercise>).value;
+      final order = await sessions.reorderExercises(session.id, [b.id, a.id]);
+      expect(
+        (order as WorkoutSuccess<List<WorkoutSessionExercise>>).value.map(
+          (item) => item.id,
+        ),
+        [b.id, a.id],
+      );
+      expect(
+        await sessions.removeExercise(session.id, b.id),
+        isA<WorkoutSuccess<void>>(),
+      );
+      expect(
+        (await sessions.sessionExercises(session.id)).valueOrNull?.single.order,
+        1,
+      );
+    },
+  );
+
+  test('logs, edits, completes, deletes and renumbers sets', () async {
+    final session =
+        (await sessions.startSession() as WorkoutSuccess<WorkoutSession>).value;
+    final exercise = (await sessions.addExercise(
+      session.id,
+      WorkoutSessionExerciseDraft(
+        exercise: WorkoutExerciseReference(
+          exerciseId: exercises.getAllBuiltInExercises().first.id,
+          isCustom: false,
+        ),
+      ),
+    ) as WorkoutSuccess<WorkoutSessionExercise>).value;
+    final first = (await setRepo.saveSet(
+      exercise.id,
+      WorkoutSetDraft(repetitions: 8, weightKg: 0),
+    ) as WorkoutSuccess<WorkoutSet>).value;
+    final second = (await setRepo.saveSet(
+      exercise.id,
+      WorkoutSetDraft(repetitions: 10, weightKg: 22.5),
+    ) as WorkoutSuccess<WorkoutSet>).value;
+    expect(first.setNumber, 1);
+    expect(second.setNumber, 2);
+    final edited = await setRepo.saveSet(
+      exercise.id,
+      WorkoutSetDraft(
+        id: first.id,
+        repetitions: 9,
+        weightKg: 20,
+        isCompleted: true,
+      ),
+    );
+    expect((edited as WorkoutSuccess<WorkoutSet>).value.isCompleted, isTrue);
+    expect(await setRepo.deleteSet(first.id), isA<WorkoutSuccess<void>>());
+    expect(
+      (await setRepo.listSets(exercise.id)).valueOrNull?.single.setNumber,
+      1,
+    );
+    expect(
+      await sessions.completeSession(session.id),
+      isA<WorkoutSuccess<WorkoutSession>>(),
+    );
+    expect(
+      await setRepo.saveSet(
+        exercise.id,
+        WorkoutSetDraft(repetitions: 1, weightKg: 1),
+      ),
+      isA<WorkoutFailure<WorkoutSet>>(),
+    );
+  });
+
+  test('abandon preserves data and rejects subsequent session edits', () async {
+    final session =
+        (await sessions.startSession() as WorkoutSuccess<WorkoutSession>).value;
+    final ended = await sessions.abandonSession(session.id);
+    expect(
+      (ended as WorkoutSuccess<WorkoutSession>).value.status,
+      WorkoutSessionStatus.abandoned,
+    );
+    expect(
+      await sessions.updateSession(session.id, name: 'Changed', notes: null),
+      isA<WorkoutFailure<WorkoutSession>>(),
+    );
+    expect(
+      await sessions.startSession(),
+      isA<WorkoutSuccess<WorkoutSession>>(),
+    );
+  });
+
+  test(
+    'maps gateway failure and validates malformed set draft before write',
+    () async {
+      gateway.failWrites = true;
+      expect(
+        await sessions.startSession(),
+        isA<WorkoutFailure<WorkoutSession>>(),
+      );
+      expect(
+        () => WorkoutSetDraft(repetitions: 0, weightKg: 2),
+        throwsA(isA<WorkoutValidationException>()),
+      );
+      expect(
+        () => WorkoutSetDraft(repetitions: 1, weightKg: double.infinity),
+        throwsA(isA<WorkoutValidationException>()),
+      );
+      expect(
+        () => WorkoutSetDraft(repetitions: 1, weightKg: double.nan),
+        throwsA(isA<WorkoutValidationException>()),
+      );
+    },
+  );
+}
+
+extension _ResultValue<T> on WorkoutResult<T> {
+  T? get valueOrNull => switch (this) {
+    WorkoutSuccess<T>(:final value) => value,
+    WorkoutFailure<T>() => null,
+  };
+}

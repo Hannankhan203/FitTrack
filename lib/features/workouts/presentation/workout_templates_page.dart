@@ -6,6 +6,7 @@ import '../domain/exercise_repository.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
 import 'exercise_repository_scope.dart';
+import 'workout_session_navigation.dart';
 import 'workout_repository_scope.dart';
 
 class WorkoutTemplatesPage extends StatefulWidget {
@@ -328,12 +329,24 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                                   : theme.textTheme.bodySmall,
                             ),
                           ),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: () => _edit(existing: template),
-                            child: const Text('Edit template'),
-                          ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            OutlinedButton.icon(
+                              key: Key('start_template_${template.id}'),
+                              onPressed: () => startOrResumeWorkout(
+                                context,
+                                template: template,
+                              ),
+                              icon: const Icon(Icons.play_arrow),
+                              label: const Text('Start'),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            TextButton(
+                              onPressed: () => _edit(existing: template),
+                              child: const Text('Edit template'),
+                            ),
+                          ],
                         ),
                       ],
                     ),

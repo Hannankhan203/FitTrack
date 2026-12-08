@@ -53,10 +53,12 @@
 
 ## Modules
 
-- **Implemented:** Foundation home, profile data architecture, workout domain models/repository contracts, owner-scoped template persistence and management UI (create, edit, duplicate, organize exercise order, and confirmed delete), workout migration source, and empty-state destination shell.
+- **Implemented:** Foundation home, profile data architecture, owner-scoped workout template persistence/management, active workout sessions and set logging, workout migration source, and empty-state destination shell.
 - Template cards show ordered exercise names, exercise count, planned-set total, and saved targets. Empty reusable templates are supported and explicitly labeled. Duplication creates a fresh template through the authenticated repository while retaining metadata and exercise configuration; missing custom references are surfaced and block save rather than being dropped.
-- **Pending:** Active workout logging, workout history/analytics, goal progress calculations/history, and nutrition/progress tracking. The workout migration has not been applied. Each requires its approved scope.
+- Active sessions can start empty or from a template snapshot, resume after interruption, add/remove/reorder exercises, and log/edit/complete/delete sets. Session lifecycle and all session-child writes are owner scoped; sets use kg, valid positive repetitions, and sequential numbering. Existing logged values remain in the editor after save failures.
+- **Pending:** Workout history screens, analytics, goal progress calculations/history, and nutrition/progress tracking. The workout migration has not been applied. Each requires its approved scope.
 - **Phase 4 Prompt 3 verification:** See `docs/reports/PHASE_4_PROMPT_03_ADVANCED_TEMPLATE_MANAGEMENT.md`. This work made no live Supabase calls and did not apply migrations.
+- **Phase 4 Prompt 4 verification:** See `docs/reports/PHASE_4_PROMPT_04_ACTIVE_WORKOUT_LOGGING.md`. Session and set repositories are now injected after Supabase startup; this work made no live Supabase calls and did not apply migration 004.
 
 ## Known issues and limitations
 

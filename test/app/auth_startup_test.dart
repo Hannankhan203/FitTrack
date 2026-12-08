@@ -7,6 +7,7 @@ import 'package:fittrack/core/services/supabase_initializer.dart';
 import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
 import 'package:fittrack/features/profile/data/supabase_profile_repositories.dart';
 import 'package:fittrack/features/workouts/data/supabase_workout_template_repository.dart';
+import 'package:fittrack/features/workouts/data/supabase_workout_session_repositories.dart';
 
 void main() {
   const initializer = SupabaseInitializer();
@@ -51,6 +52,11 @@ void main() {
         workoutRepositories?.templates,
         isA<SupabaseWorkoutTemplateRepository>(),
       );
+      expect(
+        workoutRepositories?.sessions,
+        isA<SupabaseWorkoutSessionRepository>(),
+      );
+      expect(workoutRepositories?.sets, isA<SupabaseWorkoutSetRepository>());
       expect(
         exerciseRepository.getBuiltInExerciseById('barbell_curl'),
         isNotNull,
