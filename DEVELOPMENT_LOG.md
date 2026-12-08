@@ -279,3 +279,11 @@
 - **Files created/modified:** See `docs/reports/PHASE_6_PROMPT_04_DAILY_STEPS_FINAL_QA.md`; changed the date-only helper, history and Progress bounds, targeted regression tests, and the four permanent project documents.
 - **Verification:** Focused Daily Steps and Progress tests passed (69); `flutter analyze` reported no issues; full `flutter test --concurrency=1` passed 311 tests with one compile-time configuration test skipped; `dart format` completed; `git diff --check` passed.
 - **Known limitations:** Migration 007 remains source-only; no live Supabase/RLS/database operations or physical-device verification occurred. No automatic device/health tracking is implemented.
+
+## Phase 7 Prompt 1 — Food database and Pakistani catalog
+
+- **Date:** 2026-12-09
+- **Changes:** Added validated immutable food, nutrition, serving, category, and provenance domain values; a 47-item bundled catalog covering common Pakistani dishes and staples; stable local lookup/search/filter/pagination; and a Food Library/details experience in the existing Nutrition tab. Values with no selected source remain unavailable; portion numbers scale only from catalog per-100 g values. Added migration 008 as source-only with built-in reads and owner-scoped custom-food RLS. Updated app injection and the five-tab widget regression.
+- **Files created/modified:** See `docs/reports/PHASE_7_PROMPT_01_FOOD_DATABASE_AND_PAKISTANI_CATALOG.md`.
+- **Verification:** Focused nutrition tests passed (9); five-tab widget tests passed (5); full suite passed 320 tests with one compile-time Supabase configuration test skipped; `flutter analyze` reported no issues; Dart format checked 16 files with no changes; `git diff --check` passed.
+- **Known limitations:** No custom-food management or meal logging. Migration 008 was not deployed, and no live Supabase or physical-device verification was done. Catalog source variability and serving definitions require future nutrition-domain review.

@@ -86,6 +86,12 @@
 - Prompt 03 verification and exact results: see `docs/reports/PHASE_6_PROMPT_03_DAILY_STEPS_HISTORY_AND_PROGRESS.md`.
 - **Prompt 04 final QA:** Complete Daily Steps flow, authenticated ownership/RLS source, date-only compatibility, concurrency, bounded pagination, analytics, light/dark and narrow layouts, and five-tab/strength/cardio regressions were audited. Fixed all-history year-bound construction so dates earlier than 1901 remain included, and extended date-only conversion/tests for years 0001–0099. **Phase 6 implementation status: complete.** See `docs/reports/PHASE_6_PROMPT_04_DAILY_STEPS_FINAL_QA.md` for full audit and exact results.
 
+## Phase 7 — Food database foundation
+
+- **Prompt 01 implemented:** Added validated food/nutrition/serving/provenance models, a 47-item offline Pakistani catalog, deterministic combined name/alias/category filtering with bounded pagination, and a searchable Nutrition library with food detail/portion scaling. Values without a selected credible reference remain unavailable rather than estimated. Migration `202612090008_food_catalog.sql` supports future custom-food records with `auth.uid()` owner policies and authenticated built-in reads; it remains source-only.
+- Custom food creation and meal logging are not implemented. The local food repository does not query or seed Supabase; the migration is a future compatible foundation only.
+- Prompt 01 verification and complete file inventory: see `docs/reports/PHASE_7_PROMPT_01_FOOD_DATABASE_AND_PAKISTANI_CATALOG.md`.
+
 ## Known issues and limitations
 
 - Live Supabase authentication, RLS, database writes, cardio aggregate RPC behavior, and email callback delivery were not exercised during the final QA. Password recovery/update have not been verified with email links; account deletion remains deferred. Cardio migrations 005 and 006 have not been applied. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.

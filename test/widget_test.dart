@@ -62,7 +62,7 @@ void main() {
       const screenTitles = ['Workouts', 'Nutrition', 'Progress', 'Profile'];
       const emptyStates = [
         'Exercise Library',
-        'Your nutrition space is ready when you are.',
+        'Food Library',
         'Workout analytics require an available signed-in workout service.',
         'Your personal space is ready to be shaped.',
       ];
@@ -75,6 +75,9 @@ void main() {
         if (index == 4) {
           expect(find.text('Personal information'), findsOneWidget);
           expect(find.text('Fitness details'), findsOneWidget);
+        } else if (index == 2) {
+          expect(find.text('Food Library'), findsOneWidget);
+          expect(find.text('47 foods'), findsOneWidget);
         } else {
           expect(find.text(emptyStates[index - 1]), findsOneWidget);
         }

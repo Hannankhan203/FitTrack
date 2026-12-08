@@ -22,7 +22,10 @@ lib/
     workouts/domain/            Exercise and workout models/repository contracts
     workouts/data/              Bundled exercise catalog and custom Supabase reader
     workouts/presentation/      Exercise UI and injectable exercise/workout scopes
-    nutrition/presentation/    Nutrition destination
+    nutrition/
+      data/                     Bundled Pakistani food catalog and local repository
+      domain/                   Validated food, serving, nutrition and repository contracts
+      presentation/             Searchable library, repository scope and food details
     progress/presentation/     Separate strength and cardio analytics dashboard
     profile/
       data/                     Supabase profile table gateway/repositories
@@ -41,6 +44,20 @@ config/                         Placeholder and ignored local define files
 ```
 
 Feature directories are added when a feature is implemented. Within a feature, keep presentation, domain, and data code distinct as complexity warrants; do not create empty layers just to satisfy a pattern.
+
+## Food catalog foundation
+
+`FoodRepositoryScope` injects the local `BuiltInFoodRepository` by default;
+the bundled catalog remains available without Supabase or network access. The
+repository supports stable ID lookup, normalized name/local-name/alias search,
+category filtering, deterministic ordering, and bounded pages. Domain values
+store nutrients per 100 g and scale them using explicit serving weights.
+Catalog entries preserve source and quality notes; entries without sourced
+values carry null nutrition. The Nutrition tab pushes a details route above the
+existing shell, so search text and category selection stay mounted when users
+return. Migration `202612090008_food_catalog.sql` prepares authenticated
+built-in reads and owner-scoped custom food rows with RLS; it is source only.
+Custom food authoring and meal logging are future prompts.
 
 ## Responsibilities
 
