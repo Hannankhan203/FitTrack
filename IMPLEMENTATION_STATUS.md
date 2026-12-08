@@ -90,7 +90,9 @@
 
 - **Prompt 01 implemented:** Added validated food/nutrition/serving/provenance models, a 47-item offline Pakistani catalog, deterministic combined name/alias/category filtering with bounded pagination, and a searchable Nutrition library with food detail/portion scaling. Values without a selected credible reference remain unavailable rather than estimated. Migration `202612090008_food_catalog.sql` supports future custom-food records with `auth.uid()` owner policies and authenticated built-in reads; it remains source-only.
 - **Prompt 02 implemented:** The library now merges offline built-in foods with authenticated owner-scoped custom foods and supports custom create/edit/delete. Nutrition includes daily Breakfast/Lunch/Dinner/Snacks logging, manual gram quantities, optional serving shortcuts, and persisted immutable nutrient snapshots with bounded date/history reads. Migration `202612090009_meal_logging.sql` and the related pre-deployment user-provided nutrient constraint update are source only.
-- Custom-food and meal persistence are implemented through Supabase-backed repositories but live connectivity/RLS execution has not been verified. Neither migration 008 nor 009 has been deployed; no account or email was created or sent.
+- **Prompt 03 implemented — Phase 7 complete:** Added a date-selected nutrition dashboard with paged snapshot aggregation, calories/macros, independently optional user-managed goals, meal-group totals, and owner-scoped goal persistence. The original food library and meal CRUD remain available in adjacent in-tab sections. Migration `202612090010_nutrition_daily_goals.sql` is source only.
+- **Phase verification:** Focused nutrition suite passed (39); full `flutter test --concurrency=1` passed 350 tests with one compile-time Supabase config test skipped; `flutter analyze` reported no issues; `dart format lib test` checked 178 files with no changes; `git diff --check` passed. See `docs/reports/PHASE_7_PROMPT_03_NUTRITION_DASHBOARD_AND_FINAL_QA.md` for exact details.
+- **External verification still required:** Migrations 008–010 have not been deployed; live Supabase connectivity/RLS and physical-device behavior have not been verified. No account or email operations occurred.
 - Prompt 01 verification and complete file inventory: see `docs/reports/PHASE_7_PROMPT_01_FOOD_DATABASE_AND_PAKISTANI_CATALOG.md`.
 
 ## Known issues and limitations
@@ -104,4 +106,4 @@
 
 ## Remaining release verification
 
-Phases 5 and 6 implementation prompts are complete. Reviewed deployment of migrations 001–007 as appropriate for the target database, live Supabase/RLS/RPC verification, physical-device verification, and the separately scoped secure account-deletion backend remain outstanding.
+Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of migrations 001–010 as appropriate for the target database, live Supabase/RLS/RPC verification, physical-device verification, and the separately scoped secure account-deletion backend remain outstanding.

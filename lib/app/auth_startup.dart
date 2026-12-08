@@ -23,8 +23,11 @@ import '../features/nutrition/data/meal_gateway.dart';
 import '../features/nutrition/data/pakistani_food_catalog.dart';
 import '../features/nutrition/data/supabase_custom_food_repository.dart';
 import '../features/nutrition/data/supabase_meal_repository.dart';
+import '../features/nutrition/data/nutrition_goals_gateway.dart';
+import '../features/nutrition/data/supabase_nutrition_goals_repository.dart';
 import '../features/nutrition/domain/food_repository.dart';
 import '../features/nutrition/domain/meal_repository.dart';
+import '../features/nutrition/domain/nutrition_goals_repository.dart';
 
 /// Selects the app's real repository only after Supabase initialized cleanly.
 AuthRepository? authRepositoryForStartup(
@@ -119,5 +122,13 @@ MealRepository? mealRepositoryForStartup(
   SupabaseInitializationSuccess(:final client) => SupabaseMealRepository(
     SupabaseMealGateway(client),
   ),
+  SupabaseInitializationUnavailable() => null,
+};
+
+NutritionGoalsRepository? nutritionGoalsRepositoryForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) =>
+    SupabaseNutritionGoalsRepository(SupabaseNutritionGoalsGateway(client)),
   SupabaseInitializationUnavailable() => null,
 };

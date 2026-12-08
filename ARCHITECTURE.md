@@ -60,10 +60,23 @@ use optimistic `updated_at` checks. Nutrition keeps the Food Library and daily
 meal sections mounted in the existing tab; offset pages preserve stable search
 and category state. Meal records store a complete per-entry nutrient snapshot
 and source name so history remains stable after foods change or are deleted.
-`202612090008_food_catalog.sql` and `202612090009_meal_logging.sql` define the
-custom-food and meal tables/RLS as source only. No migration is applied during
-implementation; live database behavior requires reviewed deployment and
-separate connectivity verification.
+Daily summary aggregation lives in `DailyNutritionSummary`, which reads only
+the immutable nutrient snapshots on logged meal entries and groups counts and
+calories by meal. Its progress model keeps numeric values unrounded, computes
+remaining/percentage, and clamps only the visual value. `NutritionGoals` and
+its draft keep independently optional manual targets; the Supabase repository
+derives ownership from the current auth user and uses `updated_at` for
+optimistic writes. The Nutrition destination uses in-tab Overview, Foods, and
+Meals sections and shares a date-only selection between the dashboard and meal
+management. The dashboard fetches bounded history pages so daily totals include
+all date entries while rejecting stale date results.
+
+`202612090008_food_catalog.sql`, `202612090009_meal_logging.sql`, and
+`202612090010_nutrition_daily_goals.sql` define custom food, meal, and goal
+tables/RLS as source only. The goal table has one row per auth user, optional
+positive bounded targets, an at-least-one-target check, and timestamp trigger.
+No migration is applied during implementation; live database behavior requires
+reviewed deployment and separate connectivity verification.
 
 ## Responsibilities
 

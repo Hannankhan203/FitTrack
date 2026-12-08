@@ -8,6 +8,7 @@ import '../features/nutrition/data/pakistani_food_catalog.dart';
 import '../features/nutrition/domain/food_repository.dart';
 import '../features/nutrition/presentation/food_repository_scope.dart';
 import '../features/nutrition/domain/meal_repository.dart';
+import '../features/nutrition/domain/nutrition_goals_repository.dart';
 import '../core/theme/app_theme.dart';
 import '../features/auth/domain/auth_repository.dart';
 import '../features/auth/domain/auth_session.dart';
@@ -35,6 +36,7 @@ class FitTrackApp extends StatefulWidget {
     this.dailyStepsRepository,
     this.foodRepository,
     this.mealRepository,
+    this.nutritionGoalsRepository,
     this.sessionController,
     this.recoveryRedirectUri,
     super.key,
@@ -47,6 +49,7 @@ class FitTrackApp extends StatefulWidget {
   final DailyStepsRepository? dailyStepsRepository;
   final FoodRepository? foodRepository;
   final MealRepository? mealRepository;
+  final NutritionGoalsRepository? nutritionGoalsRepository;
   final AuthSessionController? sessionController;
   final String? recoveryRedirectUri;
   @override
@@ -77,6 +80,7 @@ class _FitTrackAppState extends State<FitTrackApp> {
     child: FoodRepositoryScope(
       repository: widget.foodRepository ?? const BuiltInFoodRepository(),
       mealRepository: widget.mealRepository,
+      nutritionGoalsRepository: widget.nutritionGoalsRepository,
       child: DailyStepsRepositoryScope(
         repository: widget.dailyStepsRepository,
         child: WorkoutRepositoryScope(

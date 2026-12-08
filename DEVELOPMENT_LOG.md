@@ -295,3 +295,11 @@
 - **Files created/modified:** See `docs/reports/PHASE_7_PROMPT_02_CUSTOM_FOODS_AND_MEAL_LOGGING.md`.
 - **Verification:** `flutter pub get` completed (no dependency changes); focused nutrition tests passed (21); full `flutter test --concurrency=1 --reporter=compact` passed 332 tests with one environment-dependent compile-time Supabase configuration test skipped; `dart format lib test` checked 168 files with no changes; `flutter analyze` reported no issues; `git diff --check` passed.
 - **Known limitations:** Migrations 008 and 009 remain source only. Live Supabase custom-food/meal operations and physical-device behavior were not verified.
+
+## Phase 7 Prompt 3 — Nutrition dashboard and final QA
+
+- **Date:** 2026-12-09
+- **Changes:** Added reusable date-scoped daily summary/progress calculations over persisted meal snapshots, bounded history-page aggregation, and manually configured optional nutrition goals. Added auth-owned Supabase goal repository/gateway and migration 010 with unique owner, positive/range/at-least-one constraints, RLS and update trigger. Replaced the Nutrition default with Overview and kept Foods and Meals as in-destination sections with shared local calendar date selection.
+- **Files created/modified:** See `docs/reports/PHASE_7_PROMPT_03_NUTRITION_DASHBOARD_AND_FINAL_QA.md`.
+- **Verification:** `flutter pub get` completed (no dependency changes); focused nutrition tests passed (39); full `flutter test --concurrency=1` passed 350 tests with one compile-time Supabase config test skipped; `flutter analyze` reported no issues; final `dart format lib test` checked 178 files with no changes; `git diff --check` passed.
+- **Phase 7 status:** Complete. Migrations 008–010 remain source only; live Supabase and physical-device verification remain external release checks.

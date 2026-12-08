@@ -76,8 +76,8 @@ void main() {
           expect(find.text('Personal information'), findsOneWidget);
           expect(find.text('Fitness details'), findsOneWidget);
         } else if (index == 2) {
-          expect(find.text('Food Library'), findsNWidgets(2));
-          expect(find.text('47 foods'), findsOneWidget);
+          expect(find.text('Overview'), findsOneWidget);
+          expect(find.text('Meal data is unavailable'), findsOneWidget);
         } else {
           expect(find.text(emptyStates[index - 1]), findsOneWidget);
         }

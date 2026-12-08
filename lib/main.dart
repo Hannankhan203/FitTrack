@@ -26,6 +26,7 @@ Future<void> main() async {
   final dailyStepsRepository = dailyStepsRepositoryForStartup(startup);
   final foodRepository = foodRepositoryForStartup(startup);
   final mealRepository = mealRepositoryForStartup(startup);
+  final nutritionGoalsRepository = nutritionGoalsRepositoryForStartup(startup);
   if (startup case SupabaseInitializationUnavailable(:final error)) {
     _reportUnavailable(error);
   }
@@ -40,6 +41,7 @@ Future<void> main() async {
       dailyStepsRepository: dailyStepsRepository,
       foodRepository: foodRepository,
       mealRepository: mealRepository,
+      nutritionGoalsRepository: nutritionGoalsRepository,
       recoveryRedirectUri: config.authRedirectUri,
     ),
   );

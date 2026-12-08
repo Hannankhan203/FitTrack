@@ -7,15 +7,24 @@ import 'food_repository_scope.dart';
 import 'meal_entry_form_page.dart';
 
 class DailyMealsPage extends StatefulWidget {
-  const DailyMealsPage({super.key, this.repository, this.foodRepository});
+  const DailyMealsPage({
+    super.key,
+    this.repository,
+    this.foodRepository,
+    this.date,
+    this.onDateChanged,
+  });
   final MealRepository? repository;
   final FoodRepository? foodRepository;
+  final DateTime? date;
+  final ValueChanged<DateTime>? onDateChanged;
   @override
   State<DailyMealsPage> createState() => _DailyMealsPageState();
 }
 
 class _DailyMealsPageState extends State<DailyMealsPage> {
-  late DateTime _date = DateTime.now();
+  late DateTime _localDate = _today();
+  DateTime get _date => widget.date ?? _localDate;
   late Future<MealRepositoryResult<List<MealEntry>>> _entries;
   MealRepository? get _repository =>
       widget.repository ?? FoodRepositoryScope.mealOf(context);
@@ -30,19 +39,35 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
+  @override
+  void didUpdateWidget(DailyMealsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.date != widget.date && widget.date != null) {
+      _entries = _loadFor(widget.date!);
+    }
+  }
+
+  static DateTime _today() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
   void _refresh() {
+    final future = _loadFor(_date);
+    setState(() {
+      _entries = future;
+    });
+  }
+
+  Future<MealRepositoryResult<List<MealEntry>>> _loadFor(DateTime date) {
     final repo = _repository;
-    if (!mounted) return;
-    final future = repo == null
+    return repo == null
         ? Future.value(
             const MealRepositoryFailure<List<MealEntry>>(
               MealRepositoryFailureKind.unavailable,
             ),
           )
-        : repo.listForDate(_date);
-    setState(() {
-      _entries = future;
-    });
+        : repo.listForDate(date);
   }
 
   Future<void> _chooseDate() async {
@@ -53,9 +78,9 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
       lastDate: DateTime.now(),
     );
     if (selected == null || !mounted) return;
-    setState(
-      () => _date = DateTime(selected.year, selected.month, selected.day),
-    );
+    final next = DateTime(selected.year, selected.month, selected.day);
+    if (widget.date == null) setState(() => _localDate = next);
+    widget.onDateChanged?.call(next);
     _refresh();
   }
 

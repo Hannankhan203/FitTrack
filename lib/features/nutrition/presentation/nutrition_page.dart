@@ -5,23 +5,41 @@ import '../domain/food_category.dart';
 import '../domain/food_item.dart';
 import '../domain/food_repository.dart';
 import '../domain/meal_repository.dart';
+import '../domain/nutrition_goals_repository.dart';
+import 'daily_nutrition_dashboard_page.dart';
 import 'custom_food_form_page.dart';
 import 'daily_meals_page.dart';
 import 'food_detail_page.dart';
 import 'food_repository_scope.dart';
 
 class NutritionPage extends StatefulWidget {
-  const NutritionPage({super.key, this.repository, this.mealRepository});
+  const NutritionPage({
+    super.key,
+    this.repository,
+    this.mealRepository,
+    this.nutritionGoalsRepository,
+  });
   final FoodRepository? repository;
   final MealRepository? mealRepository;
+  final NutritionGoalsRepository? nutritionGoalsRepository;
   @override
   State<NutritionPage> createState() => _NutritionPageState();
 }
 
 class _NutritionPageState extends State<NutritionPage> {
   int _section = 0;
+  late DateTime _selectedDate = _today();
+  static DateTime _today() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
   FoodRepository get _repository =>
       widget.repository ?? FoodRepositoryScope.of(context);
+  MealRepository? get _mealRepository =>
+      widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
+  NutritionGoalsRepository? get _goalsRepository =>
+      widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Nutrition')),
@@ -36,12 +54,17 @@ class _NutritionPageState extends State<NutritionPage> {
                 segments: const [
                   ButtonSegment(
                     value: 0,
-                    label: Text('Food Library'),
-                    icon: Icon(Icons.restaurant_menu),
+                    label: Text('Overview'),
+                    icon: Icon(Icons.insights),
                   ),
                   ButtonSegment(
                     value: 1,
-                    label: Text('Today’s meals'),
+                    label: Text('Foods'),
+                    icon: Icon(Icons.restaurant_menu),
+                  ),
+                  ButtonSegment(
+                    value: 2,
+                    label: Text('Meals'),
                     icon: Icon(Icons.event_note),
                   ),
                 ],
@@ -55,9 +78,22 @@ class _NutritionPageState extends State<NutritionPage> {
             child: IndexedStack(
               index: _section,
               children: [
+                DailyNutritionDashboardPage(
+                  date: _selectedDate,
+                  onDateChanged: (date) {
+                    setState(() => _selectedDate = date);
+                  },
+                  mealRepository: _mealRepository,
+                  goalsRepository: _goalsRepository,
+                  onViewMeals: () => setState(() => _section = 2),
+                ),
                 _FoodLibraryView(repository: _repository),
                 DailyMealsPage(
-                  repository: widget.mealRepository,
+                  date: _selectedDate,
+                  onDateChanged: (date) {
+                    setState(() => _selectedDate = date);
+                  },
+                  repository: _mealRepository,
                   foodRepository: _repository,
                 ),
               ],
