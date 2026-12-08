@@ -249,11 +249,13 @@ class WorkoutSession {
     required String name,
     required DateTime startedAt,
     DateTime? completedAt,
+    DateTime? abandonedAt,
     required this.status,
     String? notes,
   }) : name = name.trim(),
        startedAt = startedAt.toUtc(),
        completedAt = completedAt?.toUtc(),
+       abandonedAt = abandonedAt?.toUtc(),
        notes = _text(notes, 'notes') {
     _id(id, 'id');
     _id(ownerId, 'owner_id');
@@ -263,7 +265,10 @@ class WorkoutSession {
         (status == WorkoutSessionStatus.completed) !=
             (this.completedAt != null) ||
         (this.completedAt != null &&
-            this.completedAt!.isBefore(this.startedAt))) {
+            this.completedAt!.isBefore(this.startedAt)) ||
+        (this.abandonedAt != null &&
+            (status != WorkoutSessionStatus.abandoned ||
+                this.abandonedAt!.isBefore(this.startedAt)))) {
       throw const WorkoutValidationException('session');
     }
   }
@@ -271,6 +276,7 @@ class WorkoutSession {
   final String? sourceTemplateId, notes;
   final DateTime startedAt;
   final DateTime? completedAt;
+  final DateTime? abandonedAt;
   final WorkoutSessionStatus status;
   Map<String, Object?> toJson() => {
     'id': id,
@@ -279,6 +285,7 @@ class WorkoutSession {
     'workout_name': name,
     'started_at': startedAt.toIso8601String(),
     'completed_at': completedAt?.toIso8601String(),
+    'abandoned_at': abandonedAt?.toIso8601String(),
     'status': status.name,
     'notes': notes,
   };
@@ -291,6 +298,9 @@ class WorkoutSession {
     completedAt: j['completed_at'] == null
         ? null
         : _date(j['completed_at'], 'completed_at'),
+    abandonedAt: j['abandoned_at'] == null
+        ? null
+        : _date(j['abandoned_at'], 'abandoned_at'),
     status: WorkoutSessionStatus.values.byName(j['status'] as String),
     notes: j['notes'] as String?,
   );

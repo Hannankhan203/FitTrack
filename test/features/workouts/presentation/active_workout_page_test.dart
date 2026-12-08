@@ -9,6 +9,7 @@ import 'package:fittrack/features/workouts/presentation/active_workout_page.dart
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workout_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workout_templates_page.dart';
+import 'package:fittrack/features/workouts/presentation/workout_history_page.dart';
 
 const ownerId = '123e4567-e89b-42d3-a456-426614174000';
 const sessionId = '123e4567-e89b-42d3-a456-426614174100';
@@ -34,7 +35,8 @@ WorkoutSession _session({
   notes: notes,
 );
 
-class _SessionRepository implements WorkoutSessionRepository {
+class _SessionRepository
+    implements WorkoutSessionRepository, WorkoutHistoryRepository {
   _SessionRepository({this.session, this.exercises = const [], this.template});
   WorkoutSession? session;
   List<WorkoutSessionExercise> exercises;
@@ -42,6 +44,38 @@ class _SessionRepository implements WorkoutSessionRepository {
   int next = 200;
   bool failSave = false;
   bool failReads = false;
+
+  @override
+  Future<WorkoutResult<List<WorkoutSession>>> history({
+    WorkoutSessionStatus? status,
+    DateTime? from,
+    DateTime? through,
+    WorkoutSession? before,
+    int limit = 20,
+  }) async {
+    final item = session;
+    if (item == null ||
+        item.status == WorkoutSessionStatus.unfinished ||
+        (status != null && item.status != status)) {
+      return const WorkoutSuccess([]);
+    }
+    return WorkoutSuccess([item].take(limit).toList());
+  }
+
+  @override
+  Future<WorkoutResult<List<WorkoutSessionExercise>>> exercisesForSessions(
+    List<String> sessionIds,
+  ) async => WorkoutSuccess(
+    exercises.where((e) => sessionIds.contains(e.sessionId)).toList(),
+  );
+
+  @override
+  Future<WorkoutResult<List<WorkoutPreviousPerformance>>> previousPerformance(
+    String id,
+  ) async => WorkoutSuccess([
+    for (final item in exercises)
+      WorkoutPreviousPerformance(currentExerciseId: item.id),
+  ]);
 
   String _id() => '123e4567-e89b-42d3-a456-426614174${(next++).toString()}';
 
@@ -249,11 +283,19 @@ class _SessionRepository implements WorkoutSessionRepository {
   }
 }
 
-class _SetRepository implements WorkoutSetRepository {
+class _SetRepository
+    implements WorkoutSetRepository, WorkoutSetBatchRepository {
   Map<String, List<WorkoutSet>> values;
   bool failSave = false;
   int next = 300;
   _SetRepository() : values = const {};
+
+  @override
+  Future<WorkoutResult<List<WorkoutSet>>> setsForExercises(
+    List<String> ids,
+  ) async => WorkoutSuccess(
+    ids.expand((id) => values[id] ?? const <WorkoutSet>[]).toList(),
+  );
 
   @override
   Future<WorkoutResult<List<WorkoutSet>>> listSets(String id) async =>
@@ -676,6 +718,100 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('complete_workout')), findsOneWidget);
   });
+
+  testWidgets(
+    'history opens a read-only session detail with ordered exercise data',
+    (tester) async {
+      final repository = const LocalExerciseRepository();
+      final entry = _fixtureExercise(
+        repository.getAllBuiltInExercises().first,
+        exerciseRow1,
+        1,
+      );
+      final historySession = _session(
+        status: WorkoutSessionStatus.completed,
+        completedAt: now.add(const Duration(minutes: 40)),
+        notes: 'Felt strong',
+      );
+      final sessions = _SessionRepository(
+        session: historySession,
+        exercises: [entry],
+      );
+      final sets = _SetRepository()
+        ..values = {
+          entry.id: [
+            WorkoutSet(
+              id: setId1,
+              ownerId: ownerId,
+              sessionExerciseId: entry.id,
+              setNumber: 1,
+              repetitions: 8,
+              weightKg: 42.5,
+              isCompleted: true,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+        };
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkoutHistoryPage(
+            sessions: sessions,
+            sets: sets,
+            exercises: repository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Training day'), findsOneWidget);
+      expect(
+        find.textContaining('1 exercises · 1 completed sets · 8 reps'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(Key('history_$sessionId')));
+      await tester.pumpAndSettle();
+      expect(find.text('Workout details'), findsOneWidget);
+      expect(find.textContaining('Felt strong'), findsOneWidget);
+      expect(
+        find.textContaining(
+          '1. ${repository.getAllBuiltInExercises().first.name}',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('42.5 kg × 8 reps'), findsOneWidget);
+      expect(
+        find.text('No earlier completed performance for this exact exercise.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('complete_workout')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'history filters abandoned workouts and presents a clear empty result',
+    (tester) async {
+      final sessions = _SessionRepository(
+        session: _session(
+          status: WorkoutSessionStatus.completed,
+          completedAt: now.add(const Duration(minutes: 10)),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkoutHistoryPage(
+            sessions: sessions,
+            sets: _SetRepository(),
+            exercises: const LocalExerciseRepository(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('history_filter_abandoned')));
+      await tester.pumpAndSettle();
+      expect(find.text('No abandoned workouts in this range.'), findsOneWidget);
+      expect(find.byKey(Key('history_$sessionId')), findsNothing);
+    },
+  );
 }
 
 void _noop() {}

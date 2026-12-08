@@ -9,6 +9,8 @@ import 'exercise_library_filter.dart';
 import 'exercise_form_page.dart';
 import 'exercise_repository_scope.dart';
 import 'workout_session_navigation.dart';
+import 'workout_history_page.dart';
+import 'workout_repository_scope.dart';
 import 'workout_templates_page.dart';
 
 /// Offline-first browser for the app's bundled exercise catalog.
@@ -134,6 +136,29 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     await _loadCustomExercises();
   }
 
+  Future<void> _openHistory() async {
+    final repos = WorkoutRepositoryScope.maybeOf(context);
+    if (repos?.sessions == null || repos?.sets == null || _repository == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Workout history is unavailable until workout services are configured.',
+          ),
+        ),
+      );
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => WorkoutHistoryPage(
+          sessions: repos!.sessions!,
+          sets: repos.sets!,
+          exercises: _repository!,
+        ),
+      ),
+    );
+  }
+
   Future<void> _selectExercise(Exercise exercise) async {
     final callback = widget.onExerciseSelected;
     if (callback == null) {
@@ -247,6 +272,12 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                           onPressed: () => startOrResumeWorkout(context),
                           icon: const Icon(Icons.play_arrow),
                           label: const Text('Start workout'),
+                        ),
+                        OutlinedButton.icon(
+                          key: const Key('open_workout_history'),
+                          onPressed: _openHistory,
+                          icon: const Icon(Icons.history),
+                          label: const Text('History'),
                         ),
                       ],
                     ),

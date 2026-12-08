@@ -11,6 +11,15 @@ abstract interface class WorkoutSessionGateway {
   });
   Future<WorkoutDataRow?> selectActiveSession(String userId);
   Future<WorkoutDataRow?> selectSession(String userId, String sessionId);
+  Future<List<WorkoutDataRow>> selectHistory(
+    String userId, {
+    String? status,
+    DateTime? from,
+    DateTime? through,
+    DateTime? before,
+    String? beforeId,
+    required int limit,
+  });
   Future<WorkoutDataRow> updateActiveSession(
     String userId,
     String sessionId,
@@ -23,6 +32,18 @@ abstract interface class WorkoutSessionGateway {
     String status,
   );
   Future<List<WorkoutDataRow>> selectSessionExercises(
+    String userId,
+    String sessionId,
+  );
+  Future<List<WorkoutDataRow>> selectExercisesForSessions(
+    String userId,
+    List<String> sessionIds,
+  );
+  Future<List<WorkoutDataRow>> selectSetsForExercises(
+    String userId,
+    List<String> sessionExerciseIds,
+  );
+  Future<List<WorkoutDataRow>> selectPreviousPerformance(
     String userId,
     String sessionId,
   );
@@ -127,6 +148,41 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
   });
 
   @override
+  Future<List<WorkoutDataRow>> selectHistory(
+    String userId, {
+    String? status,
+    DateTime? from,
+    DateTime? through,
+    DateTime? before,
+    String? beforeId,
+    required int limit,
+  }) async => _guard(() async {
+    _requireUser(userId);
+    var query = _client
+        .from('workout_sessions')
+        .select()
+        .eq('owner_user_id', userId)
+        .neq('status', 'unfinished');
+    if (status != null) query = query.eq('status', status);
+    if (from != null) {
+      query = query.gte('started_at', from.toUtc().toIso8601String());
+    }
+    if (through != null) {
+      query = query.lte('started_at', through.toUtc().toIso8601String());
+    }
+    if (before != null && beforeId != null) {
+      final timestamp = before.toUtc().toIso8601String();
+      query = query.or(
+        'started_at.lt.$timestamp,and(started_at.eq.$timestamp,id.lt.$beforeId)',
+      );
+    }
+    return await query
+        .order('started_at', ascending: false)
+        .order('id', ascending: false)
+        .limit(limit);
+  });
+
+  @override
   Future<WorkoutDataRow> finishSession(
     String userId,
     String sessionId,
@@ -152,6 +208,53 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
         .eq('session_id', sessionId)
         .order('exercise_order'),
   );
+
+  @override
+  Future<List<WorkoutDataRow>> selectExercisesForSessions(
+    String userId,
+    List<String> sessionIds,
+  ) async => _guard(() async {
+    _requireUser(userId);
+    if (sessionIds.isEmpty) return <WorkoutDataRow>[];
+    return await _client
+        .from('workout_session_exercises')
+        .select()
+        .eq('owner_user_id', userId)
+        .inFilter('session_id', sessionIds)
+        .order('session_id')
+        .order('exercise_order');
+  });
+
+  @override
+  Future<List<WorkoutDataRow>> selectSetsForExercises(
+    String userId,
+    List<String> sessionExerciseIds,
+  ) async => _guard(() async {
+    _requireUser(userId);
+    if (sessionExerciseIds.isEmpty) return <WorkoutDataRow>[];
+    return await _client
+        .from('workout_sets')
+        .select()
+        .eq('owner_user_id', userId)
+        .inFilter('session_exercise_id', sessionExerciseIds)
+        .order('session_exercise_id')
+        .order('set_number');
+  });
+
+  @override
+  Future<List<WorkoutDataRow>> selectPreviousPerformance(
+    String userId,
+    String sessionId,
+  ) async => _guard(() async {
+    _requireUser(userId);
+    final result = await _client.rpc(
+      'fittrack_previous_workout_performance',
+      params: {'p_session_id': sessionId},
+    );
+    return (result as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList(growable: false);
+  });
 
   @override
   Future<WorkoutDataRow> addSessionExercise(

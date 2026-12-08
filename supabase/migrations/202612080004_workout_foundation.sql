@@ -41,6 +41,7 @@ create table if not exists public.workout_sessions (
   workout_name text not null check (workout_name = btrim(workout_name) and char_length(workout_name) between 1 and 100),
   started_at timestamptz not null default now(),
   completed_at timestamptz,
+  abandoned_at timestamptz,
   status text not null default 'unfinished' check (status in ('unfinished', 'completed', 'abandoned')),
   notes text,
   created_at timestamptz not null default now(),
@@ -51,6 +52,17 @@ create table if not exists public.workout_sessions (
   check ((status = 'completed') = (completed_at is not null)),
   check (completed_at is null or completed_at >= started_at)
 );
+
+alter table public.workout_sessions
+  add column if not exists abandoned_at timestamptz;
+do $$ begin
+  alter table public.workout_sessions add constraint workout_sessions_abandoned_status_check
+    check ((status = 'abandoned') = (abandoned_at is not null));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.workout_sessions add constraint workout_sessions_abandoned_time_check
+    check (abandoned_at is null or abandoned_at >= started_at);
+exception when duplicate_object then null; end $$;
 
 create table if not exists public.workout_session_exercises (
   id uuid primary key default gen_random_uuid(),
@@ -90,13 +102,13 @@ create table if not exists public.workout_sets (
 create index if not exists workout_templates_owner_updated_idx
   on public.workout_templates(owner_user_id, updated_at desc);
 create index if not exists workout_sessions_owner_started_idx
-  on public.workout_sessions(owner_user_id, started_at desc);
+  on public.workout_sessions(owner_user_id, started_at desc, id desc);
 create index if not exists workout_template_exercises_parent_order_idx
   on public.workout_template_exercises(template_id, exercise_order);
 create index if not exists workout_session_exercises_parent_order_idx
   on public.workout_session_exercises(session_id, exercise_order);
 create index if not exists workout_session_exercises_performance_idx
-  on public.workout_session_exercises(owner_user_id, exercise_source, exercise_id);
+  on public.workout_session_exercises(owner_user_id, exercise_source, exercise_id, exercise_owner_id, session_id);
 create index if not exists workout_sets_parent_set_idx
   on public.workout_sets(session_exercise_id, set_number);
 
@@ -439,10 +451,13 @@ begin
     end if;
     if new.status = 'completed' then
       new.completed_at := now();
+      new.abandoned_at := null;
     elsif new.status = 'abandoned' then
       new.completed_at := null;
+      new.abandoned_at := now();
     else
       new.completed_at := null;
+      new.abandoned_at := null;
     end if;
   end if;
   return new;
@@ -710,7 +725,8 @@ begin
     raise check_violation using message = 'Invalid finish state.';
   end if;
   update public.workout_sessions set status = p_status,
-    completed_at = case when p_status = 'completed' then now() else null end
+    completed_at = case when p_status = 'completed' then now() else null end,
+    abandoned_at = case when p_status = 'abandoned' then now() else null end
   where id = p_session_id and owner_user_id = current_owner and status = 'unfinished'
   returning * into updated;
   if not found then raise insufficient_privilege using message = 'Active workout unavailable.'; end if;
@@ -719,6 +735,44 @@ end;
 $$;
 revoke all on function public.fittrack_finish_workout_session(uuid, text) from public, anon;
 grant execute on function public.fittrack_finish_workout_session(uuid, text) to authenticated;
+
+-- A single bounded RPC returns one exact-identity prior completed performance
+-- per exercise row in the selected owner's historical session.
+create or replace function public.fittrack_previous_workout_performance(p_session_id uuid)
+returns table(current_owner_user_id uuid, current_exercise_row_id uuid,
+  previous_session jsonb, previous_exercise jsonb)
+language plpgsql security invoker
+set search_path = pg_catalog, public
+as $$
+declare current_owner uuid := (select auth.uid()); current_session public.workout_sessions;
+begin
+  if current_owner is null then raise insufficient_privilege using message = 'Authentication required.'; end if;
+  select * into current_session from public.workout_sessions s
+    where s.id = p_session_id and s.owner_user_id = current_owner and s.status <> 'unfinished';
+  if not found then raise insufficient_privilege using message = 'Workout unavailable.'; end if;
+  return query
+    select current_owner, ce.id, to_jsonb(ps), to_jsonb(pe)
+    from public.workout_session_exercises ce
+    left join lateral (
+      select s.* from public.workout_session_exercises e
+      join public.workout_sessions s on s.id = e.session_id and s.owner_user_id = e.owner_user_id
+      where e.owner_user_id = current_owner and s.status = 'completed'
+        and s.started_at < current_session.started_at
+        and e.exercise_source = ce.exercise_source
+        and e.exercise_id = ce.exercise_id
+        and e.exercise_owner_id is not distinct from ce.exercise_owner_id
+      order by s.started_at desc limit 1
+    ) ps on true
+    left join public.workout_session_exercises pe on pe.session_id = ps.id
+      and pe.owner_user_id = current_owner and pe.exercise_source = ce.exercise_source
+      and pe.exercise_id = ce.exercise_id
+      and pe.exercise_owner_id is not distinct from ce.exercise_owner_id
+    where ce.session_id = current_session.id and ce.owner_user_id = current_owner
+    order by ce.exercise_order;
+end;
+$$;
+revoke all on function public.fittrack_previous_workout_performance(uuid) from public, anon;
+grant execute on function public.fittrack_previous_workout_performance(uuid) to authenticated;
 
 create or replace function public.fittrack_save_workout_set(
   p_set_id uuid,

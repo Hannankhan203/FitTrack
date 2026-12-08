@@ -72,6 +72,28 @@ records and the exercise repository. Missing custom exercise references stay
 visible as unavailable and prevent a destructive re-save. Migration 004 is
 source only and has not been applied.
 
+## Workout history and session details
+
+`WorkoutHistoryRepository` extends the existing session adapter with bounded,
+authenticated-user history reads, batch session-exercise reads, and exact
+identity previous-performance lookup. `WorkoutSetBatchRepository` loads sets
+for all exercises in a page through one owner-filtered `IN` query. The
+Workouts destination pushes `WorkoutHistoryPage` without changing the five-tab
+shell. It filters completed or abandoned sessions by date range, refreshes, and
+loads older pages using a stable `(started_at, id)` cursor. Unfinished sessions
+remain available through the existing resume path and are excluded by the
+history query and repository validation.
+
+Historical details are read-only and reuse existing session, ordered exercise,
+and set records. Built-in names, categories, and muscles resolve from the
+offline catalog; custom names resolve from the owner's current custom catalog.
+Deleted custom references are labeled unavailable while their saved plan and
+set values remain readable. Migration 004 adds an abandonment timestamp and an
+RPC that finds the most recent earlier completed session by exact source,
+exercise ID, and custom-owner identity. The screen displays previous date and
+set values without inferring improvement. Migration 004 remains source only;
+no live migration or Supabase operation was performed.
+
 ## Startup flow
 
 `main()` initializes Flutter bindings and installs `AppErrorHandler`, reads `SupabaseConfig` from compile-time defines, then calls `SupabaseInitializer`. `app/auth_startup.dart` maps a successful initialization to `SupabaseAuthRepository`, profile repositories, custom-exercise and workout-template gateways, and workout session/set repositories, all backed by the same initialized `SupabaseClient`; invalid or missing settings produce unavailable repositories while built-in exercises remain available offline. `FitTrackApp` owns one `AuthSessionController`, subscribes to repository auth changes, and restores the existing SDK session before the gate selects a screen. Repository contracts are injected above `MaterialApp`; UI code does not read Supabase globals or SDK types.

@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 4 Prompt 5 — Workout history and session details
+
+- **Date:** 2026-12-08
+- **Changes:** Added owner-scoped bounded history queries with stable keyset pagination and completed/abandoned/date filters; batched exercise and set reads; read-only historical details, session totals, unavailable custom-reference handling, and exact-identity previous completed performance comparison. Migration 004 now stores abandonment time and includes history/performance indexes and the previous-performance RPC.
+- **Files created/modified:** See `docs/reports/PHASE_4_PROMPT_05_WORKOUT_HISTORY.md`.
+- **Verification:** `flutter pub get` completed; focused workout repository/UI tests passed; full-suite and final analyzer results are recorded in the report.
+- **Known limitations:** Migration 004 remains undeployed. No live Supabase, database, or physical-device operations were performed.
+
 ## Phase 4 Prompt 1 — Workout architecture and database foundation
 
 - **Date:** 2026-12-08

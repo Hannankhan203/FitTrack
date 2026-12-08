@@ -111,6 +111,43 @@ abstract interface class WorkoutSessionRepository {
   );
 }
 
+/// Bounded, owner-scoped reads used only for historical sessions.
+abstract interface class WorkoutHistoryRepository {
+  Future<WorkoutResult<List<WorkoutSession>>> history({
+    WorkoutSessionStatus? status,
+    DateTime? from,
+    DateTime? through,
+    WorkoutSession? before,
+    int limit = 20,
+  });
+
+  Future<WorkoutResult<List<WorkoutSessionExercise>>> exercisesForSessions(
+    List<String> sessionIds,
+  );
+
+  Future<WorkoutResult<List<WorkoutPreviousPerformance>>> previousPerformance(
+    String sessionId,
+  );
+}
+
+/// Additional rows returned with one owner-scoped IN query instead of N+1 reads.
+abstract interface class WorkoutSetBatchRepository {
+  Future<WorkoutResult<List<WorkoutSet>>> setsForExercises(
+    List<String> sessionExerciseIds,
+  );
+}
+
+class WorkoutPreviousPerformance {
+  const WorkoutPreviousPerformance({
+    required this.currentExerciseId,
+    this.previousSession,
+    this.previousExercise,
+  });
+  final String currentExerciseId;
+  final WorkoutSession? previousSession;
+  final WorkoutSessionExercise? previousExercise;
+}
+
 class WorkoutSessionExerciseDraft {
   WorkoutSessionExerciseDraft({
     required this.exercise,

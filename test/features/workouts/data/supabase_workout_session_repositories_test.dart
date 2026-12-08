@@ -20,6 +20,7 @@ class _Gateway implements WorkoutSessionGateway {
   final exercises = <String, WorkoutDataRow>{};
   final sets = <String, WorkoutDataRow>{};
   WorkoutTemplate? template;
+  List<WorkoutDataRow> previousPerformanceRows = const [];
   bool failWrites = false;
   int nextSession = 20;
   int nextExercise = 30;
@@ -35,6 +36,7 @@ class _Gateway implements WorkoutSessionGateway {
     String? sourceTemplateId,
     String status = 'unfinished',
     String? completedAt,
+    String? abandonedAt,
     String? notes,
   }) => {
     'id': id,
@@ -43,6 +45,7 @@ class _Gateway implements WorkoutSessionGateway {
     'workout_name': name,
     'started_at': now.toIso8601String(),
     'completed_at': completedAt,
+    'abandoned_at': abandonedAt,
     'status': status,
     'notes': notes,
   };
@@ -117,6 +120,83 @@ class _Gateway implements WorkoutSessionGateway {
   }
 
   @override
+  Future<List<WorkoutDataRow>> selectHistory(
+    String userId, {
+    String? status,
+    DateTime? from,
+    DateTime? through,
+    DateTime? before,
+    String? beforeId,
+    required int limit,
+  }) async {
+    if (authenticatedUserId != userId) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
+    final rows =
+        sessions.values
+            .where(
+              (r) =>
+                  r['owner_user_id'] == userId &&
+                  r['status'] != 'unfinished' &&
+                  (status == null || r['status'] == status) &&
+                  (before == null ||
+                      DateTime.parse(r['started_at'] as String)
+                          .isBefore(before) ||
+                      (DateTime.parse(r['started_at'] as String)
+                              .isAtSameMomentAs(before) &&
+                          (r['id'] as String).compareTo(beforeId ?? '') < 0)) &&
+                  (from == null ||
+                      !DateTime.parse(r['started_at'] as String)
+                          .isBefore(from)) &&
+                  (through == null ||
+                      !DateTime.parse(r['started_at'] as String)
+                          .isAfter(through)),
+            )
+            .toList()
+          ..sort((a, b) {
+            final dateOrder = (b['started_at'] as String).compareTo(
+              a['started_at'] as String,
+            );
+            return dateOrder == 0
+                ? (b['id'] as String).compareTo(a['id'] as String)
+                : dateOrder;
+          });
+    return rows.take(limit).map(Map<String, dynamic>.from).toList();
+  }
+
+  @override
+  Future<List<WorkoutDataRow>> selectExercisesForSessions(
+    String userId,
+    List<String> ids,
+  ) async => exercises.values
+      .where(
+        (r) => r['owner_user_id'] == userId && ids.contains(r['session_id']),
+      )
+      .map(Map<String, dynamic>.from)
+      .toList();
+
+  @override
+  Future<List<WorkoutDataRow>> selectSetsForExercises(
+    String userId,
+    List<String> ids,
+  ) async => sets.values
+      .where(
+        (r) =>
+            r['owner_user_id'] == userId &&
+            ids.contains(r['session_exercise_id']),
+      )
+      .map(Map<String, dynamic>.from)
+      .toList();
+
+  @override
+  Future<List<WorkoutDataRow>> selectPreviousPerformance(
+    String userId,
+    String id,
+  ) async => previousPerformanceRows;
+
+  @override
   Future<WorkoutDataRow> updateActiveSession(
     String userId,
     String id,
@@ -148,6 +228,9 @@ class _Gateway implements WorkoutSessionGateway {
     }
     row['status'] = status;
     row['completed_at'] = status == 'completed'
+        ? now.add(const Duration(hours: 1)).toIso8601String()
+        : null;
+    row['abandoned_at'] = status == 'abandoned'
         ? now.add(const Duration(hours: 1)).toIso8601String()
         : null;
     return Map.of(row);
@@ -585,6 +668,111 @@ void main() {
       isA<WorkoutSuccess<WorkoutSession>>(),
     );
   });
+
+  test('history is bounded, owner scoped, newest first and excludes active sessions', () async {
+    final active =
+        (await sessions.startSession() as WorkoutSuccess<WorkoutSession>).value;
+    final first = (await sessions.completeSession(
+      active.id,
+    ) as WorkoutSuccess<WorkoutSession>).value;
+    final abandoned =
+        (await sessions.startSession() as WorkoutSuccess<WorkoutSession>).value;
+    gateway.sessions[abandoned.id]!['started_at'] = now
+        .add(const Duration(minutes: 30))
+        .toIso8601String();
+    await sessions.abandonSession(abandoned.id);
+    final result = await sessions.history(limit: 1);
+    expect(result, isA<WorkoutSuccess<List<WorkoutSession>>>());
+    final page = (result as WorkoutSuccess<List<WorkoutSession>>).value;
+    expect(page, hasLength(1));
+    expect(page.single.status, WorkoutSessionStatus.abandoned);
+    expect(page.single.id, isNot(active.id));
+    expect(
+      await sessions.history(status: WorkoutSessionStatus.unfinished),
+      isA<WorkoutFailure<List<WorkoutSession>>>(),
+    );
+    gateway.authenticatedUserId = otherUser;
+    expect(
+      await sessions.history(),
+      isA<WorkoutSuccess<List<WorkoutSession>>>(),
+    );
+    expect((await sessions.history()).valueOrNull, isEmpty);
+    expect(first.ownerId, user);
+  });
+
+  test(
+    'batch exercise and set reads reject invalid IDs and tolerate empty input',
+    () async {
+      expect(
+        (await sessions.exercisesForSessions(const [])).valueOrNull,
+        isEmpty,
+      );
+      expect((await setRepo.setsForExercises(const [])).valueOrNull, isEmpty);
+      expect(
+        await sessions.exercisesForSessions(const ['bad']),
+        isA<WorkoutFailure<List<WorkoutSessionExercise>>>(),
+      );
+      expect(
+        await setRepo.setsForExercises(const ['bad']),
+        isA<WorkoutFailure<List<WorkoutSet>>>(),
+      );
+    },
+  );
+
+  test(
+    'maps prior performance with exact custom exercise owner identity',
+    () async {
+      final priorSessionId = '123e4567-e89b-42d3-a456-426614174050';
+      final priorExerciseId = '123e4567-e89b-42d3-a456-426614174051';
+      final customExerciseId = '123e4567-e89b-42d3-a456-426614174052';
+      gateway.previousPerformanceRows = [
+        {
+          'current_owner_user_id': user,
+          'current_exercise_row_id': templateExerciseId,
+          'previous_session': {
+            'id': priorSessionId,
+            'owner_user_id': user,
+            'source_template_id': null,
+            'workout_name': 'Earlier workout',
+            'started_at': now
+                .subtract(const Duration(days: 3))
+                .toIso8601String(),
+            'completed_at': now
+                .subtract(const Duration(days: 3))
+                .add(const Duration(minutes: 25))
+                .toIso8601String(),
+            'abandoned_at': null,
+            'status': 'completed',
+            'notes': null,
+          },
+          'previous_exercise': {
+            'id': priorExerciseId,
+            'owner_user_id': user,
+            'session_id': priorSessionId,
+            'exercise_id': customExerciseId,
+            'exercise_source': 'custom',
+            'exercise_owner_id': user,
+            'exercise_order': 1,
+            'planned_sets': 3,
+            'target_repetitions': null,
+            'target_weight_kg': null,
+            'notes': null,
+          },
+        },
+      ];
+      final result = await sessions.previousPerformance(sessionId);
+      expect(result, isA<WorkoutSuccess<List<WorkoutPreviousPerformance>>>());
+      final previous =
+          (result as WorkoutSuccess<List<WorkoutPreviousPerformance>>)
+              .value
+              .single;
+      expect(previous.currentExerciseId, templateExerciseId);
+      expect(previous.previousSession?.status, WorkoutSessionStatus.completed);
+      expect(previous.previousExercise?.exercise.isCustom, isTrue);
+      expect(previous.previousExercise?.exercise.ownerUserId, user);
+      expect(previous.previousExercise?.exercise.exerciseId, customExerciseId);
+    },
+  );
 
   test(
     'maps gateway failure and validates malformed set draft before write',
