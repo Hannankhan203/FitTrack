@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 5 Prompt 02 — Cardio activity logging and management
+
+- **Date:** 2026-12-08
+- **Changes:** Added a separate Cardio action within Workouts, a latest-record management surface, and a responsive manual create/edit form with optional distance, manually entered calories, date/time, integer duration, and notes. Added confirmed deletion and safe retry/error states. Failed deletion now leaves the record visible. Five-tab navigation and strength workout behavior are preserved.
+- **Files created/modified:** See `docs/reports/PHASE_5_PROMPT_02_CARDIO_LOGGING.md`.
+- **Verification:** Focused cardio presentation/scope tests passed (13); focused Workouts entry/navigation regression passed (1); the full suite passed 227 tests with one compile-time config test skipped. Analyzer, formatter, dependency-resolution, and diff results are recorded in the report.
+- **Known limitations:** The latest-only surface is not a full history browser. Migration 005 remains unapplied; no live Supabase operations occurred.
+
 ## Phase 5 Prompt 01 — Cardio architecture and database foundation
 
 - **Date:** 2026-12-08

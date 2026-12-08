@@ -6,6 +6,9 @@ import 'package:fittrack/features/workouts/data/custom_exercise_gateway.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workouts_page.dart';
+import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.dart';
+
+import '../../cardio/support/fake_cardio_activity_repository.dart';
 
 void main() {
   testWidgets('shows the complete offline catalog and all categories', (
@@ -170,6 +173,51 @@ void main() {
     );
     expect(selected?.name, 'Barbell Bench Press');
   });
+
+  testWidgets(
+    'Cardio is separate from strength and preserves library filters',
+    (tester) async {
+      await tester.pumpWidget(
+        CardioRepositoryScope(
+          repository: FakeCardioActivityRepository(),
+          child: ExerciseRepositoryScope(
+            repository: const LocalExerciseRepository(),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(body: WorkoutsPage()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final search = find.byKey(const Key('exercise_search_field'));
+      await tester.enterText(search, 'curl');
+      await tester.pumpAndSettle();
+      final biceps = find.byKey(const Key('exercise_category_biceps'));
+      await tester.ensureVisible(biceps);
+      await tester.tap(biceps);
+      await tester.pumpAndSettle();
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const Key('exercise_library_scroll')),
+        const Offset(0, 240),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('cardio_entry_point')));
+      await tester.pumpAndSettle();
+      expect(find.text('Cardio activities'), findsOneWidget);
+      expect(
+        find.textContaining('Record cardio separately from strength workouts.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, 'curl');
+      expect(tester.widget<FilterChip>(biceps).selected, isTrue);
+      expect(find.text('Barbell Curl'), findsOneWidget);
+    },
+  );
 
   testWidgets('custom exercises appear and filters include their data', (
     tester,

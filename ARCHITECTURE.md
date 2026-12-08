@@ -138,7 +138,7 @@ category distribution uses labeled Material progress bars. Charts use theme
 colors and have data-aware empty states. No chart dependency was added, and the
 five-tab shell remains unchanged.
 
-## Cardio tracking foundation
+## Cardio tracking and management
 
 Cardio activities are separate from strength `WorkoutSession` records. The
 `features/cardio/domain` layer defines stable activity type IDs and validated
@@ -151,14 +151,21 @@ the owner from the active auth session, filters every query by that owner,
 checks returned owner identity, rechecks the session after asynchronous work,
 and maps SDK/database errors to sanitized cardio failure kinds.
 
-`CardioRepositoryScope` exposes the optional repository to future screens.
+`CardioRepositoryScope` exposes the optional repository to presentation code.
 Startup builds it from the already initialized Supabase client, alongside the
 existing repositories. When Supabase startup is unavailable the scope contains
-null. This foundation does not add cardio logging/history UI or change the
-existing Progress dashboard/five-tab shell.
+null. Workouts exposes a distinct Cardio action without adding a tab. The
+cardio section shows the latest record and supports create, edit, confirmed
+delete, and retryable safe errors; it does not become a history browser.
+`CardioActivityFormPage` owns presentation state and validation feedback while
+persisting through `CardioActivityRepository`. Local date/time values are
+serialized to UTC; duration is entered as integer hours/minutes/seconds and
+stored as seconds. Distance stays optional in canonical kilometers, blank
+calories remain null (entered zero remains zero), and errors do not expose raw
+database messages. The five-tab shell and Progress dashboard remain unchanged.
 
 Source migration `202612080005_cardio_activities.sql` follows migration 004.
-It creates one owner-scoped activity/history table, type/value/text checks,
+It creates one owner-scoped activity table, type/value/text checks,
 owner/date ordering index, timestamp trigger using
 `fittrack_set_updated_at()`, and authenticated owner-only RLS. The stable type
 ID allowlist is mirrored in the migration so unsupported identifiers are

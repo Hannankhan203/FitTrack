@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../cardio/presentation/cardio_repository_scope.dart';
+import '../../cardio/presentation/cardio_section_page.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
@@ -159,6 +161,15 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     );
   }
 
+  Future<void> _openCardio() async {
+    final repository = CardioRepositoryScope.maybeOf(context);
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CardioSectionPage(repository: repository),
+      ),
+    );
+  }
+
   Future<void> _selectExercise(Exercise exercise) async {
     final callback = widget.onExerciseSelected;
     if (callback == null) {
@@ -280,6 +291,22 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                           label: const Text('History'),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Card(
+                      key: const Key('cardio_entry_point'),
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.directions_run_outlined,
+                          color: theme.colorScheme.primary,
+                        ),
+                        title: const Text('Cardio activities'),
+                        subtitle: const Text(
+                          'Log cardio separately from strength workouts.',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: _openCardio,
+                      ),
                     ),
                     if (_customError case final error?) ...[
                       const SizedBox(height: AppSpacing.sm),
