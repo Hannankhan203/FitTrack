@@ -4,6 +4,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../steps/domain/daily_step_record.dart';
 import '../../steps/domain/daily_steps_analytics.dart';
 import '../../steps/domain/daily_steps_repository.dart';
+import '../../steps/domain/daily_steps_values.dart';
 import '../../steps/domain/step_goal.dart';
 import '../../steps/presentation/daily_steps_history_page.dart';
 import '../../steps/presentation/daily_steps_repository_scope.dart';
@@ -216,7 +217,7 @@ class _ProgressPageState extends State<ProgressPage> {
     final now = DateTime.now();
     final today = DateTime.utc(now.year, now.month, now.day);
     if (_range == WorkoutAnalyticsRange.allHistory) {
-      return (DateTime.utc(1, 1, 1), today);
+      return (earliestStepsCalendarDate, today);
     }
     final days = switch (_range) {
       WorkoutAnalyticsRange.sevenDays => 7,

@@ -70,6 +70,8 @@ void main() {
       await tester.tap(find.byKey(const Key('step_history_range_allHistory')));
       await tester.pumpAndSettle();
       expect(repository.listCalls, 2);
+      expect(repository.requestedRanges.last.$1, earliestStepsCalendarDate);
+      expect(repository.requestedRanges.last.$1.year, 1);
       await tester.scrollUntilVisible(
         find.byKey(const Key('step_history_load_more')),
         300,

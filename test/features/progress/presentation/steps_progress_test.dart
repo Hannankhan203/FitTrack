@@ -100,6 +100,8 @@ void main() {
     await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
     await tester.pumpAndSettle();
 
+    expect(repository.requestedRanges.last.$1, earliestStepsCalendarDate);
+    expect(repository.requestedRanges.last.$1.year, 1);
     expect(repository.requestedLimits.every((limit) => limit == 100), isTrue);
     expect(repository.listCalls, 3); // 30-day initial + two all-history pages.
     final allHistoryCursors = repository.requestedCursors.skip(1).toList();

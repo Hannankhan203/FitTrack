@@ -220,9 +220,15 @@ is composed from the same initialized Supabase client at startup; unavailable
 configuration keeps the app bootable with a null scope.
 
 Migration `202612080007_daily_steps.sql` follows source migration 006 and
-defines owner/date uniqueness and ordering index, typed source/count checks,
-one goal per auth user, timestamp triggers, grants, and owner-only RLS. It is
-source only and has not been deployed.
+defines one record per owner/date, a PostgreSQL signed-integer step count
+(non-negative, maximum 2,147,483,647), a checked recording source, one goal
+per auth user (1–100,000), timestamp triggers, grants, and owner-only RLS.
+The `(owner_user_id, record_date DESC, id DESC)` index serves owner-scoped
+date retrieval and pagination; the unique owner/date constraint supplies
+date uniqueness. Records are limited to UTC calendar date + 1 so that a
+valid current date from a UTC+14 device is accepted. `auth.uid()` must match
+the owner on every policy operation, and `anon`/`public` table access is
+revoked. The migration is source only and has not been deployed.
 
 `DailyStepsPage` is pushed from a Home action, leaving the five tab destinations
 untouched. It loads today's record and goal through the injected repository,
@@ -238,7 +244,10 @@ updates the optional positive integer goal without suggesting a default.
 remaining steps bottom at zero, and only the visual indicator clamps to 100%.
 `DailyStepsHistoryPage` reuses `DailyStepsRepository.list` with 30-row bounded
 pages and the exclusive `beforeDate` cursor. Date ranges are inclusive local
-calendar labels, with 7/30/90-day, all-history, and custom-range filters. Source
+calendar labels, with 7/30/90-day, all-history, and custom-range filters. The
+date-only converter preserves the supported PostgreSQL year range (0001–9999)
+without Dart's special constructor remapping for years 0001–0099; all-history
+queries begin at 0001-01-01. Source
 filtering is applied to each fetched page without changing the repository
 contract. Filter changes and refresh invalidate earlier requests, load-more
 requests cannot overlap, and cursor order is checked before appending. The

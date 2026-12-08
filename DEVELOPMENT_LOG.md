@@ -271,3 +271,11 @@
 - **Files created/modified:** See `docs/reports/PHASE_6_PROMPT_03_DAILY_STEPS_HISTORY_AND_PROGRESS.md`.
 - **Verification:** Focused steps and step-progress tests passed (61); Progress regression plus step-progress tests passed (11); full `flutter test --concurrency=1 --reporter=compact` passed 310 tests with one compile-time configuration test skipped; `dart format` checked changed Dart paths with zero changes on the final pass; `flutter analyze` reported no issues; `git diff --check` passed.
 - **Known limitations:** Migration 007 remains source only. No live Supabase requests, migration execution, or physical-device verification occurred.
+
+## Phase 6 Prompt 4 — Daily Steps final QA and integration
+
+- **Date:** 2026-12-08
+- **Changes:** Audited the Daily Steps model, authenticated repository/gateway boundary, migration source, Home entry, forms/goals, history and deletion, and Progress integration. Fixed a Dart year-constructor edge case that made all-history bounds start at 1901 instead of year 0001; date-only parsing/formatting now preserves years 0001–0099. Confirmed the database migration's owner/date uniqueness, signed integer count range, 1–100,000 goal limit, UTC+14 date allowance, auth.uid()-based owner policies, grants, index, and timestamp triggers against the Dart contract. Phase 6 is complete.
+- **Files created/modified:** See `docs/reports/PHASE_6_PROMPT_04_DAILY_STEPS_FINAL_QA.md`; changed the date-only helper, history and Progress bounds, targeted regression tests, and the four permanent project documents.
+- **Verification:** Focused Daily Steps and Progress tests passed (69); `flutter analyze` reported no issues; full `flutter test --concurrency=1` passed 311 tests with one compile-time configuration test skipped; `dart format` completed; `git diff --check` passed.
+- **Known limitations:** Migration 007 remains source-only; no live Supabase/RLS/database operations or physical-device verification occurred. No automatic device/health tracking is implemented.

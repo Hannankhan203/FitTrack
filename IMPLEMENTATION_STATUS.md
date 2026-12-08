@@ -84,11 +84,12 @@
 - Prompt 02 verification and exact results: see `docs/reports/PHASE_6_PROMPT_02_STEP_RECORDING_AND_GOALS.md`.
 - **Prompt 03 implemented:** Replaced the history placeholder with an inclusive date/source-filtered, newest-first, 30-row cursor-paginated browser, record details, existing-form editing, and confirmed delete. Progress now reports daily-step totals, recorded days, average, highest date/count, and saved-goal achievements using the shared period selector; all-history stats stream through bounded 100-row pages. Existing workout/cardio sections and five-tab navigation remain intact.
 - Prompt 03 verification and exact results: see `docs/reports/PHASE_6_PROMPT_03_DAILY_STEPS_HISTORY_AND_PROGRESS.md`.
+- **Prompt 04 final QA:** Complete Daily Steps flow, authenticated ownership/RLS source, date-only compatibility, concurrency, bounded pagination, analytics, light/dark and narrow layouts, and five-tab/strength/cardio regressions were audited. Fixed all-history year-bound construction so dates earlier than 1901 remain included, and extended date-only conversion/tests for years 0001–0099. **Phase 6 implementation status: complete.** See `docs/reports/PHASE_6_PROMPT_04_DAILY_STEPS_FINAL_QA.md` for full audit and exact results.
 
 ## Known issues and limitations
 
 - Live Supabase authentication, RLS, database writes, cardio aggregate RPC behavior, and email callback delivery were not exercised during the final QA. Password recovery/update have not been verified with email links; account deletion remains deferred. Cardio migrations 005 and 006 have not been applied. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.
-- Daily Steps migration 007 and RLS have source/fake coverage only; no live Supabase operations or automatic device/health tracking have occurred.
+- Daily Steps migration 007 and RLS have source/fake coverage only; no live Supabase operations or automatic device/health tracking have occurred. Physical-device behavior has not been verified.
 - The profile migration has not been applied; repositories were tested with fake table gateways. No live profile reads or writes occurred. Current weight is represented in both `fitness_profiles` and `fitness_targets`; the UI synchronizes its writes and prefers the fitness profile value when displaying. A future schema decision could remove this duplication after a coordinated migration.
 - Supabase connection verification requires the user's Project URL and publishable key in ignored local config. Database access will require appropriate RLS policies.
 - Authentication configuration validates the documented publishable-key shape and accepts only HTTPS, localhost HTTP, or app custom-scheme callback URIs. A project owner must still choose and register the actual callback.
@@ -96,4 +97,4 @@
 
 ## Remaining release verification
 
-Phase 5 implementation prompts are complete. Reviewed deployment of migrations 001–006 as appropriate for the target database, live Supabase/RLS/RPC verification, physical-device verification, and the separately scoped secure account-deletion backend remain outstanding.
+Phases 5 and 6 implementation prompts are complete. Reviewed deployment of migrations 001–007 as appropriate for the target database, live Supabase/RLS/RPC verification, physical-device verification, and the separately scoped secure account-deletion backend remain outstanding.

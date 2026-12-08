@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
+import '../domain/daily_steps_values.dart';
 import 'step_formatters.dart';
 import 'step_record_details_page.dart';
 
@@ -54,7 +55,7 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
       StepHistoryRange.sevenDays => through.subtract(const Duration(days: 6)),
       StepHistoryRange.thirtyDays => through.subtract(const Duration(days: 29)),
       StepHistoryRange.ninetyDays => through.subtract(const Duration(days: 89)),
-      StepHistoryRange.allHistory => DateTime.utc(1, 1, 1),
+      StepHistoryRange.allHistory => earliestStepsCalendarDate,
       StepHistoryRange.custom => _from,
     };
     return (from, range == StepHistoryRange.custom ? _through : through);

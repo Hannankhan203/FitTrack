@@ -37,6 +37,20 @@ void main() {
     },
   );
 
+  test(
+    'date-only conversion preserves years below Dart constructor remapping',
+    () {
+      final earlyDate = parseStepsDate('0004-02-29');
+      expect(earlyDate.year, 4);
+      expect(formatStepsDate(earlyDate), '0004-02-29');
+      expect(formatStepsDate(earliestStepsCalendarDate), '0001-01-01');
+      expect(
+        () => parseStepsDate('0001-02-29'),
+        throwsA(isA<DailyStepsValidationException>()),
+      );
+    },
+  );
+
   test('allows zero steps and rejects negative/overflow counts', () {
     expect(_record().stepCount, 0);
     expect(
