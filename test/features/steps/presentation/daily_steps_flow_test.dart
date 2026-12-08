@@ -6,10 +6,10 @@ import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
 import 'package:fittrack/features/steps/presentation/daily_steps_page.dart';
+import 'package:fittrack/features/steps/presentation/daily_steps_history_page.dart';
 import 'package:fittrack/features/steps/presentation/daily_steps_record_form_page.dart';
 import 'package:fittrack/features/steps/presentation/daily_steps_repository_scope.dart';
 import 'package:fittrack/features/steps/presentation/step_goal_form_page.dart';
-import 'package:fittrack/features/steps/presentation/step_history_placeholder_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -227,11 +227,8 @@ void main() {
         await tester.ensureVisible(find.byKey(const Key('open_step_history')));
         await tester.tap(find.byKey(const Key('open_step_history')));
         await tester.pumpAndSettle();
-        expect(find.byType(StepHistoryPlaceholderPage), findsOneWidget);
-        expect(
-          find.text('Your saved daily records will appear here.'),
-          findsOneWidget,
-        );
+        expect(find.byType(DailyStepsHistoryPage), findsOneWidget);
+        expect(find.text('Date range'), findsOneWidget);
       },
     );
   });

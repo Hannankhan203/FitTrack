@@ -263,3 +263,11 @@
 - **Files created/modified:** See `docs/reports/PHASE_6_PROMPT_02_STEP_RECORDING_AND_GOALS.md`.
 - **Verification:** `flutter pub get` completed; focused Daily Steps suite passed 41 tests; full suite passed 290 tests with one environment-dependent compile-time config test skipped; `dart format lib test` formatted 136 files with no changes; `flutter analyze` reported no issues; `git diff --check` passed.
 - **Known limitations:** Migration 007 remains source only. No live Supabase request, migration execution, automatic sensor tracking, or history browser was performed/implemented.
+
+## Phase 6 Prompt 3 — Daily activity history and step progress
+
+- **Date:** 2026-12-08
+- **Changes:** Replaced the history placeholder with a newest-first date/source-filtered history browser, 30-row exclusive-cursor pagination, record details, existing-form editing, and confirmed deletion. Integrated daily-step range statistics into Progress using bounded 100-row pages for all-history queries. Missing dates remain distinct from recorded zeroes; no device collection was introduced.
+- **Files created/modified:** See `docs/reports/PHASE_6_PROMPT_03_DAILY_STEPS_HISTORY_AND_PROGRESS.md`.
+- **Verification:** Focused steps and step-progress tests passed (61); Progress regression plus step-progress tests passed (11); full `flutter test --concurrency=1 --reporter=compact` passed 310 tests with one compile-time configuration test skipped; `dart format` checked changed Dart paths with zero changes on the final pass; `flutter analyze` reported no issues; `git diff --check` passed.
+- **Known limitations:** Migration 007 remains source only. No live Supabase requests, migration execution, or physical-device verification occurred.

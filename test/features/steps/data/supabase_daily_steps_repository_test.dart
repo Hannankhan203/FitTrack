@@ -132,6 +132,29 @@ void main() {
   });
 
   test(
+    'conditional delete does not remove a record changed after details loaded',
+    () async {
+      final saved = (await repository.create(
+        _draft(0, 1500),
+      )) as DailyStepsSuccess<DailyStepRecord>;
+      gateway.records[saved.value.id]!['updated_at'] = stepsTestNow
+          .add(const Duration(minutes: 1))
+          .toIso8601String();
+
+      final result = await repository.delete(
+        saved.value.id,
+        expectedUpdatedAt: saved.value.updatedAt,
+      );
+
+      expect(
+        (result as DailyStepsFailure).kind,
+        DailyStepsFailureKind.conflict,
+      );
+      expect(gateway.records.containsKey(saved.value.id), isTrue);
+    },
+  );
+
+  test(
     'bounded inclusive range is newest first and cursor is exclusive',
     () async {
       for (var day = 1; day <= 4; day++) {

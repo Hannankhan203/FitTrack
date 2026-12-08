@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../steps/domain/daily_step_record.dart';
+import '../../steps/domain/daily_steps_analytics.dart';
+import '../../steps/domain/daily_steps_repository.dart';
+import '../../steps/domain/step_goal.dart';
+import '../../steps/presentation/daily_steps_history_page.dart';
+import '../../steps/presentation/daily_steps_repository_scope.dart';
+import '../../steps/presentation/step_formatters.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_activity_repository.dart';
 import '../../cardio/domain/cardio_analytics.dart';
@@ -21,11 +28,13 @@ class ProgressPage extends StatefulWidget {
     this.repository,
     this.exercises,
     this.cardioRepository,
+    this.stepsRepository,
     super.key,
   });
   final WorkoutAnalyticsRepository? repository;
   final ExerciseRepository? exercises;
   final CardioActivityRepository? cardioRepository;
+  final DailyStepsRepository? stepsRepository;
   @override
   State<ProgressPage> createState() => _ProgressPageState();
 }
@@ -34,6 +43,7 @@ class _ProgressPageState extends State<ProgressPage> {
   WorkoutAnalyticsRepository? _repository;
   ExerciseRepository? _exercises;
   CardioActivityRepository? _cardioRepository;
+  DailyStepsRepository? _stepsRepository;
   WorkoutAnalyticsRange _range = WorkoutAnalyticsRange.thirtyDays;
   WorkoutAnalyticsSummary? _summary;
   String? _selectedIdentity, _error;
@@ -43,7 +53,12 @@ class _ProgressPageState extends State<ProgressPage> {
   List<CardioActivity> _recentCardio = const [];
   bool _cardioLoading = true;
   String? _cardioError;
-  int _workoutRequest = 0, _cardioRequest = 0;
+  DailyStepsAnalytics? _stepsSummary;
+  StepGoal? _stepsGoal;
+  bool _stepsLoading = true;
+  bool _stepsGoalUnavailable = false;
+  String? _stepsError;
+  int _workoutRequest = 0, _cardioRequest = 0, _stepsRequest = 0;
 
   @override
   void didChangeDependencies() {
@@ -55,8 +70,11 @@ class _ProgressPageState extends State<ProgressPage> {
     _exercises = widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
     _cardioRepository =
         widget.cardioRepository ?? CardioRepositoryScope.maybeOf(context);
+    _stepsRepository =
+        widget.stepsRepository ?? DailyStepsRepositoryScope.maybeOf(context);
     _load();
     _loadCardio();
+    _loadSteps();
   }
 
   (DateTime?, DateTime?) _bounds() {
@@ -191,7 +209,130 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   Future<void> _refreshAll() async {
-    await Future.wait<void>([_load(), _loadCardio()]);
+    await Future.wait<void>([_load(), _loadCardio(), _loadSteps()]);
+  }
+
+  (DateTime, DateTime) _stepBounds() {
+    final now = DateTime.now();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    if (_range == WorkoutAnalyticsRange.allHistory) {
+      return (DateTime.utc(1, 1, 1), today);
+    }
+    final days = switch (_range) {
+      WorkoutAnalyticsRange.sevenDays => 7,
+      WorkoutAnalyticsRange.thirtyDays => 30,
+      WorkoutAnalyticsRange.ninetyDays => 90,
+      WorkoutAnalyticsRange.allHistory => 1,
+    };
+    return (today.subtract(Duration(days: days - 1)), today);
+  }
+
+  Future<void> _loadSteps() async {
+    final request = ++_stepsRequest;
+    final repository = _stepsRepository;
+    if (repository == null) {
+      setState(() {
+        _stepsLoading = false;
+        _stepsError = 'Daily step progress is unavailable for this session.';
+        _stepsSummary = null;
+        _stepsGoal = null;
+        _stepsGoalUnavailable = true;
+      });
+      return;
+    }
+    final (from, through) = _stepBounds();
+    setState(() {
+      _stepsLoading = true;
+      _stepsError = null;
+      _stepsGoalUnavailable = false;
+    });
+    final goalResult = await repository.getGoal();
+    if (!mounted || request != _stepsRequest) return;
+    final goal = switch (goalResult) {
+      DailyStepsSuccess<StepGoal?>(:final value) => value,
+      DailyStepsFailure<StepGoal?>() => null,
+    };
+    final goalUnavailable = goalResult is DailyStepsFailure<StepGoal?>;
+    var summary = DailyStepsAnalytics.calculate(
+      records: const [],
+      from: from,
+      through: through,
+      dailyGoal: goal?.dailyTarget,
+    );
+    DateTime? cursor;
+    const pageSize = 100;
+    while (true) {
+      final result = await repository.list(
+        from: from,
+        through: through,
+        beforeDate: cursor,
+        limit: pageSize,
+      );
+      if (!mounted || request != _stepsRequest) return;
+      if (result case DailyStepsFailure<List<DailyStepRecord>>(:final kind)) {
+        setState(() {
+          _stepsLoading = false;
+          _stepsError = _stepsFailure(kind);
+          _stepsGoal = goal;
+          _stepsGoalUnavailable = goalUnavailable;
+        });
+        return;
+      }
+      final page = (result as DailyStepsSuccess<List<DailyStepRecord>>).value;
+      if (page.isEmpty) break;
+      if (cursor != null && !page.first.calendarDate.isBefore(cursor)) {
+        setState(() {
+          _stepsLoading = false;
+          _stepsError = 'Step progress could not continue through the saved pages safely.';
+          _stepsGoal = goal;
+          _stepsGoalUnavailable = goalUnavailable;
+        });
+        return;
+      }
+      summary = summary.merge(
+        DailyStepsAnalytics.calculate(
+          records: page,
+          from: from,
+          through: through,
+          dailyGoal: goal?.dailyTarget,
+        ),
+      );
+      cursor = page.last.calendarDate;
+      if (page.length < pageSize) break;
+    }
+    if (!mounted || request != _stepsRequest) return;
+    setState(() {
+      _stepsSummary = summary;
+      _stepsGoal = goal;
+      _stepsGoalUnavailable = goalUnavailable;
+      _stepsLoading = false;
+      _stepsError = null;
+    });
+  }
+
+  String _stepsFailure(DailyStepsFailureKind kind) => switch (kind) {
+    DailyStepsFailureKind.unauthenticated =>
+      'Sign in again to view daily step progress.',
+    DailyStepsFailureKind.permissionDenied ||
+    DailyStepsFailureKind.ownershipMismatch =>
+      'Step progress is unavailable for the current account.',
+    DailyStepsFailureKind.notFound => 'Daily step data is no longer available.',
+    DailyStepsFailureKind.invalidData =>
+      'Saved step progress could not be read.',
+    DailyStepsFailureKind.conflict => 'Step data changed. Retry to refresh it.',
+    DailyStepsFailureKind.unavailable || DailyStepsFailureKind.unexpected =>
+      'Daily step progress is temporarily unavailable. Please retry.',
+  };
+
+  Future<void> _openStepsHistory() async {
+    final repository = _stepsRepository;
+    if (repository == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => DailyStepsHistoryPage(repository: repository),
+      ),
+    );
+    if (mounted) _loadSteps();
   }
 
   String _cardioFailure(CardioFailureKind kind) => switch (kind) {
@@ -269,11 +410,24 @@ class _ProgressPageState extends State<ProgressPage> {
                     setState(() => _range = entry.key);
                     _load();
                     _loadCardio();
+                    _loadSteps();
                   },
                 ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
+          if (_stepsRepository != null) ...[
+            _DailyStepProgressSection(
+              loading: _stepsLoading,
+              error: _stepsError,
+              summary: _stepsSummary,
+              goal: _stepsGoal,
+              goalUnavailable: _stepsGoalUnavailable,
+              onRetry: _loadSteps,
+              onOpenHistory: _openStepsHistory,
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           if (_loading)
             const Center(
               child: Padding(
@@ -485,6 +639,176 @@ class _ProgressPageState extends State<ProgressPage> {
       ),
     );
   }
+}
+
+class _DailyStepProgressSection extends StatelessWidget {
+  const _DailyStepProgressSection({
+    required this.loading,
+    required this.error,
+    required this.summary,
+    required this.goal,
+    required this.goalUnavailable,
+    required this.onRetry,
+    required this.onOpenHistory,
+  });
+
+  final bool loading;
+  final String? error;
+  final DailyStepsAnalytics? summary;
+  final StepGoal? goal;
+  final bool goalUnavailable;
+  final VoidCallback onRetry;
+  final VoidCallback onOpenHistory;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final value = summary;
+    return Card(
+      key: const Key('progress_daily_steps_section'),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Daily step progress', style: theme.textTheme.titleLarge),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Manually recorded entries · Missing dates are not counted as zero.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (loading)
+              const Center(
+                child: CircularProgressIndicator(
+                  key: Key('progress_steps_loading'),
+                ),
+              )
+            else if (error != null)
+              Column(
+                children: [
+                  Text(error!, key: const Key('progress_steps_error')),
+                  TextButton.icon(
+                    key: const Key('retry_progress_steps'),
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry'),
+                  ),
+                ],
+              )
+            else if (value != null) ...[
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = constraints.maxWidth >= 560 ? 4 : 2;
+                  final gap = 8.0;
+                  final width =
+                      (constraints.maxWidth - (columns - 1) * gap) / columns;
+                  final highest = value.highestRecord;
+                  final dateText = highest == null
+                      ? 'Not set'
+                      : MaterialLocalizations.of(context).formatShortDate(
+                          DateTime(
+                            highest.calendarDate.year,
+                            highest.calendarDate.month,
+                            highest.calendarDate.day,
+                          ),
+                        );
+                  final tiles = <(String, String)>[
+                    ('Total steps', formatStepCount(value.totalSteps)),
+                    ('Days recorded', '${value.recordedDays}'),
+                    (
+                      'Average per recorded day',
+                      value.averageStepsPerRecordedDay == null
+                          ? 'Not set'
+                          : formatStepAverage(
+                              value.averageStepsPerRecordedDay!,
+                            ),
+                    ),
+                    (
+                      'Highest day',
+                      highest == null
+                          ? 'Not set'
+                          : '${formatStepCount(highest.stepCount)} · $dateText',
+                    ),
+                  ];
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      for (final tile in tiles)
+                        SizedBox(
+                          width: width,
+                          child: _StepMetricTile(
+                            label: tile.$1,
+                            value: tile.$2,
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (value.recordedDays == 0)
+                const Text(
+                  'No recorded step days in this range.',
+                  key: Key('progress_steps_empty'),
+                ),
+              if (goalUnavailable)
+                const Text(
+                  'Daily goal data is unavailable.',
+                  key: Key('progress_steps_goal_unavailable'),
+                )
+              else if (goal == null)
+                const Text(
+                  'No daily step goal is set.',
+                  key: Key('progress_steps_no_goal'),
+                )
+              else
+                Text(
+                  '${value.goalAchievedDays ?? 0} of ${value.recordedDays} recorded days met your ${goal!.dailyTarget}-step goal.',
+                  key: const Key('progress_steps_goal_days'),
+                ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('progress_open_step_history'),
+                onPressed: onOpenHistory,
+                icon: const Icon(Icons.history),
+                label: const Text('View step history'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StepMetricTile extends StatelessWidget {
+  const _StepMetricTile({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 4),
+          Text(value, style: Theme.of(context).textTheme.titleMedium),
+        ],
+      ),
+    ),
+  );
 }
 
 class _CardioProgressSection extends StatelessWidget {

@@ -1,0 +1,131 @@
+import 'package:fittrack/features/progress/presentation/progress_page.dart';
+import 'package:fittrack/features/steps/domain/daily_step_record.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
+import 'package:fittrack/features/steps/domain/step_goal.dart';
+import 'package:fittrack/features/steps/presentation/daily_steps_history_page.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../steps/support/fake_daily_steps_repository.dart';
+
+DateTime _today() {
+  final now = DateTime.now();
+  return DateTime.utc(now.year, now.month, now.day);
+}
+
+DailyStepRecord _record(DateTime date, int count, int id) => DailyStepRecord(
+  id: '123e4567-e89b-42d3-a456-426614174${id.toString().padLeft(3, '0')}',
+  ownerUserId: fakeStepsOwner,
+  calendarDate: date,
+  stepCount: count,
+  source: StepRecordingSource.manual,
+  createdAt: DateTime.utc(2026, 1, 1),
+  updatedAt: DateTime.utc(2026, 1, 1),
+);
+
+StepGoal _goal(int steps) => StepGoal(
+  userId: fakeStepsOwner,
+  dailyTarget: steps,
+  createdAt: DateTime.utc(2026, 1, 1),
+  updatedAt: DateTime.utc(2026, 1, 1),
+);
+
+Future<void> _pumpProgress(
+  WidgetTester tester,
+  FakeDailyStepsRepository repository,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(body: ProgressPage(stepsRepository: repository)),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('shows historical totals, average, highest day, and goal days', (
+    tester,
+  ) async {
+    final repository = FakeDailyStepsRepository()
+      ..goal = _goal(900)
+      ..records[formatStepsDate(_today())] = _record(_today(), 1000, 0)
+      ..records[formatStepsDate(_today().subtract(const Duration(days: 1)))] =
+          _record(_today().subtract(const Duration(days: 1)), 0, 1)
+      ..records[formatStepsDate(_today().subtract(const Duration(days: 8)))] =
+          _record(_today().subtract(const Duration(days: 8)), 8000, 2);
+    await _pumpProgress(tester, repository);
+
+    await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('progress_daily_steps_section')),
+      findsOneWidget,
+    );
+    expect(find.text('1,000'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('500'), findsOneWidget);
+    expect(find.textContaining('1,000 ·'), findsOneWidget);
+    expect(
+      find.text('1 of 2 recorded days met your 900-step goal.'),
+      findsOneWidget,
+    );
+    expect(
+      repository.requestedRanges.last.$1,
+      _today().subtract(const Duration(days: 6)),
+    );
+    expect(repository.requestedRanges.last.$2, _today());
+
+    await tester.ensureVisible(
+      find.byKey(const Key('progress_open_step_history')),
+    );
+    await tester.tap(find.byKey(const Key('progress_open_step_history')));
+    await tester.pumpAndSettle();
+    expect(find.byType(DailyStepsHistoryPage), findsOneWidget);
+  });
+
+  testWidgets('all-history progress uses bounded pages and exclusive cursors', (
+    tester,
+  ) async {
+    final repository = FakeDailyStepsRepository()..goal = _goal(5000);
+    for (var offset = 0; offset < 105; offset++) {
+      final date = _today().subtract(Duration(days: offset));
+      repository.records[formatStepsDate(date)] = _record(
+        date,
+        offset == 104 ? 0 : 100,
+        offset,
+      );
+    }
+    await _pumpProgress(tester, repository);
+    await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
+    await tester.pumpAndSettle();
+
+    expect(repository.requestedLimits.every((limit) => limit == 100), isTrue);
+    expect(repository.listCalls, 3); // 30-day initial + two all-history pages.
+    final allHistoryCursors = repository.requestedCursors.skip(1).toList();
+    expect(allHistoryCursors.first, isNull);
+    expect(allHistoryCursors[1], isNotNull);
+    expect(allHistoryCursors, hasLength(2));
+    expect(find.text('10,400'), findsOneWidget);
+    expect(find.text('105'), findsOneWidget);
+    expect(find.text('99.0'), findsOneWidget);
+  });
+
+  testWidgets('empty history and missing or unavailable goals are explicit', (
+    tester,
+  ) async {
+    final repository = FakeDailyStepsRepository();
+    await _pumpProgress(tester, repository);
+    expect(find.text('No recorded step days in this range.'), findsOneWidget);
+    expect(find.text('No daily step goal is set.'), findsOneWidget);
+    expect(find.text('Not set'), findsNWidgets(2));
+
+    repository.goalReadFailure = DailyStepsFailureKind.unavailable;
+    await tester.drag(
+      find.byKey(const Key('progress_analytics_list')),
+      const Offset(0, 400),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Daily goal data is unavailable.'), findsOneWidget);
+  });
+}

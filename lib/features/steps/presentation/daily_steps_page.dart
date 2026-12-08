@@ -5,10 +5,10 @@ import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
 import '../domain/step_goal.dart';
 import '../domain/step_goal_progress.dart';
+import 'daily_steps_history_page.dart';
 import 'daily_steps_record_form_page.dart';
 import 'daily_steps_repository_scope.dart';
 import 'step_goal_form_page.dart';
-import 'step_history_placeholder_page.dart';
 
 class DailyStepsPage extends StatefulWidget {
   const DailyStepsPage({this.repository, super.key});
@@ -125,9 +125,16 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     if (mounted && saved == true) await _load();
   }
 
-  Future<void> _openHistory() => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(builder: (_) => const StepHistoryPlaceholderPage()),
-  );
+  Future<void> _openHistory() async {
+    final repository = _repository;
+    if (repository == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => DailyStepsHistoryPage(repository: repository),
+      ),
+    );
+    if (mounted) await _load();
+  }
 
   @override
   Widget build(BuildContext context) {

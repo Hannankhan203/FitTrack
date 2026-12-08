@@ -224,20 +224,32 @@ class SupabaseDailyStepsRepository implements DailyStepsRepository {
   }
 
   @override
-  Future<DailyStepsResult<void>> delete(String id) async {
+  Future<DailyStepsResult<void>> delete(
+    String id, {
+    DateTime? expectedUpdatedAt,
+  }) async {
     final ownerId = _userId;
     if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
     if (!_isUuid(id)) return _failure(DailyStepsFailureKind.invalidData);
     final result = await _capture(
       ownerId,
-      () => _gateway.deleteRecord(ownerId, id),
+      () => _gateway.deleteRecord(
+        ownerId,
+        id,
+        expectedUpdatedAt: expectedUpdatedAt,
+      ),
     );
     if (result case DailyStepsFailure<bool>(:final kind)) {
       return _failure(kind);
     }
-    return (result as DailyStepsSuccess<bool>).value
-        ? const DailyStepsSuccess(null)
-        : _failure(DailyStepsFailureKind.notFound);
+    if ((result as DailyStepsSuccess<bool>).value) {
+      return const DailyStepsSuccess(null);
+    }
+    return _failure(
+      expectedUpdatedAt == null
+          ? DailyStepsFailureKind.notFound
+          : DailyStepsFailureKind.conflict,
+    );
   }
 
   @override

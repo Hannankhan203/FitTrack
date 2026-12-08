@@ -35,7 +35,7 @@ lib/
     steps/
       data/                     Owner-scoped Supabase gateway and repository
       domain/                   Date-only step records, source and daily goal
-      presentation/             Daily steps, recording, goal and history placeholder routes
+      presentation/             Daily steps, history, record detail and goal screens
   shared/widgets/              Reusable app-level UI components
 config/                         Placeholder and ignored local define files
 ```
@@ -236,9 +236,27 @@ keeps the draft available for an explicit reload. `StepGoalFormPage` creates or
 updates the optional positive integer goal without suggesting a default.
 `StepGoalProgress` is a pure calculation: missing count/goal stays unavailable,
 remaining steps bottom at zero, and only the visual indicator clamps to 100%.
-The history action has a placeholder route; browsing history and automatic
-sensors are deferred. Repositories remain the only persistence boundary and
-presentation does not receive owner IDs or Supabase types.
+`DailyStepsHistoryPage` reuses `DailyStepsRepository.list` with 30-row bounded
+pages and the exclusive `beforeDate` cursor. Date ranges are inclusive local
+calendar labels, with 7/30/90-day, all-history, and custom-range filters. Source
+filtering is applied to each fetched page without changing the repository
+contract. Filter changes and refresh invalidate earlier requests, load-more
+requests cannot overlap, and cursor order is checked before appending. The
+detail route displays the saved date/count/source and uses the existing record
+form for edits; edit mode requires the row to still exist, preventing a stale
+history action from silently creating a replacement. Delete is confirmed and
+owner-scoped; a row already removed triggers a history refresh.
+
+`DailyStepsAnalytics` calculates inclusive range totals, count of saved days,
+average over recorded days only, highest record/date, and saved-goal achievement
+days. Progress uses the same 7/30/90/all-history selector as strength and cardio.
+For all-history, it processes 100-row repository pages sequentially and merges
+summary values, so the UI does not fetch the full dataset in one unbounded
+query or retain every row. Missing goal state is distinct from zero achieved
+days, and a missing record is never treated as a zero-step day. No sensor or
+health-platform collection is involved. Repositories remain the only
+persistence boundary and presentation does not receive owner IDs or Supabase
+types.
 
 ## Startup flow
 

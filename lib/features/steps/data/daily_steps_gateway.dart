@@ -28,7 +28,11 @@ abstract interface class DailyStepsGateway {
     DailyStepsDataRow values, {
     DateTime? expectedUpdatedAt,
   });
-  Future<bool> deleteRecord(String ownerId, String id);
+  Future<bool> deleteRecord(
+    String ownerId,
+    String id, {
+    DateTime? expectedUpdatedAt,
+  });
   Future<List<DailyStepsDataRow>> selectRange(
     String ownerId, {
     required String from,
@@ -106,17 +110,25 @@ class SupabaseDailyStepsGateway implements DailyStepsGateway {
   });
 
   @override
-  Future<bool> deleteRecord(String ownerId, String id) async =>
-      _guard(() async {
-        _requireUser(ownerId);
-        return (await _client
-                .from('daily_step_records')
-                .delete()
-                .eq('owner_user_id', ownerId)
-                .eq('id', id)
-                .select('id'))
-            .isNotEmpty;
-      });
+  Future<bool> deleteRecord(
+    String ownerId,
+    String id, {
+    DateTime? expectedUpdatedAt,
+  }) async => _guard(() async {
+    _requireUser(ownerId);
+    var query = _client
+        .from('daily_step_records')
+        .delete()
+        .eq('owner_user_id', ownerId)
+        .eq('id', id);
+    if (expectedUpdatedAt != null) {
+      query = query.eq(
+        'updated_at',
+        expectedUpdatedAt.toUtc().toIso8601String(),
+      );
+    }
+    return (await query.select('id')).isNotEmpty;
+  });
 
   @override
   Future<List<DailyStepsDataRow>> selectRange(

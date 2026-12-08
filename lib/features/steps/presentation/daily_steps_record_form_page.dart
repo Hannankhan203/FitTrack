@@ -9,11 +9,13 @@ class DailyStepsRecordFormPage extends StatefulWidget {
   const DailyStepsRecordFormPage({
     required this.repository,
     required this.initialDate,
+    this.requireExistingRecord = false,
     super.key,
   });
 
   final DailyStepsRepository repository;
   final DateTime initialDate;
+  final bool requireExistingRecord;
 
   @override
   State<DailyStepsRecordFormPage> createState() =>
@@ -58,6 +60,14 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
     if (!mounted || request != _loadRequest) return;
     switch (result) {
       case DailyStepsSuccess<DailyStepRecord?>(:final value):
+        if (value == null && widget.requireExistingRecord) {
+          setState(() {
+            _loading = false;
+            _error = 'This saved record was removed. Reload the date or return to history.';
+            _loadFailed = true;
+          });
+          return;
+        }
         _recordId = value?.id;
         _recordUpdatedAt = value?.updatedAt;
         _countController.text = value?.stepCount.toString() ?? '';
@@ -210,7 +220,11 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(_recordId == null ? 'Record steps' : 'Update steps'),
+      title: Text(
+        widget.requireExistingRecord || _recordId != null
+            ? 'Update steps'
+            : 'Record steps',
+      ),
     ),
     body: SafeArea(
       child: Form(
@@ -222,7 +236,9 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
               const LinearProgressIndicator(key: Key('step_record_loading')),
             OutlinedButton.icon(
               key: const Key('step_record_date'),
-              onPressed: _saving || _loading ? null : _selectDate,
+              onPressed: _saving || _loading || widget.requireExistingRecord
+                  ? null
+                  : _selectDate,
               icon: const Icon(Icons.calendar_today_outlined),
               label: Text(
                 'Date · ${MaterialLocalizations.of(context).formatMediumDate(_selectedDate)}',

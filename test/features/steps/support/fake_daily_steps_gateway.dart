@@ -126,12 +126,21 @@ class FakeDailyStepsGateway implements DailyStepsGateway {
   }
 
   @override
-  Future<bool> deleteRecord(String ownerId, String id) async {
+  Future<bool> deleteRecord(
+    String ownerId,
+    String id, {
+    DateTime? expectedUpdatedAt,
+  }) async {
     _before(ownerId);
     final owned = records[id]?['owner_user_id'] == ownerId;
-    if (owned) records.remove(id);
+    final updatedAt = records[id]?['updated_at'];
+    final matchesVersion =
+        expectedUpdatedAt == null ||
+        (updatedAt is String &&
+            DateTime.parse(updatedAt).toUtc() == expectedUpdatedAt.toUtc());
+    if (owned && matchesVersion) records.remove(id);
     _after();
-    return owned;
+    return owned && matchesVersion;
   }
 
   @override

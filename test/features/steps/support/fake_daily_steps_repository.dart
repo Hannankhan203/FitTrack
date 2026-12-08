@@ -17,15 +17,23 @@ class FakeDailyStepsRepository implements DailyStepsRepository {
   DailyStepsFailureKind? goalReadFailure;
   DailyStepsFailureKind? saveRecordFailure;
   DailyStepsFailureKind? saveGoalFailure;
+  DailyStepsFailureKind? listFailure;
+  DailyStepsFailureKind? deleteFailure;
   Completer<void>? recordSaveGate;
   Completer<void>? goalSaveGate;
+  Completer<void>? listGate;
+  final listGatesByCall = <int, Completer<void>>{};
   int getForDateCalls = 0;
   int getGoalCalls = 0;
   int saveForDateCalls = 0;
   int saveGoalCalls = 0;
+  int listCalls = 0;
   String? lastUpdatedId;
   DailyStepRecordDraft? lastRecordDraft;
   final requestedDates = <DateTime>[];
+  final requestedCursors = <DateTime?>[];
+  final requestedRanges = <(DateTime, DateTime)>[];
+  final requestedLimits = <int>[];
 
   String _key(DateTime date) => formatStepsDate(date);
 
@@ -58,6 +66,13 @@ class FakeDailyStepsRepository implements DailyStepsRepository {
     DateTime? beforeDate,
     int limit = 30,
   }) async {
+    listCalls++;
+    requestedCursors.add(beforeDate);
+    requestedRanges.add((from, through));
+    requestedLimits.add(limit);
+    await listGatesByCall[listCalls]?.future;
+    await listGate?.future;
+    if (listFailure case final kind?) return DailyStepsFailure(kind);
     final result =
         records.values
             .where(
@@ -119,12 +134,24 @@ class FakeDailyStepsRepository implements DailyStepsRepository {
   }
 
   @override
-  Future<DailyStepsResult<void>> delete(String id) async {
+  Future<DailyStepsResult<void>> delete(
+    String id, {
+    DateTime? expectedUpdatedAt,
+  }) async {
+    if (deleteFailure case final kind?) return DailyStepsFailure(kind);
     final entry = records.entries
         .where((entry) => entry.value.id == id)
         .firstOrNull;
     if (entry == null) {
-      return const DailyStepsFailure(DailyStepsFailureKind.notFound);
+      return DailyStepsFailure(
+        expectedUpdatedAt == null
+            ? DailyStepsFailureKind.notFound
+            : DailyStepsFailureKind.conflict,
+      );
+    }
+    if (expectedUpdatedAt != null &&
+        !entry.value.updatedAt.isAtSameMomentAs(expectedUpdatedAt.toUtc())) {
+      return const DailyStepsFailure(DailyStepsFailureKind.conflict);
     }
     records.remove(entry.key);
     return const DailyStepsSuccess(null);

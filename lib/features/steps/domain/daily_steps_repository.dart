@@ -29,7 +29,10 @@ abstract interface class DailyStepsRepository {
     DateTime? expectedUpdatedAt,
   });
 
-  Future<DailyStepsResult<void>> delete(String id);
+  Future<DailyStepsResult<void>> delete(
+    String id, {
+    DateTime? expectedUpdatedAt,
+  });
   Future<DailyStepsResult<StepGoal?>> getGoal();
   Future<DailyStepsResult<StepGoal>> saveGoal(StepGoalDraft draft);
 }
