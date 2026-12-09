@@ -45,6 +45,7 @@ class _HydrationPageState extends State<HydrationPage> {
   String? _loadError;
   String? _entryError;
   String? _goalError;
+  String? _goalLoadError;
   String? _amountError;
   int? _pendingGoalTarget;
   final Map<String, int> _pendingEditAmounts = {};
@@ -93,25 +94,23 @@ class _HydrationPageState extends State<HydrationPage> {
     if (!mounted || request != _request) return;
     final entryResult = values[0] as HydrationResult<List<HydrationEntry>>;
     final goalResult = values[1] as HydrationResult<HydrationGoal?>;
-    final error = switch ((entryResult, goalResult)) {
-      (HydrationFailure<List<HydrationEntry>>(:final kind), _) => _message(
-        kind,
-      ),
-      (_, HydrationFailure<HydrationGoal?>(:final kind)) => _message(kind),
-      _ => null,
-    };
-    if (error != null) {
+    if (entryResult is HydrationFailure<List<HydrationEntry>>) {
       setState(() {
         _loading = false;
-        _loadError = error;
+        _loadError = _message(entryResult.kind);
       });
       return;
     }
     final daily = (entryResult as HydrationSuccess<List<HydrationEntry>>).value;
-    final goal = (goalResult as HydrationSuccess<HydrationGoal?>).value;
+    final goal = goalResult is HydrationSuccess<HydrationGoal?>
+        ? goalResult.value
+        : null;
     setState(() {
       _dayEntries = List.unmodifiable(daily);
       _goal = goal;
+      _goalLoadError = goalResult is HydrationFailure<HydrationGoal?>
+          ? _message(goalResult.kind)
+          : null;
       _loading = false;
       _loadError = null;
     });
@@ -471,6 +470,12 @@ class _HydrationPageState extends State<HydrationPage> {
             Text(
               _goalError!,
               key: const Key('hydration_goal_error'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          if (_goalLoadError != null)
+            Text(
+              'Daily goal unavailable. ${_goalLoadError!}',
+              key: const Key('hydration_goal_load_error'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
         ],

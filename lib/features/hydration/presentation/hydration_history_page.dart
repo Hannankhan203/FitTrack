@@ -59,13 +59,22 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
       _beforeId = null;
       _hasMore = true;
       _error = null;
+      _loading = true;
     });
+    if (widget.repository == null) {
+      setState(() {
+        _loading = false;
+        _error = 'Hydration history is unavailable for this session.';
+      });
+      return;
+    }
     final goal = await widget.goalRepository?.getCurrent();
     if (!mounted || token != _request) return;
     _goalUnavailable = goal is HydrationFailure<HydrationGoal?>;
     _goalMl = goal is HydrationSuccess<HydrationGoal?>
         ? goal.value?.targetMl
         : null;
+    setState(() => _loading = false);
     await _loadMore(token: token);
   }
 
@@ -220,7 +229,10 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
       final time = b.consumedAt.compareTo(a.consumedAt);
       return time != 0 ? time : b.id.compareTo(a.id);
     });
-    final total = entries.fold<int>(0, (sum, e) => sum + e.amountMl);
+    final total = entries.fold<int>(
+      0,
+      (sum, e) => addHydrationTotal(sum, e.amountMl),
+    );
     final daily = HydrationDailyAnalytics(
       date: date,
       totalMl: total,

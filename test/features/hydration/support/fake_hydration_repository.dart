@@ -16,6 +16,7 @@ class FakeHydrationRepository {
   HydrationGoal? goal;
   HydrationFailureKind? readEntriesFailure;
   HydrationFailureKind? readGoalFailure;
+  HydrationFailureKind? readHistoryFailure;
   HydrationFailureKind? writeEntryFailure;
   HydrationFailureKind? editEntryFailure;
   HydrationFailureKind? deleteEntryFailure;
@@ -28,6 +29,8 @@ class FakeHydrationRepository {
   int deleteCalls = 0;
   int goalCreateCalls = 0;
   int goalUpdateCalls = 0;
+  int historyCalls = 0;
+  int lastHistoryPageLength = 0;
   DateTime _time = hydrationUiNow;
   int _id = 10;
 
@@ -115,6 +118,10 @@ class FakeHydrationRepository {
     String? beforeId,
     int limit = 30,
   }) async {
+    historyCalls++;
+    if (readHistoryFailure case final kind?) {
+      return HydrationFailure(kind);
+    }
     var values = records.where(
       (e) =>
           (from == null ||
@@ -138,7 +145,9 @@ class FakeHydrationRepository {
         final date = b.consumedDate.compareTo(a.consumedDate);
         return date != 0 ? date : b.id.compareTo(a.id);
       });
-    return HydrationSuccess(List.unmodifiable(page.take(limit)));
+    final limited = page.take(limit).toList();
+    lastHistoryPageLength = limited.length;
+    return HydrationSuccess(List.unmodifiable(limited));
   }
 
   Future<HydrationResult<int>> totalForDate(DateTime date) async {

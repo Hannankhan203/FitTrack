@@ -10,6 +10,7 @@ import '../../hydration/presentation/hydration_repository_scope.dart';
 import '../../hydration/domain/hydration_entry.dart';
 import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_repository.dart';
+import '../../hydration/domain/hydration_values.dart';
 
 /// Minimal branded home screen for the FitTrack application shell.
 class HomePage extends StatelessWidget {
@@ -165,7 +166,7 @@ class _HydrationHomeCardState extends State<_HydrationHomeCard> {
     setState(() {
       _total = (day as HydrationSuccess<List<HydrationEntry>>).value.fold<int>(
         0,
-        (sum, e) => sum + e.amountMl,
+        (sum, e) => addHydrationTotal(sum, e.amountMl),
       );
       _goalUnavailable = goal is HydrationFailure<HydrationGoal?>;
       _goal = goal is HydrationSuccess<HydrationGoal?>

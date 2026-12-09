@@ -90,7 +90,7 @@ final class HydrationEntryDraft {
     required this.amountMl,
     required DateTime consumedDate,
     required DateTime consumedAt,
-  }) : consumedDate = hydrationCalendarDate(consumedDate),
+  }) : consumedDate = validateHydrationEntryDate(consumedDate),
        consumedAt = consumedAt.toUtc() {
     validateHydrationAmount(amountMl, 'amount_ml');
   }

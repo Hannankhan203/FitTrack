@@ -96,6 +96,33 @@ void main() {
     );
   });
 
+  test('draft rejects future calendar dates while preserving boundary dates', () {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    expect(
+      () => HydrationEntryDraft(
+        amountMl: 200,
+        consumedDate: tomorrow,
+        consumedAt: at,
+      ),
+      throwsA(isA<HydrationValidationException>()),
+    );
+    for (final date in [
+      DateTime(2026, 3, 8, 23, 59),
+      DateTime(2026, 11, 1, 0, 1),
+    ]) {
+      final draft = HydrationEntryDraft(
+        amountMl: 200,
+        consumedDate: date,
+        consumedAt: at,
+      );
+      expect(
+        formatHydrationDate(draft.consumedDate),
+        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+      );
+    }
+  });
+
   test('entry bounds reject zero, negative and above 5 L', () {
     expect(entry(ml: maxHydrationEntryMl).amountMl, 5000);
     for (final value in [0, -1, maxHydrationEntryMl + 1]) {
@@ -113,6 +140,20 @@ void main() {
       );
     }
   });
+
+  test(
+    'aggregate integer millilitres reject totals beyond signed integer bounds',
+    () {
+      expect(
+        addHydrationTotal(maxHydrationTotalMl - 5000, 5000),
+        maxHydrationTotalMl,
+      );
+      expect(
+        () => addHydrationTotal(maxHydrationTotalMl, 1),
+        throwsA(isA<HydrationValidationException>()),
+      );
+    },
+  );
 
   test('editing draft retains original local date and timestamp', () {
     final original = entry(date: DateTime(2026, 11, 1, 23));

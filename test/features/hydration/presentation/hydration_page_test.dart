@@ -491,19 +491,25 @@ void main() {
     expect(repository.goalCreateCalls, 1);
   });
 
-  testWidgets('goal read failure is distinct from unset and can retry', (
-    tester,
-  ) async {
-    repository.readGoalFailure = HydrationFailureKind.unavailable;
-    await tester.pumpWidget(_app(repository));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('hydration_load_error')), findsOneWidget);
-    expect(find.byKey(const Key('hydration_empty')), findsNothing);
-    repository.readGoalFailure = null;
-    await tester.tap(find.byKey(const Key('hydration_retry_load')));
-    await tester.pumpAndSettle();
-    expect(find.text('Not set'), findsOneWidget);
-  });
+  testWidgets(
+    'goal read failure stays distinct and does not block entry logging',
+    (tester) async {
+      repository.readGoalFailure = HydrationFailureKind.unavailable;
+      await tester.pumpWidget(_app(repository));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('hydration_goal_load_error')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('hydration_load_error')), findsNothing);
+      expect(find.byKey(const Key('hydration_empty')), findsOneWidget);
+      expect(find.byKey(const Key('hydration_add_entry')), findsOneWidget);
+      repository.readGoalFailure = null;
+      await tester.tap(find.byKey(const Key('hydration_refresh')));
+      await tester.pumpAndSettle();
+      expect(find.text('Not set'), findsOneWidget);
+    },
+  );
 
   testWidgets('entry read failure is not rendered as an empty day', (
     tester,
@@ -612,4 +618,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Today: 250 ml'), findsOneWidget);
   });
+
+  testWidgets(
+    'history filters dates, loads the next bounded page, and retries',
+    (tester) async {
+      final today = DateTime.now();
+      for (var i = 0; i < 31; i++) {
+        final day = today.subtract(Duration(days: i % 10));
+        final suffix = (100 + i).toString().padLeft(12, '0');
+        repository.records.add(
+          HydrationEntry(
+            id: '123e4567-e89b-42d3-a456-$suffix',
+            userId: hydrationUiOwner,
+            amountMl: 100 + i,
+            consumedDate: day,
+            consumedAt: hydrationUiNow.add(Duration(minutes: i)),
+            createdAt: hydrationUiNow,
+            updatedAt: hydrationUiNow,
+          ),
+        );
+      }
+      await tester.pumpWidget(_app(repository));
+      await tester.pumpAndSettle();
+      repository.readHistoryFailure = HydrationFailureKind.unavailable;
+      await tester.tap(find.byKey(const Key('hydration_open_history')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('hydration_history_error')), findsOneWidget);
+      repository.readHistoryFailure = null;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+      expect(repository.historyCalls, greaterThanOrEqualTo(3));
+      expect(repository.records, hasLength(31));
+      expect(repository.lastHistoryPageLength, 30);
+      expect(find.byKey(const Key('hydration_history_empty')), findsNothing);
+      expect(find.byKey(const Key('hydration_history_error')), findsNothing);
+      expect(find.byKey(const Key('hydration_history_loading')), findsNothing);
+      await tester.drag(
+        find.byKey(const Key('hydration_history_list')),
+        const Offset(0, -10000),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Load more'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const Key('hydration_history_load_more')),
+      );
+      await tester.tap(find.byKey(const Key('hydration_history_load_more')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('hydration_history_load_more')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

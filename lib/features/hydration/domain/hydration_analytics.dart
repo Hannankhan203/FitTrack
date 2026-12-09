@@ -69,12 +69,18 @@ final class HydrationPeriodAnalytics {
       final values = group.value.values;
       return HydrationDailyAnalytics(
         date: group.key,
-        totalMl: values.fold<int>(0, (sum, item) => sum + item.amountMl),
+        totalMl: values.fold<int>(
+          0,
+          (sum, item) => addHydrationTotal(sum, item.amountMl),
+        ),
         entryCount: values.length,
         goalMl: dailyGoalMl,
       );
     }).toList()..sort((a, b) => a.date.compareTo(b.date));
-    final total = days.fold<int>(0, (sum, day) => sum + day.totalMl);
+    final total = days.fold<int>(
+      0,
+      (sum, day) => addHydrationTotal(sum, day.totalMl),
+    );
     HydrationDailyAnalytics? best;
     for (final day in days) {
       if (best == null || day.totalMl > best.totalMl) best = day;

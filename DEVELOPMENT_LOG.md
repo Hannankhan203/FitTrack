@@ -24,6 +24,13 @@
 - **Files and verification:** See `docs/reports/PHASE_8_PROMPT_03_HYDRATION_HISTORY_AND_PROGRESS.md`.
 - **Limitations:** Goal snapshots are not stored. Migration 011 remains source-only; no live Supabase, SQL, network, or physical-device verification occurred.
 
+## Phase 8 Prompt 04 — Hydration final QA and sign-off
+
+- **Date:** 2026-12-09
+- **Changes:** Audited all Phase 8 layers and migration 011. Corrected domain rejection of future-date entry drafts, added checked integer aggregation, and separated goal-read errors from entry logging. Added final regression coverage for goal-read isolation, future dates, overflow bounds, history retry/pagination/filtering, and Home refresh.
+- **Phase status:** Phase 8 — Water & Hydration Tracking is implementation-complete across Prompts 01–04. Migration 011 remains source-only; live PostgreSQL/RLS/Supabase and physical-device verification remain outstanding.
+- **Files and verification:** See `docs/reports/PHASE_8_PROMPT_04_FINAL_QA_AND_SIGN_OFF.md` for the final file inventory and exact serial check results.
+
 ## Phase 6 Prompt 01 — Daily Steps architecture and database foundation
 
 - **Date:** 2026-12-08
