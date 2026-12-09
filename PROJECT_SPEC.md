@@ -20,7 +20,8 @@ The app accepts a Supabase project URL and publishable key through Dart compile-
 
 ## Extensibility
 
-Progress photos support gallery selection, signature and size validation,
+Progress photos accept JPEG files with `.jpg` or `.jpeg` suffixes, PNG, and
+WebP images with byte-signature verification and a 10 MiB maximum. They support gallery selection,
 capture dates and optional notes, owner-scoped uploads, and a paginated newest-
 first private gallery with date-range filters, detail, edit, and delete flows. Private storage and
 source-only migration 013 remain unverified against a live project. Users can
@@ -28,7 +29,9 @@ select two distinct, same-owner photos in chronological order from a bounded
 timeline and compare their original images side by side on wide layouts or
 stacked on narrow layouts, with capture dates and elapsed calendar days. The
 comparison shares the private signed-URL cache and clears stale selections on
-account changes; no image cropping or body manipulation is applied.
+account changes; no image cropping or body manipulation is applied. JPEG input
+using `.jpeg` is stored under a canonical `.jpg` object path. Migration 013 is
+source-only and has not been verified against a live Supabase project.
 
 Keep feature code organized by feature and separate presentation, domain, and data responsibilities when those layers are needed. Add no unapproved detailed product behavior. Data access must be protected by Supabase Row Level Security policies; the client publishable key is not an authorization substitute.
 

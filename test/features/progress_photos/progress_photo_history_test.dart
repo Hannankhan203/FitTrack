@@ -369,6 +369,44 @@ void main() {
     expect(find.text('Progress photo history'), findsOneWidget);
   });
 
+  testWidgets('deleting from details invalidates history image cache', (
+    tester,
+  ) async {
+    final metadata = _Metadata([
+      _photo(_id1, DateTime.utc(2026, 12, 1)),
+      _photo(_id2, DateTime.utc(2026, 12, 2)),
+    ])..deleteSucceeds = true;
+    final storage = _Storage()
+      ..urlResponse = const ProgressPhotoStorageFailure(
+        ProgressPhotoFailureKind.storageFailure,
+      );
+    await tester.pumpWidget(
+      _app(
+        ProgressPhotoHistoryPage(
+          repositories: ProgressPhotoRepositories(
+            metadata: metadata,
+            storage: storage,
+            authenticatedUserId: () => _owner,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(storage.urlCalls, 2);
+    await tester.tap(find.byKey(const ValueKey(_id2)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Photo actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(metadata.photos.map((photo) => photo.id), [_id1]);
+    expect(storage.urlCalls, 4);
+    expect(find.byKey(const ValueKey(_id2)), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('empty and failed history have distinct states and retry', (
     tester,
   ) async {
@@ -624,6 +662,7 @@ class _Metadata implements ProgressPhotoRepository {
   _Metadata(this.photos);
   final List<ProgressPhoto> photos;
   bool failure = false;
+  bool deleteSucceeds = false;
   int pageCalls = 0;
   ProgressPhotoFilter? lastFilter;
   String? Function() ownerId = () => _owner;
@@ -702,7 +741,13 @@ class _Metadata implements ProgressPhotoRepository {
   Future<ProgressPhotoResult<void>> delete(
     String id, {
     required DateTime expectedUpdatedAt,
-  }) async => const ProgressPhotoFailure(ProgressPhotoFailureKind.unavailable);
+  }) async {
+    if (!deleteSucceeds) {
+      return const ProgressPhotoFailure(ProgressPhotoFailureKind.unavailable);
+    }
+    photos.removeWhere((photo) => photo.id == id);
+    return const ProgressPhotoSuccess(null);
+  }
 }
 
 class _Storage implements ProgressPhotoStorageRepository {

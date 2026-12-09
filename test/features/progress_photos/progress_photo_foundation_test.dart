@@ -118,6 +118,9 @@ void main() {
         );
         expect(source, contains('(select auth.uid()) = owner_user_id'));
         expect(source, contains('progress_photos_storage_delete_owner'));
+        expect(source, contains("when 'image/jpeg' then 'jpg'"));
+        expect(source, contains(r'[.](jpg|png|webp)$'));
+        expect(source, isNot(contains(r'[.](jpe?g|png|webp)$')));
       },
     );
 

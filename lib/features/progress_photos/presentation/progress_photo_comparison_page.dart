@@ -66,6 +66,7 @@ class _ProgressPhotoComparisonPageState
   bool _loadingMore = false;
   bool _hasMore = false;
   int _request = 0;
+  int _imageGeneration = 0;
 
   bool get _ownsUrlCache => widget.urlCache == null;
 
@@ -350,7 +351,11 @@ class _ProgressPhotoComparisonPageState
       ),
     );
     if (!mounted || owner != widget.repositories.currentUserId) return;
-    if (changed == true) await _refreshHistory();
+    if (changed == true) {
+      _urls.clear();
+      setState(() => _imageGeneration++);
+      await _refreshHistory();
+    }
   }
 
   Future<void> _refreshHistory() async {
@@ -479,6 +484,7 @@ class _ProgressPhotoComparisonPageState
                         comparison: comparison,
                         urls: _urls,
                         owner: _owner,
+                        imageGeneration: _imageGeneration,
                       ),
                     ],
                     const SizedBox(height: AppSpacing.lg),
@@ -707,10 +713,12 @@ class _ComparisonView extends StatelessWidget {
     required this.comparison,
     required this.urls,
     required this.owner,
+    required this.imageGeneration,
   });
   final ProgressPhotoComparison comparison;
   final ProgressPhotoUrlCache urls;
   final String? owner;
+  final int imageGeneration;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -721,12 +729,14 @@ class _ComparisonView extends StatelessWidget {
         photo: comparison.earlier,
         urls: urls,
         owner: owner,
+        imageGeneration: imageGeneration,
       );
       final later = _ComparisonPhotoPanel(
         label: 'Later photo',
         photo: comparison.later,
         urls: urls,
         owner: owner,
+        imageGeneration: imageGeneration,
       );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -779,11 +789,13 @@ class _ComparisonPhotoPanel extends StatefulWidget {
     required this.photo,
     required this.urls,
     required this.owner,
+    required this.imageGeneration,
   });
   final String label;
   final ProgressPhoto photo;
   final ProgressPhotoUrlCache urls;
   final String? owner;
+  final int imageGeneration;
 
   @override
   State<_ComparisonPhotoPanel> createState() => _ComparisonPhotoPanelState();
@@ -804,7 +816,8 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
   void didUpdateWidget(covariant _ComparisonPhotoPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.photo.id != widget.photo.id ||
-        oldWidget.owner != widget.owner) {
+        oldWidget.owner != widget.owner ||
+        oldWidget.imageGeneration != widget.imageGeneration) {
       _url = null;
       _loading = true;
       _refreshTried = false;

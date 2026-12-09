@@ -28,7 +28,7 @@ create table if not exists public.progress_photos (
     check (storage_object_path ~
       ('^' || owner_user_id::text || '/' || id::text || '[.]' ||
        case mime_type
-         when 'image/jpeg' then 'jpe?g'
+         when 'image/jpeg' then 'jpg'
          when 'image/png' then 'png'
          when 'image/webp' then 'webp'
        end || '$'))
@@ -79,7 +79,7 @@ using (
   and (storage.foldername(name))[1] = (select auth.uid())::text
   and array_length(storage.foldername(name), 1) = 1
   and name ~ ('^' || (select auth.uid())::text ||
-    '/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpe?g|png|webp)$')
+    '/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpg|png|webp)$')
 );
 
 drop policy if exists progress_photos_storage_insert_owner
@@ -91,7 +91,7 @@ with check (
   and (storage.foldername(name))[1] = (select auth.uid())::text
   and array_length(storage.foldername(name), 1) = 1
   and name ~ ('^' || (select auth.uid())::text ||
-    '/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpe?g|png|webp)$')
+    '/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpg|png|webp)$')
 );
 
 drop policy if exists progress_photos_storage_update_owner
@@ -103,14 +103,14 @@ using (
   and (storage.foldername(name))[1] = (select auth.uid())::text
   and array_length(storage.foldername(name), 1) = 1
   and name ~ ('^' || (select auth.uid())::text ||
-    '/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpe?g|png|webp)$')
+    '/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpg|png|webp)$')
 )
 with check (
   bucket_id = 'progress-photos'
   and (storage.foldername(name))[1] = (select auth.uid())::text
   and array_length(storage.foldername(name), 1) = 1
   and name ~ ('^' || (select auth.uid())::text ||
-    '/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpe?g|png|webp)$')
+    '/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpg|png|webp)$')
 );
 
 drop policy if exists progress_photos_storage_delete_owner

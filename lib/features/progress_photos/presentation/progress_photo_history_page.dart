@@ -50,6 +50,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
   bool _loadingMore = false;
   bool _hasMore = false;
   int _request = 0;
+  int _imageGeneration = 0;
 
   @override
   void initState() {
@@ -272,6 +273,8 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       _handleOwnerChange();
       return;
     }
+    _urls.clear();
+    setState(() => _imageGeneration++);
     await _reloadPreservingScroll();
   }
 
@@ -292,8 +295,14 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
         ),
       ),
     );
-    if (!mounted || owner == widget.repositories.currentUserId) return;
-    _handleOwnerChange();
+    if (!mounted) return;
+    if (owner != widget.repositories.currentUserId) {
+      _handleOwnerChange();
+      return;
+    }
+    _urls.clear();
+    setState(() => _imageGeneration++);
+    await _reloadPreservingScroll();
   }
 
   Future<void> _addPhoto() async {
@@ -483,6 +492,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
                           photo: photo,
                           urls: _urls,
                           owner: _owner,
+                          imageGeneration: _imageGeneration,
                           onTap: () => _openDetail(photo),
                         );
                       },
@@ -600,12 +610,14 @@ class _PhotoGalleryTile extends StatefulWidget {
     required this.photo,
     required this.urls,
     required this.owner,
+    required this.imageGeneration,
     required this.onTap,
     super.key,
   });
   final ProgressPhoto photo;
   final ProgressPhotoUrlCache urls;
   final String? owner;
+  final int imageGeneration;
   final VoidCallback onTap;
   @override
   State<_PhotoGalleryTile> createState() => _PhotoGalleryTileState();
@@ -626,7 +638,8 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
   void didUpdateWidget(covariant _PhotoGalleryTile oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.photo.id != widget.photo.id ||
-        oldWidget.owner != widget.owner) {
+        oldWidget.owner != widget.owner ||
+        oldWidget.imageGeneration != widget.imageGeneration) {
       _url = null;
       _loading = true;
       _refreshTried = false;

@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 10 Prompt 05 — Final QA and integration sign-off
+
+- **Date:** 2026-12-09
+- **Changes:** Audited all five Transformation Gallery prompts and migration 013. Fixed the migration's object-path extension mismatch and invalidated cached signed-URL/image state after detail edits/deletes and comparison returns. Added migration contract and gallery cache invalidation regression coverage.
+- **Files created/modified:** See `docs/reports/phase-10-prompt-05.md`.
+- **Verification:** `flutter pub get` completed with no dependency or lockfile changes; focused Progress and photo tests passed 63/63; full `flutter test --concurrency=1` passed 505 tests with one configuration-dependent test skipped; `flutter analyze` found no issues; formatter checked 232 files with no changes; `git diff --check` passed.
+- **Limitations:** Migration 013 remains source-only. No live Supabase/Storage operation or physical-device verification occurred. Phase 10 is signed off at repository level.
+
 ## Phase 10 Prompt 04 — Before-and-after photo comparisons
 
 - **Date:** 2026-12-09

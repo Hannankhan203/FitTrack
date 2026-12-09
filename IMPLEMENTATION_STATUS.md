@@ -160,7 +160,7 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 
 - **Prompt 01 implemented:** Added validated progress-photo domain models/drafts/filters/pages; owner-scoped metadata persistence; private Supabase Storage upload, temporary signed URL, and delete adapters; compensating lifecycle handling; existing-client startup injection and a repository scope.
 - Migration `202612090013_progress_photos.sql` prepares an auth-owned metadata table and private owner-folder bucket policies. It remains source-only; no live Supabase operation occurred. Photos are integrated into Progress without adding a tab.
-- Prompt 01 foundation verification results: see `docs/reports/phase-10-prompt-01.md`. Prompts 01–03 are implemented; Prompt 04 remains unstarted.
+- Prompt 01 foundation verification results: see `docs/reports/phase-10-prompt-01.md`. All five Phase 10 prompts are complete at repository level. No live backend or physical-device verification was performed.
 
 ## Phase 10 Prompt 02 — Progress photo upload and management
 
@@ -179,3 +179,9 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Implemented an oldest-to-newest bounded timeline for selecting an earlier and a later photo. Selection is restricted to distinct, same-owner records with different capture dates and is revalidated through the existing owner-scoped metadata repository.
 - Added a comparison view with original images displayed using `BoxFit.contain`, side by side on wide screens and stacked on narrow screens, plus capture dates and elapsed calendar days. It reuses the existing private signed-URL cache and supports entry from Progress and photo history without adding a tab. Account changes clear pair selections and discard stale asynchronous results.
 - Migration 013 remains source-only; no live Supabase/Storage calls, migration execution, real photos, or physical-device verification occurred. See `docs/reports/phase-10-prompt-04.md` for coverage and verification.
+
+## Phase 10 Prompt 05 — Final QA and integration audit
+
+- Final source audit corrected the migration's JPEG object-path constraints to match the canonical `.jpg` path emitted by the app, including the delete policy. Detail-route changes now clear signed-URL/image state and refresh gallery/comparison routes.
+- Repository verification passed: 505 tests passed and one configuration-dependent test was skipped; `flutter analyze`, formatting, and `git diff --check` passed. `flutter pub get` added no dependencies or lockfile changes. See `docs/reports/phase-10-prompt-05.md`.
+- Phase 10 is complete at source and automated-test level. Migration 013 deployment, live RLS/Storage verification, and physical-device checks remain deferred.
