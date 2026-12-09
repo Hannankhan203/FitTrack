@@ -136,15 +136,18 @@ final class ProgressPhotoLifecycleService {
       );
     }
     final objectDeleted = await storage.delete(actual);
-    if (objectDeleted is ProgressPhotoStorageFailure<void>) {
-      return ProgressPhotoFailure(objectDeleted.kind);
+    if (objectDeleted case ProgressPhotoStorageFailure<void>(:final kind)
+        when kind != ProgressPhotoFailureKind.notFound) {
+      return ProgressPhotoFailure(kind);
     }
     final rowDeleted = await metadata.delete(
       actual.id,
       expectedUpdatedAt: actual.updatedAt,
     );
-    if (rowDeleted case ProgressPhotoFailure<void>(:final kind)) {
-      return ProgressPhotoFailure(kind);
+    if (rowDeleted is ProgressPhotoFailure<void>) {
+      return const ProgressPhotoFailure(
+        ProgressPhotoFailureKind.partialFailure,
+      );
     }
     return const ProgressPhotoSuccess(null);
   }

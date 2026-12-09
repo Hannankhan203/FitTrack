@@ -37,6 +37,8 @@ import '../../workouts/domain/workout_models.dart';
 import '../../workouts/domain/workout_repositories.dart';
 import '../../workouts/presentation/exercise_repository_scope.dart';
 import '../../workouts/presentation/workout_repository_scope.dart';
+import '../../progress_photos/presentation/progress_photo_repository_scope.dart';
+import '../../progress_photos/presentation/progress_photo_section.dart';
 
 /// Workout analytics in the existing Progress destination; no new tab added.
 class ProgressPage extends StatefulWidget {
@@ -832,6 +834,14 @@ class _ProgressPageState extends State<ProgressPage> {
             onOpenActivity: _openCardioDetails,
             onOpenHistory: _openCardioHistory,
           ),
+          if (ProgressPhotoRepositoryScope.maybeOf(context)
+              case final repositories?) ...[
+            const SizedBox(height: AppSpacing.md),
+            ProgressPhotoSection(
+              repositories: repositories,
+              refreshVersion: widget.refreshVersion,
+            ),
+          ],
         ],
       ),
     );

@@ -291,6 +291,8 @@ void main() {
           ProgressPhotoFailureKind.partialFailure,
         );
         expect(metadata.photos, hasLength(1));
+        expect(storage.deleteCalls, 1);
+        expect(metadata.deleteCalls, 0);
       },
     );
 
@@ -305,6 +307,52 @@ void main() {
         ).delete(_photo());
         expect(result, isA<ProgressPhotoFailure<void>>());
         expect(metadata.photos, hasLength(1));
+      },
+    );
+
+    test(
+      'deletion retry completes when the private object is already absent',
+      () async {
+        final metadata = _MemoryRepository()
+          ..photos.add(_photo())
+          ..failNextDelete = true;
+        final storage = _ObjectStorage();
+        final lifecycle = ProgressPhotoLifecycleService(
+          metadata: metadata,
+          storage: storage,
+        );
+        final first = await lifecycle.delete(_photo());
+        expect(first, isA<ProgressPhotoFailure<void>>());
+        expect(
+          (first as ProgressPhotoFailure<void>).kind,
+          ProgressPhotoFailureKind.partialFailure,
+        );
+        expect(metadata.photos, hasLength(1));
+        expect(storage.deleteCalls, 1);
+        expect(metadata.deleteCalls, 1);
+        storage.returnNotFoundWhenDeleted = true;
+        final retry = await lifecycle.delete(_photo());
+        expect(retry, isA<ProgressPhotoSuccess<void>>());
+        expect(metadata.photos, isEmpty);
+        expect(storage.deleteCalls, 2);
+        expect(metadata.deleteCalls, 2);
+      },
+    );
+
+    test(
+      'successful deletion removes storage object and metadata row',
+      () async {
+        final metadata = _MemoryRepository()..photos.add(_photo());
+        final storage = _ObjectStorage();
+        final result = await ProgressPhotoLifecycleService(
+          metadata: metadata,
+          storage: storage,
+        ).delete(_photo());
+        expect(result, isA<ProgressPhotoSuccess<void>>());
+        expect(storage.deleted, isTrue);
+        expect(storage.deleteCalls, 1);
+        expect(metadata.deleteCalls, 1);
+        expect(metadata.photos, isEmpty);
       },
     );
 
@@ -506,6 +554,8 @@ class _ObjectGateway implements ProgressPhotoObjectGateway {
 
 class _MemoryRepository implements ProgressPhotoRepository {
   final photos = <ProgressPhoto>[];
+  bool failNextDelete = false;
+  int deleteCalls = 0;
 
   @override
   Future<ProgressPhotoResult<ProgressPhoto>> create(
@@ -556,6 +606,11 @@ class _MemoryRepository implements ProgressPhotoRepository {
     String id, {
     required DateTime expectedUpdatedAt,
   }) async {
+    deleteCalls++;
+    if (failNextDelete) {
+      failNextDelete = false;
+      return const ProgressPhotoFailure(ProgressPhotoFailureKind.unavailable);
+    }
     photos.removeWhere((photo) => photo.id == id);
     return const ProgressPhotoSuccess(null);
   }
@@ -565,6 +620,8 @@ class _ObjectStorage implements ProgressPhotoStorageRepository {
   bool uploadFails = false;
   bool deleteFails = false;
   bool deleted = false;
+  bool returnNotFoundWhenDeleted = false;
+  int deleteCalls = 0;
 
   @override
   Future<ProgressPhotoStorageResult<void>> upload(
@@ -585,6 +642,12 @@ class _ObjectStorage implements ProgressPhotoStorageRepository {
 
   @override
   Future<ProgressPhotoStorageResult<void>> delete(ProgressPhoto photo) async {
+    deleteCalls++;
+    if (deleted && returnNotFoundWhenDeleted) {
+      return const ProgressPhotoStorageFailure(
+        ProgressPhotoFailureKind.notFound,
+      );
+    }
     if (deleteFails) {
       return const ProgressPhotoStorageFailure(
         ProgressPhotoFailureKind.storageFailure,

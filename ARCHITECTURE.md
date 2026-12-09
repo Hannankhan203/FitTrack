@@ -27,6 +27,10 @@ lib/
       domain/                   Validated food, serving, meal snapshots and repository contracts
       presentation/             Food/meal views, entry forms and repository scope
     progress/presentation/     Separate strength and cardio analytics dashboard
+    progress_photos/
+      domain/                   Validated private photo records and lifecycle contracts
+      data/                     Owner-scoped metadata and private Storage adapters
+      presentation/             Gallery picker, upload form, and limited recent-photo management
     profile/
       data/                     Supabase profile table gateway/repositories
       domain/                   Validated profile and target models/contracts
@@ -48,6 +52,13 @@ config/                         Placeholder and ignored local define files
 ```
 
 Feature directories are added when a feature is implemented. Within a feature, keep presentation, domain, and data code distinct as complexity warrants; do not create empty layers just to satisfy a pattern.
+
+The existing Progress destination mounts `ProgressPhotoSection` through the
+photo repository scope. It exposes upload and a bounded set of recent records
+for editing/deletion; full history and comparison remain future scope.
+`ProgressPhotoUploadPage` uses the device gallery picker but delegates metadata
+and private object mutations to the existing lifecycle service. Captured bytes
+are zeroed after upload, and account changes invalidate asynchronous results.
 
 ## Food catalog foundation
 

@@ -385,3 +385,10 @@
 - **Verification:** Focused photo/startup tests passed (23); full `flutter test --concurrency=1` passed **471 tests with 1 environment-dependent config test skipped**; `flutter analyze` reported no issues; formatter checked 222 files with zero changes; `git diff --check` passed. Exact commands are in `docs/reports/phase-10-prompt-01.md`.
 - **Security:** No credentials, live Supabase calls, live bucket modifications, migrations, test accounts, or image uploads were used. Migration 013 remains source-only.
 - **Scope:** No Prompt 02 or later work was started.
+
+## Phase 10 Prompt 02 — Progress photo upload and management
+
+- **Date:** 2026-12-09
+- **Changes:** Added Flutter gallery selection, supported-format suffix and signature validation, a date/note upload form, lifecycle-coordinated private storage, and limited recent-photo metadata editing and confirmed deletion in Progress. No new tab or full history gallery was added.
+- **Privacy:** Added iOS photo-library usage text. URLs are transient, selected bytes are cleared after upload, and account changes discard stale results. No live project, photo, or account was accessed.
+- **Verification:** Exact commands and results are recorded in `docs/reports/phase-10-prompt-02.md`.

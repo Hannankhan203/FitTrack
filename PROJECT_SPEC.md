@@ -20,6 +20,12 @@ The app accepts a Supabase project URL and publishable key through Dart compile-
 
 ## Extensibility
 
+Progress photos support gallery selection, signature and size validation,
+capture dates and optional notes, owner-scoped uploads, and limited recent-photo
+metadata editing/deletion in Progress. Private storage and source-only migration
+013 remain unverified against a live project. Full history and comparison remain
+future scope.
+
 Keep feature code organized by feature and separate presentation, domain, and data responsibilities when those layers are needed. Add no unapproved detailed product behavior. Data access must be protected by Supabase Row Level Security policies; the client publishable key is not an authorization substitute.
 
 ## Current application shell
