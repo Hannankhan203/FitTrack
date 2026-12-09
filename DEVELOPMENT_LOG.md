@@ -341,3 +341,10 @@
 - **Changes:** Added immutable validated weight measurement/goal models, date-only weight validation, raw BMI calculation, typed repository contracts, owner-scoped Supabase gateway/repositories, inherited repository scope and startup injection. Added migration 012 source only. Kept the five-tab shell and all existing screens unchanged.
 - **Files and verification:** See `docs/reports/phase-9-prompt-01.md` for the complete inventory and exact verification results.
 - **Known limitation:** Migration 012 remains unapplied. Existing profile current/target-weight fields remain untouched; no data backfill or synchronization was performed. Weight UI is deferred to Prompt 02.
+
+## Phase 9 Prompt 2 — Weight logging and goal management
+
+- **Date:** 2026-12-09
+- **Changes:** Added a Home entry and repository-backed Weight Management page; bounded recent history; latest value/date and target difference; measurement create/edit/confirmed-delete forms; explicit target create/update form; field validation, retry/conflict messaging and refresh. Profile legacy weight labels now state they are not synchronized with the Phase 9 records/goals. The five-tab shell remains unchanged.
+- **Files and exact verification:** See `docs/reports/phase-9-prompt-02.md`.
+- **Known limitations:** Migration 012 is source only; no live database or Supabase operation occurred. Full history and charts are deferred; BMI remains raw-only and is not shown.

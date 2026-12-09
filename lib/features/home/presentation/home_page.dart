@@ -11,6 +11,8 @@ import '../../hydration/domain/hydration_entry.dart';
 import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_repository.dart';
 import '../../hydration/domain/hydration_values.dart';
+import '../../weight/presentation/weight_management_page.dart';
+import '../../weight/presentation/weight_repository_scope.dart';
 
 /// Minimal branded home screen for the FitTrack application shell.
 class HomePage extends StatelessWidget {
@@ -111,12 +113,55 @@ class HomePage extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               _HydrationHomeCard(colors: colors),
+              const SizedBox(height: AppSpacing.md),
+              const _WeightHomeCard(),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _WeightHomeCard extends StatelessWidget {
+  const _WeightHomeCard();
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.monitor_weight_outlined,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(width: AppSpacing.md),
+            const Expanded(
+              child: SectionHeader(
+                title: 'Weight Management',
+                subtitle: 'Log measurements and manage a target you choose.',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        FilledButton.icon(
+          key: const Key('home_open_weight_management'),
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => WeightManagementPage(
+                repositories: WeightRepositoryScope.maybeOf(context),
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.arrow_forward),
+          label: const Text('Open Weight Management'),
+        ),
+      ],
+    ),
+  );
 }
 
 class _HydrationHomeCard extends StatefulWidget {

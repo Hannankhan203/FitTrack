@@ -682,6 +682,14 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                   'Weight targets',
                                   style: Theme.of(context).textTheme.titleLarge,
                                 ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  'Profile weight values are separate from Weight Management records and goals; they are not synchronized.',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                  key: const Key(
+                                    'profile_weight_legacy_notice',
+                                  ),
+                                ),
                                 const SizedBox(height: AppSpacing.sm),
                                 if (!_editing) ...[
                                   _value(
@@ -713,7 +721,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                   ),
                                   const SizedBox(height: AppSpacing.md),
                                   _field(
-                                    'Current weight (optional)',
+                                    'Profile current weight (optional)',
                                     _currentWeight,
                                     keyName: 'current_weight',
                                     decimal: true,
@@ -722,7 +730,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                   ),
                                   const SizedBox(height: AppSpacing.md),
                                   _field(
-                                    'Target weight (optional)',
+                                    'Profile target weight (optional)',
                                     _targetWeight,
                                     keyName: 'target_weight',
                                     decimal: true,

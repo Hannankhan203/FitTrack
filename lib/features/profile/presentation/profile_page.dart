@@ -781,7 +781,14 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _fitnessContent() {
     if (!_editing) {
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text(
+            'Profile weight values are separate from Weight Management records and goals; they are not synchronized.',
+            style: Theme.of(context).textTheme.bodySmall,
+            key: const Key('profile_weight_legacy_notice'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
           _info('Current weight', _formattedWeight(_fitness)),
           _info(
             'Weight preference',
@@ -800,6 +807,12 @@ class _ProfilePageState extends State<ProfilePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          'This edits the legacy Profile weight value only. Use Weight Management for measurements and weight goals.',
+          style: Theme.of(context).textTheme.bodySmall,
+          key: const Key('profile_weight_legacy_notice'),
+        ),
+        const SizedBox(height: AppSpacing.sm),
         _select<WeightUnit>(
           label: 'Weight unit preference',
           value: _weightUnit,
@@ -812,7 +825,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
         const SizedBox(height: AppSpacing.md),
         _textField(
-          'Current weight (optional)',
+          'Profile current weight (optional)',
           _weight,
           keyName: 'profile_weight',
           keyboard: const TextInputType.numberWithOptions(decimal: true),
