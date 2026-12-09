@@ -5,6 +5,8 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../steps/presentation/daily_steps_page.dart';
 import '../../steps/presentation/daily_steps_repository_scope.dart';
+import '../../hydration/presentation/hydration_page.dart';
+import '../../hydration/presentation/hydration_repository_scope.dart';
 
 /// Minimal branded home screen for the FitTrack application shell.
 class HomePage extends StatelessWidget {
@@ -99,6 +101,45 @@ class HomePage extends StatelessWidget {
                       ),
                       icon: const Icon(Icons.arrow_forward),
                       label: const Text('Open Daily Steps'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.water_drop_outlined, color: colors.primary),
+                        const SizedBox(width: AppSpacing.md),
+                        const Expanded(
+                          child: SectionHeader(
+                            title: 'Hydration',
+                            subtitle:
+                                'Log water and set a personal daily goal.',
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    FilledButton.icon(
+                      key: const Key('home_open_hydration'),
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => HydrationPage(
+                            entryRepository: HydrationRepositoryScope.entriesOf(
+                              context,
+                            ),
+                            goalRepository: HydrationRepositoryScope.goalsOf(
+                              context,
+                            ),
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.arrow_forward),
+                      label: const Text('Open Hydration'),
                     ),
                   ],
                 ),

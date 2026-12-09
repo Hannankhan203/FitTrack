@@ -5,8 +5,16 @@
 - **Date:** 2026-12-09
 - **Changes:** Added canonical integer-ml entry/goal models and validation, typed repositories and data gateways, Supabase owner-scoped adapters, startup injection and a nullable repository scope. Reused the Daily Steps date-only utilities; event timestamps remain independent UTC instants. Added source-only migration 011 with matching amount bounds, indexes, triggers, authenticated grants and owner-only RLS.
 - **Files created/modified:** See `docs/reports/PHASE_8_PROMPT_01_HYDRATION_FOUNDATION.md`.
-- **Verification:** Results to be finalized after focused/full tests, analyzer, formatting and diff check.
+- **Verification:** Focused suite passed 12 tests; full suite passed 362 tests with one compile-time-config test skipped; analyzer reported no issues; formatter checked 14 files with no changes; diff check passed. See the report for details.
 - **Limitations:** No hydration UI or inferred/recommended goal is included. Migration 011 was not deployed; no live Supabase operation occurred.
+
+## Phase 8 Prompt 02 — Water logging and daily goals
+
+- **Date:** 2026-12-09
+- **Changes:** Added a Home-linked daily Hydration page with date navigation, preset/custom millilitre entry creation, persisted daily totals and local timestamps, edit/delete with confirmation and optimistic concurrency, and explicit daily-goal create/update. Loading, missing, validation, retry, conflict and failure states are distinct; failed inputs remain available for retry. Five-tab navigation is unchanged.
+- **Files created/modified:** See `docs/reports/PHASE_8_PROMPT_02_WATER_LOGGING_AND_GOALS.md`.
+- **Verification:** Focused/full tests, formatter, analyzer and diff-check results are recorded in the report.
+- **Limitations:** History analytics, Progress integration, reminders and automatic tracking remain out of scope. Migration 011 remains source-only; no live Supabase operation occurred.
 
 ## Phase 6 Prompt 01 — Daily Steps architecture and database foundation
 

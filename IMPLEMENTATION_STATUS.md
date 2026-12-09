@@ -99,8 +99,9 @@
 
 - **Prompt 01 implemented:** Added validated immutable millilitre-based hydration entry and user-entered daily-goal models/drafts, typed entry/goal repository contracts, owner-scoped Supabase gateways/adapters, startup injection and an optional inherited scope. Date-only values reuse Daily Steps conversion; event timestamps remain UTC instants. Missing goals are nullable successes, separate from failures, and updates use optimistic `updated_at` checks.
 - Migration `202612090011_hydration_tracking.sql` is source only. It defines entry and one-per-user goal tables with auth-user foreign keys, 1–5,000 ml entry and 1–15,000 ml goal constraints, owner/date/history index, timestamp triggers, authenticated grants and `auth.uid()` RLS.
-- No hydration screen, automatic/recommended goal, live Supabase operation, or migration execution is part of Prompt 01. Prompts 02–04 remain.
-- Verification and remaining work: see `docs/reports/PHASE_8_PROMPT_01_HYDRATION_FOUNDATION.md`.
+- **Prompt 02 implemented:** Home opens a dedicated Hydration page without adding a tab. Users can select today or past days, log 150/250/350/500/750 ml presets or custom positive whole ml up to 5,000, view persisted daily total/count and local entry times, and edit/delete entries. They can create/update an explicitly entered goal up to 15,000 ml; goals are never recommended or inferred. Failed entry/goal saves retain input for retry; updates/deletes use optimistic versions and delete confirmation.
+- Prompts 03–04 remain: history analytics/Progress integration and final QA. No migration was deployed and no live Supabase operation occurred.
+- Prompt 01 and Prompt 02 verification: see `docs/reports/PHASE_8_PROMPT_01_HYDRATION_FOUNDATION.md` and `docs/reports/PHASE_8_PROMPT_02_WATER_LOGGING_AND_GOALS.md`.
 
 ## Known issues and limitations
 

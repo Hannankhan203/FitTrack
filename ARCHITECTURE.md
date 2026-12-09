@@ -41,7 +41,7 @@ lib/
     hydration/
       data/                     Owner-scoped Supabase gateway and repositories
       domain/                   Integer-ml entries, drafts, daily goal and contracts
-      presentation/              Nullable repository injection scope; UI follows later
+      presentation/             Home-linked daily logging, entry and goal management; repository scope
       presentation/             Daily steps, history, record detail and goal screens
   shared/widgets/              Reusable app-level UI components
 config/                         Placeholder and ignored local define files
@@ -353,6 +353,6 @@ For local development, copy `config/supabase.example.json` to the Git-ignored `c
 
 `features/hydration/domain` defines validated `HydrationEntry`/`HydrationEntryDraft` and `HydrationGoal`/`HydrationGoalDraft` values plus typed entry and goal repository results. Entry and goal quantities are integer millilitres, bounded to 1–5,000 ml per entry and 1–15,000 ml per explicitly supplied daily goal. These upper bounds are database safety constraints, not recommended intake values. Drafts have no owner field.
 
-The Supabase gateway and repositories derive `user_id` from the initialized client's current authenticated user, verify owner-scoped reads/writes, check the session again after asynchronous calls, decode returned ownership, and use `updated_at` for stale updates/deletes. A missing goal is `HydrationSuccess(null)`, distinct from typed failures. Entry history uses bounded date/ID cursor pagination; date totals sum only validated rows.
+The Supabase gateway and repositories derive `user_id` from the initialized client's current authenticated user, verify owner-scoped reads/writes, check the session again after asynchronous calls, decode returned ownership, and use `updated_at` for stale updates/deletes. A missing goal is `HydrationSuccess(null)`, distinct from typed failures. Entry history uses bounded date/ID cursor pagination; date totals sum only validated rows. Home links to the Hydration page without adding a tab. It supports selected-day logging, persisted totals, editing/deletion and explicit goal management, with safe unavailable states when the nullable repository scope is not configured. There are no reminders, sensor integrations, history analytics or Progress integration yet.
 
 Date-only values reuse `stepsCalendarDate`, `formatStepsDate`, and `parseStepsDate`: local year/month/day components are carried at UTC midnight and serialized as `YYYY-MM-DD` for PostgreSQL `DATE`, without converting the date-only carrier through a timezone. The consumption event timestamp is stored separately as `timestamptz` and normalized to UTC. Migration 011 adds owner/date/history index, timestamp triggers, authenticated grants and `auth.uid() = user_id` RLS; it is source-only and has not been applied.
