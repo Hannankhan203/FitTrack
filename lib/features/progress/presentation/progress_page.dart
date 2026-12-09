@@ -9,6 +9,13 @@ import '../../steps/domain/step_goal.dart';
 import '../../steps/presentation/daily_steps_history_page.dart';
 import '../../steps/presentation/daily_steps_repository_scope.dart';
 import '../../steps/presentation/step_formatters.dart';
+import '../../hydration/domain/hydration_analytics.dart';
+import '../../hydration/domain/hydration_entry.dart';
+import '../../hydration/domain/hydration_goal.dart';
+import '../../hydration/domain/hydration_repository.dart';
+import '../../hydration/domain/hydration_values.dart';
+import '../../hydration/presentation/hydration_page.dart';
+import '../../hydration/presentation/hydration_repository_scope.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_activity_repository.dart';
 import '../../cardio/domain/cardio_analytics.dart';
@@ -30,12 +37,16 @@ class ProgressPage extends StatefulWidget {
     this.exercises,
     this.cardioRepository,
     this.stepsRepository,
+    this.hydrationRepository,
+    this.hydrationGoalRepository,
     super.key,
   });
   final WorkoutAnalyticsRepository? repository;
   final ExerciseRepository? exercises;
   final CardioActivityRepository? cardioRepository;
   final DailyStepsRepository? stepsRepository;
+  final HydrationEntryRepository? hydrationRepository;
+  final HydrationGoalRepository? hydrationGoalRepository;
   @override
   State<ProgressPage> createState() => _ProgressPageState();
 }
@@ -60,6 +71,13 @@ class _ProgressPageState extends State<ProgressPage> {
   bool _stepsGoalUnavailable = false;
   String? _stepsError;
   int _workoutRequest = 0, _cardioRequest = 0, _stepsRequest = 0;
+  HydrationEntryRepository? _hydrationRepository;
+  HydrationGoalRepository? _hydrationGoalRepository;
+  HydrationPeriodAnalytics? _hydrationSummary;
+  HydrationGoal? _hydrationGoal;
+  String? _hydrationError;
+  bool _hydrationLoading = false, _hydrationGoalUnavailable = false;
+  int _hydrationRequest = 0;
 
   @override
   void didChangeDependencies() {
@@ -73,9 +91,16 @@ class _ProgressPageState extends State<ProgressPage> {
         widget.cardioRepository ?? CardioRepositoryScope.maybeOf(context);
     _stepsRepository =
         widget.stepsRepository ?? DailyStepsRepositoryScope.maybeOf(context);
+    _hydrationRepository =
+        widget.hydrationRepository ??
+        HydrationRepositoryScope.entriesOf(context);
+    _hydrationGoalRepository =
+        widget.hydrationGoalRepository ??
+        HydrationRepositoryScope.goalsOf(context);
     _load();
     _loadCardio();
     _loadSteps();
+    _loadHydration();
   }
 
   (DateTime?, DateTime?) _bounds() {
@@ -210,7 +235,92 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   Future<void> _refreshAll() async {
-    await Future.wait<void>([_load(), _loadCardio(), _loadSteps()]);
+    await Future.wait<void>([
+      _load(),
+      _loadCardio(),
+      _loadSteps(),
+      _loadHydration(),
+    ]);
+  }
+
+  Future<void> _loadHydration() async {
+    final request = ++_hydrationRequest;
+    final repo = _hydrationRepository;
+    if (repo == null) return;
+    setState(() {
+      _hydrationLoading = true;
+      _hydrationError = null;
+    });
+    final goalResult = await _hydrationGoalRepository?.getCurrent();
+    if (!mounted || request != _hydrationRequest) return;
+    final goal = goalResult is HydrationSuccess<HydrationGoal?>
+        ? goalResult.value
+        : null;
+    final goalUnavailable = goalResult is HydrationFailure<HydrationGoal?>;
+    final now = DateTime.now();
+    final today = hydrationCalendarDate(now);
+    final periodDays = switch (_range) {
+      WorkoutAnalyticsRange.sevenDays => 7,
+      WorkoutAnalyticsRange.thirtyDays => 30,
+      WorkoutAnalyticsRange.ninetyDays => 90,
+      WorkoutAnalyticsRange.allHistory => 0,
+    };
+    final from = periodDays == 0
+        ? DateTime.utc(1)
+        : today.subtract(Duration(days: periodDays - 1));
+    final rows = <HydrationEntry>[];
+    DateTime? beforeDate;
+    String? beforeId;
+    while (true) {
+      final result = await repo.listHistory(
+        from: from,
+        through: today,
+        beforeDate: beforeDate,
+        beforeId: beforeId,
+        limit: 100,
+      );
+      if (!mounted || request != _hydrationRequest) return;
+      if (result is HydrationFailure<List<HydrationEntry>>) {
+        setState(() {
+          _hydrationLoading = false;
+          _hydrationError =
+              'Hydration progress is temporarily unavailable. Please retry.';
+          _hydrationGoalUnavailable = goalUnavailable;
+        });
+        return;
+      }
+      final page = (result as HydrationSuccess<List<HydrationEntry>>).value;
+      rows.addAll(page);
+      if (page.length < 100 || page.isEmpty) break;
+      beforeDate = page.last.consumedDate;
+      beforeId = page.last.id;
+    }
+    final summary = HydrationPeriodAnalytics.calculate(
+      entries: rows,
+      from: from,
+      through: today,
+      dailyGoalMl: goal?.targetMl,
+    );
+    setState(() {
+      _hydrationSummary = summary;
+      _hydrationGoal = goal;
+      _hydrationGoalUnavailable = goalUnavailable;
+      _hydrationLoading = false;
+      _hydrationError = null;
+    });
+  }
+
+  Future<void> _openHydrationDate(DateTime date) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => HydrationPage(
+          entryRepository: _hydrationRepository,
+          goalRepository: _hydrationGoalRepository,
+          initialDate: date,
+        ),
+      ),
+    );
+    if (mounted) _loadHydration();
   }
 
   (DateTime, DateTime) _stepBounds() {
@@ -412,6 +522,7 @@ class _ProgressPageState extends State<ProgressPage> {
                     _load();
                     _loadCardio();
                     _loadSteps();
+                    _loadHydration();
                   },
                 ),
             ],
@@ -426,6 +537,18 @@ class _ProgressPageState extends State<ProgressPage> {
               goalUnavailable: _stepsGoalUnavailable,
               onRetry: _loadSteps,
               onOpenHistory: _openStepsHistory,
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (_hydrationRepository != null) ...[
+            _HydrationProgressSection(
+              loading: _hydrationLoading,
+              error: _hydrationError,
+              summary: _hydrationSummary,
+              goal: _hydrationGoal,
+              goalUnavailable: _hydrationGoalUnavailable,
+              onRetry: _loadHydration,
+              onSelectDay: _openHydrationDate,
             ),
             const SizedBox(height: AppSpacing.md),
           ],
@@ -1042,6 +1165,149 @@ String _measurement(CardioMetricTotal metric, int activityCount, String unit) {
 String _cardioDuration(int seconds) {
   final duration = Duration(seconds: seconds);
   return _durationTotal(duration);
+}
+
+class _HydrationProgressSection extends StatelessWidget {
+  const _HydrationProgressSection({
+    required this.loading,
+    required this.error,
+    required this.summary,
+    required this.goal,
+    required this.goalUnavailable,
+    required this.onRetry,
+    required this.onSelectDay,
+  });
+  final bool loading, goalUnavailable;
+  final String? error;
+  final HydrationPeriodAnalytics? summary;
+  final HydrationGoal? goal;
+  final VoidCallback onRetry;
+  final ValueChanged<DateTime> onSelectDay;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = summary;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Hydration progress',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            if (loading)
+              const LinearProgressIndicator(
+                key: Key('progress_hydration_loading'),
+              ),
+            if (error != null)
+              ListTile(
+                key: const Key('progress_hydration_error'),
+                title: Text(error!),
+                trailing: IconButton(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ),
+            if (!loading && error == null && value != null) ...[
+              Text(
+                'Total ${value.totalMl} ml · average ${value.averageMlPerRecordedDay?.toStringAsFixed(0) ?? '—'} ml per recorded day',
+              ),
+              Text(
+                '${value.recordedDays} days with intake · ${goal == null ? (goalUnavailable ? 'Goal unavailable' : 'Goal not set') : '${value.goalAchievedDays} goal-achieved days'}',
+              ),
+              if (value.days.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text(
+                    'No recorded intake for this range.',
+                    key: Key('progress_hydration_empty'),
+                  ),
+                ),
+              if (value.days.isNotEmpty) ...[
+                _HydrationBars(days: value.days.take(30).toList()),
+                for (final day in value.days.reversed.take(7))
+                  ListTile(
+                    key: Key(
+                      'progress_hydration_day_${day.date.toIso8601String()}',
+                    ),
+                    dense: true,
+                    title: Text(
+                      MaterialLocalizations.of(context).formatMediumDate(
+                        DateTime(day.date.year, day.date.month, day.date.day),
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${day.totalMl} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}${day.goalMl == null
+                          ? ''
+                          : day.goalAchieved!
+                          ? ' · Goal achieved'
+                          : ' · ${day.remainingMl} ml remaining'}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => onSelectDay(day.date),
+                  ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HydrationBars extends StatelessWidget {
+  const _HydrationBars({required this.days});
+  final List<HydrationDailyAnalytics> days;
+  @override
+  Widget build(BuildContext context) {
+    final max = days.map((d) => d.totalMl).reduce((a, b) => a > b ? a : b);
+    return Semantics(
+      label: 'Daily hydration intake. Missing dates are not shown as zero.',
+      child: SizedBox(
+        height: 110,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final day in days)
+              Expanded(
+                child: Tooltip(
+                  message:
+                      '${MaterialLocalizations.of(context).formatShortDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${day.totalMl} ml',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Container(
+                              height: (day.totalMl / max * 70).clamp(2.0, 70.0),
+                              decoration: BoxDecoration(
+                                color: day.goalAchieved == true
+                                    ? Theme.of(context).colorScheme.tertiary
+                                    : Theme.of(context).colorScheme.primary,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${day.date.month}/${day.date.day}',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 const _rangeLabels = {

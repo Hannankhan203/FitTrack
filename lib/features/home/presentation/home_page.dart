@@ -7,6 +7,9 @@ import '../../steps/presentation/daily_steps_page.dart';
 import '../../steps/presentation/daily_steps_repository_scope.dart';
 import '../../hydration/presentation/hydration_page.dart';
 import '../../hydration/presentation/hydration_repository_scope.dart';
+import '../../hydration/domain/hydration_entry.dart';
+import '../../hydration/domain/hydration_goal.dart';
+import '../../hydration/domain/hydration_repository.dart';
 
 /// Minimal branded home screen for the FitTrack application shell.
 class HomePage extends StatelessWidget {
@@ -106,48 +109,137 @@ class HomePage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.water_drop_outlined, color: colors.primary),
-                        const SizedBox(width: AppSpacing.md),
-                        const Expanded(
-                          child: SectionHeader(
-                            title: 'Hydration',
-                            subtitle:
-                                'Log water and set a personal daily goal.',
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    FilledButton.icon(
-                      key: const Key('home_open_hydration'),
-                      onPressed: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (_) => HydrationPage(
-                            entryRepository: HydrationRepositoryScope.entriesOf(
-                              context,
-                            ),
-                            goalRepository: HydrationRepositoryScope.goalsOf(
-                              context,
-                            ),
-                          ),
-                        ),
-                      ),
-                      icon: const Icon(Icons.arrow_forward),
-                      label: const Text('Open Hydration'),
-                    ),
-                  ],
-                ),
-              ),
+              _HydrationHomeCard(colors: colors),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _HydrationHomeCard extends StatefulWidget {
+  const _HydrationHomeCard({required this.colors});
+  final ColorScheme colors;
+  @override
+  State<_HydrationHomeCard> createState() => _HydrationHomeCardState();
+}
+
+class _HydrationHomeCardState extends State<_HydrationHomeCard> {
+  bool _loading = true;
+  String? _error;
+  int _total = 0;
+  int? _goal;
+  bool _goalUnavailable = false;
+  int _request = 0;
+  Future<void> _load() async {
+    final token = ++_request;
+    final entries = HydrationRepositoryScope.entriesOf(context);
+    final goals = HydrationRepositoryScope.goalsOf(context);
+    if (entries == null || goals == null) {
+      setState(() {
+        _loading = false;
+        _error = 'Hydration is unavailable for this session.';
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final now = DateTime.now();
+    final results = await Future.wait<Object>([
+      entries.getForDate(DateTime(now.year, now.month, now.day)),
+      goals.getCurrent(),
+    ]);
+    if (!mounted || token != _request) return;
+    final day = results[0] as HydrationResult<List<HydrationEntry>>;
+    final goal = results[1] as HydrationResult<HydrationGoal?>;
+    if (day is HydrationFailure<List<HydrationEntry>>) {
+      setState(() {
+        _loading = false;
+        _error = 'Today’s hydration data is temporarily unavailable.';
+      });
+      return;
+    }
+    setState(() {
+      _total = (day as HydrationSuccess<List<HydrationEntry>>).value.fold<int>(
+        0,
+        (sum, e) => sum + e.amountMl,
+      );
+      _goalUnavailable = goal is HydrationFailure<HydrationGoal?>;
+      _goal = goal is HydrationSuccess<HydrationGoal?>
+          ? goal.value?.targetMl
+          : null;
+      _loading = false;
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_request == 0) _load();
+  }
+
+  Future<void> _open() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => HydrationPage(
+          entryRepository: HydrationRepositoryScope.entriesOf(context),
+          goalRepository: HydrationRepositoryScope.goalsOf(context),
+        ),
+      ),
+    );
+    if (mounted) _load();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.water_drop_outlined, color: widget.colors.primary),
+            const SizedBox(width: AppSpacing.md),
+            const Expanded(
+              child: SectionHeader(
+                title: 'Hydration',
+                subtitle: 'Today’s persisted water intake.',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        if (_loading)
+          const LinearProgressIndicator(key: Key('home_hydration_loading'))
+        else if (_error != null)
+          Text(_error!, key: const Key('home_hydration_error'))
+        else ...[
+          Text('Today: $_total ml', key: const Key('home_hydration_total')),
+          Text(
+            _goalUnavailable
+                ? 'Daily goal: Unavailable'
+                : _goal == null
+                ? 'Daily goal: Not set'
+                : 'Daily goal: $_goal ml',
+            key: const Key('home_hydration_goal'),
+          ),
+          if (_goal != null) ...[
+            LinearProgressIndicator(value: (_total / _goal!).clamp(0.0, 1.0)),
+            Text(
+              '${(_total / _goal! * 100).toStringAsFixed(0)}% · ${(_goal! - _total).clamp(0, _goal!)} ml remaining',
+            ),
+          ],
+        ],
+        const SizedBox(height: AppSpacing.md),
+        FilledButton.icon(
+          key: const Key('home_open_hydration'),
+          onPressed: _open,
+          icon: const Icon(Icons.arrow_forward),
+          label: const Text('Open Hydration'),
+        ),
+      ],
+    ),
+  );
 }

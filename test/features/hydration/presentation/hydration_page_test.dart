@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
+import 'package:fittrack/features/hydration/domain/hydration_values.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_page.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_repository_scope.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
@@ -545,5 +546,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hydration'), findsOneWidget);
     expect(find.byKey(const Key('hydration_total')), findsOneWidget);
+  });
+
+  testWidgets('history pages persisted days and opens an existing date', (
+    tester,
+  ) async {
+    final today = DateTime.now();
+    final yesterday = today.subtract(const Duration(days: 1));
+    for (final values in [
+      ('123e4567-e89b-42d3-a456-426614174031', today, 250),
+      ('123e4567-e89b-42d3-a456-426614174032', yesterday, 400),
+      ('123e4567-e89b-42d3-a456-426614174033', yesterday, 300),
+    ]) {
+      repository.records.add(
+        HydrationEntry(
+          id: values.$1,
+          userId: hydrationUiOwner,
+          amountMl: values.$3,
+          consumedDate: values.$2,
+          consumedAt: hydrationUiNow,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        ),
+      );
+    }
+    await tester.pumpWidget(_app(repository));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('hydration_open_history')));
+    await tester.pumpAndSettle();
+    expect(find.text('700 ml · 2 entries'), findsOneWidget);
+    expect(find.text('250 ml · 1 entry'), findsOneWidget);
+    await tester.tap(
+      find.byKey(
+        Key('hydration_history_day_${formatHydrationDate(yesterday)}'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('700 ml'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home hydration summary refreshes after a logged entry', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HydrationRepositoryScope(
+          entries: repository.entryRepository,
+          goals: repository.goalRepository,
+          child: const Scaffold(body: HomePage()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Today: 0 ml'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('home_open_hydration')));
+    await tester.tap(find.byKey(const Key('home_open_hydration')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('hydration_preset_250')));
+    await tester.tap(find.byKey(const Key('hydration_preset_250')));
+    await tester.ensureVisible(find.byKey(const Key('hydration_add_entry')));
+    await tester.tap(find.byKey(const Key('hydration_add_entry')));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Today: 250 ml'), findsOneWidget);
   });
 }

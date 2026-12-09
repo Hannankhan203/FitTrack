@@ -16,6 +16,14 @@
 - **Verification:** Focused/full tests, formatter, analyzer and diff-check results are recorded in the report.
 - **Limitations:** History analytics, Progress integration, reminders and automatic tracking remain out of scope. Migration 011 remains source-only; no live Supabase operation occurred.
 
+## Phase 8 Prompt 03 — Hydration history and Progress integration
+
+- **Date:** 2026-12-09
+- **Changes:** Added date-filtered bounded history and selected-date drill-in through the existing editor; added deduplicated persisted daily/period analytics; integrated period metrics and day details in Progress; added a persisted-today summary to Home.
+- **Definitions:** Daily average includes recorded dates only. Goal comparison uses the current configured goal; missing goal and failed goal reads are distinct. Date-only display preserves stored calendar components and future days are excluded.
+- **Files and verification:** See `docs/reports/PHASE_8_PROMPT_03_HYDRATION_HISTORY_AND_PROGRESS.md`.
+- **Limitations:** Goal snapshots are not stored. Migration 011 remains source-only; no live Supabase, SQL, network, or physical-device verification occurred.
+
 ## Phase 6 Prompt 01 — Daily Steps architecture and database foundation
 
 - **Date:** 2026-12-08

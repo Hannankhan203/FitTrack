@@ -5,15 +5,22 @@ import '../domain/hydration_entry.dart';
 import '../domain/hydration_goal.dart';
 import '../domain/hydration_repository.dart';
 import '../domain/hydration_values.dart';
+import 'hydration_history_page.dart';
 import 'hydration_repository_scope.dart';
 
 const _amountPresets = [150, 250, 350, 500, 750];
 
 class HydrationPage extends StatefulWidget {
-  const HydrationPage({this.entryRepository, this.goalRepository, super.key});
+  const HydrationPage({
+    this.entryRepository,
+    this.goalRepository,
+    this.initialDate,
+    super.key,
+  });
 
   final HydrationEntryRepository? entryRepository;
   final HydrationGoalRepository? goalRepository;
+  final DateTime? initialDate;
 
   @override
   State<HydrationPage> createState() => _HydrationPageState();
@@ -23,7 +30,13 @@ class _HydrationPageState extends State<HydrationPage> {
   late final TextEditingController _amountController = TextEditingController();
   HydrationEntryRepository? _entries;
   HydrationGoalRepository? _goals;
-  DateTime _selectedDate = _today;
+  late DateTime _selectedDate = widget.initialDate == null
+      ? _today
+      : DateTime(
+          widget.initialDate!.year,
+          widget.initialDate!.month,
+          widget.initialDate!.day,
+        );
   List<HydrationEntry> _dayEntries = const [];
   HydrationGoal? _goal;
   bool _loading = true;
@@ -307,6 +320,19 @@ class _HydrationPageState extends State<HydrationPage> {
       appBar: AppBar(
         title: const Text('Hydration'),
         actions: [
+          IconButton(
+            key: const Key('hydration_open_history'),
+            tooltip: 'Hydration history',
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => HydrationHistoryPage(
+                  repository: _entries,
+                  goalRepository: _goals,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.history),
+          ),
           IconButton(
             key: const Key('hydration_refresh'),
             tooltip: 'Refresh hydration',

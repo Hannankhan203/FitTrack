@@ -1,5 +1,6 @@
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
+import 'package:fittrack/features/hydration/domain/hydration_analytics.dart';
 import 'package:fittrack/features/hydration/domain/hydration_values.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,6 +19,58 @@ HydrationEntry entry({int ml = 350, DateTime? date}) => HydrationEntry(
 );
 
 void main() {
+  test(
+    'hydration period metrics count only recorded days and deduplicate ids',
+    () {
+      final second = HydrationEntry(
+        id: '123e4567-e89b-42d3-a456-426614174002',
+        userId: owner,
+        amountMl: 650,
+        consumedDate: DateTime(2026, 3, 8),
+        consumedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      );
+      final nextDay = HydrationEntry(
+        id: '123e4567-e89b-42d3-a456-426614174003',
+        userId: owner,
+        amountMl: 1200,
+        consumedDate: DateTime(2026, 3, 9),
+        consumedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      );
+      final result = HydrationPeriodAnalytics.calculate(
+        entries: [entry(ml: 350), second, second, nextDay],
+        from: DateTime(2026, 3, 8),
+        through: DateTime(2026, 3, 10),
+        dailyGoalMl: 1000,
+      );
+      expect(result.totalMl, 2200);
+      expect(result.recordedDays, 2);
+      expect(result.averageMlPerRecordedDay, 1100);
+      expect(result.goalAchievedDays, 2);
+      expect(result.bestDay?.totalMl, 1200);
+      expect(result.days.first.goalAchieved, isTrue);
+      expect(result.days.first.percentage, 100);
+      expect(result.days.last.percentage, 120);
+      expect(result.days.last.visualProgress, 1);
+      expect(result.days.last.remainingMl, 0);
+      expect(result.days.last.exceededMl, 200);
+    },
+  );
+
+  test('empty period and missing goal retain null average and achievement', () {
+    final result = HydrationPeriodAnalytics.calculate(
+      entries: const [],
+      from: DateTime(2026, 3, 8),
+      through: DateTime(2026, 3, 9),
+    );
+    expect(result.totalMl, 0);
+    expect(result.averageMlPerRecordedDay, isNull);
+    expect(result.goalAchievedDays, isNull);
+    expect(result.bestDay, isNull);
+  });
   test(
     'entry serializes canonical integer ml and date-only local components',
     () {

@@ -114,7 +114,32 @@ class FakeHydrationRepository {
     DateTime? beforeDate,
     String? beforeId,
     int limit = 30,
-  }) async => const HydrationSuccess([]);
+  }) async {
+    var values = records.where(
+      (e) =>
+          (from == null ||
+              !e.consumedDate.isBefore(
+                DateTime.utc(from.year, from.month, from.day),
+              )) &&
+          (through == null ||
+              !e.consumedDate.isAfter(
+                DateTime.utc(through.year, through.month, through.day),
+              )),
+    );
+    if (beforeDate != null && beforeId != null) {
+      values = values.where(
+        (e) =>
+            e.consumedDate.isBefore(beforeDate) ||
+            (e.consumedDate == beforeDate && e.id.compareTo(beforeId) < 0),
+      );
+    }
+    final page = values.toList()
+      ..sort((a, b) {
+        final date = b.consumedDate.compareTo(a.consumedDate);
+        return date != 0 ? date : b.id.compareTo(a.id);
+      });
+    return HydrationSuccess(List.unmodifiable(page.take(limit)));
+  }
 
   Future<HydrationResult<int>> totalForDate(DateTime date) async {
     final result = await getEntries(date);

@@ -9,6 +9,11 @@ import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_activity_details_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_section_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.dart';
+import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
+import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
+import 'package:fittrack/features/hydration/presentation/hydration_repository_scope.dart';
+
+import '../../hydration/support/fake_hydration_repository.dart';
 
 import '../../cardio/support/fake_cardio_activity_repository.dart';
 
@@ -83,6 +88,52 @@ WorkoutAnalyticsRecord _record(Exercise exercise) {
 }
 
 void main() {
+  testWidgets(
+    'Progress includes persisted hydration summary and daily details',
+    (tester) async {
+      final hydration = FakeHydrationRepository();
+      final now = DateTime.now();
+      hydration.goal = HydrationGoal(
+        userId: hydrationUiOwner,
+        targetMl: 500,
+        createdAt: hydrationUiNow,
+        updatedAt: hydrationUiNow,
+      );
+      hydration.records.add(
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174041',
+          userId: hydrationUiOwner,
+          amountMl: 650,
+          consumedDate: now,
+          consumedAt: hydrationUiNow,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HydrationRepositoryScope(
+              entries: hydration.entryRepository,
+              goals: hydration.goalRepository,
+              child: ProgressPage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Hydration progress'), findsOneWidget);
+      expect(find.textContaining('Total 650 ml'), findsOneWidget);
+      expect(find.textContaining('1 goal-achieved days'), findsOneWidget);
+      expect(
+        find.byKey(
+          const Key('progress_hydration_day_2026-12-09T00:00:00.000Z'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   final exercises = const LocalExerciseRepository();
   final exercise = exercises.getAllBuiltInExercises().first;
 
