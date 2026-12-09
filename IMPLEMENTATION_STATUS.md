@@ -116,3 +116,9 @@
 ## Remaining release verification
 
 Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of migrations 001–010 as appropriate for the target database, live Supabase/RLS/RPC verification, physical-device verification, and the separately scoped secure account-deletion backend remain outstanding.
+
+## Phase 9 — Weight management foundation
+
+- **Prompt 01 implemented:** Added validated weight record/goal domain models and drafts, raw BMI calculation based on the existing profile height, owner-scoped repository contracts and Supabase adapters, pagination/concurrency handling, and startup repository injection. No weight UI or navigation changes were introduced.
+- Migration `202612090012_weight_management.sql` defines owner-only record and goal tables with date/numeric constraints and remains source-only. Legacy Phase 2 weight fields were neither rewritten nor synchronized; the compatibility decision is documented for later integration.
+- Verification and file-level details: see `docs/reports/phase-9-prompt-01.md`. Live database and migration operations are not part of this implementation.

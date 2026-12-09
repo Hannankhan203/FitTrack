@@ -334,3 +334,10 @@
 - **Files created/modified:** See `docs/reports/PHASE_7_PROMPT_03_NUTRITION_DASHBOARD_AND_FINAL_QA.md`.
 - **Verification:** `flutter pub get` completed (no dependency changes); focused nutrition tests passed (39); full `flutter test --concurrency=1` passed 350 tests with one compile-time Supabase config test skipped; `flutter analyze` reported no issues; final `dart format lib test` checked 178 files with no changes; `git diff --check` passed.
 - **Phase 7 status:** Complete. Migrations 008–010 remain source only; live Supabase and physical-device verification remain external release checks.
+
+## Phase 9 Prompt 1 — Weight architecture and database foundation
+
+- **Date:** 2026-12-09
+- **Changes:** Added immutable validated weight measurement/goal models, date-only weight validation, raw BMI calculation, typed repository contracts, owner-scoped Supabase gateway/repositories, inherited repository scope and startup injection. Added migration 012 source only. Kept the five-tab shell and all existing screens unchanged.
+- **Files and verification:** See `docs/reports/phase-9-prompt-01.md` for the complete inventory and exact verification results.
+- **Known limitation:** Migration 012 remains unapplied. Existing profile current/target-weight fields remain untouched; no data backfill or synchronization was performed. Weight UI is deferred to Prompt 02.

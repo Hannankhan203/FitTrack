@@ -31,6 +31,9 @@ import '../features/nutrition/domain/nutrition_goals_repository.dart';
 import '../features/hydration/data/hydration_gateway.dart';
 import '../features/hydration/data/supabase_hydration_repositories.dart';
 import '../features/hydration/domain/hydration_repository.dart';
+import '../features/weight/data/supabase_weight_repositories.dart';
+import '../features/weight/data/weight_gateway.dart';
+import '../features/weight/domain/weight_repository.dart';
 
 /// Selects the app's real repository only after Supabase initialized cleanly.
 AuthRepository? authRepositoryForStartup(
@@ -149,5 +152,16 @@ HydrationGoalRepository? hydrationGoalRepositoryForStartup(
 ) => switch (startup) {
   SupabaseInitializationSuccess(:final client) =>
     SupabaseHydrationGoalRepository(SupabaseHydrationGateway(client)),
+  SupabaseInitializationUnavailable() => null,
+};
+
+/// Builds weight persistence from the same initialized auth client.
+WeightRepositories? weightRepositoriesForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) => WeightRepositories(
+    records: SupabaseWeightRecordRepository(SupabaseWeightGateway(client)),
+    goals: SupabaseWeightGoalRepository(SupabaseWeightGateway(client)),
+  ),
   SupabaseInitializationUnavailable() => null,
 };

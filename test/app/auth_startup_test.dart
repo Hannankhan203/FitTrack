@@ -11,6 +11,7 @@ import 'package:fittrack/features/workouts/data/supabase_workout_template_reposi
 import 'package:fittrack/features/workouts/data/supabase_workout_session_repositories.dart';
 import 'package:fittrack/features/steps/data/supabase_daily_steps_repository.dart';
 import 'package:fittrack/features/hydration/data/supabase_hydration_repositories.dart';
+import 'package:fittrack/features/weight/data/supabase_weight_repositories.dart';
 
 void main() {
   const initializer = SupabaseInitializer();
@@ -43,6 +44,7 @@ void main() {
       final stepsRepository = dailyStepsRepositoryForStartup(initialized);
       final hydrationEntries = hydrationEntryRepositoryForStartup(initialized);
       final hydrationGoals = hydrationGoalRepositoryForStartup(initialized);
+      final weightRepositories = weightRepositoriesForStartup(initialized);
 
       expect(repository, isA<SupabaseAuthRepository>());
       expect(profileRepositories?.profile, isA<SupabaseProfileRepository>());
@@ -69,6 +71,11 @@ void main() {
       expect(hydrationEntries, isA<SupabaseHydrationEntryRepository>());
       expect(hydrationGoals, isA<SupabaseHydrationGoalRepository>());
       expect(
+        weightRepositories?.records,
+        isA<SupabaseWeightRecordRepository>(),
+      );
+      expect(weightRepositories?.goals, isA<SupabaseWeightGoalRepository>());
+      expect(
         exerciseRepository.getBuiltInExerciseById('barbell_curl'),
         isNotNull,
       );
@@ -91,6 +98,7 @@ void main() {
     expect(dailyStepsRepositoryForStartup(initialized), isNull);
     expect(hydrationEntryRepositoryForStartup(initialized), isNull);
     expect(hydrationGoalRepositoryForStartup(initialized), isNull);
+    expect(weightRepositoriesForStartup(initialized), isNull);
     expect(exercises.getAllBuiltInExercises(), hasLength(54));
     expect(exercises.getBuiltInExercisesByCategory('chest'), hasLength(5));
   });
