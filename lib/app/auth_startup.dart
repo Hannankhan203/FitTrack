@@ -34,6 +34,9 @@ import '../features/hydration/domain/hydration_repository.dart';
 import '../features/weight/data/supabase_weight_repositories.dart';
 import '../features/weight/data/weight_gateway.dart';
 import '../features/weight/domain/weight_repository.dart';
+import '../features/progress_photos/data/progress_photo_gateway.dart';
+import '../features/progress_photos/data/supabase_progress_photo_repositories.dart';
+import '../features/progress_photos/domain/progress_photo_repository.dart';
 
 /// Selects the app's real repository only after Supabase initialized cleanly.
 AuthRepository? authRepositoryForStartup(
@@ -162,6 +165,23 @@ WeightRepositories? weightRepositoriesForStartup(
   SupabaseInitializationSuccess(:final client) => WeightRepositories(
     records: SupabaseWeightRecordRepository(SupabaseWeightGateway(client)),
     goals: SupabaseWeightGoalRepository(SupabaseWeightGateway(client)),
+    authenticatedUserId: () => client.auth.currentUser?.id,
+  ),
+  SupabaseInitializationUnavailable() => null,
+};
+
+/// Builds private progress-photo metadata and storage access from the existing
+/// initialized Supabase client and authenticated session.
+ProgressPhotoRepositories? progressPhotoRepositoriesForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) => ProgressPhotoRepositories(
+    metadata: SupabaseProgressPhotoRepository(
+      SupabaseProgressPhotoMetadataGateway(client),
+    ),
+    storage: SupabaseProgressPhotoStorageRepository(
+      SupabaseProgressPhotoObjectGateway(client),
+    ),
     authenticatedUserId: () => client.auth.currentUser?.id,
   ),
   SupabaseInitializationUnavailable() => null,

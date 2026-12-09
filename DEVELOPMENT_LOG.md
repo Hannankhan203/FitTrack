@@ -377,3 +377,11 @@
 - **Changes:** Audited all Phase 9 domain, repository, migration, UI, and cross-feature integrations. Fixed target-crossing completion status, direct BMI precision validation, and stale/foreign-owner data handling during Weight Management pagination. Added focused regressions without changing dependencies or migration 012.
 - **Verification:** 86 focused tests passed; `flutter test --concurrency=1` passed 450 tests with one compile-time Supabase configuration test skipped; `flutter analyze` reported no issues; Dart format checked 215 files with zero changes; `git diff --check` passed.
 - **Phase status:** Phase 9 Weight Management complete (6/6 prompts). Migration 012 remains source-only. Live database/RLS, Supabase, and physical-device verification remain deferred. See `docs/reports/phase-9-prompt-06.md`.
+
+## Phase 10 Prompt 01 — Transformation Gallery foundation
+
+- **Date:** 2026-12-09
+- **Changes:** Added immutable validated progress-photo models and typed metadata/storage contracts, Supabase metadata and private-object adapters, date/cursor pagination, signed URL expiry bounds, upload/delete compensation behavior, migration 013 source, and startup/repository-scope integration without adding UI or a tab.
+- **Verification:** Focused photo/startup tests passed (23); full `flutter test --concurrency=1` passed **471 tests with 1 environment-dependent config test skipped**; `flutter analyze` reported no issues; formatter checked 222 files with zero changes; `git diff --check` passed. Exact commands are in `docs/reports/phase-10-prompt-01.md`.
+- **Security:** No credentials, live Supabase calls, live bucket modifications, migrations, test accounts, or image uploads were used. Migration 013 remains source-only.
+- **Scope:** No Prompt 02 or later work was started.

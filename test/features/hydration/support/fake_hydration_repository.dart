@@ -71,7 +71,10 @@ class FakeHydrationRepository {
     if (prior.updatedAt != expectedUpdatedAt) {
       return const HydrationFailure(HydrationFailureKind.conflict);
     }
-    _time = _time.add(const Duration(minutes: 1));
+    final wallClock = DateTime.now().toUtc();
+    _time = wallClock.isAfter(prior.updatedAt)
+        ? wallClock
+        : prior.updatedAt.add(const Duration(seconds: 1));
     final updated = HydrationEntry(
       id: prior.id,
       userId: prior.userId,

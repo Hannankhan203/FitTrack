@@ -53,3 +53,7 @@ Home shows the latest saved weight and measurement date, explicit weight target 
 ## Phase 9 completion status
 
 Phase 9 is implemented across six prompts: weight architecture and owner-scoped persistence, logging and explicit goals, BMI and adult-only interpretation, range-filtered history and charts, Home/Profile/Progress integration, and final QA. Migration 012 remains source-only. The source-only status, date-only future-date validation limitation, and deferred legacy Profile weight-field transition are documented in `docs/reports/phase-9-prompt-06.md`. Live PostgreSQL/RLS, live Supabase, and physical Android verification remain release checks.
+
+## Phase 10 — Transformation Gallery foundation
+
+Prompt 01 establishes validated progress-photo metadata and drafts, date-only capture dates, bounded chronological repository paging, owner-derived metadata and private object-storage adapters, short-lived signed viewing URLs, and compensating upload/delete handling. Migration 013 prepares the owner-only `progress_photos` table and private `progress-photos` bucket with user-folder storage policies. The existing five-tab shell is unchanged; no gallery, camera, picker, comparison UI, image processing dependency, live bucket, or live database operation is included. Migration 013 remains source-only. See `docs/reports/phase-10-prompt-01.md`.

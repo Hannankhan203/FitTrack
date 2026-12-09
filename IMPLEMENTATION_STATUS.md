@@ -155,3 +155,9 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Final verification: focused Phase 9 tests **86 passed**; full suite **450 passed, 1 skipped**; `flutter analyze` no issues; Dart format verification **215 files, 0 changed**; `git diff --check` passed.
 - Deferred release work: migration 012 deployment, PostgreSQL/RLS runtime verification, physical Android verification, the legacy Profile weight-field transition decision, and features outside Phase 9.
 - Detailed audit: `docs/reports/phase-9-prompt-06.md`.
+
+## Phase 10 — Transformation Gallery foundation
+
+- **Prompt 01 implemented:** Added validated progress-photo domain models/drafts/filters/pages; owner-scoped metadata persistence; private Supabase Storage upload, temporary signed URL, and delete adapters; compensating lifecycle handling; existing-client startup injection and a repository scope.
+- Migration `202612090013_progress_photos.sql` prepares an auth-owned metadata table and private owner-folder bucket policies. It remains source-only; no live Supabase operation occurred. No gallery UI or navigation destination was added.
+- Verification results and limitations: see `docs/reports/phase-10-prompt-01.md`. Prompt 02 and later phases have not been started.

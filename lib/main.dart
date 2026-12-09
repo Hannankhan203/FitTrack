@@ -30,6 +30,9 @@ Future<void> main() async {
   final hydrationEntryRepository = hydrationEntryRepositoryForStartup(startup);
   final hydrationGoalRepository = hydrationGoalRepositoryForStartup(startup);
   final weightRepositories = weightRepositoriesForStartup(startup);
+  final progressPhotoRepositories = progressPhotoRepositoriesForStartup(
+    startup,
+  );
   if (startup case SupabaseInitializationUnavailable(:final error)) {
     _reportUnavailable(error);
   }
@@ -48,6 +51,7 @@ Future<void> main() async {
       hydrationEntryRepository: hydrationEntryRepository,
       hydrationGoalRepository: hydrationGoalRepository,
       weightRepositories: weightRepositories,
+      progressPhotoRepositories: progressPhotoRepositories,
       recoveryRedirectUri: config.authRedirectUri,
     ),
   );

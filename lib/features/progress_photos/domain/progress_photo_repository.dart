@@ -1,0 +1,165 @@
+import 'dart:typed_data';
+
+import 'progress_photo.dart';
+import 'progress_photo_values.dart';
+
+abstract interface class ProgressPhotoRepository {
+  Future<ProgressPhotoResult<ProgressPhoto>> create(ProgressPhotoDraft draft);
+  Future<ProgressPhotoResult<ProgressPhoto?>> get(String id);
+  Future<ProgressPhotoResult<ProgressPhotoPage>> page(
+    ProgressPhotoFilter filter,
+  );
+  Future<ProgressPhotoResult<ProgressPhoto>> update(
+    String id,
+    ProgressPhotoUpdate update, {
+    required DateTime expectedUpdatedAt,
+  });
+  Future<ProgressPhotoResult<void>> delete(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  });
+}
+
+abstract interface class ProgressPhotoStorageRepository {
+  Future<ProgressPhotoStorageResult<void>> upload(
+    ProgressPhoto photo,
+    Uint8List bytes,
+  );
+  Future<ProgressPhotoStorageResult<String>> signedViewUrl(
+    ProgressPhoto photo, {
+    Duration lifetime = const Duration(minutes: 10),
+  });
+  Future<ProgressPhotoStorageResult<void>> delete(ProgressPhoto photo);
+}
+
+enum ProgressPhotoFailureKind {
+  unauthenticated,
+  ownershipMismatch,
+  permissionDenied,
+  notFound,
+  invalidData,
+  conflict,
+  unavailable,
+  unexpected,
+  storageFailure,
+  partialFailure,
+}
+
+sealed class ProgressPhotoResult<T> {
+  const ProgressPhotoResult();
+}
+
+final class ProgressPhotoSuccess<T> extends ProgressPhotoResult<T> {
+  const ProgressPhotoSuccess(this.value);
+  final T value;
+}
+
+final class ProgressPhotoFailure<T> extends ProgressPhotoResult<T> {
+  const ProgressPhotoFailure(this.kind);
+  final ProgressPhotoFailureKind kind;
+}
+
+sealed class ProgressPhotoStorageResult<T> {
+  const ProgressPhotoStorageResult();
+}
+
+final class ProgressPhotoStorageSuccess<T>
+    extends ProgressPhotoStorageResult<T> {
+  const ProgressPhotoStorageSuccess(this.value);
+  final T value;
+}
+
+final class ProgressPhotoStorageFailure<T>
+    extends ProgressPhotoStorageResult<T> {
+  const ProgressPhotoStorageFailure(this.kind);
+  final ProgressPhotoFailureKind kind;
+}
+
+/// Coordinates metadata and object mutations. Failed object uploads compensate
+/// the metadata row; storage deletion must succeed before metadata is removed.
+final class ProgressPhotoLifecycleService {
+  const ProgressPhotoLifecycleService({
+    required this.metadata,
+    required this.storage,
+  });
+
+  final ProgressPhotoRepository metadata;
+  final ProgressPhotoStorageRepository storage;
+
+  Future<ProgressPhotoResult<ProgressPhoto>> create(
+    ProgressPhotoDraft draft,
+    Uint8List bytes,
+  ) async {
+    if (bytes.length != draft.fileSizeBytes ||
+        !progressPhotoContentMatches(bytes, draft.mimeType)) {
+      return const ProgressPhotoFailure(ProgressPhotoFailureKind.invalidData);
+    }
+    final created = await metadata.create(draft);
+    if (created case ProgressPhotoFailure<ProgressPhoto>(:final kind)) {
+      return ProgressPhotoFailure(kind);
+    }
+    final photo = (created as ProgressPhotoSuccess<ProgressPhoto>).value;
+    final uploaded = await storage.upload(photo, bytes);
+    if (uploaded is ProgressPhotoStorageSuccess<void>) {
+      return ProgressPhotoSuccess(photo);
+    }
+    final objectCleanup = await storage.delete(photo);
+    if (objectCleanup is ProgressPhotoStorageFailure<void>) {
+      return const ProgressPhotoFailure(
+        ProgressPhotoFailureKind.partialFailure,
+      );
+    }
+    final cleanup = await metadata.delete(
+      photo.id,
+      expectedUpdatedAt: photo.updatedAt,
+    );
+    if (cleanup is ProgressPhotoSuccess<void>) {
+      return const ProgressPhotoFailure(
+        ProgressPhotoFailureKind.storageFailure,
+      );
+    }
+    return const ProgressPhotoFailure(ProgressPhotoFailureKind.partialFailure);
+  }
+
+  Future<ProgressPhotoResult<void>> delete(ProgressPhoto photo) async {
+    final current = await metadata.get(photo.id);
+    if (current case ProgressPhotoFailure<ProgressPhoto?>(:final kind)) {
+      return ProgressPhotoFailure(kind);
+    }
+    final actual = (current as ProgressPhotoSuccess<ProgressPhoto?>).value;
+    if (actual == null) {
+      return const ProgressPhotoFailure(ProgressPhotoFailureKind.notFound);
+    }
+    if (actual.ownerUserId != photo.ownerUserId || actual.id != photo.id) {
+      return const ProgressPhotoFailure(
+        ProgressPhotoFailureKind.ownershipMismatch,
+      );
+    }
+    final objectDeleted = await storage.delete(actual);
+    if (objectDeleted is ProgressPhotoStorageFailure<void>) {
+      return ProgressPhotoFailure(objectDeleted.kind);
+    }
+    final rowDeleted = await metadata.delete(
+      actual.id,
+      expectedUpdatedAt: actual.updatedAt,
+    );
+    if (rowDeleted case ProgressPhotoFailure<void>(:final kind)) {
+      return ProgressPhotoFailure(kind);
+    }
+    return const ProgressPhotoSuccess(null);
+  }
+}
+
+class ProgressPhotoRepositories {
+  const ProgressPhotoRepositories({
+    required this.metadata,
+    required this.storage,
+    this.authenticatedUserId,
+  });
+  final ProgressPhotoRepository metadata;
+  final ProgressPhotoStorageRepository storage;
+  final String? Function()? authenticatedUserId;
+  String? get currentUserId => authenticatedUserId?.call();
+  ProgressPhotoLifecycleService get lifecycle =>
+      ProgressPhotoLifecycleService(metadata: metadata, storage: storage);
+}
