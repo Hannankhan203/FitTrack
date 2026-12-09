@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import '../../cardio/domain/cardio_activity_repository.dart';
+import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_analytics.dart';
 import '../../hydration/domain/hydration_repository.dart';
+import '../../hydration/domain/hydration_entry.dart';
 import '../../hydration/domain/hydration_goal.dart';
 import '../../nutrition/domain/daily_nutrition_summary.dart';
 import '../../nutrition/domain/meal_entry.dart';
@@ -41,7 +43,26 @@ final class HomeDashboardSuperseded extends HomeDashboardLoadResult {
   const HomeDashboardSuperseded();
 }
 
-enum HomeDashboardLoadFailureReason { invalidDate }
+sealed class HomeDashboardWeeklyLoadResult {
+  const HomeDashboardWeeklyLoadResult();
+}
+
+final class HomeDashboardWeeklyLoaded extends HomeDashboardWeeklyLoadResult {
+  const HomeDashboardWeeklyLoaded(this.summary);
+  final HomeDashboardWeeklySummary summary;
+}
+
+final class HomeDashboardWeeklyFailure extends HomeDashboardWeeklyLoadResult {
+  const HomeDashboardWeeklyFailure(this.reason);
+  final HomeDashboardLoadFailureReason reason;
+}
+
+final class HomeDashboardWeeklySuperseded
+    extends HomeDashboardWeeklyLoadResult {
+  const HomeDashboardWeeklySuperseded();
+}
+
+enum HomeDashboardLoadFailureReason { invalidDate, unauthenticated }
 
 /// Composes existing owner-scoped feature repositories without accepting an
 /// owner ID for data access. The callback is only an identity guard against
@@ -76,12 +97,63 @@ final class HomeDashboardRepository {
   final Stream<String?>? authenticatedUserChanges;
   StreamSubscription<String?>? _ownerSubscription;
   int _generation = 0;
+  int _weeklyGeneration = 0;
+  Future<HydrationResult<HydrationGoal?>>? _hydrationGoalRead;
+  Future<DailyStepsResult<StepGoal?>>? _stepsGoalRead;
+  String? _hydrationGoalReadOwner;
+  String? _stepsGoalReadOwner;
 
-  void invalidate() => _generation++;
+  void invalidate() {
+    _generation++;
+    _weeklyGeneration++;
+  }
 
   void dispose() {
     invalidate();
     unawaited(_ownerSubscription?.cancel());
+  }
+
+  Future<HydrationResult<HydrationGoal?>> _readHydrationGoal() async {
+    final owner = currentUserId();
+    final pending =
+        _hydrationGoalRead != null && _hydrationGoalReadOwner == owner
+        ? _hydrationGoalRead!
+        : Future.sync(
+            () =>
+                hydrationGoals?.getCurrent() ??
+                Future.value(const HydrationSuccess<HydrationGoal?>(null)),
+          );
+    _hydrationGoalRead = pending;
+    _hydrationGoalReadOwner = owner;
+    try {
+      return await pending;
+    } finally {
+      if (identical(_hydrationGoalRead, pending)) {
+        _hydrationGoalRead = null;
+        _hydrationGoalReadOwner = null;
+      }
+    }
+  }
+
+  Future<DailyStepsResult<StepGoal?>> _readStepsGoal() async {
+    final owner = currentUserId();
+    final pending = _stepsGoalRead != null && _stepsGoalReadOwner == owner
+        ? _stepsGoalRead!
+        : Future.sync(
+            () =>
+                steps?.getGoal() ??
+                Future.value(const DailyStepsSuccess<StepGoal?>(null)),
+          );
+    _stepsGoalRead = pending;
+    _stepsGoalReadOwner = owner;
+    try {
+      return await pending;
+    } finally {
+      if (identical(_stepsGoalRead, pending)) {
+        _stepsGoalRead = null;
+        _stepsGoalReadOwner = null;
+      }
+    }
   }
 
   Future<HomeDashboardLoadResult> loadDaily(DateTime selectedDate) async {
@@ -137,6 +209,355 @@ final class HomeDashboardRepository {
         steps: results[3] as HomeDashboardSection<HomeDashboardStepsSummary>,
         weight: results[4] as HomeDashboardSection<HomeDashboardWeightSummary>,
         fitnessTargets: results[5] as HomeDashboardSection<FitnessTargets?>,
+      ),
+    );
+  }
+
+  /// One bounded week window per source. Entries at the API page cap keep the
+  /// known data usable and mark the summary partial rather than implying total coverage.
+  Future<HomeDashboardWeeklyLoadResult> loadWeekly(
+    DateTime selectedDate,
+  ) async {
+    late final ({DateTime from, DateTime through}) bounds;
+    try {
+      bounds = homeDashboardWeekBounds(selectedDate);
+    } on ArgumentError {
+      return const HomeDashboardWeeklyFailure(
+        HomeDashboardLoadFailureReason.invalidDate,
+      );
+    }
+    final request = ++_weeklyGeneration;
+    final owner = currentUserId();
+    if (owner == null) {
+      return const HomeDashboardWeeklyFailure(
+        HomeDashboardLoadFailureReason.unauthenticated,
+      );
+    }
+    final localStart = DateTime(
+      bounds.from.year,
+      bounds.from.month,
+      bounds.from.day,
+    );
+    final localEndExclusive = DateTime(
+      bounds.through.year,
+      bounds.through.month,
+      bounds.through.day + 1,
+    );
+    final endInclusive = localEndExclusive.subtract(
+      const Duration(microseconds: 1),
+    );
+    final results = await Future.wait<Object?>([
+      _readWeeklyPages<WorkoutSession>(
+        fetch: (before) => _asObject(
+          () => workouts?.history(
+            status: WorkoutSessionStatus.completed,
+            from: localStart,
+            through: endInclusive,
+            before: before,
+            limit: 100,
+          ),
+        ),
+        extract: (raw) =>
+            raw is WorkoutSuccess<List<WorkoutSession>> ? raw.value : null,
+        id: (row) => row.id,
+        compare: (a, b) => _compareTuple(a.startedAt, a.id, b.startedAt, b.id),
+      ),
+      _readWeeklyPages<CardioActivity>(
+        fetch: (before) => _asObject(
+          () => cardio?.list(
+            from: localStart,
+            through: localEndExclusive,
+            before: before,
+            limit: 100,
+          ),
+        ),
+        extract: (raw) =>
+            raw is CardioSuccess<List<CardioActivity>> ? raw.value : null,
+        id: (row) => row.id,
+        compare: (a, b) =>
+            _compareTuple(a.activityAt, a.id, b.activityAt, b.id),
+      ),
+      _readWeeklyPages<MealEntry>(
+        fetch: (before) => _asObject(
+          () => meals?.listHistory(
+            from: bounds.from,
+            through: bounds.through,
+            before: before,
+            limit: 100,
+          ),
+        ),
+        extract: (raw) =>
+            raw is MealRepositorySuccess<List<MealEntry>> ? raw.value : null,
+        id: (row) => row.id,
+        compare: (a, b) => _compareMeal(a, b),
+      ),
+      _readWeeklyPages<HydrationEntry>(
+        fetch: (before) => _asObject(
+          () => hydrationEntries?.listHistory(
+            from: bounds.from,
+            through: bounds.through,
+            beforeDate: before?.consumedDate,
+            beforeId: before?.id,
+            limit: 100,
+          ),
+        ),
+        extract: (raw) =>
+            raw is HydrationSuccess<List<HydrationEntry>> ? raw.value : null,
+        id: (row) => row.id,
+        compare: (a, b) =>
+            _compareTuple(a.consumedDate, a.id, b.consumedDate, b.id),
+      ),
+      _readWeeklyPages<DailyStepRecord>(
+        fetch: (before) => _asObject(
+          () => steps?.list(
+            from: bounds.from,
+            through: bounds.through,
+            beforeDate: before?.calendarDate,
+            limit: 100,
+          ),
+        ),
+        extract: (raw) =>
+            raw is DailyStepsSuccess<List<DailyStepRecord>> ? raw.value : null,
+        id: (row) => row.id,
+        compare: (a, b) => a.calendarDate.compareTo(b.calendarDate),
+      ),
+      _readWeeklyPages<WeightRecord>(
+        fetch: (before) => _asObject(
+          () => weight?.records.listHistory(
+            from: bounds.from,
+            through: bounds.through,
+            beforeDate: before?.measuredOn,
+            beforeId: before?.id,
+            limit: 100,
+          ),
+        ),
+        extract: (raw) =>
+            raw is WeightSuccess<List<WeightRecord>> ? raw.value : null,
+        id: (row) => row.id,
+        compare: (a, b) =>
+            _compareTuple(a.measuredOn, a.id, b.measuredOn, b.id),
+      ),
+      _asObject(_readHydrationGoal),
+      _asObject(_readStepsGoal),
+    ]);
+    if (request != _weeklyGeneration || owner != currentUserId()) {
+      return const HomeDashboardWeeklySuperseded();
+    }
+    final sessions = results[0] as _WeeklyRows<WorkoutSession>;
+    final cardioResult = results[1] as _WeeklyRows<CardioActivity>;
+    final mealResult = results[2] as _WeeklyRows<MealEntry>;
+    final hydrationResult = results[3] as _WeeklyRows<HydrationEntry>;
+    final stepResult = results[4] as _WeeklyRows<DailyStepRecord>;
+    final weightResult = results[5] as _WeeklyRows<WeightRecord>;
+    final hydrationGoalResult = results[6] as HydrationResult<HydrationGoal?>?;
+    final stepGoalResult = results[7] as DailyStepsResult<StepGoal?>?;
+    final validSessions =
+        sessions.available &&
+        sessions.rows.every((r) {
+          final local = r.startedAt.toLocal();
+          return r.ownerId == owner &&
+              r.status == WorkoutSessionStatus.completed &&
+              !local.isBefore(localStart) &&
+              local.isBefore(localEndExclusive);
+        });
+    final validCardio =
+        cardioResult.available &&
+        cardioResult.rows.every(
+          (r) =>
+              r.ownerUserId == owner &&
+              !r.activityAt.isBefore(localStart.toUtc()) &&
+              r.activityAt.isBefore(localEndExclusive.toUtc()),
+        );
+    final validMeals =
+        mealResult.available &&
+        mealResult.rows.every(
+          (r) =>
+              r.ownerUserId == owner &&
+              !r.calendarDate.isBefore(bounds.from) &&
+              !r.calendarDate.isAfter(bounds.through),
+        );
+    final validHydration =
+        hydrationResult.available &&
+        hydrationResult.rows.every(
+          (r) =>
+              r.userId == owner &&
+              !r.consumedDate.isBefore(bounds.from) &&
+              !r.consumedDate.isAfter(bounds.through),
+        );
+    final validSteps =
+        stepResult.available &&
+        stepResult.rows.every(
+          (r) =>
+              r.ownerUserId == owner &&
+              !r.calendarDate.isBefore(bounds.from) &&
+              !r.calendarDate.isAfter(bounds.through),
+        ) &&
+        stepResult.rows.map((row) => row.calendarDate).toSet().length ==
+            stepResult.rows.length;
+    final validWeights =
+        weightResult.available &&
+        weightResult.rows.every(
+          (r) =>
+              r.ownerUserId == owner &&
+              !r.measuredOn.isBefore(bounds.from) &&
+              !r.measuredOn.isAfter(bounds.through),
+        );
+    final validHydrationGoal =
+        hydrationGoals != null &&
+        hydrationGoalResult is HydrationSuccess<HydrationGoal?> &&
+        (hydrationGoalResult.value == null ||
+            hydrationGoalResult.value!.userId == owner);
+    final validStepGoal =
+        steps != null &&
+        stepGoalResult is DailyStepsSuccess<StepGoal?> &&
+        (stepGoalResult.value == null || stepGoalResult.value!.userId == owner);
+    final days = <HomeDashboardWeeklyDay>[];
+    for (
+      var day = bounds.from;
+      !day.isAfter(bounds.through);
+      day = day.add(const Duration(days: 1))
+    ) {
+      final sessionsForDay = validSessions
+          ? sessions.rows
+                .where(
+                  (r) =>
+                      r.startedAt.toLocal().year == day.year &&
+                      r.startedAt.toLocal().month == day.month &&
+                      r.startedAt.toLocal().day == day.day,
+                )
+                .toList()
+          : null;
+      final cardioForDay = validCardio
+          ? cardioResult.rows.where((r) {
+              final local = r.activityAt.toLocal();
+              return local.year == day.year &&
+                  local.month == day.month &&
+                  local.day == day.day;
+            }).toList()
+          : null;
+      final mealsForDay = validMeals
+          ? mealResult.rows.where((r) => r.calendarDate == day).toList()
+          : null;
+      final waterForDay = validHydration
+          ? hydrationResult.rows.where((r) => r.consumedDate == day).toList()
+          : null;
+      final stepForDay = validSteps
+          ? stepResult.rows.where((r) => r.calendarDate == day).toList()
+          : null;
+      final weightForDay = validWeights
+          ? weightResult.rows.where((r) => r.measuredOn == day).toList()
+          : null;
+      final distinctSessions = sessionsForDay?.map((r) => r.id).toSet().length;
+      final distinctCardio = cardioForDay?.map((r) => r.id).toSet().length;
+      final distinctMeals = mealsForDay?.toSet().length;
+      final nutrition = mealsForDay == null
+          ? null
+          : DailyNutritionSummary.calculate(day, mealsForDay);
+      final distinctWater = waterForDay?.map((r) => r.id).toSet().toList();
+      final water = waterForDay == null
+          ? null
+          : hydrationResult.rows
+                .where(
+                  (r) => r.consumedDate == day && distinctWater!.contains(r.id),
+                )
+                .fold<int>(0, (sum, r) => sum + r.amountMl);
+      final records = stepForDay;
+      final weightRecords = weightForDay == null
+          ? null
+          : ([...weightForDay]
+              ..sort((a, b) => a.createdAt.compareTo(b.createdAt)));
+      days.add(
+        HomeDashboardWeeklyDay(
+          date: day,
+          completedStrengthWorkouts: distinctSessions,
+          cardioActivities: distinctCardio,
+          workoutDurationSeconds: sessionsForDay == null || cardioForDay == null
+              ? null
+              : sessionsForDay.fold<int>(
+                      0,
+                      (sum, r) =>
+                          sum +
+                          r.completedAt!.difference(r.startedAt).inSeconds,
+                    ) +
+                    cardioForDay.fold<int>(
+                      0,
+                      (sum, r) => sum + r.durationSeconds,
+                    ),
+          consumedCaloriesKcal: nutrition?.entryCount == 0
+              ? null
+              : nutrition?.caloriesKcal,
+          proteinG: nutrition?.entryCount == 0 ? null : nutrition?.proteinG,
+          carbohydratesG: nutrition?.entryCount == 0
+              ? null
+              : nutrition?.carbohydratesG,
+          fatG: nutrition?.entryCount == 0 ? null : nutrition?.fatG,
+          nutritionEntries: mealsForDay == null ? null : distinctMeals,
+          hydrationMl: water == 0 ? null : water,
+          steps: records == null || records.isEmpty
+              ? null
+              : records.fold<int>(0, (sum, r) => sum + r.stepCount),
+          weightMeasurements: weightRecords?.length,
+          firstWeightKg: weightRecords == null || weightRecords.isEmpty
+              ? null
+              : weightRecords.first.weightKg,
+          latestWeightKg: weightRecords == null || weightRecords.isEmpty
+              ? null
+              : weightRecords.last.weightKg,
+          minimumWeightKg: weightRecords == null || weightRecords.isEmpty
+              ? null
+              : weightRecords
+                    .map((r) => r.weightKg)
+                    .reduce((a, b) => a < b ? a : b),
+          maximumWeightKg: weightRecords == null || weightRecords.isEmpty
+              ? null
+              : weightRecords
+                    .map((r) => r.weightKg)
+                    .reduce((a, b) => a > b ? a : b),
+        ),
+      );
+    }
+    final hasFailure =
+        !validSessions ||
+        !validCardio ||
+        !validMeals ||
+        !validHydration ||
+        !validSteps ||
+        !validWeights ||
+        !validHydrationGoal ||
+        !validStepGoal ||
+        sessions.partial ||
+        cardioResult.partial ||
+        mealResult.partial ||
+        hydrationResult.partial ||
+        stepResult.partial ||
+        weightResult.partial;
+    if (request != _weeklyGeneration || owner != currentUserId()) {
+      return const HomeDashboardWeeklySuperseded();
+    }
+    return HomeDashboardWeeklyLoaded(
+      HomeDashboardWeeklySummary(
+        from: bounds.from,
+        through: bounds.through,
+        days: days,
+        partial: hasFailure,
+        hydrationGoalMl: validHydrationGoal
+            ? hydrationGoalResult.value?.targetMl
+            : null,
+        stepsGoal: validStepGoal ? stepGoalResult.value?.dailyTarget : null,
+        hydrationGoalAvailable: validHydrationGoal,
+        stepsGoalAvailable: validStepGoal,
+        workoutsAvailable: validSessions,
+        cardioAvailable: validCardio,
+        nutritionAvailable: validMeals,
+        hydrationAvailable: validHydration,
+        stepsAvailable: validSteps,
+        weightAvailable: validWeights,
+        workoutsPartial: sessions.partial,
+        cardioPartial: cardioResult.partial,
+        nutritionPartial: mealResult.partial,
+        hydrationPartial: hydrationResult.partial,
+        stepsPartial: stepResult.partial,
+        weightPartial: weightResult.partial,
       ),
     );
   }
@@ -357,8 +778,7 @@ final class HomeDashboardRepository {
     try {
       final results = await Future.wait<Object?>([
         entries.totalForDate(date),
-        hydrationGoals?.getCurrent() ??
-            Future.value(const HydrationSuccess<HydrationGoal?>(null)),
+        _readHydrationGoal(),
       ]);
       final total = results[0] as HydrationResult<int>;
       final goal = results[1] as HydrationResult<HydrationGoal?>;
@@ -408,7 +828,7 @@ final class HomeDashboardRepository {
     try {
       final results = await Future.wait<Object?>([
         repository.getForDate(date),
-        repository.getGoal(),
+        _readStepsGoal(),
       ]);
       final record = results[0] as DailyStepsResult<DailyStepRecord?>;
       final goal = results[1] as DailyStepsResult<StepGoal?>;
@@ -670,3 +1090,116 @@ HomeDashboardUnavailableReason _profileReason(
   ProfileFailureKind.unavailable => HomeDashboardUnavailableReason.unavailable,
   ProfileFailureKind.unexpected => HomeDashboardUnavailableReason.unexpected,
 };
+
+Future<Object?> _asObject<T>(Future<T>? Function() load) async {
+  try {
+    final future = load();
+    if (future == null) return null;
+    return await future;
+  } on Object {
+    return null;
+  }
+}
+
+final class _WeeklyRows<T> {
+  const _WeeklyRows(
+    this.rows, {
+    required this.available,
+    required this.partial,
+  });
+  final List<T> rows;
+  final bool available;
+  final bool partial;
+}
+
+Future<_WeeklyRows<T>> _readWeeklyPages<T>({
+  required Future<Object?> Function(T? cursor) fetch,
+  required List<T>? Function(Object? result) extract,
+  required String Function(T row) id,
+  required int Function(T left, T right) compare,
+}) async {
+  const pageSize = 100;
+  const maxPages = 5;
+  final rows = <T>[];
+  final seenIds = <String>{};
+  T? cursor;
+  var available = false;
+  for (var pageNumber = 0; pageNumber < maxPages; pageNumber++) {
+    Object? raw;
+    try {
+      raw = await fetch(cursor);
+    } on Object {
+      return _WeeklyRows(
+        List.unmodifiable(rows),
+        available: available,
+        partial: true,
+      );
+    }
+    final page = extract(raw);
+    if (page == null) {
+      return _WeeklyRows(
+        List.unmodifiable(rows),
+        available: available,
+        partial: true,
+      );
+    }
+    available = true;
+    for (var index = 1; index < page.length; index++) {
+      if (compare(page[index - 1], page[index]) < 0) {
+        return _WeeklyRows(
+          List.unmodifiable(rows),
+          available: false,
+          partial: true,
+        );
+      }
+    }
+    if (cursor != null && page.isNotEmpty && compare(cursor, page.first) <= 0) {
+      return _WeeklyRows(
+        List.unmodifiable(rows),
+        available: false,
+        partial: true,
+      );
+    }
+    for (final row in page) {
+      if (seenIds.add(id(row))) rows.add(row);
+    }
+    if (page.length < pageSize) {
+      return _WeeklyRows(
+        List.unmodifiable(rows),
+        available: true,
+        partial: false,
+      );
+    }
+    final next = page.last;
+    if (cursor != null && compare(cursor, next) <= 0) {
+      return _WeeklyRows(
+        List.unmodifiable(rows),
+        available: true,
+        partial: true,
+      );
+    }
+    cursor = next;
+  }
+  return _WeeklyRows(
+    List.unmodifiable(rows),
+    available: available,
+    partial: true,
+  );
+}
+
+int _compareTuple(
+  DateTime leftDate,
+  String leftId,
+  DateTime rightDate,
+  String rightId,
+) {
+  final byDate = leftDate.compareTo(rightDate);
+  return byDate == 0 ? leftId.compareTo(rightId) : byDate;
+}
+
+int _compareMeal(MealEntry left, MealEntry right) {
+  final byDate = left.calendarDate.compareTo(right.calendarDate);
+  if (byDate != 0) return byDate;
+  final byCreated = left.createdAt.compareTo(right.createdAt);
+  return byCreated == 0 ? left.id.compareTo(right.id) : byCreated;
+}

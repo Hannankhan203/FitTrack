@@ -1,0 +1,366 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../domain/home_dashboard.dart';
+
+/// Compact week-to-date view. A null day is rendered as a gap; saved zero is
+/// rendered as a baseline mark, so missing data is never drawn as zero.
+class HomeDashboardWeeklySection extends StatelessWidget {
+  const HomeDashboardWeeklySection({
+    required this.summary,
+    required this.loading,
+    required this.onRetry,
+    super.key,
+  });
+
+  final HomeDashboardWeeklySummary? summary;
+  final bool loading;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = summary;
+    final theme = Theme.of(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Weekly activity', style: theme.textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.xs),
+          if (data == null && loading)
+            const LinearProgressIndicator(
+              semanticsLabel: 'Loading weekly activity',
+            )
+          else if (data == null)
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Weekly activity is unavailable right now.'),
+                ),
+                TextButton(onPressed: onRetry, child: const Text('Retry')),
+              ],
+            )
+          else ...[
+            Text(
+              '${_date(data.from)} – ${_date(data.through)} · Week to date · ongoing',
+            ),
+            if (data.partial)
+              const Padding(
+                padding: EdgeInsets.only(top: AppSpacing.xs),
+                child: Text(
+                  'Some sources are unavailable or reached their query limit.',
+                ),
+              ),
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                _Metric(
+                  label: 'Strength',
+                  value: _count(data.completedStrengthWorkouts, 'workouts'),
+                ),
+                _Metric(
+                  label: 'Cardio',
+                  value: _count(data.cardioActivities, 'sessions'),
+                ),
+                _Metric(
+                  label: 'Active days',
+                  value: data.activeDays?.toString() ?? 'Unavailable',
+                ),
+                _Metric(
+                  label: 'Consistency',
+                  value: data.activeDays == null
+                      ? 'Unavailable'
+                      : '${data.activeDays}/${data.days.length} active days',
+                ),
+                _Metric(
+                  label: 'Duration',
+                  value: data.workoutDurationSeconds == null
+                      ? 'Unavailable'
+                      : _duration(data.workoutDurationSeconds!),
+                ),
+                _Metric(
+                  label: data.nutritionPartial
+                      ? 'Calories subtotal'
+                      : 'Calories total',
+                  value: !data.nutritionAvailable
+                      ? 'Unavailable'
+                      : data.consumedCaloriesKcal == null
+                      ? 'Not recorded'
+                      : '${data.consumedCaloriesKcal!.round()} kcal · avg ${data.averageCaloriesOnAvailableDays!.round()}',
+                ),
+                _Metric(
+                  label: 'Nutrition days',
+                  value: '${data.nutritionRecordedDays} recorded',
+                ),
+                _Metric(
+                  label: data.nutritionPartial
+                      ? 'Protein subtotal'
+                      : 'Protein total',
+                  value: _grams(data.proteinG),
+                ),
+                _Metric(
+                  label: data.nutritionPartial
+                      ? 'Carbs subtotal'
+                      : 'Carbs total',
+                  value: _grams(data.carbohydratesG),
+                ),
+                _Metric(
+                  label: data.nutritionPartial ? 'Fat subtotal' : 'Fat total',
+                  value: _grams(data.fatG),
+                ),
+                _Metric(
+                  label: data.hydrationPartial
+                      ? 'Water subtotal'
+                      : 'Water total',
+                  value: data.hydrationMl == null
+                      ? (data.hydrationAvailable
+                            ? 'Not recorded'
+                            : 'Unavailable')
+                      : '${data.hydrationMl} ml · avg ${data.averageHydrationOnRecordedDays!.round()} ml',
+                ),
+                _Metric(
+                  label: 'Water days',
+                  value:
+                      '${data.hydrationRecordedDays} recorded${!data.hydrationGoalAvailable
+                          ? ' · goal unavailable'
+                          : data.hydrationGoalMl == null
+                          ? ' · no goal set'
+                          : ' · ${data.hydrationGoalAchievedDays}/${data.hydrationGoalEvaluableDays} reached'}',
+                ),
+                _Metric(
+                  label: 'Steps total',
+                  value: data.steps == null
+                      ? (data.stepsAvailable ? 'Not recorded' : 'Unavailable')
+                      : '${data.steps} · avg ${data.averageStepsOnRecordedDays!.round()}',
+                ),
+                _Metric(
+                  label: 'Step days',
+                  value:
+                      '${data.stepsRecordedDays} recorded${!data.stepsGoalAvailable
+                          ? ' · goal unavailable'
+                          : data.stepsGoal == null
+                          ? ' · no goal set'
+                          : ' · ${data.stepsGoalAchievedDays}/${data.stepsGoalEvaluableDays} reached'}',
+                ),
+                _Metric(
+                  label: 'Best step day',
+                  value: data.bestSteps == null
+                      ? 'Not recorded'
+                      : '${data.bestSteps} steps · ${_date(data.bestStepsDay!)}',
+                ),
+                _Metric(
+                  label: 'Weight',
+                  value: data.weightMeasurements == null
+                      ? (data.weightAvailable ? 'Not recorded' : 'Unavailable')
+                      : '${data.weightMeasurements} measurements',
+                ),
+                _Metric(
+                  label: 'Weight change',
+                  value: data.netWeightChangeKg == null
+                      ? 'Not enough records'
+                      : '${data.netWeightChangeKg! >= 0 ? '+' : ''}${data.netWeightChangeKg!.toStringAsFixed(1)} kg',
+                ),
+                _Metric(
+                  label: 'Weight range',
+                  value: data.minimumWeightKg == null
+                      ? 'Not recorded'
+                      : '${data.minimumWeightKg!.toStringAsFixed(1)}–${data.maximumWeightKg!.toStringAsFixed(1)} kg',
+                ),
+                _Metric(
+                  label: 'Weight first → latest',
+                  value: data.firstWeightKg == null
+                      ? 'Not recorded'
+                      : '${data.firstWeightKg!.toStringAsFixed(1)} → ${data.latestWeightKg!.toStringAsFixed(1)} kg',
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _WeekBars(
+              title: 'Steps by day',
+              startDate: data.from,
+              missingLabel: data.stepsAvailable
+                  ? (data.stepsPartial ? 'not fully loaded' : 'not recorded')
+                  : 'unavailable',
+              values: data.days.map((day) => day.steps).toList(),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _WeekBars(
+              title: 'Water by day (ml)',
+              startDate: data.from,
+              missingLabel: data.hydrationAvailable
+                  ? (data.hydrationPartial
+                        ? 'not fully loaded'
+                        : 'not recorded')
+                  : 'unavailable',
+              values: data.days.map((day) => day.hydrationMl).toList(),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _WeekBars(
+              title: 'Calories by day',
+              startDate: data.from,
+              missingLabel: data.nutritionAvailable
+                  ? (data.nutritionPartial
+                        ? 'not fully loaded'
+                        : 'no meals recorded')
+                  : 'unavailable',
+              values: data.days
+                  .map((day) => day.consumedCaloriesKcal?.round())
+                  .toList(),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _WeekBars(
+              title: 'Workouts by day',
+              startDate: data.from,
+              missingLabel: data.workoutsAvailable && data.cardioAvailable
+                  ? (data.workoutsPartial || data.cardioPartial
+                        ? 'not fully loaded'
+                        : 'no workouts recorded')
+                  : 'unavailable',
+              values: List.generate(data.days.length, (index) {
+                final d = data.days[index];
+                return d.completedStrengthWorkouts == null ||
+                        d.cardioActivities == null
+                    ? null
+                    : d.completedStrengthWorkouts! + d.cardioActivities!;
+              }),
+            ),
+            if (data.weightMeasurements != null &&
+                data.weightMeasurements! > 0) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Recorded weight measurements (kg)',
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              _WeekBars(
+                title: 'Recorded values only · no interpolation',
+                startDate: data.from,
+                missingLabel: data.weightAvailable
+                    ? (data.weightPartial ? 'not fully loaded' : 'not measured')
+                    : 'unavailable',
+                values: data.days.map((day) => day.latestWeightKg).toList(),
+              ),
+              Text(
+                'Measurements are user-recorded values, not continuous monitoring.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (loading)
+              const Padding(
+                padding: EdgeInsets.only(top: AppSpacing.sm),
+                child: LinearProgressIndicator(
+                  semanticsLabel: 'Refreshing weekly activity',
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Metric extends StatelessWidget {
+  const _Metric({required this.label, required this.value});
+  final String label;
+  final String value;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '$label: $value',
+    child: SizedBox(
+      width: 145,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelMedium),
+          Text(value, style: Theme.of(context).textTheme.bodyMedium),
+        ],
+      ),
+    ),
+  );
+}
+
+class _WeekBars extends StatelessWidget {
+  const _WeekBars({
+    required this.title,
+    required this.values,
+    required this.missingLabel,
+    required this.startDate,
+  });
+  final String title;
+  final List<num?> values;
+  final String missingLabel;
+  final DateTime startDate;
+  @override
+  Widget build(BuildContext context) {
+    final maxValue = values.whereType<num>().fold<num>(
+      0,
+      (max, value) => value > max ? value : max,
+    );
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      container: true,
+      label:
+          '$title: ${values.asMap().entries.map((entry) => '${_date(startDate.add(Duration(days: entry.key)))} ${entry.value ?? missingLabel}').join(', ')}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: AppSpacing.xs),
+          SizedBox(
+            height: 76,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < values.length; i++)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: values[i] == null
+                                  ? const Text('—')
+                                  : Container(
+                                      height: maxValue == 0
+                                          ? 2
+                                          : (values[i]! / maxValue * 52)
+                                                .clamp(2, 52)
+                                                .toDouble(),
+                                      decoration: BoxDecoration(
+                                        color: colors.primary,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                    ),
+                            ),
+                          ),
+                          Text(
+                            _weekday(i),
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _date(DateTime value) => '${value.month}/${value.day}/${value.year}';
+String _weekday(int index) => const ['M', 'T', 'W', 'T', 'F', 'S', 'S'][index];
+String _count(int? value, String unit) =>
+    value == null ? 'Unavailable' : '$value $unit';
+String _grams(double? value) =>
+    value == null ? 'Not recorded' : '${value.round()} g';
+String _duration(int seconds) =>
+    '${seconds ~/ 3600}h ${(seconds % 3600) ~/ 60}m';

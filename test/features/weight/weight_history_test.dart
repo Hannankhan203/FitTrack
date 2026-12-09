@@ -16,8 +16,12 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../fakes/fake_profile_repositories.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
-final _clock = DateTime.now().toUtc();
-final _today = DateTime.utc(_clock.year, _clock.month, _clock.day);
+final _localClock = DateTime.now();
+final _today = DateTime.utc(
+  _localClock.year,
+  _localClock.month,
+  _localClock.day,
+);
 final _audit = DateTime.utc(2026, 1, 1);
 
 WeightRecord _record(int index, double kg, {DateTime? date}) => WeightRecord(

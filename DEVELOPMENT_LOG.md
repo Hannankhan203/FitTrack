@@ -1,5 +1,12 @@
 # Development log
 
+## Phase 11 Prompt 04 — Weekly activity overview and analytics
+
+- **Date:** 2026-12-10
+- **Changes:** Added bounded current-week aggregation over existing workout, cardio, meal, hydration, step, and weight repositories. Added paginated history reads with ID deduplication, cursor/order validation, five-page safety caps, typed source availability, recorded-day totals/averages, and explicit-goal evaluability. Integrated a responsive, theme-aware weekly Home section with actual-value charts and accessible missing/unavailable semantics. Daily goals and five-tab navigation remain intact.
+- **Verification:** Focused Home and feature analytics set passed **99 tests**; focused Progress regressions passed **8 tests**; full serial suite passed **535 tests with 1 compile-time Supabase configuration test skipped**. `flutter analyze` reported no issues; formatter checked **240 files with 0 changes**; `git diff --check` passed. `flutter pub get` completed with no dependency or lockfile diff. Details: `docs/reports/phase-11-prompt-04.md`.
+- **Restrictions:** No live Supabase access or migration execution occurred. Prompt 05 was not started.
+
 ## Phase 11 Prompt 03 — Daily goals and progress indicators
 
 - **Date:** 2026-12-09

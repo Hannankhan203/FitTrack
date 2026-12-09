@@ -317,21 +317,41 @@ final class HomeDashboardWeeklyDay {
     required DateTime date,
     this.completedStrengthWorkouts,
     this.cardioActivities,
+    this.workoutDurationSeconds,
     this.consumedCaloriesKcal,
+    this.proteinG,
+    this.carbohydratesG,
+    this.fatG,
+    this.nutritionEntries,
     this.hydrationMl,
     this.steps,
     this.weightMeasurements,
+    this.firstWeightKg,
     this.latestWeightKg,
+    this.minimumWeightKg,
+    this.maximumWeightKg,
   }) : date = stepsCalendarDate(date) {
     if ((completedStrengthWorkouts != null && completedStrengthWorkouts! < 0) ||
         (cardioActivities != null && cardioActivities! < 0) ||
+        (workoutDurationSeconds != null && workoutDurationSeconds! < 0) ||
         (consumedCaloriesKcal != null &&
             (!consumedCaloriesKcal!.isFinite || consumedCaloriesKcal! < 0)) ||
+        [
+          proteinG,
+          carbohydratesG,
+          fatG,
+        ].any((value) => value != null && (!value.isFinite || value < 0)) ||
         (hydrationMl != null && hydrationMl! < 0) ||
         (steps != null && steps! < 0) ||
         (weightMeasurements != null && weightMeasurements! < 0) ||
+        (nutritionEntries != null && nutritionEntries! < 0) ||
         (latestWeightKg != null &&
-            (!latestWeightKg!.isFinite || latestWeightKg! <= 0))) {
+            (!latestWeightKg!.isFinite || latestWeightKg! <= 0)) ||
+        [
+          firstWeightKg,
+          minimumWeightKg,
+          maximumWeightKg,
+        ].any((value) => value != null && (!value.isFinite || value <= 0))) {
       throw ArgumentError('Weekly dashboard values must be non-negative.');
     }
   }
@@ -339,11 +359,19 @@ final class HomeDashboardWeeklyDay {
   final DateTime date;
   final int? completedStrengthWorkouts;
   final int? cardioActivities;
+  final int? workoutDurationSeconds;
   final double? consumedCaloriesKcal;
+  final double? proteinG;
+  final double? carbohydratesG;
+  final double? fatG;
+  final int? nutritionEntries;
   final int? hydrationMl;
   final int? steps;
   final int? weightMeasurements;
+  final double? firstWeightKg;
   final double? latestWeightKg;
+  final double? minimumWeightKg;
+  final double? maximumWeightKg;
 }
 
 @immutable
@@ -352,6 +380,23 @@ final class HomeDashboardWeeklySummary {
     required DateTime from,
     required DateTime through,
     required List<HomeDashboardWeeklyDay> days,
+    this.partial = false,
+    this.hydrationGoalMl,
+    this.stepsGoal,
+    this.hydrationGoalAvailable = true,
+    this.stepsGoalAvailable = true,
+    this.workoutsAvailable = true,
+    this.cardioAvailable = true,
+    this.nutritionAvailable = true,
+    this.hydrationAvailable = true,
+    this.stepsAvailable = true,
+    this.weightAvailable = true,
+    this.workoutsPartial = false,
+    this.cardioPartial = false,
+    this.nutritionPartial = false,
+    this.hydrationPartial = false,
+    this.stepsPartial = false,
+    this.weightPartial = false,
   }) : from = _date(from),
        through = _date(through),
        days = List.unmodifiable(days) {
@@ -359,6 +404,10 @@ final class HomeDashboardWeeklySummary {
       throw ArgumentError(
         'A dashboard week must contain an ordered day range.',
       );
+    }
+    if ((hydrationGoalMl != null && hydrationGoalMl! <= 0) ||
+        (stepsGoal != null && stepsGoal! <= 0)) {
+      throw ArgumentError('Weekly dashboard goals must be positive.');
     }
     for (var index = 0; index < this.days.length; index++) {
       if (this.days[index].date != this.from.add(Duration(days: index)) ||
@@ -374,13 +423,51 @@ final class HomeDashboardWeeklySummary {
   final DateTime from;
   final DateTime through;
   final List<HomeDashboardWeeklyDay> days;
+  final bool partial;
+  final int? hydrationGoalMl;
+  final int? stepsGoal;
+  final bool hydrationGoalAvailable;
+  final bool stepsGoalAvailable;
+  final bool workoutsAvailable;
+  final bool cardioAvailable;
+  final bool nutritionAvailable;
+  final bool hydrationAvailable;
+  final bool stepsAvailable;
+  final bool weightAvailable;
+  final bool workoutsPartial;
+  final bool cardioPartial;
+  final bool nutritionPartial;
+  final bool hydrationPartial;
+  final bool stepsPartial;
+  final bool weightPartial;
+
+  int? get activeDays => _sumKnown(
+    days.map(
+      (day) =>
+          day.completedStrengthWorkouts == null && day.cardioActivities == null
+          ? null
+          : ((day.completedStrengthWorkouts ?? 0) +
+                        (day.cardioActivities ?? 0) >
+                    0
+                ? 1
+                : 0),
+    ),
+  );
 
   int? get completedStrengthWorkouts =>
       _sumKnown(days.map((day) => day.completedStrengthWorkouts));
   int? get cardioActivities =>
       _sumKnown(days.map((day) => day.cardioActivities));
+  int? get workoutDurationSeconds =>
+      _sumKnown(days.map((day) => day.workoutDurationSeconds));
   int? get hydrationMl => _sumKnown(days.map((day) => day.hydrationMl));
   int? get steps => _sumKnown(days.map((day) => day.steps));
+  int? get bestSteps => days.map((day) => day.steps).whereType<int>().isEmpty
+      ? null
+      : days
+            .map((day) => day.steps)
+            .whereType<int>()
+            .reduce((a, b) => a > b ? a : b);
   double? get averageStepsOnRecordedDays => _averageKnown(
     days.where((day) => day.steps != null).map((day) => day.steps!.toDouble()),
   );
@@ -391,18 +478,86 @@ final class HomeDashboardWeeklySummary {
   );
   double? get averageCaloriesOnAvailableDays =>
       _averageKnown(days.map((day) => day.consumedCaloriesKcal));
+  double? get consumedCaloriesKcal =>
+      _sumKnownDouble(days.map((day) => day.consumedCaloriesKcal));
+  int get nutritionRecordedDays =>
+      days.where((day) => (day.nutritionEntries ?? 0) > 0).length;
+  int get hydrationRecordedDays =>
+      days.where((day) => day.hydrationMl != null).length;
+  int get stepsRecordedDays => days.where((day) => day.steps != null).length;
+  int get hydrationGoalAchievedDays => hydrationGoalMl == null
+      ? 0
+      : days
+            .where(
+              (day) =>
+                  day.hydrationMl != null &&
+                  HydrationGoalProgress.calculate(
+                    consumedMl: day.hydrationMl!,
+                    targetMl: hydrationGoalMl,
+                  ).isAchieved,
+            )
+            .length;
+  int get hydrationGoalEvaluableDays => hydrationGoalMl == null
+      ? 0
+      : days.where((day) => day.hydrationMl != null).length;
+  int get stepsGoalAchievedDays => stepsGoal == null
+      ? 0
+      : days
+            .where(
+              (day) =>
+                  day.steps != null &&
+                  StepGoalProgress.calculate(
+                    recordedSteps: day.steps,
+                    goal: stepsGoal,
+                  ).goalReached,
+            )
+            .length;
+  int get stepsGoalEvaluableDays =>
+      stepsGoal == null ? 0 : days.where((day) => day.steps != null).length;
+  DateTime? get bestStepsDay {
+    final known = days.where((day) => day.steps != null).toList();
+    if (known.isEmpty) return null;
+    return known.reduce((a, b) => a.steps! > b.steps! ? a : b).date;
+  }
+
+  double? get proteinG => _sumKnownDouble(days.map((day) => day.proteinG));
+  double? get carbohydratesG =>
+      _sumKnownDouble(days.map((day) => day.carbohydratesG));
+  double? get fatG => _sumKnownDouble(days.map((day) => day.fatG));
   int? get weightMeasurements =>
       _sumKnown(days.map((day) => day.weightMeasurements));
+  List<double> get recordedWeights => [
+    for (final day in days) ...[
+      if (day.minimumWeightKg != null) day.minimumWeightKg!,
+      if (day.maximumWeightKg != null &&
+          day.maximumWeightKg != day.minimumWeightKg)
+        day.maximumWeightKg!,
+    ],
+  ];
+  double? get firstWeightKg {
+    for (final day in days) {
+      if (day.firstWeightKg != null) return day.firstWeightKg;
+    }
+    return null;
+  }
 
-  bool get isPartial => days.any(
-    (day) =>
-        day.completedStrengthWorkouts == null ||
-        day.cardioActivities == null ||
-        day.consumedCaloriesKcal == null ||
-        day.hydrationMl == null ||
-        day.steps == null ||
-        day.weightMeasurements == null,
-  );
+  double? get latestWeightKg {
+    for (final day in days.reversed) {
+      if (day.latestWeightKg != null) return day.latestWeightKg;
+    }
+    return null;
+  }
+
+  double? get netWeightChangeKg =>
+      firstWeightKg == null ? null : latestWeightKg! - firstWeightKg!;
+  double? get minimumWeightKg => recordedWeights.isEmpty
+      ? null
+      : recordedWeights.reduce((a, b) => a < b ? a : b);
+  double? get maximumWeightKg => recordedWeights.isEmpty
+      ? null
+      : recordedWeights.reduce((a, b) => a > b ? a : b);
+
+  bool get isPartial => partial;
 }
 
 int? _sumKnown(Iterable<int?> values) {
@@ -414,6 +569,13 @@ double? _averageKnown(Iterable<double?> values) {
   final known = values.whereType<double>().toList();
   if (known.isEmpty) return null;
   return known.reduce((a, b) => a + b) / known.length;
+}
+
+double? _sumKnownDouble(Iterable<double?> values) {
+  final known = values.whereType<double>().toList();
+  return known.isEmpty
+      ? null
+      : known.fold<double>(0, (sum, value) => sum + value);
 }
 
 DateTime _date(DateTime value) => stepsCalendarDate(value);

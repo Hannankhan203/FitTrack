@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/home/domain/home_dashboard.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
+import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
@@ -109,6 +110,40 @@ void main() {
   });
 
   test(
+    'weekly aggregation keeps saved zero steps separate from a missing day',
+    () async {
+      final today = DateTime.now();
+      final date = DateTime.utc(today.year, today.month, today.day);
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _ownerA,
+        meals: _Meals(),
+        hydrationEntries: _HydrationTotal(0),
+        steps: _Steps(
+          record: null,
+          goal: null,
+          weeklyRecords: [_stepsAt(date, 0)],
+        ),
+      );
+      final result = await repository.loadWeekly(today);
+      expect(result, isA<HomeDashboardWeeklyLoaded>());
+      final summary = (result as HomeDashboardWeeklyLoaded).summary;
+      final stepRepository = repository.steps as _Steps;
+      final bounds = homeDashboardWeekBounds(today);
+      expect(stepRepository.requestedFrom, bounds.from);
+      expect(stepRepository.requestedThrough, bounds.through);
+      expect(stepRepository.requestedLimit, 100);
+      expect(summary.through, date);
+      expect(summary.days.last.steps, 0);
+      expect(summary.stepsRecordedDays, 1);
+      expect(summary.days.last.hydrationMl, isNull);
+      expect(
+        summary.isPartial,
+        isTrue,
+      ); // Other repositories are intentionally absent.
+    },
+  );
+
+  test(
     'signed-out aggregation performs no reads and reports unauthenticated',
     () async {
       final meals = _Meals();
@@ -147,6 +182,26 @@ void main() {
     repository.dispose();
     await changes.close();
   });
+
+  test('account change discards an in-flight weekly result', () async {
+    var owner = _ownerA;
+    final today = DateTime.now();
+    final date = DateTime.utc(today.year, today.month, today.day);
+    final gate = Completer<DailyStepsResult<List<DailyStepRecord>>>();
+    final changes = StreamController<String?>.broadcast();
+    final repository = HomeDashboardRepository(
+      currentUserId: () => owner,
+      authenticatedUserChanges: changes.stream,
+      steps: _Steps(record: null, goal: null, weeklyGate: gate),
+    );
+    final pending = repository.loadWeekly(today);
+    owner = _ownerB;
+    changes.add(owner);
+    gate.complete(DailyStepsSuccess([_stepsAt(date, 100, owner: _ownerA)]));
+    expect(await pending, isA<HomeDashboardWeeklySuperseded>());
+    repository.dispose();
+    await changes.close();
+  });
 }
 
 DailyStepRecord _zeroSteps({String owner = _ownerA}) => DailyStepRecord(
@@ -159,11 +214,31 @@ DailyStepRecord _zeroSteps({String owner = _ownerA}) => DailyStepRecord(
   updatedAt: DateTime.utc(2024, 2, 29),
 );
 
+DailyStepRecord _stepsAt(DateTime date, int count, {String owner = _ownerA}) =>
+    DailyStepRecord(
+      id: _recordId,
+      ownerUserId: owner,
+      calendarDate: date,
+      stepCount: count,
+      source: StepRecordingSource.manual,
+      createdAt: date,
+      updatedAt: date,
+    );
+
 class _Meals implements MealRepository {
   _Meals({this.failure = false, this.onDate});
   final bool failure;
   final void Function(DateTime)? onDate;
   int calls = 0;
+
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listHistory({
+    required DateTime from,
+    required DateTime through,
+    MealType? mealType,
+    MealEntry? before,
+    int limit = 30,
+  }) async => const MealRepositorySuccess(<MealEntry>[]);
 
   @override
   Future<MealRepositoryResult<List<MealEntry>>> listForDate(
@@ -198,6 +273,14 @@ class _HydrationTotal implements HydrationEntryRepository {
   _HydrationTotal(this.total);
   final int total;
   @override
+  Future<HydrationResult<List<HydrationEntry>>> listHistory({
+    DateTime? from,
+    DateTime? through,
+    DateTime? beforeDate,
+    String? beforeId,
+    int limit = 30,
+  }) async => const HydrationSuccess(<HydrationEntry>[]);
+  @override
   Future<HydrationResult<int>> totalForDate(DateTime date) async =>
       HydrationSuccess(total);
   @override
@@ -205,12 +288,54 @@ class _HydrationTotal implements HydrationEntryRepository {
 }
 
 class _Steps implements DailyStepsRepository {
-  _Steps({this.onDate, this.record, required this.goal, this.gate});
+  _Steps({
+    this.onDate,
+    this.record,
+    required this.goal,
+    this.gate,
+    this.weeklyRecords = const [],
+    this.weeklyGate,
+  });
   final void Function(DateTime)? onDate;
   final DailyStepRecord? record;
   final StepGoal? goal;
   final Completer<DailyStepsResult<DailyStepRecord?>>? gate;
+  final List<DailyStepRecord> weeklyRecords;
+  final Completer<DailyStepsResult<List<DailyStepRecord>>>? weeklyGate;
+  DateTime? requestedFrom;
+  DateTime? requestedThrough;
+  int? requestedLimit;
   DateTime? requestedDate;
+  @override
+  Future<DailyStepsResult<List<DailyStepRecord>>> list({
+    required DateTime from,
+    required DateTime through,
+    DateTime? beforeDate,
+    int limit = 30,
+  }) => _loadWeekly(from, through, limit);
+
+  Future<DailyStepsResult<List<DailyStepRecord>>> _loadWeekly(
+    DateTime from,
+    DateTime through,
+    int limit,
+  ) {
+    requestedFrom = from;
+    requestedThrough = through;
+    requestedLimit = limit;
+    return weeklyGate?.future ??
+        Future.value(
+          DailyStepsSuccess(
+            weeklyRecords
+                .where(
+                  (r) =>
+                      !r.calendarDate.isBefore(from) &&
+                      !r.calendarDate.isAfter(through),
+                )
+                .toList(),
+          ),
+        );
+  }
+
   @override
   Future<DailyStepsResult<DailyStepRecord?>> getForDate(DateTime date) {
     requestedDate = date;

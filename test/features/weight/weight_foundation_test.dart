@@ -12,8 +12,16 @@ const ownerId = '123e4567-e89b-42d3-a456-426614174099';
 const secondOwnerId = '123e4567-e89b-42d3-a456-426614174098';
 const firstRecordId = '123e4567-e89b-42d3-a456-426614174001';
 const secondRecordId = '123e4567-e89b-42d3-a456-426614174002';
-final now = DateTime.utc(2026, 12, 9, 12);
-final measuredToday = DateTime(2026, 12, 9, 8);
+final _localToday = DateTime.now();
+DateTime _date(int offset) =>
+    DateTime(_localToday.year, _localToday.month, _localToday.day + offset);
+String _dateText(int offset) {
+  final value = _date(offset);
+  return '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+}
+
+final now = DateTime.now().toUtc();
+final measuredToday = _date(0);
 
 WeightRecord _record({
   String id = firstRecordId,
@@ -24,7 +32,7 @@ WeightRecord _record({
   id: id,
   ownerUserId: owner,
   weightKg: kg,
-  measuredOn: day ?? DateTime(2026, 12, 8),
+  measuredOn: day ?? _date(-2),
   createdAt: now.subtract(const Duration(days: 1)),
   updatedAt: now.subtract(const Duration(days: 1)),
 );
@@ -41,10 +49,12 @@ void main() {
     test(
       'record and draft round-trip fractional kilograms and date-only values',
       () {
-        final value = _record(day: DateTime(2026, 12, 8, 23, 45));
+        final value = _record(
+          day: _date(-2).add(const Duration(hours: 23, minutes: 45)),
+        );
         final json = value.toJson();
         expect(json['weight_kg'], 72.35);
-        expect(json['measured_on'], '2026-12-08');
+        expect(json['measured_on'], _dateText(-2));
         expect(WeightRecord.fromJson({...json, 'weight_kg': '72.35'}), value);
         expect(value.measuredOn.isUtc, isTrue);
 
@@ -52,7 +62,7 @@ void main() {
         expect(draft.measuredOn, value.measuredOn);
         expect(draft.toDatabaseJson(), {
           'weight_kg': 73.1,
-          'measured_on': '2026-12-08',
+          'measured_on': _dateText(-2),
         });
         expect(draft.toDatabaseJson().containsKey('owner_user_id'), isFalse);
       },
@@ -87,21 +97,15 @@ void main() {
           throwsA(isA<WeightValidationException>()),
         );
         expect(
-          () => _record(day: DateTime(2026, 12, 10)),
+          () => _record(day: _date(1)),
           throwsA(isA<WeightValidationException>()),
         );
         expect(
-          () => WeightRecordDraft(
-            weightKg: 70,
-            measuredOn: DateTime(2026, 12, 10),
-          ),
+          () => WeightRecordDraft(weightKg: 70, measuredOn: _date(1)),
           throwsA(isA<WeightValidationException>()),
         );
         expect(
-          () => WeightGoalDraft(
-            targetWeightKg: 70,
-            goalCreatedOn: DateTime(2026, 12, 10),
-          ),
+          () => WeightGoalDraft(targetWeightKg: 70, goalCreatedOn: _date(1)),
           throwsA(isA<WeightValidationException>()),
         );
         expect(
@@ -117,11 +121,11 @@ void main() {
     test('goal serialization preserves explicit target and goal date', () {
       final draft = WeightGoalDraft(
         targetWeightKg: 64.25,
-        goalCreatedOn: DateTime(2026, 12, 8),
+        goalCreatedOn: _date(-2),
       );
       expect(draft.toDatabaseJson(), {
         'target_weight_kg': 64.25,
-        'goal_created_on': '2026-12-08',
+        'goal_created_on': _dateText(-2),
       });
       final goal = WeightGoal(
         id: firstRecordId,
@@ -183,7 +187,7 @@ void main() {
       'create derives owner; get, latest and paginated history are stable',
       () async {
         final created = await records.create(
-          WeightRecordDraft(weightKg: 71.25, measuredOn: DateTime(2026, 12, 8)),
+          WeightRecordDraft(weightKg: 71.25, measuredOn: _date(-2)),
         );
         expect(created, isA<WeightSuccess<WeightRecord>>());
         expect(gateway.rows.single['owner_user_id'], ownerId);
@@ -191,11 +195,11 @@ void main() {
         expect(gateway.rows.single['created_at'], now.toIso8601String());
 
         gateway.rows
-          ..add(_row(id: secondRecordId, day: '2026-12-07', kg: 69.5))
+          ..add(_row(id: secondRecordId, day: _dateText(-3), kg: 69.5))
           ..add(
             _row(
               id: '123e4567-e89b-42d3-a456-426614174003',
-              day: '2026-12-06',
+              day: _dateText(-4),
               kg: 69,
             ),
           );
@@ -231,9 +235,9 @@ void main() {
     test(
       'unique measurement date conflicts and invalid cursor is rejected',
       () async {
-        gateway.rows.add(_row(day: '2026-12-08'));
+        gateway.rows.add(_row(day: _dateText(-2)));
         final duplicate = await records.create(
-          WeightRecordDraft(weightKg: 71, measuredOn: DateTime(2026, 12, 8)),
+          WeightRecordDraft(weightKg: 71, measuredOn: _date(-2)),
         );
         expect(
           duplicate,
@@ -244,10 +248,7 @@ void main() {
           ),
         );
         expect(
-          await records.listHistory(
-            beforeDate: DateTime(2026, 12, 8),
-            limit: 101,
-          ),
+          await records.listHistory(beforeDate: _date(-2), limit: 101),
           isA<WeightFailure<List<WeightRecord>>>().having(
             (failure) => failure.kind,
             'kind',
@@ -278,7 +279,7 @@ void main() {
         gateway.returnForeignOwnerRows = false;
         final stale = await records.update(
           firstRecordId,
-          WeightRecordDraft(weightKg: 72, measuredOn: DateTime(2026, 12, 8)),
+          WeightRecordDraft(weightKg: 72, measuredOn: _date(-2)),
           expectedUpdatedAt: now.subtract(const Duration(days: 2)),
         );
         expect(
@@ -332,7 +333,7 @@ void main() {
         );
         final draft = WeightGoalDraft(
           targetWeightKg: 68.5,
-          goalCreatedOn: DateTime(2026, 12, 8),
+          goalCreatedOn: _date(-2),
         );
         final created = await goals.create(draft);
         expect(created, isA<WeightSuccess<WeightGoal>>());
@@ -342,10 +343,7 @@ void main() {
         gateway.clock = now.add(const Duration(minutes: 1));
         final updated = await goals.update(
           goal.id,
-          WeightGoalDraft(
-            targetWeightKg: 69.25,
-            goalCreatedOn: DateTime(2026, 12, 9),
-          ),
+          WeightGoalDraft(targetWeightKg: 69.25, goalCreatedOn: _date(-1)),
           expectedUpdatedAt: goal.updatedAt,
         );
         expect(
@@ -381,13 +379,13 @@ void main() {
 Map<String, dynamic> _row({
   String id = firstRecordId,
   String owner = ownerId,
-  String day = '2026-12-08',
+  String day = '',
   double kg = 72.35,
 }) => {
   'id': id,
   'owner_user_id': owner,
   'weight_kg': kg,
-  'measured_on': day,
+  'measured_on': day.isEmpty ? _dateText(-2) : day,
   'created_at': now.subtract(const Duration(days: 1)).toIso8601String(),
   'updated_at': now.subtract(const Duration(days: 1)).toIso8601String(),
 };

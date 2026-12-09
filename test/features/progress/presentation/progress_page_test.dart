@@ -93,6 +93,11 @@ void main() {
     (tester) async {
       final hydration = FakeHydrationRepository();
       final now = DateTime.now();
+      final todayKey = DateTime.utc(
+        now.year,
+        now.month,
+        now.day,
+      ).toIso8601String();
       hydration.goal = HydrationGoal(
         userId: hydrationUiOwner,
         targetMl: 500,
@@ -126,9 +131,7 @@ void main() {
       expect(find.textContaining('Total 650 ml'), findsOneWidget);
       expect(find.textContaining('1 goal-achieved days'), findsOneWidget);
       expect(
-        find.byKey(
-          const Key('progress_hydration_day_2026-12-09T00:00:00.000Z'),
-        ),
+        find.byKey(Key('progress_hydration_day_$todayKey')),
         findsOneWidget,
       );
     },

@@ -9,12 +9,16 @@ import '../../nutrition/domain/nutrition_goals.dart';
 import '../../steps/domain/step_goal.dart';
 import '../../steps/domain/step_goal_progress.dart';
 import '../domain/home_dashboard.dart';
+import 'home_dashboard_weekly_section.dart';
 
 /// Daily snapshot presentation. Values and availability come only from the
 /// aggregate summary; this widget does not load or calculate feature data.
 class HomeDashboardContent extends StatelessWidget {
   const HomeDashboardContent({
     required this.summary,
+    this.weeklySummary,
+    this.weeklyLoading = false,
+    this.onRetryWeekly,
     required this.onOpenWorkouts,
     required this.onOpenNutrition,
     required this.onOpenHydration,
@@ -25,6 +29,9 @@ class HomeDashboardContent extends StatelessWidget {
   });
 
   final HomeDashboardDailySummary summary;
+  final HomeDashboardWeeklySummary? weeklySummary;
+  final bool weeklyLoading;
+  final VoidCallback? onRetryWeekly;
   final VoidCallback onOpenWorkouts;
   final VoidCallback onOpenNutrition;
   final VoidCallback onOpenHydration;
@@ -90,6 +97,12 @@ class HomeDashboardContent extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         _dailyGoalsCard(context),
+        const SizedBox(height: AppSpacing.md),
+        HomeDashboardWeeklySection(
+          summary: weeklySummary,
+          loading: weeklyLoading,
+          onRetry: onRetryWeekly ?? () {},
+        ),
         if (summary.isPartial) ...[
           const SizedBox(height: AppSpacing.sm),
           Semantics(

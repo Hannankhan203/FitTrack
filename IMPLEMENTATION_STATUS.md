@@ -206,3 +206,10 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Home now displays progress for each configured calorie, protein, carbohydrate, fat, water, and steps goal. Actual values and percentages remain un-clamped while visual indicators stop at 100%. Daily completion excludes unknown/unavailable actuals and does not include the separate long-term weight target.
 - Goal status preserves configured/unset/unavailable distinctions and partial nutrition data. Existing Nutrition, Hydration, Steps, and Weight management flows remain the owners of edits. Home refresh and account-switch handling remain tied to the existing aggregate lifecycle.
 - Report: `docs/reports/phase-11-prompt-03.md`.
+
+## Phase 11 Prompt 04 — Weekly activity overview and analytics
+
+- **Status:** Complete at source and automated-test level; final verification is recorded in `docs/reports/phase-11-prompt-04.md`.
+- Home now loads a current-week summary independently of the daily overview, with workout/cardio volume and duration, recorded nutrition totals and averages, hydration and steps recorded-day and explicit-goal metrics, and recorded weight trend/range/count.
+- Aggregation uses owner-scoped bounded history contracts, cursor pagination, ID deduplication and a five-page cap. Partial sources remain labeled; missing records are gaps, saved zero steps are preserved, and weight is shown as discrete records without interpolation.
+- Existing daily goals, five-tab navigation, feature routes, and Supabase migration state are unchanged. No live Supabase operation or migration was performed. Prompt 05 has not started.

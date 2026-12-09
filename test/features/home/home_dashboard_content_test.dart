@@ -8,6 +8,7 @@ import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/home/domain/home_dashboard.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_content.dart';
+import 'package:fittrack/features/home/presentation/home_dashboard_weekly_section.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/nutrition/domain/daily_nutrition_summary.dart';
@@ -31,6 +32,98 @@ final _now = DateTime.now().toUtc();
 final _today = DateTime.now();
 
 void main() {
+  testWidgets('weekly charts preserve missing days and show saved zero', (
+    tester,
+  ) async {
+    final summary = HomeDashboardWeeklySummary(
+      from: DateTime(2026, 12, 7),
+      through: DateTime(2026, 12, 10),
+      days: [
+        HomeDashboardWeeklyDay(date: DateTime(2026, 12, 7), steps: 0),
+        HomeDashboardWeeklyDay(date: DateTime(2026, 12, 8)),
+        HomeDashboardWeeklyDay(date: DateTime(2026, 12, 9), steps: 4000),
+        HomeDashboardWeeklyDay(date: DateTime(2026, 12, 10), steps: 2500),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HomeDashboardWeeklySection(
+              summary: summary,
+              loading: false,
+              onRetry: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Weekly activity'), findsOneWidget);
+    expect(find.text('Steps by day'), findsOneWidget);
+    expect(find.text('—'), findsWidgets);
+    final bars = tester.widgetList<Semantics>(find.byType(Semantics));
+    expect(
+      bars.any(
+        (node) => (node.properties.label ?? '').contains(
+          '12/7/2026 0, 12/8/2026 not recorded',
+        ),
+      ),
+      isTrue,
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+    );
+  });
+
+  testWidgets('weekly section remains readable in dark narrow layout', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    final summary = HomeDashboardWeeklySummary(
+      from: DateTime(2026, 12, 7),
+      through: DateTime(2026, 12, 10),
+      stepsAvailable: false,
+      days: List.generate(
+        4,
+        (i) => HomeDashboardWeeklyDay(date: DateTime(2026, 12, 7 + i)),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: Colors.teal,
+            brightness: Brightness.dark,
+          ),
+          useMaterial3: true,
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HomeDashboardWeeklySection(
+              summary: summary,
+              loading: false,
+              onRetry: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final semantics = tester.widgetList<Semantics>(find.byType(Semantics));
+    expect(
+      semantics.any(
+        (node) => (node.properties.label ?? '').contains(
+          'Steps by day: 12/7/2026 unavailable',
+        ),
+      ),
+      isTrue,
+    );
+    await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+
   testWidgets('populated overview displays real feature summaries', (
     tester,
   ) async {
