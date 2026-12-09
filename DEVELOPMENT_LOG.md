@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 10 Prompt 04 — Before-and-after photo comparisons
+
+- **Date:** 2026-12-09
+- **Changes:** Added validated chronological pair selection, a bounded photo timeline, responsive original-image comparison, calendar-day duration, and Progress/history entry points. Account switching invalidates in-flight selection/image work and clears the selected pair.
+- **Files created/modified:** See `docs/reports/phase-10-prompt-04.md`.
+- **Verification:** `flutter pub get` completed; focused Progress and photo tests passed 62/62; full `flutter test --concurrency=1` passed 504 tests with one compile-time-config test skipped; `flutter analyze` reported no issues; formatter checked 232 files with no changes; `git diff --check` passed. See the report for exact commands and limitations.
+- **Limitations:** Comparison relies on the existing private Storage metadata and signed-URL adapters. Migration 013 remains source-only. No live Supabase operations or physical-device checks were performed.
+
 ## Phase 9 Prompt 03 — BMI calculation and health metrics
 
 - **Date:** 2026-12-09

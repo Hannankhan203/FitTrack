@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
+import 'package:fittrack/features/progress_photos/domain/progress_photo_comparison.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_detail_page.dart';
+import 'package:fittrack/features/progress_photos/presentation/progress_photo_comparison_page.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_history_page.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_section.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_url_cache.dart';
@@ -14,8 +16,56 @@ const _owner = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _other = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const _id1 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const _id2 = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const _id3 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 
 void main() {
+  group('photo comparison value', () {
+    test('orders two distinct same-owner photos and counts calendar days', () {
+      final pair = ProgressPhotoComparison(
+        earlier: _photo(_id1, DateTime(2026, 3, 7, 23, 30)),
+        later: _photo(_id2, DateTime(2026, 3, 8, 0, 15)),
+      );
+      expect(pair.elapsedCalendarDays, 1);
+      expect(
+        chronologicalProgressPhotos([pair.later, pair.earlier])
+            .map((p) => p.id),
+        [_id1, _id2],
+      );
+    });
+
+    test(
+      'rejects same photo, same date, reverse order, and different owners',
+      () {
+        final earlier = _photo(_id1, DateTime.utc(2026, 12, 1));
+        expect(
+          () => ProgressPhotoComparison(earlier: earlier, later: earlier),
+          throwsA(isA<ProgressPhotoComparisonValidationException>()),
+        );
+        expect(
+          () => ProgressPhotoComparison(
+            earlier: earlier,
+            later: _photo(_id2, DateTime.utc(2026, 12, 1)),
+          ),
+          throwsA(isA<ProgressPhotoComparisonValidationException>()),
+        );
+        expect(
+          () => ProgressPhotoComparison(
+            earlier: _photo(_id2, DateTime.utc(2026, 12, 2)),
+            later: earlier,
+          ),
+          throwsA(isA<ProgressPhotoComparisonValidationException>()),
+        );
+        expect(
+          () => ProgressPhotoComparison(
+            earlier: earlier,
+            later: _photo(_id3, DateTime.utc(2026, 12, 2), owner: _other),
+          ),
+          throwsA(isA<ProgressPhotoComparisonValidationException>()),
+        );
+      },
+    );
+  });
+
   testWidgets('Progress photo entry opens full history without another tab', (
     tester,
   ) async {
@@ -29,6 +79,263 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('progress_photo_view_all')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('progress_photo_compare')));
+    await tester.pumpAndSettle();
+    expect(find.text('Compare progress photos'), findsOneWidget);
+    expect(
+      find.text(
+        'At least two photos with different capture dates are required to compare progress.',
+      ),
+      findsOneWidget,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('progress_photo_view_all')), findsOneWidget);
+  });
+
+  testWidgets('comparison selects a chronological pair and renders wide view', (
+    tester,
+  ) async {
+    final earlier = _photo(_id1, DateTime.utc(2026, 12, 1));
+    final later = _photo(_id2, DateTime.utc(2026, 12, 8));
+    final metadata = _Metadata([earlier, later]);
+    final storage = _Storage();
+    final cache = ProgressPhotoUrlCache(
+      storage: storage,
+      currentOwnerId: () => _owner,
+    );
+    await cache.urlFor(earlier);
+    await cache.urlFor(later);
+    await tester.pumpWidget(
+      _app(
+        ProgressPhotoComparisonPage(
+          repositories: ProgressPhotoRepositories(
+            metadata: metadata,
+            storage: storage,
+            authenticatedUserId: () => _owner,
+          ),
+          urlCache: cache,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _chooseComparisonPhoto(tester, _id1, 'Use as earlier');
+    await _chooseComparisonPhoto(tester, _id2, 'Use as later');
+    expect(find.text('7 calendar days between photos'), findsOneWidget);
+    expect(
+      find.byKey(const Key('progress_photo_comparison_wide')),
+      findsOneWidget,
+    );
+    // The two cached URLs are used first; test-network image failures trigger
+    // one refresh for each image, so the total remains four.
+    expect(storage.urlCalls, 4);
+    expect(tester.takeException(), isNull);
+    cache.clear();
+  });
+
+  testWidgets('comparison rejects duplicate and non-chronological selections', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        ProgressPhotoComparisonPage(
+          repositories: _repositories(
+            _Metadata([
+              _photo(_id1, DateTime.utc(2026, 12, 1)),
+              _photo(_id2, DateTime.utc(2026, 12, 2)),
+            ]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _chooseComparisonPhoto(tester, _id1, 'Use as later');
+    await _chooseComparisonPhoto(tester, _id1, 'Use as earlier');
+    expect(find.text('Choose two different photos.'), findsOneWidget);
+    await _chooseComparisonPhoto(tester, _id2, 'Use as earlier');
+    expect(
+      find.text('The earlier photo must have an earlier capture date.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('comparison handles private image loading failure gracefully', (
+    tester,
+  ) async {
+    final storage = _Storage()
+      ..urlResponse = const ProgressPhotoStorageFailure(
+        ProgressPhotoFailureKind.storageFailure,
+      );
+    await tester.pumpWidget(
+      _app(
+        ProgressPhotoComparisonPage(
+          repositories: ProgressPhotoRepositories(
+            metadata: _Metadata([
+              _photo(_id1, DateTime.utc(2026, 12, 1)),
+              _photo(_id2, DateTime.utc(2026, 12, 2)),
+            ]),
+            storage: storage,
+            authenticatedUserId: () => _owner,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _chooseComparisonPhoto(tester, _id1, 'Use as earlier');
+    await _chooseComparisonPhoto(tester, _id2, 'Use as later');
+    expect(find.text('Image unavailable'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('comparison empty state renders in light and dark themes', (
+    tester,
+  ) async {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            colorSchemeSeed: Colors.teal,
+            brightness: brightness,
+          ),
+          home: ProgressPhotoComparisonPage(
+            repositories: _repositories(_Metadata([])),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'At least two photos with different capture dates are required to compare progress.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets(
+    'narrow comparison stacks images and clears a deleted selection',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final metadata = _Metadata([
+        _photo(_id1, DateTime.utc(2026, 12, 1)),
+        _photo(_id2, DateTime.utc(2026, 12, 2)),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          ProgressPhotoComparisonPage(repositories: _repositories(metadata)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _chooseComparisonPhoto(tester, _id1, 'Use as earlier');
+      await _chooseComparisonPhoto(tester, _id2, 'Use as later');
+      expect(
+        find.byKey(const Key('progress_photo_comparison_stacked')),
+        findsOneWidget,
+      );
+      metadata.photos.removeWhere((photo) => photo.id == _id1);
+      await tester.tap(
+        find.byKey(const Key('progress_photo_comparison_refresh')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('A selected photo is no longer available'),
+        findsOneWidget,
+      );
+      expect(find.text('Earlier photo: Not selected'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('account switch discards stale comparison selection metadata', (
+    tester,
+  ) async {
+    final session = _Session();
+    final oldPhoto = _photo(_id1, DateTime.utc(2026, 12, 1));
+    final newPhoto = _photo(_id3, DateTime.utc(2026, 12, 3), owner: _other);
+    final metadata = _Metadata([oldPhoto, newPhoto])
+      ..ownerId = () => session.userId;
+    final gate = Completer<ProgressPhotoResult<ProgressPhoto?>>();
+    metadata.getGate = gate;
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+      _app(
+        ProgressPhotoComparisonPage(
+          repositories: ProgressPhotoRepositories(
+            metadata: metadata,
+            storage: _Storage(),
+            authenticatedUserId: () => session.userId,
+            authenticatedUserChanges: session.changes.stream,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _chooseComparisonPhoto(
+      tester,
+      _id1,
+      'Use as earlier',
+      waitForResult: false,
+    );
+    session.changeOwner(_other);
+    await tester.pump();
+    gate.complete(ProgressPhotoSuccess(oldPhoto));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Earlier photo: Not selected'), findsOneWidget);
+    expect(find.byKey(Key('comparison_timeline_$_id1')), findsNothing);
+    expect(find.byKey(Key('comparison_timeline_$_id3')), findsOneWidget);
+  });
+
+  testWidgets('account switch clears comparison during signed URL loading', (
+    tester,
+  ) async {
+    final session = _Session();
+    final oldPhotos = [
+      _photo(_id1, DateTime.utc(2026, 12, 1)),
+      _photo(_id2, DateTime.utc(2026, 12, 2)),
+    ];
+    final newPhoto = _photo(_id3, DateTime.utc(2026, 12, 3), owner: _other);
+    final metadata = _Metadata([...oldPhotos, newPhoto])
+      ..ownerId = () => session.userId;
+    final storage = _Storage()
+      ..urlGate = Completer<ProgressPhotoStorageResult<String>>();
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+      _app(
+        ProgressPhotoComparisonPage(
+          repositories: ProgressPhotoRepositories(
+            metadata: metadata,
+            storage: storage,
+            authenticatedUserId: () => session.userId,
+            authenticatedUserChanges: session.changes.stream,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _chooseComparisonPhoto(tester, _id1, 'Use as earlier');
+    await _chooseComparisonPhoto(
+      tester,
+      _id2,
+      'Use as later',
+      waitForResult: false,
+    );
+    await tester.pump();
+    session.changeOwner(_other);
+    await tester.pump();
+    storage.urlGate!.complete(
+      const ProgressPhotoStorageSuccess('https://private.invalid/stale'),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Earlier photo: Not selected'), findsOneWidget);
+    expect(find.text('Later photo: Not selected'), findsOneWidget);
+    expect(find.byKey(Key('comparison_timeline_$_id3')), findsOneWidget);
+    expect(find.text('https://private.invalid/stale'), findsNothing);
   });
 
   testWidgets('gallery displays newest first and opens details', (
@@ -46,6 +353,12 @@ void main() {
     expect(find.text('2026-12-02'), findsOneWidget);
     expect(find.text('2026-12-01'), findsOneWidget);
     expect(repository.pageCalls, 1);
+    await tester.tap(find.byKey(const Key('progress_photo_history_compare')));
+    await tester.pumpAndSettle();
+    expect(find.text('Compare progress photos'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Progress photo history'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey(_id2)));
     await tester.pumpAndSettle();
     expect(find.text('Photo details'), findsOneWidget);
@@ -315,6 +628,7 @@ class _Metadata implements ProgressPhotoRepository {
   ProgressPhotoFilter? lastFilter;
   String? Function() ownerId = () => _owner;
   Completer<ProgressPhotoResult<ProgressPhotoPage>>? olderPageGate;
+  Completer<ProgressPhotoResult<ProgressPhoto?>>? getGate;
   @override
   Future<ProgressPhotoResult<ProgressPhotoPage>> page(
     ProgressPhotoFilter filter,
@@ -363,8 +677,17 @@ class _Metadata implements ProgressPhotoRepository {
   }
 
   @override
-  Future<ProgressPhotoResult<ProgressPhoto?>> get(String id) async =>
-      ProgressPhotoSuccess(photos.where((photo) => photo.id == id).firstOrNull);
+  Future<ProgressPhotoResult<ProgressPhoto?>> get(String id) async {
+    final gate = getGate;
+    if (gate != null) {
+      getGate = null;
+      return gate.future;
+    }
+    return ProgressPhotoSuccess(
+      photos.where((photo) => photo.id == id).firstOrNull,
+    );
+  }
+
   @override
   Future<ProgressPhotoResult<ProgressPhoto>> create(
     ProgressPhotoDraft draft,
@@ -386,6 +709,7 @@ class _Storage implements ProgressPhotoStorageRepository {
   int urlCalls = 0;
   Completer<ProgressPhotoStorageResult<String>>? urlGate;
   String nextUrl = 'https://private.invalid/image';
+  ProgressPhotoStorageResult<String>? urlResponse;
   @override
   Future<ProgressPhotoStorageResult<String>> signedViewUrl(
     ProgressPhoto photo, {
@@ -393,7 +717,7 @@ class _Storage implements ProgressPhotoStorageRepository {
   }) {
     urlCalls++;
     return urlGate?.future ??
-        Future.value(ProgressPhotoStorageSuccess(nextUrl));
+        Future.value(urlResponse ?? ProgressPhotoStorageSuccess(nextUrl));
   }
 
   @override
@@ -404,4 +728,27 @@ class _Storage implements ProgressPhotoStorageRepository {
   @override
   Future<ProgressPhotoStorageResult<void>> delete(ProgressPhoto photo) async =>
       const ProgressPhotoStorageSuccess(null);
+}
+
+Future<void> _chooseComparisonPhoto(
+  WidgetTester tester,
+  String id,
+  String action, {
+  bool waitForResult = true,
+}) async {
+  final row = find.byKey(Key('comparison_timeline_$id'));
+  await tester.scrollUntilVisible(
+    row,
+    150,
+    scrollable: find.byType(Scrollable).first,
+  );
+  final menu = find.descendant(
+    of: row,
+    matching: find.byWidgetPredicate((widget) => widget is PopupMenuButton),
+  );
+  await tester.tap(menu);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(action));
+  await tester.pump();
+  if (waitForResult) await tester.pumpAndSettle();
 }

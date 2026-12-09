@@ -7,6 +7,7 @@ import '../domain/progress_photo.dart';
 import '../domain/progress_photo_repository.dart';
 import '../domain/progress_photo_values.dart';
 import 'progress_photo_detail_page.dart';
+import 'progress_photo_comparison_page.dart';
 import 'progress_photo_picker.dart';
 import 'progress_photo_upload_page.dart';
 import 'progress_photo_url_cache.dart';
@@ -274,6 +275,27 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
     await _reloadPreservingScroll();
   }
 
+  Future<void> _openComparison() async {
+    final owner = _owner;
+    if (owner == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ProgressPhotoComparisonPage(
+          repositories: widget.repositories,
+          urlCache: _urls,
+          initialPhotos: _photos,
+          initialHasMore: _hasMore,
+          initialNextDate: _nextDate,
+          initialNextId: _nextId,
+          fromDate: _fromDate,
+          throughDate: _throughDate,
+        ),
+      ),
+    );
+    if (!mounted || owner == widget.repositories.currentUserId) return;
+    _handleOwnerChange();
+  }
+
   Future<void> _addPhoto() async {
     final owner = _owner;
     final saved = await Navigator.of(context).push<bool>(
@@ -367,6 +389,12 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       appBar: AppBar(
         title: const Text('Progress photo history'),
         actions: [
+          IconButton(
+            key: const Key('progress_photo_history_compare'),
+            tooltip: 'Compare photos',
+            onPressed: _loading ? null : _openComparison,
+            icon: const Icon(Icons.compare_outlined),
+          ),
           IconButton(
             key: const Key('progress_photo_history_filter'),
             tooltip: 'Filter photos by date',

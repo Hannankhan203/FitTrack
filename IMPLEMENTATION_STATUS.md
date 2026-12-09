@@ -173,3 +173,9 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Implemented the full newest-first photo history with bounded exclusive cursor paging, inclusive capture-date filters, duplicate suppression, empty/loading/error states and a responsive lazy grid. The Progress photo card links to history and upload without changing the five-tab shell.
 - Added an owner-scoped in-memory signed URL cache, in-flight request deduplication, conservative expiry and refresh after image-load failures. Detail views show the private image, capture date, note and available metadata, and integrate optimistic metadata edit and lifecycle delete. Gallery reloads after upload, edit or delete; session changes discard stale requests and clear visible data.
 - Migration 013 remains source-only; no live Supabase, Storage, account, or physical-device operation occurred. See `docs/reports/phase-10-prompt-03.md` for verification and known limitations.
+
+## Phase 10 Prompt 04 — Before-and-after comparisons
+
+- Implemented an oldest-to-newest bounded timeline for selecting an earlier and a later photo. Selection is restricted to distinct, same-owner records with different capture dates and is revalidated through the existing owner-scoped metadata repository.
+- Added a comparison view with original images displayed using `BoxFit.contain`, side by side on wide screens and stacked on narrow screens, plus capture dates and elapsed calendar days. It reuses the existing private signed-URL cache and supports entry from Progress and photo history without adding a tab. Account changes clear pair selections and discard stale asynchronous results.
+- Migration 013 remains source-only; no live Supabase/Storage calls, migration execution, real photos, or physical-device verification occurred. See `docs/reports/phase-10-prompt-04.md` for coverage and verification.

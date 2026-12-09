@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../domain/progress_photo_repository.dart';
 import 'progress_photo_history_page.dart';
+import 'progress_photo_comparison_page.dart';
 import 'progress_photo_picker.dart';
 import 'progress_photo_upload_page.dart';
 
@@ -46,6 +47,18 @@ class ProgressPhotoSection extends StatelessWidget {
     }
   }
 
+  Future<void> _comparePhotos(BuildContext context) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ProgressPhotoComparisonPage(
+          repositories: repositories,
+          fromDate: null,
+          throughDate: null,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Card(
     key: const Key('progress_photo_section'),
@@ -76,6 +89,12 @@ class ProgressPhotoSection extends StatelessWidget {
                 onPressed: () => _addPhoto(context),
                 icon: const Icon(Icons.add_photo_alternate_outlined),
                 label: const Text('Add progress photo'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('progress_photo_compare'),
+                onPressed: () => _comparePhotos(context),
+                icon: const Icon(Icons.compare_outlined),
+                label: const Text('Compare photos'),
               ),
             ],
           ),
