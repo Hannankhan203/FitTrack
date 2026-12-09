@@ -1,0 +1,703 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../core/constants/app_spacing.dart';
+import '../domain/progress_photo.dart';
+import '../domain/progress_photo_repository.dart';
+import '../domain/progress_photo_values.dart';
+import 'progress_photo_detail_page.dart';
+import 'progress_photo_picker.dart';
+import 'progress_photo_upload_page.dart';
+import 'progress_photo_url_cache.dart';
+
+const progressPhotoHistoryPageSize = 30;
+
+class ProgressPhotoHistoryPage extends StatefulWidget {
+  const ProgressPhotoHistoryPage({
+    required this.repositories,
+    this.picker,
+    this.refreshVersion = 0,
+    super.key,
+  });
+
+  final ProgressPhotoRepositories repositories;
+  final ProgressPhotoPicker? picker;
+  final int refreshVersion;
+
+  @override
+  State<ProgressPhotoHistoryPage> createState() =>
+      _ProgressPhotoHistoryPageState();
+}
+
+class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
+  late final ScrollController _scrollController = ScrollController()
+    ..addListener(_onScroll);
+  late final ProgressPhotoUrlCache _urls = ProgressPhotoUrlCache(
+    storage: widget.repositories.storage,
+    currentOwnerId: () => widget.repositories.currentUserId,
+  );
+  StreamSubscription<String?>? _ownerSubscription;
+  List<ProgressPhoto> _photos = const [];
+  String? _owner;
+  String? _error;
+  DateTime? _nextDate;
+  String? _nextId;
+  DateTime? _fromDate;
+  DateTime? _throughDate;
+  bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = false;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _owner = widget.repositories.currentUserId;
+    _urls.bindOwner(_owner);
+    _ownerSubscription = widget.repositories.authenticatedUserChanges?.listen(
+      (_) => _handleOwnerChange(),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadFirstPage());
+  }
+
+  @override
+  void didUpdateWidget(covariant ProgressPhotoHistoryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repositories != widget.repositories) {
+      unawaited(_ownerSubscription?.cancel());
+      _owner = widget.repositories.currentUserId;
+      _urls.bindOwner(_owner);
+      _ownerSubscription = widget.repositories.authenticatedUserChanges?.listen(
+        (_) => _handleOwnerChange(),
+      );
+      _loadFirstPage();
+    } else if (oldWidget.refreshVersion != widget.refreshVersion) {
+      _reloadPreservingScroll();
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_ownerSubscription?.cancel());
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    _urls.clear();
+    super.dispose();
+  }
+
+  void _handleOwnerChange() {
+    if (!mounted) return;
+    final owner = widget.repositories.currentUserId;
+    if (owner == _owner) return;
+    _owner = owner;
+    _urls.bindOwner(owner);
+    setState(() {
+      _photos = const [];
+      _error = null;
+      _hasMore = false;
+      _nextDate = null;
+      _nextId = null;
+      _loading = owner != null;
+      _loadingMore = false;
+    });
+    if (owner == null) {
+      setState(() {
+        _loading = false;
+        _error = 'Sign in to view progress photos.';
+      });
+      return;
+    }
+    _loadFirstPage();
+  }
+
+  Future<void> _loadFirstPage() async {
+    final request = ++_request;
+    final owner = widget.repositories.currentUserId;
+    _owner = owner;
+    _urls.bindOwner(owner);
+    if (owner == null) {
+      setState(() {
+        _photos = const [];
+        _loading = false;
+        _hasMore = false;
+        _error = 'Sign in to view progress photos.';
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _loadingMore = false;
+      _photos = const [];
+      _nextDate = null;
+      _nextId = null;
+      _hasMore = false;
+      _error = null;
+    });
+    final result = await widget.repositories.metadata.page(
+      ProgressPhotoFilter(
+        from: _fromDate,
+        through: _throughDate,
+        limit: progressPhotoHistoryPageSize,
+      ),
+    );
+    if (!mounted || request != _request) return;
+    if (widget.repositories.currentUserId != owner) {
+      _handleOwnerChange();
+      return;
+    }
+    if (result case ProgressPhotoFailure<ProgressPhotoPage>(:final kind)) {
+      setState(() {
+        _loading = false;
+        _error = _failureMessage(kind);
+      });
+      return;
+    }
+    final page = (result as ProgressPhotoSuccess<ProgressPhotoPage>).value;
+    if (page.photos.any((photo) => photo.ownerUserId != owner)) {
+      setState(() {
+        _loading = false;
+        _error = 'Photo history is unavailable for this account.';
+      });
+      return;
+    }
+    final unique = _unique(page.photos);
+    setState(() {
+      _photos = unique;
+      _hasMore = page.hasMore;
+      _nextDate = page.nextDate;
+      _nextId = page.nextId;
+      _loading = false;
+    });
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading ||
+        _loadingMore ||
+        !_hasMore ||
+        _nextDate == null ||
+        _nextId == null) {
+      return;
+    }
+    final request = _request;
+    final owner = _owner;
+    final cursorDate = _nextDate!;
+    final cursorId = _nextId!;
+    setState(() {
+      _loadingMore = true;
+      _error = null;
+    });
+    final result = await widget.repositories.metadata.page(
+      ProgressPhotoFilter(
+        from: _fromDate,
+        through: _throughDate,
+        beforeDate: cursorDate,
+        beforeId: cursorId,
+        limit: progressPhotoHistoryPageSize,
+      ),
+    );
+    if (!mounted || request != _request) return;
+    if (owner == null || owner != widget.repositories.currentUserId) {
+      _handleOwnerChange();
+      return;
+    }
+    if (result case ProgressPhotoFailure<ProgressPhotoPage>(:final kind)) {
+      setState(() {
+        _loadingMore = false;
+        _error = _failureMessage(kind);
+      });
+      return;
+    }
+    final page = (result as ProgressPhotoSuccess<ProgressPhotoPage>).value;
+    if (page.photos.any((photo) => photo.ownerUserId != owner)) {
+      setState(() {
+        _photos = const [];
+        _loadingMore = false;
+        _hasMore = false;
+        _error = 'Photo history is unavailable for this account.';
+      });
+      return;
+    }
+    final newRows = <ProgressPhoto>[];
+    final knownIds = _photos.map((photo) => photo.id).toSet();
+    for (final photo in page.photos) {
+      if (knownIds.add(photo.id)) newRows.add(photo);
+    }
+    if (newRows.isNotEmpty && !_advances(cursorDate, cursorId, newRows.first)) {
+      setState(() {
+        _loadingMore = false;
+        _error = 'Photo history could not advance safely. Retry loading older photos.';
+      });
+      return;
+    }
+    setState(() {
+      _photos = List.unmodifiable([..._photos, ...newRows]);
+      _hasMore = page.hasMore;
+      _nextDate = page.nextDate;
+      _nextId = page.nextId;
+      _loadingMore = false;
+    });
+  }
+
+  List<ProgressPhoto> _unique(Iterable<ProgressPhoto> source) {
+    final seen = <String>{};
+    return List.unmodifiable(source.where((photo) => seen.add(photo.id)));
+  }
+
+  bool _advances(DateTime date, String id, ProgressPhoto photo) =>
+      photo.captureDate.isBefore(date) ||
+      (photo.captureDate == date && photo.id.compareTo(id) < 0);
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.extentAfter < 500) unawaited(_loadMore());
+  }
+
+  Future<void> _openDetail(ProgressPhoto photo) async {
+    final owner = _owner;
+    if (owner == null) return;
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => ProgressPhotoDetailPage(
+          photoId: photo.id,
+          repositories: widget.repositories,
+          urlCache: _urls,
+        ),
+      ),
+    );
+    if (!mounted || changed != true) return;
+    if (owner != widget.repositories.currentUserId) {
+      _handleOwnerChange();
+      return;
+    }
+    await _reloadPreservingScroll();
+  }
+
+  Future<void> _addPhoto() async {
+    final owner = _owner;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => ProgressPhotoUploadPage(
+          repositories: widget.repositories,
+          picker: widget.picker,
+        ),
+      ),
+    );
+    if (!mounted || saved != true) return;
+    if (owner != widget.repositories.currentUserId) {
+      _handleOwnerChange();
+      return;
+    }
+    await _reloadPreservingScroll();
+  }
+
+  Future<void> _reloadPreservingScroll() async {
+    final offset = _scrollController.hasClients
+        ? _scrollController.offset
+        : 0.0;
+    await _loadFirstPage();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final max = _scrollController.position.maxScrollExtent;
+      _scrollController.jumpTo(offset.clamp(0.0, max));
+    });
+  }
+
+  Future<void> _selectDateRange() async {
+    final today = DateTime.now();
+    final selected = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(today.year, today.month, today.day),
+      initialDateRange: _fromDate == null || _throughDate == null
+          ? null
+          : DateTimeRange(start: _fromDate!, end: _throughDate!),
+      helpText: 'Filter progress photos by capture date',
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _fromDate = DateTime.utc(
+        selected.start.year,
+        selected.start.month,
+        selected.start.day,
+      );
+      _throughDate = DateTime.utc(
+        selected.end.year,
+        selected.end.month,
+        selected.end.day,
+      );
+    });
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    await _loadFirstPage();
+  }
+
+  Future<void> _clearDateRange() async {
+    setState(() {
+      _fromDate = null;
+      _throughDate = null;
+    });
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    await _loadFirstPage();
+  }
+
+  String _failureMessage(ProgressPhotoFailureKind kind) => switch (kind) {
+    ProgressPhotoFailureKind.unauthenticated =>
+      'Sign in to view progress photos.',
+    ProgressPhotoFailureKind.ownershipMismatch ||
+    ProgressPhotoFailureKind.permissionDenied =>
+      'Photo history is unavailable for this account.',
+    ProgressPhotoFailureKind.invalidData =>
+      'Some saved photo details could not be read.',
+    ProgressPhotoFailureKind.notFound =>
+      'Photo history is no longer available.',
+    ProgressPhotoFailureKind.conflict =>
+      'Photo history changed. Refresh and retry.',
+    ProgressPhotoFailureKind.unavailable ||
+    ProgressPhotoFailureKind.unexpected ||
+    ProgressPhotoFailureKind.storageFailure ||
+    ProgressPhotoFailureKind.partialFailure =>
+      'Photo history is temporarily unavailable. Please retry.',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Progress photo history'),
+        actions: [
+          IconButton(
+            key: const Key('progress_photo_history_filter'),
+            tooltip: 'Filter photos by date',
+            onPressed: _loading ? null : _selectDateRange,
+            icon: const Icon(Icons.date_range_outlined),
+          ),
+          if (_fromDate != null || _throughDate != null)
+            IconButton(
+              key: const Key('progress_photo_history_clear_filter'),
+              tooltip: 'Clear date filter',
+              onPressed: _loading ? null : _clearDateRange,
+              icon: const Icon(Icons.filter_alt_off_outlined),
+            ),
+          IconButton(
+            tooltip: 'Refresh photo history',
+            onPressed: _loading ? null : _loadFirstPage,
+            icon: const Icon(Icons.refresh),
+          ),
+          IconButton(
+            key: const Key('progress_photo_history_add'),
+            tooltip: 'Add progress photo',
+            onPressed: _addPhoto,
+            icon: const Icon(Icons.add_a_photo_outlined),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _loadFirstPage,
+          child: CustomScrollView(
+            key: const Key('progress_photo_history_scroll'),
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              if (_fromDate != null && _throughDate != null)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                      AppSpacing.md,
+                      0,
+                    ),
+                    child: Semantics(
+                      label:
+                          'Date filter ${progressPhotoDateString(_fromDate!)} through ${progressPhotoDateString(_throughDate!)}',
+                      child: Chip(
+                        avatar: const Icon(Icons.filter_alt_outlined),
+                        label: Text(
+                          '${progressPhotoDateString(_fromDate!)} – ${progressPhotoDateString(_throughDate!)}',
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (_loading && _photos.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_error != null && _photos.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _HistoryError(
+                    message: _error!,
+                    onRetry: _loadFirstPage,
+                  ),
+                )
+              else if (_photos.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _HistoryEmpty(
+                    filtered: _fromDate != null || _throughDate != null,
+                  ),
+                )
+              else ...[
+                SliverPadding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  sliver: SliverGrid(
+                    key: const Key('progress_photo_gallery_grid'),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final photo = _photos[index];
+                        return _PhotoGalleryTile(
+                          key: ValueKey(photo.id),
+                          photo: photo,
+                          urls: _urls,
+                          owner: _owner,
+                          onTap: () => _openDetail(photo),
+                        );
+                      },
+                      childCount: _photos.length,
+                      addAutomaticKeepAlives: false,
+                    ),
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 210,
+                          mainAxisExtent: 250,
+                          crossAxisSpacing: AppSpacing.sm,
+                          mainAxisSpacing: AppSpacing.sm,
+                        ),
+                  ),
+                ),
+                if (_error != null)
+                  SliverToBoxAdapter(
+                    child: _HistoryError(message: _error!, onRetry: _loadMore),
+                  ),
+                if (_loadingMore)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(AppSpacing.md),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                  ),
+                if (_hasMore && !_loadingMore && _error == null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: OutlinedButton.icon(
+                        key: const Key('progress_photo_load_more'),
+                        onPressed: _loadMore,
+                        icon: const Icon(Icons.expand_more),
+                        label: const Text('Load older photos'),
+                      ),
+                    ),
+                  ),
+                const SliverToBoxAdapter(
+                  child: SizedBox(height: AppSpacing.md),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      floatingActionButton: _photos.isEmpty || _loading
+          ? null
+          : FloatingActionButton.extended(
+              key: const Key('progress_photo_history_add'),
+              onPressed: _addPhoto,
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: const Text('Add photo'),
+              backgroundColor: colors.primaryContainer,
+              foregroundColor: colors.onPrimaryContainer,
+            ),
+    );
+  }
+}
+
+class _HistoryEmpty extends StatelessWidget {
+  const _HistoryEmpty({this.filtered = false});
+  final bool filtered;
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.photo_library_outlined, size: 48),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            filtered
+                ? 'No photos in this date range'
+                : 'No progress photos yet',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            filtered
+                ? 'Try another date range or clear the filter to view all photos.'
+                : 'Add a private photo to begin your chronological history.',
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _HistoryError extends StatelessWidget {
+  const _HistoryError({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.cloud_off_outlined),
+          const SizedBox(height: AppSpacing.sm),
+          Text(message, textAlign: TextAlign.center),
+          TextButton(onPressed: onRetry, child: const Text('Retry')),
+        ],
+      ),
+    ),
+  );
+}
+
+class _PhotoGalleryTile extends StatefulWidget {
+  const _PhotoGalleryTile({
+    required this.photo,
+    required this.urls,
+    required this.owner,
+    required this.onTap,
+    super.key,
+  });
+  final ProgressPhoto photo;
+  final ProgressPhotoUrlCache urls;
+  final String? owner;
+  final VoidCallback onTap;
+  @override
+  State<_PhotoGalleryTile> createState() => _PhotoGalleryTileState();
+}
+
+class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
+  String? _url;
+  bool _loading = true;
+  bool _refreshTried = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PhotoGalleryTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.photo.id != widget.photo.id ||
+        oldWidget.owner != widget.owner) {
+      _url = null;
+      _loading = true;
+      _refreshTried = false;
+      _resolve();
+    }
+  }
+
+  Future<void> _resolve() async {
+    final url = await widget.urls.urlFor(widget.photo);
+    if (!mounted) return;
+    setState(() {
+      _url = url;
+      _loading = false;
+    });
+  }
+
+  Future<void> _imageFailed(String failedUrl) async {
+    if (_refreshTried || !mounted) return;
+    _refreshTried = true;
+    setState(() => _loading = true);
+    final refreshed = await widget.urls.refreshAfterLoadFailure(
+      widget.photo,
+      failedUrl,
+    );
+    if (!mounted) return;
+    setState(() {
+      _url = refreshed;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final date = progressPhotoDateString(widget.photo.captureDate);
+    final description =
+        'Progress photo captured $date${widget.photo.note == null ? '' : ', ${widget.photo.note}'}';
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        button: true,
+        label: description,
+        child: InkWell(
+          onTap: widget.onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                  ),
+                  child: _loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : _url == null
+                      ? const _UnavailablePhoto()
+                      : Image.network(
+                          _url!,
+                          fit: BoxFit.contain,
+                          loadingBuilder: (context, child, progress) =>
+                              progress == null
+                              ? child
+                              : const Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                          errorBuilder: (_, _, _) {
+                            WidgetsBinding.instance.addPostFrameCallback(
+                              (_) => _imageFailed(_url!),
+                            );
+                            return const _UnavailablePhoto();
+                          },
+                        ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Text(
+                  date,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UnavailablePhoto extends StatelessWidget {
+  const _UnavailablePhoto();
+  @override
+  Widget build(BuildContext context) => const Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [Icon(Icons.broken_image_outlined), Text('Image unavailable')],
+    ),
+  );
+}

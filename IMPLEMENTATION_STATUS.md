@@ -159,11 +159,17 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 ## Phase 10 — Transformation Gallery foundation
 
 - **Prompt 01 implemented:** Added validated progress-photo domain models/drafts/filters/pages; owner-scoped metadata persistence; private Supabase Storage upload, temporary signed URL, and delete adapters; compensating lifecycle handling; existing-client startup injection and a repository scope.
-- Migration `202612090013_progress_photos.sql` prepares an auth-owned metadata table and private owner-folder bucket policies. It remains source-only; no live Supabase operation occurred. No gallery UI or navigation destination was added.
-- Verification results and limitations: see `docs/reports/phase-10-prompt-01.md`. Prompt 02 and later phases have not been started.
+- Migration `202612090013_progress_photos.sql` prepares an auth-owned metadata table and private owner-folder bucket policies. It remains source-only; no live Supabase operation occurred. Photos are integrated into Progress without adding a tab.
+- Prompt 01 foundation verification results: see `docs/reports/phase-10-prompt-01.md`. Prompts 01–03 are implemented; Prompt 04 remains unstarted.
 
 ## Phase 10 Prompt 02 — Progress photo upload and management
 
 - Implemented gallery selection, JPEG/PNG/WebP signature validation, the existing 10 MiB limit, capture date and optional note, lifecycle-based private upload, and bounded recent-photo editing/deletion in Progress. A deletion retry can reconcile metadata after the storage object is already absent.
-- Added `image_picker` 1.2.4 and iOS photo-library purpose text. Camera, full gallery, comparison, and live Supabase or migration operations remain out of scope.
+- Added `image_picker` 1.2.4 and iOS photo-library purpose text. Camera, full gallery, comparison, and live Supabase or migration operations remained out of scope for Prompt 02.
 - Verification details and environment limitations: `docs/reports/phase-10-prompt-02.md`.
+
+## Phase 10 Prompt 03 — Photo history, gallery and detail
+
+- Implemented the full newest-first photo history with bounded exclusive cursor paging, inclusive capture-date filters, duplicate suppression, empty/loading/error states and a responsive lazy grid. The Progress photo card links to history and upload without changing the five-tab shell.
+- Added an owner-scoped in-memory signed URL cache, in-flight request deduplication, conservative expiry and refresh after image-load failures. Detail views show the private image, capture date, note and available metadata, and integrate optimistic metadata edit and lifecycle delete. Gallery reloads after upload, edit or delete; session changes discard stale requests and clear visible data.
+- Migration 013 remains source-only; no live Supabase, Storage, account, or physical-device operation occurred. See `docs/reports/phase-10-prompt-03.md` for verification and known limitations.

@@ -392,3 +392,10 @@
 - **Changes:** Added Flutter gallery selection, supported-format suffix and signature validation, a date/note upload form, lifecycle-coordinated private storage, and limited recent-photo metadata editing and confirmed deletion in Progress. No new tab or full history gallery was added.
 - **Privacy:** Added iOS photo-library usage text. URLs are transient, selected bytes are cleared after upload, and account changes discard stale results. No live project, photo, or account was accessed.
 - **Verification:** Exact commands and results are recorded in `docs/reports/phase-10-prompt-02.md`.
+
+## Phase 10 Prompt 03 — Photo history, gallery and detail
+
+- **Date:** 2026-12-09
+- **Changes:** Added newest-first cursor-paginated private photo history with inclusive date-range filtering, lazy adaptive gallery tiles, an owner-scoped temporary signed URL cache, and detail/edit/delete navigation. Session changes clear visible data and URL state; successful detail edits/deletes and uploads refresh the gallery when returning.
+- **Verification:** Exact focused/full test, analyzer, format, and diff-check results are recorded in `docs/reports/phase-10-prompt-03.md`.
+- **Restrictions:** Migration 013 remains source-only. No live Supabase project, Storage bucket, account, or physical device was accessed.

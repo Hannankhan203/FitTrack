@@ -158,10 +158,12 @@ class ProgressPhotoRepositories {
     required this.metadata,
     required this.storage,
     this.authenticatedUserId,
+    this.authenticatedUserChanges,
   });
   final ProgressPhotoRepository metadata;
   final ProgressPhotoStorageRepository storage;
   final String? Function()? authenticatedUserId;
+  final Stream<String?>? authenticatedUserChanges;
   String? get currentUserId => authenticatedUserId?.call();
   ProgressPhotoLifecycleService get lifecycle =>
       ProgressPhotoLifecycleService(metadata: metadata, storage: storage);

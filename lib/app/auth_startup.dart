@@ -183,6 +183,9 @@ ProgressPhotoRepositories? progressPhotoRepositoriesForStartup(
       SupabaseProgressPhotoObjectGateway(client),
     ),
     authenticatedUserId: () => client.auth.currentUser?.id,
+    authenticatedUserChanges: client.auth.onAuthStateChange.map(
+      (event) => event.session?.user.id,
+    ),
   ),
   SupabaseInitializationUnavailable() => null,
 };

@@ -100,16 +100,16 @@ class SupabaseProgressPhotoRepository implements ProgressPhotoRepository {
             (filter.through != null &&
                 photo.captureDate.isAfter(filter.through!)) ||
             (filter.beforeDate != null &&
-                (photo.captureDate.isBefore(filter.beforeDate!) ||
+                (photo.captureDate.isAfter(filter.beforeDate!) ||
                     (photo.captureDate == filter.beforeDate &&
-                        photo.id.compareTo(filter.beforeId!) <= 0)))) {
+                        photo.id.compareTo(filter.beforeId!) >= 0)))) {
           return _failure(ProgressPhotoFailureKind.invalidData);
         }
         if (index > 0) {
           final previous = photos[index - 1];
-          if (previous.captureDate.isAfter(photo.captureDate) ||
+          if (previous.captureDate.isBefore(photo.captureDate) ||
               (previous.captureDate == photo.captureDate &&
-                  previous.id.compareTo(photo.id) >= 0)) {
+                  previous.id.compareTo(photo.id) <= 0)) {
             return _failure(ProgressPhotoFailureKind.invalidData);
           }
         }

@@ -30,7 +30,7 @@ lib/
     progress_photos/
       domain/                   Validated private photo records and lifecycle contracts
       data/                     Owner-scoped metadata and private Storage adapters
-      presentation/             Gallery picker, upload form, and limited recent-photo management
+      presentation/             Gallery picker, upload, paginated history, detail and photo management
     profile/
       data/                     Supabase profile table gateway/repositories
       domain/                   Validated profile and target models/contracts
@@ -54,11 +54,15 @@ config/                         Placeholder and ignored local define files
 Feature directories are added when a feature is implemented. Within a feature, keep presentation, domain, and data code distinct as complexity warrants; do not create empty layers just to satisfy a pattern.
 
 The existing Progress destination mounts `ProgressPhotoSection` through the
-photo repository scope. It exposes upload and a bounded set of recent records
-for editing/deletion; full history and comparison remain future scope.
-`ProgressPhotoUploadPage` uses the device gallery picker but delegates metadata
-and private object mutations to the existing lifecycle service. Captured bytes
-are zeroed after upload, and account changes invalidate asynchronous results.
+photo repository scope. It links to a bounded newest-first history and provides
+upload. `ProgressPhotoHistoryPage` supports inclusive capture-date ranges and
+uses an exclusive `(capture_date, id)` cursor, deduplicates page results and opens `ProgressPhotoDetailPage`; edits and deletes
+remain in the detail flow. Private signed URLs are held only in a per-owner
+memory cache, requested for visible tiles, expired conservatively and refreshed
+after image load failures. Owner changes clear metadata and URL state and stale
+requests are discarded. `ProgressPhotoUploadPage` delegates metadata and
+private object mutations to the lifecycle service. Captured bytes are zeroed
+after upload.
 
 ## Food catalog foundation
 
@@ -412,4 +416,4 @@ Phase 9's model, repositories, UI, navigation, and migration source were reviewe
 
 The metadata and object repositories are separate. Supabase adapters use the existing initialized client, derive the active user from its auth session, scope metadata queries by owner, validate returned ownership, reject stale async session responses and use optimistic `updated_at` values for edits/deletes. Object operations enforce session identity and exact owner-prefixed paths. Signed read URLs are returned only in memory and have a 60–3,600 second expiration bound. `ProgressPhotoLifecycleService` uploads object content after metadata creation and compensates on failures; it does not delete metadata unless storage deletion succeeded. Partial cleanup failure remains explicit for retry/recovery. Repositories are injected through `ProgressPhotoRepositoryScope`; no screen, camera, picker, tab, or second Supabase client was added.
 
-Migration `202612090013_progress_photos.sql` adds the auth-owned metadata table and constraints/index/updated-at trigger, RLS and authenticated grants, plus an idempotently provisioned private `progress-photos` bucket with 10 MiB and MIME restrictions. Storage-object policies scope select/insert/update/delete to a single user folder and UUID filename. The migration is source-only and has not been executed. Future photo UI and any image decoding/thumbnail workflow are deferred to later approved prompts.
+Migration `202612090013_progress_photos.sql` adds the auth-owned metadata table and constraints/index/updated-at trigger, RLS and authenticated grants, plus an idempotently provisioned private `progress-photos` bucket with 10 MiB and MIME restrictions. Storage-object policies scope select/insert/update/delete to a single user folder and UUID filename. The migration is source-only and has not been executed. Image decoding and before/after comparison remain deferred.

@@ -119,10 +119,13 @@ class SupabaseProgressPhotoMetadataGateway
     if (through != null) query = query.lte('capture_date', through);
     if (beforeDate != null && beforeId != null) {
       query = query.or(
-        'capture_date.gt.$beforeDate,and(capture_date.eq.$beforeDate,id.gt.$beforeId)',
+        'capture_date.lt.$beforeDate,and(capture_date.eq.$beforeDate,id.lt.$beforeId)',
       );
     }
-    final rows = await query.order('capture_date').order('id').limit(limit);
+    final rows = await query
+        .order('capture_date', ascending: false)
+        .order('id', ascending: false)
+        .limit(limit);
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
   });
 

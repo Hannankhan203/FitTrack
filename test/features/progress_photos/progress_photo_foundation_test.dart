@@ -11,6 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const otherOwnerId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const photoId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const newestPhotoId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const olderSameDayPhotoId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc';
+const oldDatePhotoId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
 void main() {
   group('ProgressPhoto domain', () {
@@ -186,14 +189,50 @@ void main() {
 
     test('page validates owner and chronological cursor ordering', () async {
       final gateway = _MetadataGateway()..userId = ownerId;
-      gateway.rows.add(_photo().toJson());
+      gateway.rows.addAll([
+        _photo(id: photoId, captureDate: DateTime.utc(2026, 12, 1)).toJson(),
+        _photo(
+          id: newestPhotoId,
+          captureDate: DateTime.utc(2026, 12, 2),
+        ).toJson(),
+        _photo(
+          id: oldDatePhotoId,
+          captureDate: DateTime.utc(2026, 11, 30),
+        ).toJson(),
+        _photo(
+          id: olderSameDayPhotoId,
+          captureDate: DateTime.utc(2026, 12, 2),
+        ).toJson(),
+      ]);
       final result = await SupabaseProgressPhotoRepository(gateway)
-          .page(ProgressPhotoFilter(limit: 5));
+          .page(ProgressPhotoFilter(limit: 2));
       expect(result, isA<ProgressPhotoSuccess<ProgressPhotoPage>>());
       expect(gateway.selectedOwner, ownerId);
+      final firstPage =
+          (result as ProgressPhotoSuccess<ProgressPhotoPage>).value;
+      expect(firstPage.photos.map((photo) => photo.id), [
+        newestPhotoId,
+        olderSameDayPhotoId,
+      ]);
+      expect(firstPage.hasMore, isTrue);
+
+      final next = await SupabaseProgressPhotoRepository(gateway).page(
+        ProgressPhotoFilter(
+          beforeDate: firstPage.nextDate,
+          beforeId: firstPage.nextId,
+          limit: 2,
+        ),
+      );
+      expect(next, isA<ProgressPhotoSuccess<ProgressPhotoPage>>());
+      final secondPage =
+          (next as ProgressPhotoSuccess<ProgressPhotoPage>).value;
+      expect(secondPage.photos.map((photo) => photo.id), [
+        photoId,
+        oldDatePhotoId,
+      ]);
       expect(
-        (result as ProgressPhotoSuccess<ProgressPhotoPage>).value.photos,
-        hasLength(1),
+        secondPage.photos.any((photo) => photo.id == olderSameDayPhotoId),
+        isFalse,
       );
     });
 
@@ -407,11 +446,15 @@ ProgressPhotoDraft _draft({
   note: note,
 );
 
-ProgressPhoto _photo({String owner = ownerId}) => ProgressPhoto(
-  id: photoId,
+ProgressPhoto _photo({
+  String owner = ownerId,
+  String id = photoId,
+  DateTime? captureDate,
+}) => ProgressPhoto(
+  id: id,
   ownerUserId: owner,
-  storageObjectPath: '$owner/$photoId.jpg',
-  captureDate: DateTime(2026, 12, 1),
+  storageObjectPath: '$owner/$id.jpg',
+  captureDate: captureDate ?? DateTime(2026, 12, 1),
   createdAt: DateTime.utc(2026, 12, 1),
   updatedAt: DateTime.utc(2026, 12, 1),
   mimeType: 'image/jpeg',
@@ -426,6 +469,8 @@ class _MetadataGateway implements ProgressPhotoMetadataGateway {
   final rows = <ProgressPhotoDataRow>[];
   String? insertedOwner;
   String? selectedOwner;
+  String? lastBeforeDate;
+  String? lastBeforeId;
   Future<void> Function()? beforeInsert;
   bool returnForeignRows = false;
 
@@ -464,10 +509,32 @@ class _MetadataGateway implements ProgressPhotoMetadataGateway {
     required int limit,
   }) async {
     selectedOwner = ownerId;
-    return rows
-        .where((row) => returnForeignRows || row['owner_user_id'] == ownerId)
-        .take(limit)
-        .toList();
+    lastBeforeDate = beforeDate;
+    lastBeforeId = beforeId;
+    final selected =
+        rows.where((row) {
+          if (!returnForeignRows && row['owner_user_id'] != ownerId) {
+            return false;
+          }
+          final date = row['capture_date'] as String;
+          final id = row['id'] as String;
+          if (from != null && date.compareTo(from) < 0) return false;
+          if (through != null && date.compareTo(through) > 0) return false;
+          if (beforeDate != null &&
+              (date.compareTo(beforeDate) > 0 ||
+                  (date == beforeDate && id.compareTo(beforeId!) >= 0))) {
+            return false;
+          }
+          return true;
+        }).toList()..sort((left, right) {
+          final byDate = (right['capture_date'] as String).compareTo(
+            left['capture_date'] as String,
+          );
+          return byDate != 0
+              ? byDate
+              : (right['id'] as String).compareTo(left['id'] as String);
+        });
+    return selected.take(limit).toList();
   }
 
   @override

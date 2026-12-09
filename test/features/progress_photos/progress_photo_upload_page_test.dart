@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_picker.dart';
-import 'package:fittrack/features/progress_photos/presentation/progress_photo_section.dart';
+import 'package:fittrack/features/progress_photos/presentation/progress_photo_history_page.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_upload_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -179,10 +179,13 @@ void main() {
     final storage = _Storage(session: session);
     await tester.pumpWidget(_managementApp(session, repository, storage));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey(_id)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('first account photo'), 100);
     expect(find.text('first account photo'), findsOneWidget);
     await tester.tap(find.byTooltip('Photo actions'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete').last);
+    await tester.tap(find.text('Delete photo'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
@@ -190,7 +193,39 @@ void main() {
     expect(repository.deleteCalls, 1);
     expect(repository.photos, isEmpty);
     expect(find.text('first account photo'), findsNothing);
-    expect(find.text('No progress photos yet.'), findsOneWidget);
+    expect(find.text('No progress photos yet'), findsOneWidget);
+  });
+
+  testWidgets('successful detail edit refreshes the gallery on return', (
+    tester,
+  ) async {
+    final session = _PhotoSession();
+    final repository = _Repository(
+      session: session,
+      photos: [_photo(_owner, _id, 'before edit')],
+    );
+    await tester.pumpWidget(
+      _managementApp(session, repository, _Storage(session: session)),
+    );
+    await tester.pumpAndSettle();
+    final initialReads = repository.pageCalls;
+    await tester.tap(find.byKey(const ValueKey(_id)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Photo actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit details'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'after edit');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Photo details saved.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(repository.pageCalls, greaterThan(initialReads));
+    await tester.tap(find.byKey(const ValueKey(_id)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('after edit'), 100);
+    expect(find.text('after edit'), findsOneWidget);
   });
 
   testWidgets(
@@ -209,6 +244,9 @@ void main() {
         _managementApp(session, repository, _Storage(session: session)),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey(_id)));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('old owner secret'), 100);
       expect(find.text('old owner secret'), findsOneWidget);
       await tester.tap(find.byTooltip('Photo actions'));
       await tester.pumpAndSettle();
@@ -218,14 +256,19 @@ void main() {
       await tester.pump();
       session.changeOwner(_otherOwner);
       await tester.pumpAndSettle();
-      expect(find.text('new owner photo'), findsOneWidget);
+      expect(
+        find.text('This photo is unavailable for the current account.'),
+        findsOneWidget,
+      );
       expect(find.text('old owner secret'), findsNothing);
       gate.complete(
         ProgressPhotoFailure(ProgressPhotoFailureKind.ownershipMismatch),
       );
       await tester.pumpAndSettle();
-      expect(find.text('new owner photo'), findsOneWidget);
       expect(find.text('old owner secret'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey(_otherId)), findsOneWidget);
     },
   );
 
@@ -243,15 +286,20 @@ void main() {
       final storage = _Storage(session: session, deleteGate: gate);
       await tester.pumpWidget(_managementApp(session, repository, storage));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey(_id)));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Photo actions'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete').last);
+      await tester.tap(find.text('Delete photo'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await tester.pump();
       session.changeOwner(_otherOwner);
       await tester.pumpAndSettle();
-      expect(find.text('new owner photo'), findsOneWidget);
+      expect(
+        find.text('This photo is unavailable for the current account.'),
+        findsOneWidget,
+      );
       expect(find.text('old owner secret'), findsNothing);
       gate.complete(
         const ProgressPhotoStorageFailure(
@@ -259,9 +307,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('new owner photo'), findsOneWidget);
       expect(find.text('old owner secret'), findsNothing);
       expect(repository.deleteCalls, 0);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey(_otherId)), findsOneWidget);
     },
   );
 
@@ -313,7 +363,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final initialReads = repository.pageCalls;
-    await tester.tap(find.byKey(const Key('progress_photo_add')));
+    await tester.tap(find.byKey(const Key('progress_photo_history_add')));
     await tester.pumpAndSettle();
     await _showAction(tester, 'progress_photo_choose');
     await tester.tap(find.byKey(const Key('progress_photo_choose')));
@@ -371,10 +421,18 @@ class _Picker implements ProgressPhotoPicker {
 class _PhotoSession extends ChangeNotifier {
   String userId = _owner;
   int generation = 0;
+  final changes = StreamController<String?>.broadcast();
   void changeOwner(String value) {
     userId = value;
     generation++;
+    changes.add(value);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    changes.close();
+    super.dispose();
   }
 }
 
@@ -442,7 +500,11 @@ class _Repository implements ProgressPhotoRepository {
         .toList();
     return ProgressPhotoSuccess(
       ProgressPhotoPage(
-        photos: rows,
+        photos: rows
+          ..sort((a, b) {
+            final date = b.captureDate.compareTo(a.captureDate);
+            return date != 0 ? date : b.id.compareTo(a.id);
+          }),
         hasMore: false,
         nextDate: null,
         nextId: null,
@@ -556,23 +618,14 @@ Widget _managementApp(
   _Storage storage, {
   ProgressPhotoPicker? picker,
 }) => MaterialApp(
-  home: AnimatedBuilder(
-    animation: session,
-    builder: (context, _) => Scaffold(
-      body: ListView(
-        children: [
-          ProgressPhotoSection(
-            repositories: ProgressPhotoRepositories(
-              metadata: repository,
-              storage: storage,
-              authenticatedUserId: () => session.userId,
-            ),
-            refreshVersion: session.generation,
-            picker: picker,
-          ),
-        ],
-      ),
+  home: ProgressPhotoHistoryPage(
+    repositories: ProgressPhotoRepositories(
+      metadata: repository,
+      storage: storage,
+      authenticatedUserId: () => session.userId,
+      authenticatedUserChanges: session.changes.stream,
     ),
+    picker: picker,
   ),
 );
 
