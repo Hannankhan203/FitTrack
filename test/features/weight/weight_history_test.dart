@@ -1,0 +1,680 @@
+import 'package:fittrack/features/progress/presentation/progress_page.dart';
+import 'package:fittrack/features/profile/domain/personal_profile.dart';
+import 'package:fittrack/features/profile/domain/profile_values.dart';
+import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
+import 'package:fittrack/features/weight/domain/weight_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_history_analytics.dart';
+import 'package:fittrack/features/weight/domain/weight_record.dart';
+import 'package:fittrack/features/weight/domain/weight_repository.dart';
+import 'package:fittrack/features/weight/presentation/weight_history_page.dart';
+import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
+import 'package:fittrack/features/weight/presentation/weight_progress_chart.dart';
+import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../fakes/fake_profile_repositories.dart';
+
+const _owner = '123e4567-e89b-42d3-a456-426614174000';
+final _clock = DateTime.now().toUtc();
+final _today = DateTime.utc(_clock.year, _clock.month, _clock.day);
+final _audit = DateTime.utc(2026, 1, 1);
+
+WeightRecord _record(int index, double kg, {DateTime? date}) => WeightRecord(
+  id: '123e4567-e89b-42d3-a456-${(100000000000 + index).toString()}',
+  ownerUserId: _owner,
+  weightKg: kg,
+  measuredOn: date ?? _today.subtract(Duration(days: index)),
+  createdAt: _audit,
+  updatedAt: _audit,
+);
+
+WeightGoal _goal(double kg, {DateTime? date}) => WeightGoal(
+  id: '123e4567-e89b-42d3-a456-426614174222',
+  ownerUserId: _owner,
+  targetWeightKg: kg,
+  goalCreatedOn: date ?? _today,
+  createdAt: _audit,
+  updatedAt: _audit,
+);
+
+void main() {
+  group('weight history analytics', () {
+    test('orders chronologically and calculates change and distribution', () {
+      final summary = WeightHistoryAnalytics.calculate([
+        _record(0, 75),
+        _record(2, 80),
+        _record(1, 70),
+      ]);
+      expect(summary.recordsChronological.map((r) => r.weightKg), [80, 70, 75]);
+      expect(summary.startingWeightKg, 80);
+      expect(summary.latestWeightKg, 75);
+      expect(summary.changeKg, -5);
+      expect(summary.changePercent, -6.25);
+      expect(summary.highestWeightKg, 80);
+      expect(summary.lowestWeightKg, 70);
+      expect(summary.averageWeightKg, 75);
+      expect(summary.measurementCount, 3);
+    });
+
+    test(
+      'bounded loader crosses cursor pages and deduplicates record ids',
+      () async {
+        final repo = _FakeWeightRecords([
+          _record(0, 72),
+          _record(1, 71),
+          _record(1, 71),
+          _record(2, 70),
+          _record(3, 69),
+        ]);
+        final result = await loadWeightHistoryAnalytics(
+          repository: repo,
+          range: WeightHistoryRange.allHistory,
+          pageSize: 2,
+          now: _today,
+        );
+        expect(result, isA<WeightSuccess<WeightHistoryAnalytics>>());
+        final summary = (result as WeightSuccess<WeightHistoryAnalytics>).value;
+        expect(repo.calls, 3);
+        expect(repo.requests.first.beforeDate, isNull);
+        expect(repo.requests[1].beforeDate, repo.values[1].measuredOn);
+        expect(summary.measurementCount, 4);
+        expect(summary.recordsChronological.map((r) => r.weightKg), [
+          69,
+          70,
+          71,
+          72,
+        ]);
+        expect(summary.isPartial, isFalse);
+      },
+    );
+
+    test('marks analytics partial at the page safety limit', () async {
+      final repo = _FakeWeightRecords(
+        List.generate(5, (i) => _record(i, 70.0 + i)),
+      );
+      final result = await loadWeightHistoryAnalytics(
+        repository: repo,
+        range: WeightHistoryRange.allHistory,
+        pageSize: 2,
+        maxPages: 1,
+        now: _today,
+      );
+      final summary = (result as WeightSuccess<WeightHistoryAnalytics>).value;
+      expect(repo.calls, 1);
+      expect(summary.measurementCount, 2);
+      expect(summary.isPartial, isTrue);
+    });
+
+    test(
+      'target progress works in both directions and marks an exact target',
+      () {
+        final loss = WeightHistoryAnalytics.calculate([
+          _record(0, 75),
+          _record(1, 80),
+        ]);
+        expect(
+          WeightGoalProgress.calculate(
+            goal: _goal(70),
+            analytics: loss,
+            latestWeightKg: 75,
+          )!.fraction,
+          0.5,
+        );
+        final gain = WeightGoalProgress.calculate(
+          goal: _goal(90),
+          analytics: loss,
+          latestWeightKg: 85,
+        )!;
+        expect(gain.fraction, 0.5);
+        final complete = WeightGoalProgress.calculate(
+          goal: _goal(75),
+          analytics: loss,
+          latestWeightKg: 75,
+        )!;
+        expect(complete.isComplete, isTrue);
+        expect(complete.fraction, 1.0);
+        expect(
+          WeightGoalProgress.calculate(
+            goal: null,
+            analytics: loss,
+            latestWeightKg: 75,
+          ),
+          isNull,
+        );
+      },
+    );
+
+    test('zero denominator and missing measurements stay safe', () {
+      final same = WeightHistoryAnalytics.calculate([_record(0, 75)]);
+      final noMovement = WeightGoalProgress.calculate(
+        goal: _goal(80),
+        analytics: same,
+        latestWeightKg: 75,
+      );
+      expect(noMovement!.fraction, 0);
+      final empty = WeightHistoryAnalytics.calculate(const []);
+      expect(empty.changePercent, isNull);
+      expect(empty.averageWeightKg, isNull);
+      expect(
+        WeightGoalProgress.calculate(
+          goal: _goal(80),
+          analytics: empty,
+          latestWeightKg: null,
+        ),
+        isNull,
+      );
+    });
+  });
+
+  group('Weight history screen', () {
+    testWidgets('loads newest first across bounded pages with change values', (
+      tester,
+    ) async {
+      final repo = _FakeWeightRecords(
+        List.generate(33, (i) => _record(i, 80 - i / 10)),
+      );
+      await _pumpHistory(
+        tester,
+        repo,
+        initialRange: WeightHistoryRange.allHistory,
+      );
+      expect(repo.calls, 2);
+      expect(find.text('Weight History'), findsOneWidget);
+      expect(find.text('7 days'), findsOneWidget);
+      expect(find.text('30 days'), findsOneWidget);
+      expect(find.text('90 days'), findsOneWidget);
+      expect(find.text('All history'), findsOneWidget);
+      expect(repo.requests[0].limit, weightHistoryPageSize);
+      expect(
+        repo.requests[1].beforeDate,
+        repo.values[weightHistoryPageSize - 1].measuredOn,
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(
+          const Key(
+            'weight_history_record_123e4567-e89b-42d3-a456-100000000000',
+          ),
+        ),
+        400,
+        scrollable: _scrollableFor(const Key('weight_history_scroll')),
+      );
+      expect(find.text('80.00 kg'), findsOneWidget);
+      expect(find.textContaining('kg vs previous'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('weight_history_show_more')),
+        400,
+        scrollable: _scrollableFor(const Key('weight_history_scroll')),
+      );
+      await tester.tap(find.byKey(const Key('weight_history_show_more')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(
+          const Key(
+            'weight_history_record_123e4567-e89b-42d3-a456-100000000032',
+          ),
+        ),
+        400,
+        scrollable: _scrollableFor(const Key('weight_history_scroll')),
+      );
+      expect(find.text('76.80 kg'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('filters reset the cursor and exclude dates outside range', (
+      tester,
+    ) async {
+      final repo = _FakeWeightRecords([_record(0, 75), _record(10, 70)]);
+      await _pumpHistory(tester, repo);
+      await tester.tap(find.byKey(const Key('weight_history_range_sevenDays')));
+      await tester.pumpAndSettle();
+      expect(repo.requests.last.beforeDate, isNull);
+      expect(repo.requests.last.from, _today.subtract(const Duration(days: 6)));
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is ChoiceChip &&
+              widget.selected &&
+              widget.label is Text &&
+              (widget.label as Text).data == '7 days',
+        ),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(
+          const Key(
+            'weight_history_record_123e4567-e89b-42d3-a456-100000000000',
+          ),
+        ),
+        400,
+        scrollable: _scrollableFor(const Key('weight_history_scroll')),
+      );
+      expect(find.text('75.00 kg'), findsOneWidget);
+      expect(find.text('70.00 kg'), findsNothing);
+    });
+
+    testWidgets(
+      'pagination failure retains records and retry continues cursor',
+      (tester) async {
+        final repo = _FakeWeightRecords(
+          List.generate(35, (i) => _record(i, 80 - i / 10)),
+        )..failOnCall = 2;
+        await _pumpHistory(
+          tester,
+          repo,
+          initialRange: WeightHistoryRange.allHistory,
+        );
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('weight_page_error')),
+          400,
+          scrollable: _scrollableFor(const Key('weight_history_scroll')),
+        );
+        expect(find.byKey(const Key('weight_page_error')), findsOneWidget);
+        final savedCursor = repo.requests[1].beforeDate;
+        repo.failOnCall = null;
+        await tester.tap(find.text('Retry loading history'));
+        await tester.pumpAndSettle();
+        expect(repo.requests.last.beforeDate, savedCursor);
+        expect(find.byKey(const Key('weight_page_error')), findsNothing);
+        expect(repo.calls, 3);
+        expect(repo.values, hasLength(35));
+      },
+    );
+
+    testWidgets(
+      'history edit and delete refresh rows with optimistic versions',
+      (tester) async {
+        final repo = _FakeWeightRecords([_record(0, 75), _record(1, 74)]);
+        await _pumpHistory(
+          tester,
+          repo,
+          initialRange: WeightHistoryRange.allHistory,
+        );
+        const id = '123e4567-e89b-42d3-a456-100000000000';
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('weight_history_record_$id')),
+          400,
+          scrollable: _scrollableFor(const Key('weight_history_scroll')),
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('weight_history_record_$id')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('weight_history_record_$id')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('weight_history_edit_$id')),
+        );
+        await tester.tap(find.byKey(const Key('weight_history_edit_$id')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('weight_record_value')),
+          '73',
+        );
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pumpAndSettle();
+        expect(repo.lastExpectedUpdate, _audit);
+        expect(repo.values.first.weightKg, 73);
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('weight_history_record_$id')),
+          400,
+          scrollable: _scrollableFor(const Key('weight_history_scroll')),
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('weight_history_record_$id')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('weight_history_record_$id')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('weight_history_delete_$id')),
+        );
+        await tester.tap(find.byKey(const Key('weight_history_delete_$id')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('history_confirm_delete_$id')));
+        await tester.pumpAndSettle();
+        expect(repo.lastDeleteExpected, _audit.add(const Duration(seconds: 1)));
+        expect(repo.values, hasLength(1));
+      },
+    );
+
+    testWidgets('historical BMI does not classify a user under 18', (
+      tester,
+    ) async {
+      final repo = _FakeWeightRecords([_record(0, 75)]);
+      final profiles = FakeProfileRepositories(
+        existingProfile: PersonalProfile(
+          userId: _owner,
+          fullName: 'Test User',
+          preferredMeasurementUnit: MeasurementSystem.metric,
+          heightCm: 180,
+          dateOfBirth: DateTime(_today.year - 15, _today.month, _today.day),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProfileRepositoryScope(
+            repositories: profiles.bundle,
+            child: WeightHistoryPage(
+              repositories: repo.bundle,
+              initialRange: WeightHistoryRange.allHistory,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      const id = '123e4567-e89b-42d3-a456-100000000000';
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('weight_history_record_$id')),
+        300,
+        scrollable: _scrollableFor(const Key('weight_history_scroll')),
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('weight_history_record_$id')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('weight_history_record_$id')));
+      await tester.pumpAndSettle();
+      expect(find.text('Estimated BMI: 23.1'), findsOneWidget);
+      expect(
+        find.text('Adult BMI categories are not shown for people under 18.'),
+        findsOneWidget,
+      );
+      expect(find.text('Healthy weight'), findsNothing);
+    });
+
+    testWidgets('single point and no-record chart states are informative', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: WeightProgressChart(records: [_record(0, 70)])),
+        ),
+      );
+      expect(
+        find.byKey(const Key('weight_chart_single_point')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('70.00 kg'), findsOneWidget);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: WeightProgressChart(records: [])),
+        ),
+      );
+      expect(find.text('No measurements in this period.'), findsOneWidget);
+    });
+
+    testWidgets(
+      'chart supports point selection, dark theme, and narrow width',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              brightness: Brightness.dark,
+              colorSchemeSeed: Colors.teal,
+            ),
+            home: Scaffold(
+              body: WeightProgressChart(
+                records: [_record(10, 82), _record(0, 75)],
+              ),
+            ),
+          ),
+        );
+        expect(find.textContaining('75.00 kg'), findsOneWidget);
+        await tester.tapAt(const Offset(55, 100));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('weight_chart_selected_value')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .getSemantics(find.byKey(const Key('weight_chart_semantics')))
+              .label,
+          contains('kilograms'),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('Weight Management links to history and back', (tester) async {
+      final repo = _FakeWeightRecords([_record(0, 75)]);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WeightRepositoryScope(
+            repositories: repo.bundle,
+            child: const WeightManagementPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const Key('weight_management_scroll')),
+        const Offset(0, -900),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('weight_open_full_history')),
+        400,
+        scrollable: _scrollableFor(const Key('weight_management_scroll')),
+      );
+      await tester.tap(find.byKey(const Key('weight_open_full_history')));
+      await tester.pumpAndSettle();
+      expect(find.text('Weight History'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Weight Management'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'Progress shows goal and period summary, opens history, and filters',
+      (tester) async {
+        final repo = _FakeWeightRecords([_record(0, 75), _record(2, 80)])
+          ..goal = _goal(70);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: WeightRepositoryScope(
+              repositories: repo.bundle,
+              child: const Scaffold(body: ProgressPage()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Weight progress'), findsOneWidget);
+        expect(find.textContaining('Chosen target: 70.00 kg'), findsOneWidget);
+        expect(
+          find.byKey(const Key('progress_weight_goal_indicator')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('progress_weight_change')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+        await tester.pumpAndSettle();
+        expect(
+          repo.requests.last.from,
+          _today.subtract(const Duration(days: 6)),
+        );
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('progress_open_weight_history')),
+          400,
+          scrollable: _scrollableFor(const Key('progress_analytics_list')),
+        );
+        await tester.tap(find.byKey(const Key('progress_open_weight_history')));
+        await tester.pumpAndSettle();
+        expect(find.text('Weight History'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('Progress distinguishes an unset weight goal', (tester) async {
+      final repo = _FakeWeightRecords([]);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WeightRepositoryScope(
+            repositories: repo.bundle,
+            child: const Scaffold(body: ProgressPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Weight target: Not set'), findsOneWidget);
+      expect(find.text('Set a weight target'), findsOneWidget);
+      expect(find.text('No measurements in this period.'), findsOneWidget);
+    });
+  });
+}
+
+Future<void> _pumpHistory(
+  WidgetTester tester,
+  _FakeWeightRecords repo, {
+  WeightHistoryRange initialRange = WeightHistoryRange.thirtyDays,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: WeightHistoryPage(
+        repositories: repo.bundle,
+        initialRange: initialRange,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Finder _scrollableFor(Key listKey) => find
+    .descendant(of: find.byKey(listKey), matching: find.byType(Scrollable))
+    .first;
+
+class _FakeWeightRecords implements WeightRecordRepository {
+  _FakeWeightRecords(this.values) {
+    values.sort(_newestFirst);
+  }
+
+  final List<WeightRecord> values;
+  final requests = <_HistoryRequest>[];
+  WeightGoal? goal;
+  int calls = 0;
+  int? failOnCall;
+  DateTime? lastExpectedUpdate;
+  DateTime? lastDeleteExpected;
+
+  WeightRepositories get bundle =>
+      WeightRepositories(records: this, goals: _FakeWeightGoals(this));
+
+  int _newestFirst(WeightRecord a, WeightRecord b) {
+    final date = b.measuredOn.compareTo(a.measuredOn);
+    return date == 0 ? b.id.compareTo(a.id) : date;
+  }
+
+  @override
+  Future<WeightResult<WeightRecord>> create(WeightRecordDraft draft) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<WeightResult<WeightRecord?>> get(String id) async =>
+      WeightSuccess(values.where((r) => r.id == id).firstOrNull);
+
+  @override
+  Future<WeightResult<WeightRecord?>> getLatest() async =>
+      WeightSuccess(values.firstOrNull);
+
+  @override
+  Future<WeightResult<List<WeightRecord>>> listHistory({
+    DateTime? from,
+    DateTime? through,
+    DateTime? beforeDate,
+    String? beforeId,
+    int limit = 30,
+  }) async {
+    calls++;
+    requests.add(_HistoryRequest(from, through, beforeDate, beforeId, limit));
+    if (failOnCall == calls) {
+      return const WeightFailure(WeightFailureKind.unavailable);
+    }
+    final filtered = values.where((r) {
+      if (from != null && r.measuredOn.isBefore(from)) return false;
+      if (through != null && r.measuredOn.isAfter(through)) return false;
+      if (beforeDate != null &&
+          (r.measuredOn.isAfter(beforeDate) ||
+              (r.measuredOn == beforeDate && r.id.compareTo(beforeId!) >= 0))) {
+        return false;
+      }
+      return true;
+    }).toList()..sort(_newestFirst);
+    return WeightSuccess(List.unmodifiable(filtered.take(limit)));
+  }
+
+  @override
+  Future<WeightResult<void>> delete(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) async {
+    lastDeleteExpected = expectedUpdatedAt;
+    values.removeWhere((r) => r.id == id);
+    return const WeightSuccess(null);
+  }
+
+  @override
+  Future<WeightResult<WeightRecord>> update(
+    String id,
+    WeightRecordDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) async {
+    lastExpectedUpdate = expectedUpdatedAt;
+    final index = values.indexWhere((r) => r.id == id);
+    final old = values[index];
+    final edited = WeightRecord(
+      id: old.id,
+      ownerUserId: _owner,
+      weightKg: draft.weightKg,
+      measuredOn: draft.measuredOn,
+      createdAt: old.createdAt,
+      updatedAt: old.updatedAt.add(const Duration(seconds: 1)),
+    );
+    values[index] = edited;
+    values.sort(_newestFirst);
+    return WeightSuccess(edited);
+  }
+}
+
+class _FakeWeightGoals implements WeightGoalRepository {
+  _FakeWeightGoals(this.records);
+  final _FakeWeightRecords records;
+
+  @override
+  Future<WeightResult<WeightGoal?>> getCurrent() async =>
+      WeightSuccess(records.goal);
+
+  @override
+  Future<WeightResult<WeightGoal>> create(WeightGoalDraft draft) async {
+    records.goal = _goal(draft.targetWeightKg, date: draft.goalCreatedOn);
+    return WeightSuccess(records.goal!);
+  }
+
+  @override
+  Future<WeightResult<WeightGoal>> update(
+    String id,
+    WeightGoalDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) async {
+    records.goal = _goal(draft.targetWeightKg, date: draft.goalCreatedOn);
+    return WeightSuccess(records.goal!);
+  }
+}
+
+class _HistoryRequest {
+  const _HistoryRequest(
+    this.from,
+    this.through,
+    this.beforeDate,
+    this.beforeId,
+    this.limit,
+  );
+  final DateTime? from, through, beforeDate;
+  final String? beforeId;
+  final int limit;
+}

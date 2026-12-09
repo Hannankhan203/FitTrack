@@ -135,3 +135,9 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Returning from Profile or changing the profile repository scope refreshes BMI. Profile-read failures, absent measurements, and invalid height are explicit and sanitized.
 - **Verification:** `flutter pub get` completed; focused suite passed 39 tests; full suite passed 424 tests with one compile-time config test skipped; `flutter analyze` reported no issues; formatter checked five implementation/test files with no changes; `git diff --check` passed. See `docs/reports/phase-9-prompt-03.md`.
 - Migration 012 remains source-only. No live Supabase/database operation or physical-device verification occurred.
+
+## Phase 9 — Weight history and Progress charts
+
+- **Prompt 04 implemented:** Added 7/30/90/all history filters, bounded sequential keyset paging, period metrics, a selectable responsive weight chart, and record edit/delete actions. Integrated weight summaries into the existing Progress range selector and added routes from Weight Management/Progress without changing the five-tab shell.
+- Partial history is retained and labeled on page failure or the 3,000-record cap. Historical BMI uses current saved height and keeps Prompt 03's confirmed-adult guard.
+- Verification and exact results: see `docs/reports/phase-9-prompt-04.md`. Migration 012 remains source-only; no live Supabase operation or physical-device verification occurred.

@@ -356,3 +356,10 @@
 - **Changes:** Added a Home entry and repository-backed Weight Management page; bounded recent history; latest value/date and target difference; measurement create/edit/confirmed-delete forms; explicit target create/update form; field validation, retry/conflict messaging and refresh. Profile legacy weight labels now state they are not synchronized with the Phase 9 records/goals. The five-tab shell remains unchanged.
 - **Files and exact verification:** See `docs/reports/phase-9-prompt-02.md`.
 - **Known limitations:** Migration 012 is source only; no live database or Supabase operation occurred. Full history and charts are deferred; BMI remains raw-only and is not shown.
+
+## Phase 9 Prompt 04 — Weight history and progress charts
+
+- **Date:** 2026-12-09
+- **Changes:** Added range-filtered weight history with bounded cursor paging, chronological analytics, an accessible selectable chart, period summary metrics, and record editing/deletion. Reused the Progress range selector and added weight summaries to Progress without changing the five-tab shell. Historical BMI continues using the current saved height and adult eligibility safeguards.
+- **Files and exact verification:** See `docs/reports/phase-9-prompt-04.md`.
+- **Known limitations:** Repository reads stop at 100 pages (3,000 records) and report partial analytics. Migration 012 remains source only. Live Supabase and physical-device behavior were not verified.

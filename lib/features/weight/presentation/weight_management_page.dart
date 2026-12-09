@@ -11,10 +11,12 @@ import '../../profile/presentation/profile_repository_scope.dart';
 import '../domain/bmi_calculator.dart';
 import '../domain/bmi_interpretation.dart';
 import '../domain/weight_goal.dart';
+import '../domain/weight_history_analytics.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
 import 'weight_goal_form_page.dart';
 import 'bmi_range_indicator.dart';
+import 'weight_history_page.dart';
 import 'weight_record_form_page.dart';
 import 'weight_repository_scope.dart';
 
@@ -227,6 +229,20 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         _showMessage(creating ? 'Weight goal saved.' : 'Weight goal updated.');
       }
     }
+  }
+
+  Future<void> _openWeightHistory() async {
+    final repositories = _repositories;
+    if (repositories == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => WeightHistoryPage(
+          repositories: repositories,
+          initialRange: WeightHistoryRange.thirtyDays,
+        ),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   Future<void> _openProfileEditor() async {
@@ -633,6 +649,15 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             icon: const Icon(Icons.refresh),
           ),
         ],
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const Key('weight_open_full_history'),
+          onPressed: _openWeightHistory,
+          icon: const Icon(Icons.history),
+          label: const Text('View full weight history'),
+        ),
       ),
       const SizedBox(height: AppSpacing.sm),
       if (_records.isEmpty)

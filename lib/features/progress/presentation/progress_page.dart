@@ -16,6 +16,14 @@ import '../../hydration/domain/hydration_repository.dart';
 import '../../hydration/domain/hydration_values.dart';
 import '../../hydration/presentation/hydration_page.dart';
 import '../../hydration/presentation/hydration_repository_scope.dart';
+import '../../weight/domain/weight_history_analytics.dart';
+import '../../weight/domain/weight_goal.dart';
+import '../../weight/domain/weight_repository.dart';
+import '../../weight/domain/weight_record.dart';
+import '../../weight/presentation/weight_goal_form_page.dart';
+import '../../weight/presentation/weight_history_page.dart';
+import '../../weight/presentation/weight_progress_summary_card.dart';
+import '../../weight/presentation/weight_repository_scope.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_activity_repository.dart';
 import '../../cardio/domain/cardio_analytics.dart';
@@ -39,6 +47,7 @@ class ProgressPage extends StatefulWidget {
     this.stepsRepository,
     this.hydrationRepository,
     this.hydrationGoalRepository,
+    this.weightRepositories,
     super.key,
   });
   final WorkoutAnalyticsRepository? repository;
@@ -47,6 +56,7 @@ class ProgressPage extends StatefulWidget {
   final DailyStepsRepository? stepsRepository;
   final HydrationEntryRepository? hydrationRepository;
   final HydrationGoalRepository? hydrationGoalRepository;
+  final WeightRepositories? weightRepositories;
   @override
   State<ProgressPage> createState() => _ProgressPageState();
 }
@@ -78,6 +88,15 @@ class _ProgressPageState extends State<ProgressPage> {
   String? _hydrationError;
   bool _hydrationLoading = false, _hydrationGoalUnavailable = false;
   int _hydrationRequest = 0;
+  WeightRepositories? _weightRepositories;
+  WeightHistoryAnalytics? _weightAnalytics;
+  WeightGoal? _weightGoal;
+  double? _latestWeightKg;
+  bool _weightLoading = true;
+  bool _weightGoalUnavailable = false;
+  bool _latestWeightUnavailable = false;
+  String? _weightError;
+  int _weightRequest = 0;
 
   @override
   void didChangeDependencies() {
@@ -97,10 +116,13 @@ class _ProgressPageState extends State<ProgressPage> {
     _hydrationGoalRepository =
         widget.hydrationGoalRepository ??
         HydrationRepositoryScope.goalsOf(context);
+    _weightRepositories =
+        widget.weightRepositories ?? WeightRepositoryScope.maybeOf(context);
     _load();
     _loadCardio();
     _loadSteps();
     _loadHydration();
+    _loadWeight();
   }
 
   (DateTime?, DateTime?) _bounds() {
@@ -240,7 +262,100 @@ class _ProgressPageState extends State<ProgressPage> {
       _loadCardio(),
       _loadSteps(),
       _loadHydration(),
+      _loadWeight(),
     ]);
+  }
+
+  WeightHistoryRange get _weightRange => switch (_range) {
+    WorkoutAnalyticsRange.sevenDays => WeightHistoryRange.sevenDays,
+    WorkoutAnalyticsRange.thirtyDays => WeightHistoryRange.thirtyDays,
+    WorkoutAnalyticsRange.ninetyDays => WeightHistoryRange.ninetyDays,
+    WorkoutAnalyticsRange.allHistory => WeightHistoryRange.allHistory,
+  };
+
+  Future<void> _loadWeight() async {
+    final repositories = _weightRepositories;
+    if (repositories == null) return;
+    final request = ++_weightRequest;
+    setState(() {
+      _weightLoading = true;
+      _weightError = null;
+    });
+    final results = await Future.wait<Object>([
+      loadWeightHistoryAnalytics(
+        repository: repositories.records,
+        range: _weightRange,
+      ),
+      repositories.goals.getCurrent(),
+    ]);
+    if (!mounted || request != _weightRequest) return;
+    final history = results[0] as WeightResult<WeightHistoryAnalytics>;
+    final goal = results[1] as WeightResult<WeightGoal?>;
+    if (history is WeightFailure<WeightHistoryAnalytics>) {
+      setState(() {
+        _weightLoading = false;
+        _weightError = _weightFailureMessage(history.kind);
+      });
+      return;
+    }
+    final analytics = (history as WeightSuccess<WeightHistoryAnalytics>).value;
+    final latestResult = analytics.latestWeightKg == null
+        ? await repositories.records.getLatest()
+        : null;
+    if (!mounted || request != _weightRequest) return;
+    setState(() {
+      _weightAnalytics = analytics;
+      _latestWeightKg =
+          analytics.latestWeightKg ??
+          (latestResult is WeightSuccess<WeightRecord?>
+              ? latestResult.value?.weightKg
+              : null);
+      _latestWeightUnavailable = latestResult is WeightFailure<WeightRecord?>;
+      _weightGoal = goal is WeightSuccess<WeightGoal?> ? goal.value : null;
+      _weightGoalUnavailable = goal is WeightFailure<WeightGoal?>;
+      _weightLoading = false;
+      _weightError = null;
+    });
+  }
+
+  String _weightFailureMessage(WeightFailureKind kind) => switch (kind) {
+    WeightFailureKind.unauthenticated =>
+      'Sign in again to view weight progress.',
+    WeightFailureKind.ownershipMismatch || WeightFailureKind.permissionDenied =>
+      'Weight progress is unavailable for this account.',
+    WeightFailureKind.invalidData => 'Saved weight history could not be read.',
+    WeightFailureKind.conflict => 'Weight history changed. Refresh to retry.',
+    WeightFailureKind.notFound => 'Weight history is unavailable.',
+    WeightFailureKind.unavailable || WeightFailureKind.unexpected =>
+      'Weight progress is temporarily unavailable. Please retry.',
+  };
+
+  Future<void> _openWeightHistory() async {
+    final repositories = _weightRepositories;
+    if (repositories == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => WeightHistoryPage(
+          repositories: repositories,
+          initialRange: _weightRange,
+        ),
+      ),
+    );
+    if (mounted) _loadWeight();
+  }
+
+  Future<void> _manageWeightGoal() async {
+    final repositories = _weightRepositories;
+    if (repositories == null) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => WeightGoalFormPage(
+          repository: repositories.goals,
+          goal: _weightGoal,
+        ),
+      ),
+    );
+    if (mounted) _loadWeight();
   }
 
   Future<void> _loadHydration() async {
@@ -523,11 +638,28 @@ class _ProgressPageState extends State<ProgressPage> {
                     _loadCardio();
                     _loadSteps();
                     _loadHydration();
+                    _loadWeight();
                   },
                 ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
+          if (_weightRepositories != null) ...[
+            WeightProgressSummaryCard(
+              rangeLabel: _weightRange.label,
+              analytics: _weightAnalytics,
+              latestWeightKg: _latestWeightKg,
+              latestUnavailable: _latestWeightUnavailable,
+              goal: _weightGoal,
+              loading: _weightLoading,
+              goalUnavailable: _weightGoalUnavailable,
+              error: _weightError,
+              onRetry: _loadWeight,
+              onOpenHistory: _openWeightHistory,
+              onManageGoal: _manageWeightGoal,
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           if (_stepsRepository != null) ...[
             _DailyStepProgressSection(
               loading: _stepsLoading,

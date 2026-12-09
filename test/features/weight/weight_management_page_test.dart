@@ -249,6 +249,8 @@ void main() {
         final records = _FakeRecords()..values.add(record);
         await _pumpPage(tester, records, _FakeGoals());
         await _scrollDown(tester);
+        await tester.ensureVisible(find.byKey(Key('weight_edit_${record.id}')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(Key('weight_edit_${record.id}')));
         await tester.pumpAndSettle();
         await tester.enterText(
@@ -274,6 +276,8 @@ void main() {
       final records = _FakeRecords()..values.add(record);
       await _pumpPage(tester, records, _FakeGoals());
       await _scrollDown(tester);
+      await tester.ensureVisible(find.byKey(Key('weight_delete_${record.id}')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('weight_delete_${record.id}')));
       await tester.pumpAndSettle();
       expect(find.text('Delete measurement?'), findsOneWidget);
