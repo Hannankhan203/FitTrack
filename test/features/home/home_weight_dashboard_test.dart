@@ -1,0 +1,326 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/home/presentation/home_page.dart';
+import 'package:fittrack/features/weight/domain/weight_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_record.dart';
+import 'package:fittrack/features/weight/domain/weight_repository.dart';
+import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
+import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
+
+const _ownerA = '123e4567-e89b-42d3-a456-426614174000';
+const _ownerB = '123e4567-e89b-42d3-a456-426614174001';
+final _now = DateTime.utc(2026, 12, 9);
+
+WeightRecord _record(double kg, {String owner = _ownerA}) => WeightRecord(
+  id: '123e4567-e89b-42d3-a456-426614174100',
+  ownerUserId: owner,
+  weightKg: kg,
+  measuredOn: DateTime.utc(_now.year, _now.month, _now.day),
+  createdAt: _now,
+  updatedAt: _now,
+);
+
+WeightGoal _goal(double kg, {String owner = _ownerA}) => WeightGoal(
+  id: '123e4567-e89b-42d3-a456-426614174200',
+  ownerUserId: owner,
+  targetWeightKg: kg,
+  goalCreatedOn: DateTime.utc(_now.year, _now.month, _now.day),
+  createdAt: _now,
+  updatedAt: _now,
+);
+
+void main() {
+  group('Home weight dashboard', () {
+    testWidgets('shows actual latest weight, date, goal and difference', (
+      tester,
+    ) async {
+      final records = _Records(latest: _record(78.25));
+      final goals = _Goals(_goal(75));
+      await _pumpHome(tester, _repositories(records, goals));
+
+      expect(find.text('Latest: 78.25 kg'), findsOneWidget);
+      expect(find.textContaining('Measured '), findsOneWidget);
+      expect(find.text('Target: 75.00 kg'), findsOneWidget);
+      expect(find.text('3.25 kg above your target'), findsOneWidget);
+      expect(find.byKey(const Key('home_log_weight')), findsOneWidget);
+      expect(
+        find.byKey(const Key('home_open_weight_management')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('shows empty latest state and unset goal distinctly', (
+      tester,
+    ) async {
+      await _pumpHome(tester, _repositories(_Records(), _Goals(null)));
+      expect(find.text('No weight recorded yet.'), findsOneWidget);
+      expect(find.text('Weight target: Not set'), findsOneWidget);
+    });
+
+    testWidgets('keeps latest and goal failures separate from empty values', (
+      tester,
+    ) async {
+      await _pumpHome(
+        tester,
+        _repositories(_Records(failLatest: true), _Goals(null, failRead: true)),
+      );
+      expect(find.textContaining('Latest weight: Unavailable'), findsOneWidget);
+      expect(find.text('Weight target: Unavailable.'), findsOneWidget);
+      expect(find.text('No weight recorded yet.'), findsNothing);
+    });
+
+    testWidgets('unavailable repository scope does not block Home', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const MaterialApp(home: HomePage()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_weight_unavailable')), findsOneWidget);
+      expect(find.text('Daily Steps'), findsOneWidget);
+      expect(find.text('Hydration'), findsOneWidget);
+    });
+
+    testWidgets('refreshes after opening Weight Management and returning', (
+      tester,
+    ) async {
+      final records = _Records(latest: _record(81));
+      await _pumpHome(tester, _repositories(records, _Goals(null)));
+      expect(find.text('Latest: 81.00 kg'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const Key('home_open_weight_management')),
+      );
+      await tester.tap(find.byKey(const Key('home_open_weight_management')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeightManagementPage), findsOneWidget);
+      records.latest = _record(79.5);
+      Navigator.of(tester.element(find.byType(WeightManagementPage))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Latest: 79.50 kg'), findsOneWidget);
+      expect(records.latestCalls, 2);
+    });
+
+    testWidgets('refresh version reloads after the Home tab becomes active', (
+      tester,
+    ) async {
+      final records = _Records(latest: _record(81));
+      final repos = _repositories(records, _Goals(null));
+      await _pumpHome(tester, repos);
+      records.latest = _record(80);
+      await _pumpHome(tester, repos, refreshVersion: 1);
+      expect(find.text('Latest: 80.00 kg'), findsOneWidget);
+      expect(records.latestCalls, 2);
+    });
+
+    testWidgets('log shortcut saves and refreshes the Home summary', (
+      tester,
+    ) async {
+      final records = _Records();
+      await _pumpHome(tester, _repositories(records, _Goals(null)));
+      await tester.ensureVisible(find.byKey(const Key('home_log_weight')));
+      await tester.tap(find.byKey(const Key('home_log_weight')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('weight_record_value')),
+        '72.50',
+      );
+      await tester.tap(find.byKey(const Key('weight_record_save')));
+      await tester.pumpAndSettle();
+      expect(records.createCalls, 1);
+      expect(find.text('Latest: 72.50 kg'), findsOneWidget);
+    });
+
+    testWidgets('refreshes the summary after a goal is created in management', (
+      tester,
+    ) async {
+      final records = _Records(latest: _record(82));
+      final goals = _Goals(null);
+      await _pumpHome(tester, _repositories(records, goals));
+      await tester.ensureVisible(
+        find.byKey(const Key('home_open_weight_management')),
+      );
+      await tester.tap(find.byKey(const Key('home_open_weight_management')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeightManagementPage), findsOneWidget);
+      goals.value = _goal(80);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Target: 80.00 kg'), findsOneWidget);
+      expect(find.text('2.00 kg above your target'), findsOneWidget);
+      expect(goals.readCalls, greaterThanOrEqualTo(2));
+    });
+
+    testWidgets('weight summary supports dark theme and a narrow viewport', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          themeMode: ThemeMode.dark,
+          darkTheme: ThemeData.dark(useMaterial3: true),
+          home: WeightRepositoryScope(
+            repositories: _repositories(
+              _Records(latest: _record(75)),
+              _Goals(_goal(75)),
+            ),
+            child: const HomePage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('At your target'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('stale response from another account is cleared', (
+      tester,
+    ) async {
+      final records = _Records();
+      final pending = Completer<WeightResult<WeightRecord?>>();
+      records.pendingLatest = pending;
+      final repos = _repositories(records, _Goals(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WeightRepositoryScope(
+            repositories: repos,
+            child: const HomePage(),
+          ),
+        ),
+      );
+      await tester.pump();
+      records.owner = _ownerB;
+      pending.complete(WeightSuccess(_record(77, owner: _ownerA)));
+      await tester.pumpAndSettle();
+      expect(find.text('Latest: 77.00 kg'), findsNothing);
+      expect(
+        find.text('Your account changed while weight data was loading.'),
+        findsOneWidget,
+      );
+    });
+  });
+}
+
+Future<void> _pumpHome(
+  WidgetTester tester,
+  WeightRepositories repositories, {
+  int refreshVersion = 0,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: WeightRepositoryScope(
+        repositories: repositories,
+        child: HomePage(refreshVersion: refreshVersion),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+WeightRepositories _repositories(_Records records, _Goals goals) =>
+    WeightRepositories(
+      records: records,
+      goals: goals,
+      authenticatedUserId: () => records.owner,
+    );
+
+class _Records implements WeightRecordRepository {
+  _Records({this.latest, this.failLatest = false});
+
+  String? owner = _ownerA;
+  WeightRecord? latest;
+  bool failLatest;
+  Completer<WeightResult<WeightRecord?>>? pendingLatest;
+  int latestCalls = 0;
+  int createCalls = 0;
+
+  @override
+  Future<WeightResult<WeightRecord?>> getLatest() {
+    latestCalls++;
+    final pending = pendingLatest;
+    if (pending != null) return pending.future;
+    return Future.value(
+      failLatest
+          ? const WeightFailure(WeightFailureKind.unavailable)
+          : WeightSuccess(latest),
+    );
+  }
+
+  @override
+  Future<WeightResult<WeightRecord>> create(WeightRecordDraft draft) async {
+    createCalls++;
+    latest = WeightRecord(
+      id: '123e4567-e89b-42d3-a456-426614174100',
+      ownerUserId: owner!,
+      weightKg: draft.weightKg,
+      measuredOn: draft.measuredOn,
+      createdAt: _now,
+      updatedAt: _now,
+    );
+    return WeightSuccess(latest!);
+  }
+
+  @override
+  Future<WeightResult<WeightRecord?>> get(String id) async =>
+      WeightSuccess(latest?.id == id ? latest : null);
+
+  @override
+  Future<WeightResult<List<WeightRecord>>> listHistory({
+    DateTime? from,
+    DateTime? through,
+    DateTime? beforeDate,
+    String? beforeId,
+    int limit = 30,
+  }) async => WeightSuccess(latest == null ? const [] : [latest!]);
+
+  @override
+  Future<WeightResult<WeightRecord>> update(
+    String id,
+    WeightRecordDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<WeightResult<void>> delete(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) async => throw UnimplementedError();
+}
+
+class _Goals implements WeightGoalRepository {
+  _Goals(this.value, {this.failRead = false});
+
+  WeightGoal? value;
+  final bool failRead;
+  int readCalls = 0;
+
+  @override
+  Future<WeightResult<WeightGoal?>> getCurrent() async {
+    readCalls++;
+    return failRead
+        ? const WeightFailure(WeightFailureKind.unavailable)
+        : WeightSuccess(value);
+  }
+
+  @override
+  Future<WeightResult<WeightGoal>> create(WeightGoalDraft draft) async {
+    value = WeightGoal(
+      id: '123e4567-e89b-42d3-a456-426614174200',
+      ownerUserId: _ownerA,
+      targetWeightKg: draft.targetWeightKg,
+      goalCreatedOn: draft.goalCreatedOn,
+      createdAt: _now,
+      updatedAt: _now,
+    );
+    return WeightSuccess(value!);
+  }
+
+  @override
+  Future<WeightResult<WeightGoal>> update(
+    String id,
+    WeightGoalDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) async => throw UnimplementedError();
+}

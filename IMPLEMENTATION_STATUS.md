@@ -141,3 +141,9 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - **Prompt 04 implemented:** Added 7/30/90/all history filters, bounded sequential keyset paging, period metrics, a selectable responsive weight chart, and record edit/delete actions. Integrated weight summaries into the existing Progress range selector and added routes from Weight Management/Progress without changing the five-tab shell.
 - Partial history is retained and labeled on page failure or the 3,000-record cap. Historical BMI uses current saved height and keeps Prompt 03's confirmed-adult guard.
 - Verification and exact results: see `docs/reports/phase-9-prompt-04.md`. Migration 012 remains source-only; no live Supabase operation or physical-device verification occurred.
+
+## Phase 9 — Weight dashboard integration
+
+- **Prompt 05 implemented:** Home shows latest weight/date, an explicit goal and difference, distinct empty/failure states, and log/manage actions. Home and Progress refresh when their retained destinations become active; successful returns from management, history, measurement, and goal routes refresh summaries.
+- Added current owner identity to the injected weight repository bundle for cache invalidation. Weight reads discard stale responses and validate returned row ownership. Profile links to Weight Management while keeping legacy Profile weight values separate and unchanged.
+- Exact results: see `docs/reports/phase-9-prompt-05.md`. Migration 012 remains source-only; no live Supabase or device operation occurred.

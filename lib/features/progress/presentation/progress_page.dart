@@ -41,6 +41,7 @@ import '../../workouts/presentation/workout_repository_scope.dart';
 /// Workout analytics in the existing Progress destination; no new tab added.
 class ProgressPage extends StatefulWidget {
   const ProgressPage({
+    this.refreshVersion = 0,
     this.repository,
     this.exercises,
     this.cardioRepository,
@@ -50,6 +51,7 @@ class ProgressPage extends StatefulWidget {
     this.weightRepositories,
     super.key,
   });
+  final int refreshVersion;
   final WorkoutAnalyticsRepository? repository;
   final ExerciseRepository? exercises;
   final CardioActivityRepository? cardioRepository;
@@ -96,7 +98,14 @@ class _ProgressPageState extends State<ProgressPage> {
   bool _weightGoalUnavailable = false;
   bool _latestWeightUnavailable = false;
   String? _weightError;
+  String? _weightOwner;
   int _weightRequest = 0;
+
+  @override
+  void didUpdateWidget(covariant ProgressPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion) _loadWeight();
+  }
 
   @override
   void didChangeDependencies() {
@@ -275,9 +284,29 @@ class _ProgressPageState extends State<ProgressPage> {
 
   Future<void> _loadWeight() async {
     final repositories = _weightRepositories;
-    if (repositories == null) return;
+    if (repositories == null) {
+      setState(() {
+        _weightAnalytics = null;
+        _weightGoal = null;
+        _latestWeightKg = null;
+        _weightGoalUnavailable = false;
+        _latestWeightUnavailable = false;
+        _weightLoading = false;
+      });
+      return;
+    }
     final request = ++_weightRequest;
+    final owner = repositories.currentUserId;
     setState(() {
+      if (_weightOwner != owner) {
+        _weightAnalytics = null;
+        _weightGoal = null;
+        _latestWeightKg = null;
+        _weightError = null;
+        _weightGoalUnavailable = false;
+        _latestWeightUnavailable = false;
+        _weightOwner = owner;
+      }
       _weightLoading = true;
       _weightError = null;
     });
@@ -289,6 +318,19 @@ class _ProgressPageState extends State<ProgressPage> {
       repositories.goals.getCurrent(),
     ]);
     if (!mounted || request != _weightRequest) return;
+    if (repositories.currentUserId != owner) {
+      setState(() {
+        _weightAnalytics = null;
+        _weightGoal = null;
+        _latestWeightKg = null;
+        _weightLoading = false;
+        _weightGoalUnavailable = false;
+        _latestWeightUnavailable = false;
+        _weightError = 'Your account changed while weight data was loading.';
+        _weightOwner = null;
+      });
+      return;
+    }
     final history = results[0] as WeightResult<WeightHistoryAnalytics>;
     final goal = results[1] as WeightResult<WeightGoal?>;
     if (history is WeightFailure<WeightHistoryAnalytics>) {
@@ -303,13 +345,46 @@ class _ProgressPageState extends State<ProgressPage> {
         ? await repositories.records.getLatest()
         : null;
     if (!mounted || request != _weightRequest) return;
+    if (repositories.currentUserId != owner) {
+      setState(() {
+        _weightAnalytics = null;
+        _weightGoal = null;
+        _latestWeightKg = null;
+        _weightLoading = false;
+        _weightGoalUnavailable = false;
+        _latestWeightUnavailable = false;
+        _weightError = 'Your account changed while weight data was loading.';
+        _weightOwner = null;
+      });
+      return;
+    }
+    final latestRecord = latestResult is WeightSuccess<WeightRecord?>
+        ? latestResult.value
+        : null;
+    final goalValue = goal is WeightSuccess<WeightGoal?> ? goal.value : null;
+    final ownershipMismatch =
+        owner != null &&
+        (analytics.recordsChronological.any(
+              (record) => record.ownerUserId != owner,
+            ) ||
+            (latestRecord != null && latestRecord.ownerUserId != owner) ||
+            (goalValue != null && goalValue.ownerUserId != owner));
+    if (ownershipMismatch) {
+      setState(() {
+        _weightAnalytics = null;
+        _weightGoal = null;
+        _latestWeightKg = null;
+        _weightLoading = false;
+        _weightGoalUnavailable = false;
+        _latestWeightUnavailable = false;
+        _weightError = 'Weight data is unavailable for this account.';
+        _weightOwner = null;
+      });
+      return;
+    }
     setState(() {
       _weightAnalytics = analytics;
-      _latestWeightKg =
-          analytics.latestWeightKg ??
-          (latestResult is WeightSuccess<WeightRecord?>
-              ? latestResult.value?.weightKg
-              : null);
+      _latestWeightKg = analytics.latestWeightKg ?? latestRecord?.weightKg;
       _latestWeightUnavailable = latestResult is WeightFailure<WeightRecord?>;
       _weightGoal = goal is WeightSuccess<WeightGoal?> ? goal.value : null;
       _weightGoalUnavailable = goal is WeightFailure<WeightGoal?>;

@@ -45,6 +45,8 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   String? _goalError;
   String? _historyError;
   String? _profileError;
+  String? _loadedOwner;
+  bool _ownerWasBound = false;
   int _request = 0;
 
   @override
@@ -64,12 +66,26 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   Future<void> _load() async {
     final token = ++_request;
     final repositories = _repositories;
+    final owner = repositories?.currentUserId;
     final profileRepositories =
         ProfileRepositoryScope.maybeOf(context) ?? _profileRepositories;
     _profileRepositories = profileRepositories;
+    if (_ownerWasBound && _loadedOwner != owner) {
+      _records = const [];
+      _goal = null;
+      _personalProfile = null;
+      _profileError = null;
+      _goalError = null;
+      _historyError = null;
+    }
+    _ownerWasBound = true;
+    _loadedOwner = owner;
     if (repositories == null) {
       setState(() {
         _loading = false;
+        _records = const [];
+        _goal = null;
+        _personalProfile = null;
         _loadError = 'Weight management is unavailable for this session.';
       });
       return;
@@ -88,9 +104,47 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       _readPersonalProfile(profileRepositories),
     ]);
     if (!mounted || token != _request) return;
+    if (repositories.currentUserId != owner) {
+      setState(() {
+        _loading = false;
+        _records = const [];
+        _goal = null;
+        _personalProfile = null;
+        _loadError = 'Your account changed while weight data was loading.';
+        _goalError = null;
+        _historyError = null;
+        _profileError = null;
+        _profileLoading = false;
+        _loadedOwner = null;
+      });
+      return;
+    }
     final history = values[0] as WeightResult<List<WeightRecord>>;
     final goal = values[1] as WeightResult<WeightGoal?>;
     final personalProfile = values[2] as (PersonalProfile?, String?);
+    final historyRows = history is WeightSuccess<List<WeightRecord>>
+        ? history.value
+        : const <WeightRecord>[];
+    final goalRow = goal is WeightSuccess<WeightGoal?> ? goal.value : null;
+    final ownershipMismatch =
+        owner != null &&
+        (historyRows.any((record) => record.ownerUserId != owner) ||
+            (goalRow != null && goalRow.ownerUserId != owner));
+    if (ownershipMismatch) {
+      setState(() {
+        _loading = false;
+        _records = const [];
+        _goal = null;
+        _personalProfile = null;
+        _loadError = 'Weight data is unavailable for this account.';
+        _goalError = null;
+        _historyError = null;
+        _profileError = null;
+        _profileLoading = false;
+        _loadedOwner = null;
+      });
+      return;
+    }
     setState(() {
       _personalProfile = personalProfile.$1;
       _profileError = personalProfile.$2;
@@ -103,11 +157,11 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       });
       return;
     }
-    final records = (history as WeightSuccess<List<WeightRecord>>).value;
+    final records = historyRows;
     setState(() {
       _records = List.unmodifiable(records);
       _hasMore = records.length == _weightPageSize;
-      _goal = goal is WeightSuccess<WeightGoal?> ? goal.value : null;
+      _goal = goalRow;
       _goalError = goal is WeightFailure<WeightGoal?>
           ? _message(goal.kind, subject: 'weight goal')
           : null;

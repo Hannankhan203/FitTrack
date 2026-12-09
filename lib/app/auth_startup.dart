@@ -162,6 +162,7 @@ WeightRepositories? weightRepositoriesForStartup(
   SupabaseInitializationSuccess(:final client) => WeightRepositories(
     records: SupabaseWeightRecordRepository(SupabaseWeightGateway(client)),
     goals: SupabaseWeightGoalRepository(SupabaseWeightGateway(client)),
+    authenticatedUserId: () => client.auth.currentUser?.id,
   ),
   SupabaseInitializationUnavailable() => null,
 };

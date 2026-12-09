@@ -37,9 +37,19 @@ abstract interface class WeightGoalRepository {
 }
 
 class WeightRepositories {
-  const WeightRepositories({required this.records, required this.goals});
+  const WeightRepositories({
+    required this.records,
+    required this.goals,
+    this.authenticatedUserId,
+  });
   final WeightRecordRepository records;
   final WeightGoalRepository goals;
+
+  /// Reads the current owner from the same authenticated client used by both
+  /// repositories. UI caches use it only to invalidate stale display state.
+  final String? Function()? authenticatedUserId;
+
+  String? get currentUserId => authenticatedUserId?.call();
 }
 
 enum WeightFailureKind {

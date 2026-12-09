@@ -12,6 +12,8 @@ import '../domain/profile_unit_conversion.dart';
 import '../domain/profile_values.dart';
 import 'fitness_goals_page.dart';
 import 'profile_repository_scope.dart';
+import '../../weight/presentation/weight_management_page.dart';
+import '../../weight/presentation/weight_repository_scope.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -982,6 +984,37 @@ class _ProfilePageState extends State<ProfilePage> {
                       _email?.isNotEmpty == true
                           ? _email!
                           : 'Email address unavailable.',
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Weight Management',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    const Text(
+                      'Weight records and the weight target are managed separately from the legacy Profile weight fields.',
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    OutlinedButton.icon(
+                      key: const Key('profile_open_weight_management'),
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => WeightManagementPage(
+                            repositories: WeightRepositoryScope.maybeOf(
+                              context,
+                            ),
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.monitor_weight_outlined),
+                      label: const Text('Open Weight Management'),
                     ),
                   ],
                 ),

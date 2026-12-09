@@ -18,6 +18,8 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
+  int _homeRefreshVersion = 0;
+  int _progressRefreshVersion = 0;
 
   Future<void> _openExerciseDetails(
     BuildContext context,
@@ -33,13 +35,13 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      const HomePage(),
+      HomePage(refreshVersion: _homeRefreshVersion),
       WorkoutsPage(
         onExerciseSelected: (exercise) =>
             _openExerciseDetails(context, exercise),
       ),
       const NutritionPage(),
-      const ProgressPage(),
+      ProgressPage(refreshVersion: _progressRefreshVersion),
       const ProfilePage(),
     ];
     return Scaffold(
@@ -52,6 +54,8 @@ class _AppShellState extends State<AppShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() {
+          if (index == 0 && _selectedIndex != 0) _homeRefreshVersion++;
+          if (index == 3 && _selectedIndex != 3) _progressRefreshVersion++;
           _selectedIndex = index;
         }),
         destinations: const [

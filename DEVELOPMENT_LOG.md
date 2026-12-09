@@ -363,3 +363,10 @@
 - **Changes:** Added range-filtered weight history with bounded cursor paging, chronological analytics, an accessible selectable chart, period summary metrics, and record editing/deletion. Reused the Progress range selector and added weight summaries to Progress without changing the five-tab shell. Historical BMI continues using the current saved height and adult eligibility safeguards.
 - **Files and exact verification:** See `docs/reports/phase-9-prompt-04.md`.
 - **Known limitations:** Repository reads stop at 100 pages (3,000 records) and report partial analytics. Migration 012 remains source only. Live Supabase and physical-device behavior were not verified.
+
+## Phase 9 Prompt 05 — Weight dashboard and cross-feature integration
+
+- **Date:** 2026-12-09
+- **Changes:** Extended Home with repository-backed latest weight, date, explicit target/difference, separate empty/error states, and log/manage actions. Added refresh on destination reactivation and route return. Added owner identity checks and stale-data invalidation to Home, Weight Management, Weight History, and Progress; Profile now links to Weight Management and keeps legacy weight values separate.
+- **Files and exact verification:** See `docs/reports/phase-9-prompt-05.md`.
+- **Known limitations:** Migration 012 remains source-only. Legacy Profile current/target fields remain separate pending a future reviewed retirement or compatibility decision. No live Supabase or physical-device verification occurred.
