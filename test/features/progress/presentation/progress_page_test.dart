@@ -2,6 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/auth/domain/auth_repository.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/domain/registration.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
@@ -33,11 +38,13 @@ class _Analytics implements WorkoutAnalyticsRepository {
   List<WorkoutAnalyticsRecord> records;
   bool fail = false;
   DateTime? from, through;
+  int calls = 0;
   @override
   Future<WorkoutResult<List<WorkoutAnalyticsRecord>>> analytics({
     DateTime? from,
     DateTime? through,
   }) async {
+    calls++;
     this.from = from;
     this.through = through;
     return fail
@@ -46,13 +53,48 @@ class _Analytics implements WorkoutAnalyticsRepository {
   }
 }
 
-WorkoutAnalyticsRecord _record(Exercise exercise) {
+class _ProgressAuthRepository implements AuthRepository {
+  _ProgressAuthRepository(this.events);
+  final Stream<AuthSessionStatus> events;
+  @override
+  Stream<AuthSessionStatus> get authStateChanges => events;
+  @override
+  Future<AuthSessionStatus> restoreSession() async =>
+      AuthSessionStatus.authenticated;
+  @override
+  Future<RegistrationResult> register(RegistrationRequest request) async =>
+      const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired);
+  @override
+  Future<AuthOperationResult> signInWithPassword(
+    String email,
+    String password,
+  ) async => const AuthOperationSuccess();
+  @override
+  Future<AuthOperationResult> signOut() async => const AuthOperationSuccess();
+  @override
+  Future<AuthOperationResult> sendPasswordRecovery(
+    String email,
+    String redirectTo,
+  ) async => const AuthOperationSuccess();
+  @override
+  Future<AuthOperationResult> updatePassword(String password) async =>
+      const AuthOperationSuccess();
+  @override
+  Future<AuthAccountResult> getAccountProfile() async =>
+      const AuthAccountLoaded(AuthAccountProfile(email: null, fullName: null));
+  @override
+  Future<AuthOperationResult> updateDisplayName(String fullName) async =>
+      const AuthOperationSuccess();
+}
+
+WorkoutAnalyticsRecord _record(Exercise exercise, {DateTime? date}) {
+  final workoutStarted = date ?? started;
   final workout = WorkoutSession(
     id: session,
     ownerId: owner,
     name: 'Push day',
-    startedAt: started,
-    completedAt: started.add(const Duration(minutes: 45)),
+    startedAt: workoutStarted,
+    completedAt: workoutStarted.add(const Duration(minutes: 45)),
     status: WorkoutSessionStatus.completed,
     notes: null,
   );
@@ -76,8 +118,8 @@ WorkoutAnalyticsRecord _record(Exercise exercise) {
     repetitions: 8,
     weightKg: 50,
     isCompleted: true,
-    createdAt: started,
-    updatedAt: started,
+    createdAt: workoutStarted,
+    updatedAt: workoutStarted,
   );
   return WorkoutAnalyticsRecord(
     session: workout,
@@ -88,6 +130,90 @@ WorkoutAnalyticsRecord _record(Exercise exercise) {
 }
 
 void main() {
+  testWidgets('sign-out clears retained analytics and sign-in reloads them', (
+    tester,
+  ) async {
+    final events = StreamController<AuthSessionStatus>.broadcast();
+    final authRepository = _ProgressAuthRepository(events.stream);
+    final controller = AuthSessionController(authRepository);
+    await controller.start();
+    final exercises = const LocalExerciseRepository();
+    final workoutRepository = _Analytics([
+      _record(
+        exercises.getAllBuiltInExercises().first,
+        date: DateTime.now().subtract(const Duration(days: 1)),
+      ),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AuthRepositoryScope(
+            repository: authRepository,
+            sessionController: controller,
+            child: ProgressPage(
+              repository: workoutRepository,
+              exercises: exercises,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(workoutRepository.calls, 1);
+    expect(find.text('Completed workouts'), findsOneWidget);
+
+    events.add(AuthSessionStatus.unauthenticated);
+    await tester.pumpAndSettle();
+    expect(find.text('Completed workouts'), findsNothing);
+
+    events.add(AuthSessionStatus.authenticated);
+    await tester.pumpAndSettle();
+    expect(workoutRepository.calls, 2);
+    expect(find.text('Completed workouts'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+    await events.close();
+  });
+
+  testWidgets('repeated hydration page stops safely and exposes partial totals', (
+    tester,
+  ) async {
+    final hydration = FakeHydrationRepository();
+    final now = DateTime.now();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final page = List.generate(100, (index) {
+      final id = 100 - index;
+      return HydrationEntry(
+        id: '123e4567-e89b-42d3-a456-426614174${id.toString().padLeft(3, '0')}',
+        userId: hydrationUiOwner,
+        amountMl: 10,
+        consumedDate: today,
+        consumedAt: DateTime.utc(now.year, now.month, now.day, 12),
+        createdAt: hydrationUiNow,
+        updatedAt: hydrationUiNow,
+      );
+    });
+    hydration.historyPageOverride = (_, _, _) => page;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HydrationRepositoryScope(
+            entries: hydration.entryRepository,
+            goals: hydration.goalRepository,
+            child: ProgressPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(hydration.historyCalls, 2);
+    expect(find.byKey(const Key('progress_hydration_partial')), findsOneWidget);
+    expect(find.textContaining('Total 1000 ml'), findsOneWidget);
+  });
+
   testWidgets(
     'Progress includes persisted hydration summary and daily details',
     (tester) async {

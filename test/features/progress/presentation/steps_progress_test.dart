@@ -33,17 +33,32 @@ StepGoal _goal(int steps) => StepGoal(
 
 Future<void> _pumpProgress(
   WidgetTester tester,
-  FakeDailyStepsRepository repository,
-) async {
+  FakeDailyStepsRepository repository, {
+  int refreshVersion = 0,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(body: ProgressPage(stepsRepository: repository)),
+      home: Scaffold(
+        body: ProgressPage(
+          stepsRepository: repository,
+          refreshVersion: refreshVersion,
+        ),
+      ),
     ),
   );
   await tester.pumpAndSettle();
 }
 
 void main() {
+  testWidgets('Progress reactivation reloads step analytics', (tester) async {
+    final repository = FakeDailyStepsRepository();
+    await _pumpProgress(tester, repository);
+    expect(repository.listCalls, 1);
+
+    await _pumpProgress(tester, repository, refreshVersion: 1);
+    expect(repository.listCalls, 2);
+  });
+
   testWidgets('shows historical totals, average, highest day, and goal days', (
     tester,
   ) async {
@@ -111,6 +126,33 @@ void main() {
     expect(find.text('10,400'), findsOneWidget);
     expect(find.text('105'), findsOneWidget);
     expect(find.text('99.0'), findsOneWidget);
+  });
+
+  testWidgets('repeated step page stops and marks known totals partial', (
+    tester,
+  ) async {
+    final repository = FakeDailyStepsRepository();
+    final page = List.generate(100, (offset) {
+      final date = _today().subtract(Duration(days: offset));
+      return _record(date, 1, offset);
+    });
+    repository.listPageOverride = (_, _) => page;
+    await _pumpProgress(tester, repository);
+    await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
+    await tester.pumpAndSettle();
+
+    expect(repository.listCalls, 4);
+    expect(find.byKey(const Key('progress_steps_partial')), findsOneWidget);
+    final totalTile = find
+        .ancestor(
+          of: find.text('Total steps'),
+          matching: find.byType(DecoratedBox),
+        )
+        .first;
+    expect(
+      find.descendant(of: totalTile, matching: find.text('100')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('empty history and missing or unavailable goals are explicit', (

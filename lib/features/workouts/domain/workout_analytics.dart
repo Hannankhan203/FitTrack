@@ -1,8 +1,6 @@
 import 'workout_models.dart';
 import 'workout_repositories.dart';
 
-enum WorkoutAnalyticsRange { sevenDays, thirtyDays, ninetyDays, allHistory }
-
 class WorkoutMetricPoint {
   const WorkoutMetricPoint(this.date, this.value);
   final DateTime date;

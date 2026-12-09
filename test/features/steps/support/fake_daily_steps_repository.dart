@@ -34,6 +34,8 @@ class FakeDailyStepsRepository implements DailyStepsRepository {
   final requestedCursors = <DateTime?>[];
   final requestedRanges = <(DateTime, DateTime)>[];
   final requestedLimits = <int>[];
+  List<DailyStepRecord> Function(int call, DateTime? beforeDate)?
+  listPageOverride;
 
   String _key(DateTime date) => formatStepsDate(date);
 
@@ -73,6 +75,11 @@ class FakeDailyStepsRepository implements DailyStepsRepository {
     await listGatesByCall[listCalls]?.future;
     await listGate?.future;
     if (listFailure case final kind?) return DailyStepsFailure(kind);
+    if (listPageOverride case final override?) {
+      return DailyStepsSuccess(
+        List.unmodifiable(override(listCalls, beforeDate)),
+      );
+    }
     final result =
         records.values
             .where(

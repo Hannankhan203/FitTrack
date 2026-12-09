@@ -219,3 +219,11 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - **Status:** APPROVED at source and automated-test level. The final audit verified startup injection from the existing Supabase client, authenticated repository ownership boundaries, daily and weekly aggregation, stale-account protection, refresh/reactivation and route-return behavior, partial and missing-data semantics, accessible charts, both themes, narrow layouts, and the existing five-tab shell. No production correction was required.
 - **Verification:** Focused Home/shell/feature integration tests: **120 passed**. Full serial Flutter suite: **535 passed, 1 skipped, 0 failed**. Analyzer: no issues. Formatter: 240 files checked, 0 changed. `git diff --check`: passed. See `docs/reports/phase-11-prompt-05.md` for commands and scope.
 - No live Supabase operations, migrations, or physical-device checks were performed.
+
+## Phase 12 Prompt 01 — Progress analytics architecture and integration audit
+
+- **Status:** Complete at source and automated-test level. The existing Progress destination continues to reuse workout performance/personal-best/estimated-1RM, cardio, steps, hydration, weight/BMI, and Home weekly domain calculations; no duplicate tracker or navigation destination was introduced.
+- Added a shared `ProgressAnalyticsRange` contract for 7-day, 30-day, 90-day, and all-history selections, with distinct local-midnight timestamp bounds and date-only calendar bounds. Progress reactivation now refreshes every section, while sign-out clears retained analytics and sign-in refreshes them.
+- Fixed Steps and Hydration history aggregation to validate page ordering/cursor advancement, deduplicate records, use a finite 100-page cap, and label retained values partial after later-page failures or unsafe continuation.
+- Verification: focused Progress/Steps/Hydration tests passed **56**; full serial suite passed **542 tests, 1 skipped, 0 failed**; analyzer found no issues; formatter checked **242 files, 0 changed**; `git diff --check` passed; `flutter pub get` succeeded without dependency changes. See `docs/reports/phase-12-prompt-01.md`.
+- Nutrition trends, exercise-specific expanded charts, goal-completion history, and further long-term analytics remain for their later prompts. No live Supabase access or migration execution occurred.

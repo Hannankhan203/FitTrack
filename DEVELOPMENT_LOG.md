@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 12 Prompt 01 — Progress analytics architecture and integration audit
+
+- **Date:** 2026-12-10
+- **Audit/reuse:** Verified the existing Progress screen and its workout performance/personal-bests/Epley estimate, cardio aggregate/history, Steps analytics/history, Hydration period history, Weight trend/BMI/history, Home weekly aggregation, shared chart presentation, shell navigation and tests. Reused those sources and kept the existing five destinations.
+- **Changes:** Added shared Progress date-range bounds for 7 days, 30 days, 90 days and all history; fixed Progress reactivation to refresh all sections; added safe bounded ordering/cursor validation, duplicate protection and explicit partial states to Progress Steps/Hydration history aggregation; clear retained summaries on sign-out and refresh on sign-in.
+- **Verification:** Focused Progress/Steps/Hydration tests passed **56**; `flutter test --concurrency=1` passed **542 tests with 1 existing compile-time Supabase configuration test skipped**; `flutter analyze` reported no issues; formatter checked **242 files with 0 changes**; `git diff --check` passed; `flutter pub get` succeeded with no dependency changes. Details: `docs/reports/phase-12-prompt-01.md`.
+- **Restrictions/deferred scope:** No live Supabase, migrations, credentials, or device operation. Dedicated nutrition trends, expanded exercise charts, goal history and long-term analytics remain for later Phase 12 prompts.
+
 ## Phase 11 Prompt 04 — Weekly activity overview and analytics
 
 - **Date:** 2026-12-10

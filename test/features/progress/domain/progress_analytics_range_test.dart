@@ -1,0 +1,47 @@
+import 'package:fittrack/features/progress/domain/progress_analytics_range.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('weekly range preserves local date semantics for calendar and timestamp data', () {
+    final now = DateTime(2026, 12, 10, 23, 45);
+    final calendar = ProgressAnalyticsRange.sevenDays.calendarBounds(now: now);
+    expect(calendar.from, DateTime.utc(2026, 12, 4));
+    expect(calendar.through, DateTime.utc(2026, 12, 10));
+
+    final timestamp = ProgressAnalyticsRange.sevenDays.timestampBounds(
+      now: now,
+    );
+    expect(timestamp.from, DateTime(2026, 12, 4));
+    expect(timestamp.through, DateTime(2026, 12, 11));
+  });
+
+  test('monthly and 90-day windows are inclusive calendar periods', () {
+    final now = DateTime(2026, 3, 1, 12);
+    expect(
+      ProgressAnalyticsRange.thirtyDays.calendarBounds(now: now).from,
+      DateTime.utc(2026, 1, 31),
+    );
+    expect(
+      ProgressAnalyticsRange.ninetyDays.calendarBounds(now: now).from,
+      DateTime.utc(2025, 12, 2),
+    );
+  });
+
+  test(
+    'all history has no timestamp lower bound and a supported date origin',
+    () {
+      final now = DateTime(2026, 3, 1);
+      final timestamp = ProgressAnalyticsRange.allHistory.timestampBounds(
+        now: now,
+      );
+      expect(timestamp.from, isNull);
+      expect(timestamp.through, isNull);
+      final calendar = ProgressAnalyticsRange.allHistory.calendarBounds(
+        now: now,
+        earliestDate: DateTime.utc(1),
+      );
+      expect(calendar.from, DateTime.utc(1));
+      expect(calendar.through, DateTime.utc(2026, 3, 1));
+    },
+  );
+}

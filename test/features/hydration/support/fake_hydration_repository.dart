@@ -17,6 +17,12 @@ class FakeHydrationRepository {
   HydrationFailureKind? readEntriesFailure;
   HydrationFailureKind? readGoalFailure;
   HydrationFailureKind? readHistoryFailure;
+  List<HydrationEntry> Function(
+    int call,
+    DateTime? beforeDate,
+    String? beforeId,
+  )?
+  historyPageOverride;
   HydrationFailureKind? writeEntryFailure;
   HydrationFailureKind? editEntryFailure;
   HydrationFailureKind? deleteEntryFailure;
@@ -124,6 +130,11 @@ class FakeHydrationRepository {
     historyCalls++;
     if (readHistoryFailure case final kind?) {
       return HydrationFailure(kind);
+    }
+    if (historyPageOverride case final override?) {
+      return HydrationSuccess(
+        List.unmodifiable(override(historyCalls, beforeDate, beforeId)),
+      );
     }
     var values = records.where(
       (e) =>
