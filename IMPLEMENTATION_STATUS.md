@@ -128,3 +128,10 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - **Prompt 02 implemented:** Added a Home-linked Weight Management page with latest measurement/date, explicit target and difference, and bounded five-record recent history. Users can create/edit/delete measurements and create/update explicitly selected goals through the existing owner-scoped repositories. Forms use canonical kg, two-decimal/range/future-date validation and optimistic concurrency; failures retain entries and deletion requires confirmation.
 - Existing Profile/fitness-target weight values remain distinct legacy data and are labeled unsynchronized. The new feature never reads or writes them. No migration 012 operation, BMI classification, chart, or full history view was added.
 - Verification details: see `docs/reports/phase-9-prompt-02.md`. Migration 012 remains source-only.
+
+## Phase 9 — BMI and health metrics
+
+- **Prompt 03 implemented:** Weight Management now derives BMI from the latest saved weight and current profile height, displays recent-record estimates using today's height, and adds an accessible, theme-aware adult screening range indicator. Adult classification requires a known date of birth confirming age 18+; missing/future DOB never implies adulthood, and under-18 users receive no adult classification. The BMI remains a screening measure with a visible disclaimer.
+- Returning from Profile or changing the profile repository scope refreshes BMI. Profile-read failures, absent measurements, and invalid height are explicit and sanitized.
+- **Verification:** `flutter pub get` completed; focused suite passed 39 tests; full suite passed 424 tests with one compile-time config test skipped; `flutter analyze` reported no issues; formatter checked five implementation/test files with no changes; `git diff --check` passed. See `docs/reports/phase-9-prompt-03.md`.
+- Migration 012 remains source-only. No live Supabase/database operation or physical-device verification occurred.

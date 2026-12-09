@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 9 Prompt 03 — BMI calculation and health metrics
+
+- **Date:** 2026-12-09
+- **Changes:** Integrated the existing raw BMI calculator with the latest owner-scoped weight and personal profile height. Added exact-date adult eligibility, standard adult screening categories only for confirmed adults, an accessible theme-aware range indicator with display-only clamping, recent historical estimates based on the current height, and Profile edit/refresh behavior. Added loading, missing/invalid data, and sanitized profile failure states.
+- **Files created/modified:** See `docs/reports/phase-9-prompt-03.md`.
+- **Verification:** `flutter pub get` completed; focused tests passed 39/39; full `flutter test --concurrency=1` passed 424 tests with one compile-time-config test skipped; `flutter analyze` reported no issues; `dart format` checked five changed Dart files with no changes; `git diff --check` passed.
+- **Limitations:** BMI is a screening measure, not a diagnosis. No pediatric classification is provided; users under 18 receive no adult category. Historical values use current height because height history is not stored. Migration 012 was not deployed and physical-device behavior was not tested.
+
 ## Phase 8 Prompt 01 — Hydration architecture and database foundation
 
 - **Date:** 2026-12-09

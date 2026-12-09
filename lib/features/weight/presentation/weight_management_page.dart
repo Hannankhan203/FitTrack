@@ -3,10 +3,18 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../profile/domain/personal_profile.dart';
+import '../../profile/domain/profile_data_repositories.dart';
+import '../../profile/domain/profile_data_result.dart';
+import '../../profile/presentation/profile_page.dart';
+import '../../profile/presentation/profile_repository_scope.dart';
+import '../domain/bmi_calculator.dart';
+import '../domain/bmi_interpretation.dart';
 import '../domain/weight_goal.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
 import 'weight_goal_form_page.dart';
+import 'bmi_range_indicator.dart';
 import 'weight_record_form_page.dart';
 import 'weight_repository_scope.dart';
 
@@ -25,25 +33,38 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   WeightRepositories? _repositories;
   List<WeightRecord> _records = const [];
   WeightGoal? _goal;
+  PersonalProfile? _personalProfile;
+  ProfileDataRepositories? _profileRepositories;
   bool _loading = true;
+  bool _profileLoading = true;
   bool _loadingMore = false;
   bool _hasMore = false;
   String? _loadError;
   String? _goalError;
   String? _historyError;
+  String? _profileError;
   int _request = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _repositories ??=
+    final repositories =
         widget.repositories ?? WeightRepositoryScope.maybeOf(context);
-    if (_request == 0) _load();
+    final profileRepositories = ProfileRepositoryScope.maybeOf(context);
+    final dependenciesChanged =
+        !identical(_repositories, repositories) ||
+        !identical(_profileRepositories, profileRepositories);
+    _repositories = repositories;
+    _profileRepositories = profileRepositories;
+    if (_request == 0 || dependenciesChanged) _load();
   }
 
   Future<void> _load() async {
     final token = ++_request;
     final repositories = _repositories;
+    final profileRepositories =
+        ProfileRepositoryScope.maybeOf(context) ?? _profileRepositories;
+    _profileRepositories = profileRepositories;
     if (repositories == null) {
       setState(() {
         _loading = false;
@@ -56,14 +77,23 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       _loadError = null;
       _goalError = null;
       _historyError = null;
+      _profileLoading = true;
+      _profileError = null;
     });
     final values = await Future.wait<Object>([
       repositories.records.listHistory(limit: _weightPageSize),
       repositories.goals.getCurrent(),
+      _readPersonalProfile(profileRepositories),
     ]);
     if (!mounted || token != _request) return;
     final history = values[0] as WeightResult<List<WeightRecord>>;
     final goal = values[1] as WeightResult<WeightGoal?>;
+    final personalProfile = values[2] as (PersonalProfile?, String?);
+    setState(() {
+      _personalProfile = personalProfile.$1;
+      _profileError = personalProfile.$2;
+      _profileLoading = false;
+    });
     if (history is WeightFailure<List<WeightRecord>>) {
       setState(() {
         _loading = false;
@@ -82,6 +112,55 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       _loading = false;
     });
   }
+
+  Future<(PersonalProfile?, String?)> _readPersonalProfile(
+    ProfileDataRepositories? repositories,
+  ) async {
+    final profileRepository = repositories?.profile;
+    if (profileRepository == null) {
+      return (null, 'Profile details are unavailable for BMI calculation.');
+    }
+    final owner = profileRepository.currentUserId;
+    if (owner == null) {
+      return (null, 'Sign in again to load your profile height.');
+    }
+    try {
+      final result = await profileRepository.loadCurrentProfile();
+      if (profileRepository.currentUserId != owner) {
+        return (
+          null,
+          'Your account changed while profile details were loading.',
+        );
+      }
+      if (result is ProfileDataFailure<PersonalProfile?>) {
+        return (null, _profileFailureMessage(result.kind));
+      }
+      final profile = (result as ProfileDataSuccess<PersonalProfile?>).value;
+      if (profile != null && profile.userId != owner) {
+        return (null, 'Profile details do not match the signed-in account.');
+      }
+      return (profile, null);
+    } on Exception {
+      return (
+        null,
+        'Profile details could not be loaded. Retry or open Profile.',
+      );
+    }
+  }
+
+  String _profileFailureMessage(ProfileFailureKind kind) => switch (kind) {
+    ProfileFailureKind.unauthenticated =>
+      'Sign in again to load your profile height.',
+    ProfileFailureKind.ownershipMismatch ||
+    ProfileFailureKind.permissionDenied =>
+      'Profile details are unavailable for this account.',
+    ProfileFailureKind.unavailable || ProfileFailureKind.unexpected =>
+      'Profile details could not be loaded. Retry or open Profile.',
+    ProfileFailureKind.invalidData =>
+      'Saved profile details are invalid. Review them in Profile.',
+    ProfileFailureKind.conflict =>
+      'Profile details changed while loading. Retry to refresh them.',
+  };
 
   Future<void> _loadMore() async {
     final repositories = _repositories;
@@ -148,6 +227,14 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         _showMessage(creating ? 'Weight goal saved.' : 'Weight goal updated.');
       }
     }
+  }
+
+  Future<void> _openProfileEditor() async {
+    if (_profileRepositories == null) return;
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute<void>(builder: (_) => const ProfilePage()));
+    if (mounted) await _load();
   }
 
   Future<void> _deleteRecord(WeightRecord record) async {
@@ -241,6 +328,8 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             else ...[
               _overviewCard(context),
               const SizedBox(height: AppSpacing.md),
+              _bmiCard(context),
+              const SizedBox(height: AppSpacing.md),
               _goalCard(context),
               const SizedBox(height: AppSpacing.lg),
               _historySection(context),
@@ -304,6 +393,176 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             icon: const Icon(Icons.add),
             label: const Text('Log a measurement'),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bmiCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final latest = _records.firstOrNull;
+    final result = latest == null || _personalProfile?.heightCm == null
+        ? null
+        : BmiCalculator.forProfile(
+            latestWeight: latest,
+            profile: _personalProfile,
+          );
+    final available = result is BmiAvailable ? result : null;
+    final eligibility = available == null
+        ? null
+        : bmiAgeEligibility(_personalProfile?.dateOfBirth);
+    final category = eligibility == BmiAgeEligibility.adult
+        ? adultBmiCategory(available!.value)
+        : null;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.health_and_safety_outlined,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: SectionHeader(
+                  title: 'Body mass index (BMI)',
+                  subtitle:
+                      'Calculated from your latest weight and Profile height.',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (_profileLoading)
+            const Row(
+              children: [
+                SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: AppSpacing.sm),
+                Text('Loading profile height…'),
+              ],
+            )
+          else if (_profileError != null)
+            _bmiUnavailable(context, _profileError!, canOpenProfile: true)
+          else if (latest == null)
+            _bmiUnavailable(
+              context,
+              'Record a weight measurement to calculate BMI.',
+              canOpenProfile: false,
+            )
+          else if (_personalProfile == null ||
+              _personalProfile!.heightCm == null)
+            _bmiUnavailable(
+              context,
+              'Height is not set in your Profile. Add height to calculate BMI.',
+              canOpenProfile: true,
+            )
+          else if (result is BmiUnavailable)
+            _bmiUnavailable(
+              context,
+              result.reason == BmiUnavailableReason.invalidMeasurement
+                  ? 'BMI cannot be calculated because the saved height or weight is outside the supported range.'
+                  : 'BMI is unavailable because a required measurement is missing.',
+              canOpenProfile:
+                  result.reason == BmiUnavailableReason.invalidMeasurement,
+            )
+          else ...[
+            Text(
+              available!.value.toStringAsFixed(1),
+              key: const Key('weight_bmi_value'),
+              semanticsLabel: 'BMI ${available.value.toStringAsFixed(2)}',
+              style: theme.textTheme.headlineMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            if (eligibility == BmiAgeEligibility.adult && category != null) ...[
+              Text(
+                adultBmiCategoryLabel(category),
+                key: const Key('weight_bmi_category'),
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              BmiRangeIndicator(bmi: available.value),
+            ] else
+              Text(
+                eligibility == BmiAgeEligibility.under18
+                    ? 'Adult BMI categories are not shown for people under 18. Age-specific interpretation is needed.'
+                    : 'Date of birth is not set in Profile, so adult classification is unavailable.',
+                key: const Key('weight_bmi_classification_unavailable'),
+              ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'BMI is a general screening measure and does not independently determine a person’s health.',
+              style: theme.textTheme.bodySmall,
+            ),
+            if (eligibility == BmiAgeEligibility.unknown) ...[
+              const SizedBox(height: AppSpacing.sm),
+              TextButton.icon(
+                onPressed: _profileRepositories == null
+                    ? null
+                    : _openProfileEditor,
+                icon: const Icon(Icons.person_outline),
+                label: const Text('Update Profile details'),
+              ),
+            ],
+            if (_records.length > 1) ...[
+              const Divider(height: AppSpacing.xl),
+              Text('Recent BMI estimates', style: theme.textTheme.titleSmall),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Historical estimates use your currently saved Profile height, not a historical height record.',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              for (final record in _records.skip(1).take(3))
+                _historicalBmiRow(context, record),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _bmiUnavailable(
+    BuildContext context,
+    String message, {
+    required bool canOpenProfile,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(message, key: const Key('weight_bmi_unavailable')),
+      if (_profileError != null)
+        TextButton(onPressed: _load, child: const Text('Retry BMI data')),
+      if (canOpenProfile)
+        TextButton.icon(
+          onPressed: _profileRepositories == null ? null : _openProfileEditor,
+          icon: const Icon(Icons.person_outline),
+          label: const Text('Open Profile'),
+        ),
+    ],
+  );
+
+  Widget _historicalBmiRow(BuildContext context, WeightRecord record) {
+    final result = BmiCalculator.forProfile(
+      latestWeight: record,
+      profile: _personalProfile,
+    );
+    final value = result is BmiAvailable
+        ? '${result.value.toStringAsFixed(1)} BMI'
+        : 'Unavailable';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: Row(
+        children: [
+          Expanded(child: Text(_date(record.measuredOn))),
+          Text(value, key: Key('historical_bmi_${record.id}')),
         ],
       ),
     );
