@@ -134,6 +134,20 @@ void main() {
         )!;
         expect(complete.isComplete, isTrue);
         expect(complete.fraction, 1.0);
+        final lossTargetCrossed = WeightGoalProgress.calculate(
+          goal: _goal(70),
+          analytics: loss,
+          latestWeightKg: 69,
+        )!;
+        expect(lossTargetCrossed.isComplete, isTrue);
+        expect(lossTargetCrossed.fraction, 1.0);
+        final gainTargetCrossed = WeightGoalProgress.calculate(
+          goal: _goal(90),
+          analytics: loss,
+          latestWeightKg: 91,
+        )!;
+        expect(gainTargetCrossed.isComplete, isTrue);
+        expect(gainTargetCrossed.fraction, 1.0);
         expect(
           WeightGoalProgress.calculate(
             goal: null,

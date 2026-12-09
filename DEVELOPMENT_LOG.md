@@ -370,3 +370,10 @@
 - **Changes:** Extended Home with repository-backed latest weight, date, explicit target/difference, separate empty/error states, and log/manage actions. Added refresh on destination reactivation and route return. Added owner identity checks and stale-data invalidation to Home, Weight Management, Weight History, and Progress; Profile now links to Weight Management and keeps legacy weight values separate.
 - **Files and exact verification:** See `docs/reports/phase-9-prompt-05.md`.
 - **Known limitations:** Migration 012 remains source-only. Legacy Profile current/target fields remain separate pending a future reviewed retirement or compatibility decision. No live Supabase or physical-device verification occurred.
+
+## Phase 9 Prompt 06 — Final QA and sign-off
+
+- **Date:** 2026-12-09
+- **Changes:** Audited all Phase 9 domain, repository, migration, UI, and cross-feature integrations. Fixed target-crossing completion status, direct BMI precision validation, and stale/foreign-owner data handling during Weight Management pagination. Added focused regressions without changing dependencies or migration 012.
+- **Verification:** 86 focused tests passed; `flutter test --concurrency=1` passed 450 tests with one compile-time Supabase configuration test skipped; `flutter analyze` reported no issues; Dart format checked 215 files with zero changes; `git diff --check` passed.
+- **Phase status:** Phase 9 Weight Management complete (6/6 prompts). Migration 012 remains source-only. Live database/RLS, Supabase, and physical-device verification remain deferred. See `docs/reports/phase-9-prompt-06.md`.

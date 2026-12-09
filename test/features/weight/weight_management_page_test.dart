@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
@@ -110,6 +112,59 @@ void main() {
       await tester.tap(find.byKey(const Key('weight_retry_load')));
       await tester.pumpAndSettle();
       expect(find.text('No weight recorded'), findsOneWidget);
+    });
+
+    testWidgets('stale older page is discarded after account changes', (
+      tester,
+    ) async {
+      final records = _FakeRecords()
+        ..values.addAll(
+          List.generate(
+            6,
+            (i) => _record(
+              id: '123e4567-e89b-42d3-a456-${(100000000000 + i).toString()}',
+              kg: 70.0 + i,
+              day: _today.subtract(Duration(days: i)),
+            ),
+          ),
+        );
+      final pending = Completer<WeightResult<List<WeightRecord>>>();
+      records.pendingNextPage = pending;
+      await _pumpPage(tester, records, _FakeGoals());
+      expect(find.byKey(const Key('weight_load_error')), findsNothing);
+      expect(find.text('No weight recorded'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('weight_load_more')),
+        400,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('weight_management_scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.ensureVisible(find.byKey(const Key('weight_load_more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('weight_load_more')));
+      await tester.pump();
+      records.activeOwner = '123e4567-e89b-42d3-a456-426614174099';
+      pending.complete(
+        WeightSuccess([
+          _record(
+            id: '123e4567-e89b-42d3-a456-426614174099',
+            owner: records.activeOwner!,
+            kg: 60,
+            day: _today.subtract(const Duration(days: 7)),
+          ),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Your account changed while weight history was loading.'),
+        findsOneWidget,
+      );
+      expect(find.text('70.00 kg'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('initial loading and profile read failures are distinct', (
@@ -624,7 +679,11 @@ Future<void> _pumpPage(
   await tester.pumpWidget(
     MaterialApp(
       home: WeightManagementPage(
-        repositories: WeightRepositories(records: records, goals: goals),
+        repositories: WeightRepositories(
+          records: records,
+          goals: goals,
+          authenticatedUserId: () => records.activeOwner,
+        ),
       ),
     ),
   );
@@ -683,11 +742,12 @@ Future<void> _scrollDown(WidgetTester tester) async {
 
 WeightRecord _record({
   String id = '123e4567-e89b-42d3-a456-426614174101',
+  String owner = _owner,
   double kg = 72.35,
   required DateTime day,
 }) => WeightRecord(
   id: id,
-  ownerUserId: _owner,
+  ownerUserId: owner,
   weightKg: kg,
   measuredOn: day,
   createdAt: _now,
@@ -706,6 +766,8 @@ WeightGoal _goal({required double target, required DateTime date}) =>
 
 class _FakeRecords implements WeightRecordRepository {
   final List<WeightRecord> values = [];
+  String? activeOwner = _owner;
+  Completer<WeightResult<List<WeightRecord>>>? pendingNextPage;
   bool failHistory = false;
   bool conflictUpdates = false;
   DateTime? lastExpectedUpdate;
@@ -744,6 +806,9 @@ class _FakeRecords implements WeightRecordRepository {
   }) async {
     if (failHistory) {
       return const WeightFailure(WeightFailureKind.unavailable);
+    }
+    if (beforeDate != null && pendingNextPage != null) {
+      return pendingNextPage!.future;
     }
     var result = values.where((record) {
       if (from != null && record.measuredOn.isBefore(from)) return false;

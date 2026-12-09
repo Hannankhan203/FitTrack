@@ -49,3 +49,7 @@ Progress summaries reuse the existing Progress date-range selector and include l
 ## Phase 9 Prompt 05 — Dashboard and cross-feature integration
 
 Home shows the latest saved weight and measurement date, explicit weight target and relative difference, with distinct empty/unavailable states and actions to log or manage weight. It reloads on return from Weight Management and when the Home destination is reselected. The feature uses the authenticated owner-scoped weight repositories; display state is cleared on owner changes, and responses are discarded if the active account changes during a read. Progress also refreshes weight summaries when reselected. Profile links to Weight Management while retaining labels that legacy Profile weights are separate and unsynchronized. BMI continues to use Profile height; migration 012 remains source-only. See `docs/reports/phase-9-prompt-05.md`.
+
+## Phase 9 completion status
+
+Phase 9 is implemented across six prompts: weight architecture and owner-scoped persistence, logging and explicit goals, BMI and adult-only interpretation, range-filtered history and charts, Home/Profile/Progress integration, and final QA. Migration 012 remains source-only. The source-only status, date-only future-date validation limitation, and deferred legacy Profile weight-field transition are documented in `docs/reports/phase-9-prompt-06.md`. Live PostgreSQL/RLS, live Supabase, and physical Android verification remain release checks.

@@ -162,6 +162,10 @@ void main() {
         BmiCalculator.calculate(weightKg: 70, heightCm: 20),
         const BmiUnavailable(BmiUnavailableReason.invalidMeasurement),
       );
+      expect(
+        BmiCalculator.calculate(weightKg: 70.001, heightCm: 180),
+        const BmiUnavailable(BmiUnavailableReason.invalidMeasurement),
+      );
     });
   });
 

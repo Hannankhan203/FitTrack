@@ -34,9 +34,14 @@ abstract final class BmiCalculator {
     if (heightCm == null) {
       return const BmiUnavailable(BmiUnavailableReason.missingHeight);
     }
-    if (!weightKg.isFinite ||
-        weightKg < minWeightKg ||
-        weightKg > maxWeightKg ||
+    var validWeight = false;
+    try {
+      validateWeightKg(weightKg, 'weight_kg');
+      validWeight = true;
+    } on WeightValidationException {
+      // BMI accepts the same canonical kilogram values as saved records.
+    }
+    if (!validWeight ||
         !heightCm.isFinite ||
         heightCm < minBmiHeightCm ||
         heightCm > maxBmiHeightCm) {

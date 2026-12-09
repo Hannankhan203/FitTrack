@@ -129,9 +129,12 @@ final class WeightGoalProgress {
     }
     final target = goal.targetWeightKg;
     final difference = latestWeightKg - target;
-    final complete = difference.abs() < 0.005;
     final start = analytics.startingWeightKg;
     final span = start == null ? null : target - start;
+    final complete =
+        difference.abs() < 0.005 ||
+        (span != null && span > 0 && latestWeightKg > target) ||
+        (span != null && span < 0 && latestWeightKg < target);
     final fraction = complete
         ? 1.0
         : span == null || span.abs() < 0.005

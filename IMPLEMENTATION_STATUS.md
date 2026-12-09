@@ -147,3 +147,11 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - **Prompt 05 implemented:** Home shows latest weight/date, an explicit goal and difference, distinct empty/failure states, and log/manage actions. Home and Progress refresh when their retained destinations become active; successful returns from management, history, measurement, and goal routes refresh summaries.
 - Added current owner identity to the injected weight repository bundle for cache invalidation. Weight reads discard stale responses and validate returned row ownership. Profile links to Weight Management while keeping legacy Profile weight values separate and unchanged.
 - Exact results: see `docs/reports/phase-9-prompt-05.md`. Migration 012 remains source-only; no live Supabase or device operation occurred.
+
+## Phase 9 — Weight Management final sign-off
+
+**Phase 9 — Weight Management: COMPLETE (6/6 prompts).** The completed feature set includes weight logging, explicit goal management, BMI and adult eligibility safeguards, history, charts, period analytics, goal progress, and Home/Profile/Progress integration, backed by owner-scoped Supabase repositories and source-only migration 012.
+
+- Final verification: focused Phase 9 tests **86 passed**; full suite **450 passed, 1 skipped**; `flutter analyze` no issues; Dart format verification **215 files, 0 changed**; `git diff --check` passed.
+- Deferred release work: migration 012 deployment, PostgreSQL/RLS runtime verification, physical Android verification, the legacy Profile weight-field transition decision, and features outside Phase 9.
+- Detailed audit: `docs/reports/phase-9-prompt-06.md`.

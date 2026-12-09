@@ -223,6 +223,8 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     if (repositories == null || _loadingMore || !_hasMore || _records.isEmpty) {
       return;
     }
+    final token = _request;
+    final owner = repositories.currentUserId;
     final last = _records.last;
     setState(() {
       _loadingMore = true;
@@ -233,17 +235,53 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       beforeId: last.id,
       limit: _weightPageSize,
     );
-    if (!mounted) return;
+    if (!mounted || token != _request) return;
+    if (repositories.currentUserId != owner) {
+      setState(() {
+        _loadingMore = false;
+        _records = const [];
+        _goal = null;
+        _personalProfile = null;
+        _hasMore = false;
+        _loadError = 'Your account changed while weight history was loading.';
+        _loadedOwner = null;
+      });
+      return;
+    }
     setState(() => _loadingMore = false);
     if (result is WeightFailure<List<WeightRecord>>) {
       setState(() => _historyError = _message(result.kind, subject: 'history'));
       return;
     }
     final page = (result as WeightSuccess<List<WeightRecord>>).value;
+    if (owner != null && page.any((record) => record.ownerUserId != owner)) {
+      setState(() {
+        _records = const [];
+        _goal = null;
+        _personalProfile = null;
+        _hasMore = false;
+        _loadError = 'Weight data is unavailable for this account.';
+        _loadedOwner = null;
+      });
+      return;
+    }
     setState(() {
-      _records = List.unmodifiable([..._records, ...page]);
+      _records = _uniqueNewestFirst([..._records, ...page]);
       _hasMore = page.length == _weightPageSize;
     });
+  }
+
+  List<WeightRecord> _uniqueNewestFirst(Iterable<WeightRecord> records) {
+    final byId = <String, WeightRecord>{};
+    for (final record in records) {
+      byId.putIfAbsent(record.id, () => record);
+    }
+    final result = byId.values.toList()
+      ..sort((a, b) {
+        final date = b.measuredOn.compareTo(a.measuredOn);
+        return date != 0 ? date : b.id.compareTo(a.id);
+      });
+    return List.unmodifiable(result);
   }
 
   Future<void> _openRecordForm({WeightRecord? record}) async {
