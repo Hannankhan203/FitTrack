@@ -28,6 +28,9 @@ import '../features/nutrition/data/supabase_nutrition_goals_repository.dart';
 import '../features/nutrition/domain/food_repository.dart';
 import '../features/nutrition/domain/meal_repository.dart';
 import '../features/nutrition/domain/nutrition_goals_repository.dart';
+import '../features/hydration/data/hydration_gateway.dart';
+import '../features/hydration/data/supabase_hydration_repositories.dart';
+import '../features/hydration/domain/hydration_repository.dart';
 
 /// Selects the app's real repository only after Supabase initialized cleanly.
 AuthRepository? authRepositoryForStartup(
@@ -130,5 +133,21 @@ NutritionGoalsRepository? nutritionGoalsRepositoryForStartup(
 ) => switch (startup) {
   SupabaseInitializationSuccess(:final client) =>
     SupabaseNutritionGoalsRepository(SupabaseNutritionGoalsGateway(client)),
+  SupabaseInitializationUnavailable() => null,
+};
+
+HydrationEntryRepository? hydrationEntryRepositoryForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) =>
+    SupabaseHydrationEntryRepository(SupabaseHydrationGateway(client)),
+  SupabaseInitializationUnavailable() => null,
+};
+
+HydrationGoalRepository? hydrationGoalRepositoryForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) =>
+    SupabaseHydrationGoalRepository(SupabaseHydrationGateway(client)),
   SupabaseInitializationUnavailable() => null,
 };

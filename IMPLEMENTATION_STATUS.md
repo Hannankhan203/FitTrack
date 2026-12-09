@@ -95,6 +95,13 @@
 - **External verification still required:** Migrations 008–010 have not been deployed; live Supabase connectivity/RLS and physical-device behavior have not been verified. No account or email operations occurred.
 - Prompt 01 verification and complete file inventory: see `docs/reports/PHASE_7_PROMPT_01_FOOD_DATABASE_AND_PAKISTANI_CATALOG.md`.
 
+## Phase 8 — Hydration
+
+- **Prompt 01 implemented:** Added validated immutable millilitre-based hydration entry and user-entered daily-goal models/drafts, typed entry/goal repository contracts, owner-scoped Supabase gateways/adapters, startup injection and an optional inherited scope. Date-only values reuse Daily Steps conversion; event timestamps remain UTC instants. Missing goals are nullable successes, separate from failures, and updates use optimistic `updated_at` checks.
+- Migration `202612090011_hydration_tracking.sql` is source only. It defines entry and one-per-user goal tables with auth-user foreign keys, 1–5,000 ml entry and 1–15,000 ml goal constraints, owner/date/history index, timestamp triggers, authenticated grants and `auth.uid()` RLS.
+- No hydration screen, automatic/recommended goal, live Supabase operation, or migration execution is part of Prompt 01. Prompts 02–04 remain.
+- Verification and remaining work: see `docs/reports/PHASE_8_PROMPT_01_HYDRATION_FOUNDATION.md`.
+
 ## Known issues and limitations
 
 - Live Supabase authentication, RLS, database writes, cardio aggregate RPC behavior, and email callback delivery were not exercised during the final QA. Password recovery/update have not been verified with email links; account deletion remains deferred. Cardio migrations 005 and 006 have not been applied. Navigation uses the built-in `NavigationBar` and `IndexedStack`; platform callback registration still needs to match the selected redirect URI.

@@ -1,0 +1,115 @@
+import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
+import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
+import 'package:fittrack/features/hydration/domain/hydration_values.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const owner = '123e4567-e89b-42d3-a456-426614174099';
+const entryId = '123e4567-e89b-42d3-a456-426614174001';
+final at = DateTime.utc(2026, 3, 8, 7, 30);
+
+HydrationEntry entry({int ml = 350, DateTime? date}) => HydrationEntry(
+  id: entryId,
+  userId: owner,
+  amountMl: ml,
+  consumedDate: date ?? DateTime(2026, 3, 8, 23),
+  consumedAt: at,
+  createdAt: at,
+  updatedAt: at,
+);
+
+void main() {
+  test(
+    'entry serializes canonical integer ml and date-only local components',
+    () {
+      final value = entry();
+      expect(value.toJson()['amount_ml'], 350);
+      expect(value.toJson()['consumed_date'], '2026-03-08');
+      expect(HydrationEntry.fromJson(value.toJson()), value);
+      expect(value.consumedDate.isUtc, isTrue);
+    },
+  );
+
+  test('date-only parse does not shift when a UTC timestamp is supplied', () {
+    final date = parseHydrationDate('2026-03-08');
+    expect(formatHydrationDate(date), '2026-03-08');
+    expect(hydrationCalendarDate(DateTime(2026, 3, 8, 23, 59)), date);
+    expect(
+      () => parseHydrationDate('2026-02-30'),
+      throwsA(isA<HydrationValidationException>()),
+    );
+    expect(
+      () => parseHydrationDate('2026-03-08T00:00:00Z'),
+      throwsA(isA<HydrationValidationException>()),
+    );
+  });
+
+  test('entry bounds reject zero, negative and above 5 L', () {
+    expect(entry(ml: maxHydrationEntryMl).amountMl, 5000);
+    for (final value in [0, -1, maxHydrationEntryMl + 1]) {
+      expect(
+        () => entry(ml: value),
+        throwsA(isA<HydrationValidationException>()),
+      );
+      expect(
+        () => HydrationEntryDraft(
+          amountMl: value,
+          consumedDate: at,
+          consumedAt: at,
+        ),
+        throwsA(isA<HydrationValidationException>()),
+      );
+    }
+  });
+
+  test('editing draft retains original local date and timestamp', () {
+    final original = entry(date: DateTime(2026, 11, 1, 23));
+    final draft = HydrationEntryDraft.editing(original, amountMl: 400);
+    expect(draft.consumedDate, original.consumedDate);
+    expect(draft.consumedAt, original.consumedAt);
+    expect(draft.toDatabaseJson()['amount_ml'], 400);
+  });
+
+  test('goal requires explicit bounded integer target', () {
+    final goal = HydrationGoal(
+      userId: owner,
+      targetMl: maxHydrationGoalMl,
+      createdAt: at,
+      updatedAt: at,
+    );
+    expect(HydrationGoal.fromJson(goal.toJson()).targetMl, maxHydrationGoalMl);
+    for (final value in [0, -5, maxHydrationGoalMl + 1]) {
+      expect(
+        () => HydrationGoalDraft(targetMl: value),
+        throwsA(isA<HydrationValidationException>()),
+      );
+    }
+    expect(
+      () => HydrationGoal.fromJson({...goal.toJson(), 'target_ml': 12.4}),
+      throwsA(isA<HydrationValidationException>()),
+    );
+  });
+
+  test('rejects malformed IDs and invalid timestamp ordering', () {
+    expect(
+      () => HydrationEntry(
+        id: 'bad',
+        userId: owner,
+        amountMl: 1,
+        consumedDate: at,
+        consumedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      ),
+      throwsA(isA<HydrationValidationException>()),
+    );
+    expect(
+      () => HydrationGoal(
+        userId: owner,
+        targetMl: 1,
+        createdAt: at,
+        updatedAt: at.subtract(const Duration(seconds: 1)),
+      ),
+      throwsA(isA<HydrationValidationException>()),
+    );
+  });
+}

@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 8 Prompt 01 — Hydration architecture and database foundation
+
+- **Date:** 2026-12-09
+- **Changes:** Added canonical integer-ml entry/goal models and validation, typed repositories and data gateways, Supabase owner-scoped adapters, startup injection and a nullable repository scope. Reused the Daily Steps date-only utilities; event timestamps remain independent UTC instants. Added source-only migration 011 with matching amount bounds, indexes, triggers, authenticated grants and owner-only RLS.
+- **Files created/modified:** See `docs/reports/PHASE_8_PROMPT_01_HYDRATION_FOUNDATION.md`.
+- **Verification:** Results to be finalized after focused/full tests, analyzer, formatting and diff check.
+- **Limitations:** No hydration UI or inferred/recommended goal is included. Migration 011 was not deployed; no live Supabase operation occurred.
+
 ## Phase 6 Prompt 01 — Daily Steps architecture and database foundation
 
 - **Date:** 2026-12-08
