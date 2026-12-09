@@ -35,13 +35,15 @@ source-only and has not been verified against a live Supabase project.
 
 Keep feature code organized by feature and separate presentation, domain, and data responsibilities when those layers are needed. Add no unapproved detailed product behavior. Data access must be protected by Supabase Row Level Security policies; the client publishable key is not an authorization substitute.
 
-## Phase 11 — Home dashboard (Prompts 01–02)
+## Phase 11 — Home dashboard (Prompts 01–05)
 
 The Home dashboard data foundation composes existing owner-scoped workout history, cardio, meals/nutrition goals, hydration, daily steps, weight records/goals, and profile fitness-target repositories through one injected `HomeDashboardRepository`. It defines daily and weekly immutable summaries, selected local-calendar dates, typed available/unavailable/partial sections, and explicit empty-versus-zero semantics. Prompt 02 adds a responsive daily overview and feature summaries to Home, with explicit empty and unavailable states, existing feature shortcuts, refresh behavior, and account-switch protection. The five-tab shell remains unchanged. No activity or targets are inferred, and no data migration is required.
 
 Prompt 03 adds configured calorie, macro, hydration, and step progress with a daily completion count over only configured goals whose actual data is available. Missing goals, missing step records, partial intake, and unavailable sections are kept distinct; the long-term weight target remains separate and is excluded from daily completion. No recommendation, inferred target, exercise calorie adjustment, migration, or new dependency is introduced.
 
 Prompt 04 adds an expandable weekly activity overview to Home. It uses Monday-first local calendar weeks through today and existing owner-scoped history repositories for workouts, cardio, meal snapshots, hydration, steps, and weight. It shows recorded-day totals/averages, explicit-goal achievement only on evaluable recorded days, and weight measurements without interpolation. Missing records remain chart gaps; persisted zero-step rows remain visible. History reads are cursor-paged with deduplication and a bounded five-page safety cap; partial results are labeled. No comparisons against a complete prior week or inferred fitness score are presented.
+
+Prompt 05 completed the integration audit and regression verification for startup wiring, owner-scoped repository reads, stale account responses, refresh behavior, five-tab navigation, partial/empty/unavailable states, accessibility, both themes, and narrow layouts. No production correction was required. Final verification results are in `docs/reports/phase-11-prompt-05.md`.
 
 ## Current application shell
 

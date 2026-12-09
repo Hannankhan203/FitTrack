@@ -5,7 +5,14 @@
 - **Date:** 2026-12-10
 - **Changes:** Added bounded current-week aggregation over existing workout, cardio, meal, hydration, step, and weight repositories. Added paginated history reads with ID deduplication, cursor/order validation, five-page safety caps, typed source availability, recorded-day totals/averages, and explicit-goal evaluability. Integrated a responsive, theme-aware weekly Home section with actual-value charts and accessible missing/unavailable semantics. Daily goals and five-tab navigation remain intact.
 - **Verification:** Focused Home and feature analytics set passed **99 tests**; focused Progress regressions passed **8 tests**; full serial suite passed **535 tests with 1 compile-time Supabase configuration test skipped**. `flutter analyze` reported no issues; formatter checked **240 files with 0 changes**; `git diff --check` passed. `flutter pub get` completed with no dependency or lockfile diff. Details: `docs/reports/phase-11-prompt-04.md`.
-- **Restrictions:** No live Supabase access or migration execution occurred. Prompt 05 was not started.
+- **Restrictions:** No live Supabase access or migration execution occurred.
+
+## Phase 11 Prompt 05 — Home dashboard final QA and integration audit
+
+- **Date:** 2026-12-10
+- **Audit:** Reviewed startup repository composition, authenticated owner scoping, daily and weekly aggregation, account-switch invalidation, Home refresh and route-return lifecycle, five-tab navigation, partial/empty/unavailable semantics, accessible chart labels, and responsive theme-aware layouts. Existing implementation met the audited requirements; no production changes were needed.
+- **Verification:** `flutter pub get` completed without dependency changes; focused Home/shell/related feature integration tests passed **120**; full serial suite passed **535 tests with 1 existing environment-dependent test skipped**; `flutter analyze` reported no issues; formatter checked **240 files with 0 changes**; `git diff --check` passed. See `docs/reports/phase-11-prompt-05.md`.
+- **Restrictions:** No live Supabase access, migrations, credentials, commits, or physical-device checks were used. Phase 11 is approved at source and automated-test level; deployment and device-level checks remain outside this audit.
 
 ## Phase 11 Prompt 03 — Daily goals and progress indicators
 

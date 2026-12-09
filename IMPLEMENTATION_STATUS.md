@@ -212,4 +212,10 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - **Status:** Complete at source and automated-test level; final verification is recorded in `docs/reports/phase-11-prompt-04.md`.
 - Home now loads a current-week summary independently of the daily overview, with workout/cardio volume and duration, recorded nutrition totals and averages, hydration and steps recorded-day and explicit-goal metrics, and recorded weight trend/range/count.
 - Aggregation uses owner-scoped bounded history contracts, cursor pagination, ID deduplication and a five-page cap. Partial sources remain labeled; missing records are gaps, saved zero steps are preserved, and weight is shown as discrete records without interpolation.
-- Existing daily goals, five-tab navigation, feature routes, and Supabase migration state are unchanged. No live Supabase operation or migration was performed. Prompt 05 has not started.
+- Existing daily goals, five-tab navigation, feature routes, and Supabase migration state are unchanged. No live Supabase operation or migration was performed.
+
+## Phase 11 Prompt 05 — Home dashboard final QA and integration audit
+
+- **Status:** APPROVED at source and automated-test level. The final audit verified startup injection from the existing Supabase client, authenticated repository ownership boundaries, daily and weekly aggregation, stale-account protection, refresh/reactivation and route-return behavior, partial and missing-data semantics, accessible charts, both themes, narrow layouts, and the existing five-tab shell. No production correction was required.
+- **Verification:** Focused Home/shell/feature integration tests: **120 passed**. Full serial Flutter suite: **535 passed, 1 skipped, 0 failed**. Analyzer: no issues. Formatter: 240 files checked, 0 changed. `git diff --check`: passed. See `docs/reports/phase-11-prompt-05.md` for commands and scope.
+- No live Supabase operations, migrations, or physical-device checks were performed.
