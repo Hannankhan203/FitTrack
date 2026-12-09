@@ -1,0 +1,468 @@
+import 'dart:async';
+
+import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
+import 'package:fittrack/features/home/domain/home_dashboard.dart';
+import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
+import 'package:fittrack/features/home/presentation/home_dashboard_content.dart';
+import 'package:fittrack/features/home/presentation/home_page.dart';
+import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
+import 'package:fittrack/features/nutrition/domain/daily_nutrition_summary.dart';
+import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
+import 'package:fittrack/features/profile/domain/fitness_targets.dart';
+import 'package:fittrack/features/steps/domain/daily_step_record.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
+import 'package:fittrack/features/steps/domain/step_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_record.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../fakes/fake_auth_repository.dart';
+
+const _owner = '123e4567-e89b-42d3-a456-426614174099';
+const _id1 = '123e4567-e89b-42d3-a456-426614174100';
+const _id2 = '123e4567-e89b-42d3-a456-426614174101';
+const _id3 = '123e4567-e89b-42d3-a456-426614174102';
+final _now = DateTime.now().toUtc();
+final _today = DateTime.now();
+
+void main() {
+  testWidgets('populated overview displays real feature summaries', (
+    tester,
+  ) async {
+    await _pumpContent(tester, _populatedSummary());
+
+    expect(find.text('2 activities'), findsOneWidget);
+    expect(find.text('620.5 kcal'), findsWidgets);
+    expect(find.text('750 ml'), findsWidgets);
+    expect(find.text('6,000 steps'), findsWidgets);
+    expect(find.textContaining('72.50 kg'), findsWidgets);
+    expect(find.text('45 min'), findsOneWidget);
+    expect(find.text('Upper Body Strength'), findsOneWidget);
+    expect(find.text('1 · 30 min'), findsOneWidget);
+    expect(find.text('Protein'), findsOneWidget);
+    expect(find.text('40.5 g'), findsOneWidget);
+    expect(find.text('1.25 L'), findsOneWidget);
+    expect(find.text('4,000 steps'), findsOneWidget);
+    expect(find.text('2.50 kg above target'), findsOneWidget);
+    expect(find.text('1,379.5 kcal'), findsOneWidget);
+  });
+
+  testWidgets('confirmed zero, no records, and unset goals stay distinct', (
+    tester,
+  ) async {
+    final summary = _populatedSummary(
+      strengthCount: 0,
+      strengthDuration: 0,
+      recentWorkout: null,
+      cardioCount: 0,
+      mealCount: 0,
+      calories: 0,
+      protein: 0,
+      carbohydrates: 0,
+      fat: 0,
+      nutritionGoal: null,
+      hydrationMl: 0,
+      hydrationGoal: null,
+      stepRecord: null,
+      stepGoal: null,
+      latestWeight: null,
+      weightGoal: null,
+    );
+    await _pumpContent(tester, summary);
+
+    expect(find.text('No activity'), findsOneWidget);
+    expect(find.text('No meals logged'), findsWidgets);
+    expect(find.text('No water logged'), findsWidgets);
+    expect(find.text('Not recorded'), findsWidgets);
+    expect(find.text('Not set'), findsWidgets);
+    expect(find.text('0 steps'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpContent(
+      tester,
+      _populatedSummary(
+        strengthCount: 0,
+        strengthDuration: 0,
+        recentWorkout: null,
+        cardioCount: 0,
+        mealCount: 0,
+        calories: 0,
+        protein: 0,
+        carbohydrates: 0,
+        fat: 0,
+        nutritionGoal: null,
+        hydrationMl: 0,
+        hydrationGoal: null,
+        stepRecord: _stepRecord(0),
+        stepGoal: null,
+        latestWeight: null,
+        weightGoal: null,
+      ),
+    );
+    expect(find.text('0 steps'), findsWidgets);
+  });
+
+  testWidgets('one unavailable feature leaves other sections visible', (
+    tester,
+  ) async {
+    await _pumpContent(
+      tester,
+      _populatedSummary(
+        hydrationSection: const HomeDashboardUnavailable(
+          HomeDashboardUnavailableReason.unavailable,
+        ),
+      ),
+    );
+
+    expect(
+      find.textContaining('Some dashboard information is unavailable'),
+      findsOneWidget,
+    );
+    expect(find.text('620.5 kcal'), findsWidgets);
+    expect(find.text('6,000 steps'), findsWidgets);
+    expect(find.text('Water'), findsWidgets);
+    expect(find.text('Temporarily unavailable'), findsWidgets);
+  });
+
+  testWidgets('summary actions preserve routes and expose accessible labels', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      final opened = <String>[];
+      await _pumpContent(
+        tester,
+        _populatedSummary(),
+        onOpen: (section) => opened.add(section),
+      );
+
+      for (final entry in [
+        ('Open Workouts', 'workouts'),
+        ('Open Nutrition', 'nutrition'),
+        ('Open Hydration', 'hydration'),
+        ('Open Daily Steps', 'steps'),
+        ('Open Weight Management', 'weight'),
+      ]) {
+        final button = find.widgetWithText(OutlinedButton, entry.$1);
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pump();
+      }
+
+      expect(opened, ['workouts', 'nutrition', 'hydration', 'steps', 'weight']);
+      expect(
+        find.bySemanticsLabel(RegExp(r'Steps: 6,000\s*steps')),
+        findsOneWidget,
+      );
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('dashboard sections fit a narrow dark theme without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.dark,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HomeDashboardContent(
+              summary: _populatedSummary(),
+              onOpenWorkouts: () {},
+              onOpenNutrition: () {},
+              onOpenHydration: () {},
+              onOpenSteps: () {},
+              onOpenWeight: () {},
+              onLogWeight: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Daily overview'), findsOneWidget);
+    expect(
+      Theme.of(tester.element(find.text('Daily overview'))).brightness,
+      Brightness.dark,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('available profile name refreshes when account changes', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final controller = AuthSessionController(auth);
+    await controller.start();
+    var owner = _owner;
+    final ownerChanges = StreamController<String?>.broadcast();
+    final repository = HomeDashboardRepository(
+      currentUserId: () => owner,
+      authenticatedUserChanges: ownerChanges.stream,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthRepositoryScope(
+          repository: auth,
+          sessionController: controller,
+          child: HomePage(dashboardRepository: repository),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome, Alex Morgan'), findsOneWidget);
+
+    auth.accountProfile = const AuthAccountProfile(
+      email: 'new@example.com',
+      fullName: 'Jamie Lee',
+    );
+    owner = '123e4567-e89b-42d3-a456-426614174200';
+    ownerChanges.add(owner);
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome, Jamie Lee'), findsOneWidget);
+    expect(find.text('Welcome, Alex Morgan'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    repository.dispose();
+    controller.dispose();
+    await ownerChanges.close();
+    await auth.changes.close();
+  });
+
+  testWidgets('account switch discards an old steps result from Home', (
+    tester,
+  ) async {
+    var owner = _owner;
+    final ownerChanges = StreamController<String?>.broadcast();
+    final pending = Completer<DailyStepsResult<DailyStepRecord?>>();
+    final repository = HomeDashboardRepository(
+      currentUserId: () => owner,
+      authenticatedUserChanges: ownerChanges.stream,
+      steps: _GatedSteps(pending),
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: HomePage(dashboardRepository: repository)),
+    );
+    await tester.pump();
+
+    owner = '123e4567-e89b-42d3-a456-426614174200';
+    ownerChanges.add(owner);
+    pending.complete(DailyStepsSuccess(_stepRecord(11111)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('11,111 steps'), findsNothing);
+    expect(find.text('11111 steps'), findsNothing);
+    expect(find.text('Data unavailable'), findsWidgets);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    repository.dispose();
+    await ownerChanges.close();
+  });
+}
+
+Future<void> _pumpContent(
+  WidgetTester tester,
+  HomeDashboardDailySummary summary, {
+  void Function(String section)? onOpen,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: HomeDashboardContent(
+            summary: summary,
+            onOpenWorkouts: () => onOpen?.call('workouts'),
+            onOpenNutrition: () => onOpen?.call('nutrition'),
+            onOpenHydration: () => onOpen?.call('hydration'),
+            onOpenSteps: () => onOpen?.call('steps'),
+            onOpenWeight: () => onOpen?.call('weight'),
+            onLogWeight: () => onOpen?.call('logWeight'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+HomeDashboardDailySummary _populatedSummary({
+  int strengthCount = 1,
+  int strengthDuration = 2700,
+  String? recentWorkout = 'Upper Body Strength',
+  int cardioCount = 1,
+  int mealCount = 2,
+  double calories = 620.5,
+  double protein = 40.5,
+  double carbohydrates = 72,
+  double fat = 18,
+  NutritionGoals? nutritionGoal,
+  int hydrationMl = 750,
+  HydrationGoal? hydrationGoal,
+  DailyStepRecord? stepRecord,
+  StepGoal? stepGoal,
+  WeightRecord? latestWeight,
+  WeightGoal? weightGoal,
+  HomeDashboardSection<HomeDashboardHydrationSummary>? hydrationSection,
+}) {
+  final date = DateTime.utc(_today.year, _today.month, _today.day);
+  final created = _now.subtract(const Duration(days: 5));
+  final nutrition =
+      nutritionGoal ??
+      (mealCount == 0
+          ? null
+          : NutritionGoals(
+              userId: _owner,
+              dailyCaloriesKcal: 2000,
+              dailyProteinG: 120,
+              dailyCarbohydratesG: 250,
+              dailyFatG: 70,
+              createdAt: created,
+              updatedAt: _now,
+            ));
+  final hydration =
+      hydrationGoal ??
+      (hydrationMl == 0
+          ? null
+          : HydrationGoal(
+              userId: _owner,
+              targetMl: 2000,
+              createdAt: created,
+              updatedAt: _now,
+            ));
+  final steps = stepRecord ?? (mealCount == 0 ? null : _stepRecord(6000));
+  final stepsGoal =
+      stepGoal ??
+      (mealCount == 0
+          ? null
+          : StepGoal(
+              userId: _owner,
+              dailyTarget: 10000,
+              createdAt: created,
+              updatedAt: _now,
+            ));
+  final latest =
+      latestWeight ??
+      (mealCount == 0
+          ? null
+          : WeightRecord(
+              id: _id1,
+              ownerUserId: _owner,
+              weightKg: 72.5,
+              measuredOn: date,
+              createdAt: created,
+              updatedAt: _now,
+            ));
+  final goal =
+      weightGoal ??
+      (mealCount == 0
+          ? null
+          : WeightGoal(
+              id: _id2,
+              ownerUserId: _owner,
+              targetWeightKg: 70,
+              goalCreatedOn: date,
+              createdAt: created,
+              updatedAt: _now,
+            ));
+  final cardios = CardioAnalytics(
+    activityCount: cardioCount,
+    durationSeconds: cardioCount * 1800,
+    distance: const CardioMetricTotal(value: 0, recordedCount: 0),
+    calories: const CardioMetricTotal(value: 0, recordedCount: 0),
+    byType: const [],
+  );
+  final intake = DailyNutritionSummary(
+    date: date,
+    caloriesKcal: calories,
+    proteinG: protein,
+    carbohydratesG: carbohydrates,
+    fatG: fat,
+    entryCount: mealCount,
+    mealCounts: const {},
+    mealCalories: const {},
+  );
+  return HomeDashboardDailySummary(
+    date: date,
+    workouts: HomeDashboardAvailable(
+      HomeDashboardWorkoutSummary(
+        completedStrengthSessions: HomeDashboardAvailable(strengthCount),
+        completedStrengthDurationSeconds: HomeDashboardAvailable(
+          strengthDuration,
+        ),
+        recentStrengthWorkoutName: HomeDashboardAvailable(recentWorkout),
+        cardio: HomeDashboardAvailable(cardios),
+      ),
+    ),
+    nutrition: HomeDashboardAvailable(
+      HomeDashboardNutritionSummary(
+        intake: intake,
+        goals: HomeDashboardAvailable(nutrition),
+      ),
+    ),
+    hydration:
+        hydrationSection ??
+        HomeDashboardAvailable(
+          HomeDashboardHydrationSummary(
+            consumedMl: hydrationMl,
+            goal: HomeDashboardAvailable(hydration),
+          ),
+        ),
+    steps: HomeDashboardAvailable(
+      HomeDashboardStepsSummary(
+        record: steps,
+        goal: HomeDashboardAvailable(stepsGoal),
+      ),
+    ),
+    weight: HomeDashboardAvailable(
+      HomeDashboardWeightSummary(
+        latest: latest,
+        goal: HomeDashboardAvailable(goal),
+      ),
+    ),
+    fitnessTargets: HomeDashboardAvailable(FitnessTargets(userId: _owner)),
+  );
+}
+
+DailyStepRecord _stepRecord(int count) => DailyStepRecord(
+  id: _id3,
+  ownerUserId: _owner,
+  calendarDate: DateTime.utc(_today.year, _today.month, _today.day),
+  stepCount: count,
+  source: StepRecordingSource.manual,
+  createdAt: _now,
+  updatedAt: _now,
+);
+
+class _GatedSteps implements DailyStepsRepository {
+  _GatedSteps(this.pending);
+  final Completer<DailyStepsResult<DailyStepRecord?>> pending;
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord?>> getForDate(DateTime date) =>
+      pending.future;
+
+  @override
+  Future<DailyStepsResult<StepGoal?>> getGoal() async =>
+      const DailyStepsSuccess(null);
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

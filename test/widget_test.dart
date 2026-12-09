@@ -54,10 +54,7 @@ void main() {
     (tester) async {
       await _pumpAuthenticated(tester);
 
-      expect(
-        find.text('A stronger routine,\nbuilt around you.'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('home_welcome_heading')), findsOneWidget);
 
       const screenTitles = ['Workouts', 'Nutrition', 'Progress', 'Profile'];
       const emptyStates = [
@@ -91,10 +88,7 @@ void main() {
 
       await tester.tap(find.text('Home').last);
       await tester.pumpAndSettle();
-      expect(
-        find.text('A stronger routine,\nbuilt around you.'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('home_welcome_heading')), findsOneWidget);
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         0,
@@ -138,10 +132,10 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await _pumpAuthenticated(tester);
-    expect(find.text('A stronger routine,\nbuilt around you.'), findsOneWidget);
+    expect(find.byKey(const Key('home_welcome_heading')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    final homeScrollable = find.byType(SingleChildScrollView).first;
+    final homeScrollable = find.byType(ListView).first;
     await tester.drag(homeScrollable, const Offset(0, -160));
     await tester.pumpAndSettle();
     final initialScrollOffset = tester

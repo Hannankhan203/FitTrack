@@ -51,10 +51,14 @@ final class HomeDashboardUnavailable<T> extends HomeDashboardSection<T> {
 final class HomeDashboardWorkoutSummary {
   const HomeDashboardWorkoutSummary({
     required this.completedStrengthSessions,
+    required this.completedStrengthDurationSeconds,
+    required this.recentStrengthWorkoutName,
     required this.cardio,
   });
 
   final HomeDashboardSection<int> completedStrengthSessions;
+  final HomeDashboardSection<int> completedStrengthDurationSeconds;
+  final HomeDashboardSection<String?> recentStrengthWorkoutName;
   final HomeDashboardSection<CardioAnalytics> cardio;
 }
 

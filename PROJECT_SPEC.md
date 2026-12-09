@@ -35,9 +35,9 @@ source-only and has not been verified against a live Supabase project.
 
 Keep feature code organized by feature and separate presentation, domain, and data responsibilities when those layers are needed. Add no unapproved detailed product behavior. Data access must be protected by Supabase Row Level Security policies; the client publishable key is not an authorization substitute.
 
-## Phase 11 — Home dashboard foundation (Prompt 01)
+## Phase 11 — Home dashboard (Prompts 01–02)
 
-The Home dashboard data foundation composes the existing owner-scoped workout history, cardio, meals/nutrition goals, hydration, daily steps, weight records/goals, and profile fitness-target repositories through one injected `HomeDashboardRepository`. It defines daily and weekly immutable summaries, selected local-calendar dates, typed available/unavailable/partial sections, and explicit empty-versus-zero semantics. The current Home content and five-tab layout remain in place; later prompts implement the expanded dashboard presentation. No activity or targets are inferred, and no data migration is required.
+The Home dashboard data foundation composes existing owner-scoped workout history, cardio, meals/nutrition goals, hydration, daily steps, weight records/goals, and profile fitness-target repositories through one injected `HomeDashboardRepository`. It defines daily and weekly immutable summaries, selected local-calendar dates, typed available/unavailable/partial sections, and explicit empty-versus-zero semantics. Prompt 02 adds a responsive daily overview and feature summaries to Home, with explicit empty and unavailable states, existing feature shortcuts, refresh behavior, and account-switch protection. The five-tab shell remains unchanged. No activity or targets are inferred, and no data migration is required.
 
 ## Current application shell
 

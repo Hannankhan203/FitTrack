@@ -7,6 +7,7 @@ import 'package:fittrack/features/hydration/domain/hydration_values.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_page.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_repository_scope.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
+import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -542,12 +543,15 @@ void main() {
         home: HydrationRepositoryScope(
           entries: repository.entryRepository,
           goals: repository.goalRepository,
-          child: const Scaffold(body: HomePage()),
+          child: Scaffold(
+            body: HomePage(dashboardRepository: _homeDashboard(repository)),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('home_open_hydration')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home_open_hydration')));
     await tester.pumpAndSettle();
     expect(find.text('Hydration'), findsOneWidget);
@@ -600,13 +604,16 @@ void main() {
         home: HydrationRepositoryScope(
           entries: repository.entryRepository,
           goals: repository.goalRepository,
-          child: const Scaffold(body: HomePage()),
+          child: Scaffold(
+            body: HomePage(dashboardRepository: _homeDashboard(repository)),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Today: 0 ml'), findsOneWidget);
+    expect(find.text('No water logged'), findsWidgets);
     await tester.ensureVisible(find.byKey(const Key('home_open_hydration')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home_open_hydration')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('hydration_preset_250')));
@@ -616,7 +623,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Today: 250 ml'), findsOneWidget);
+    expect(find.text('250 ml'), findsWidgets);
   });
 
   testWidgets(
@@ -674,3 +681,10 @@ void main() {
     },
   );
 }
+
+HomeDashboardRepository _homeDashboard(FakeHydrationRepository repository) =>
+    HomeDashboardRepository(
+      currentUserId: () => hydrationUiOwner,
+      hydrationEntries: repository.entryRepository,
+      hydrationGoals: repository.goalRepository,
+    );

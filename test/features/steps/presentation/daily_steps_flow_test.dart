@@ -193,10 +193,7 @@ void main() {
             ),
           ),
         );
-        expect(
-          find.text('A stronger routine,\nbuilt around you.'),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('home_welcome_heading')), findsOneWidget);
         await tester.ensureVisible(
           find.byKey(const Key('home_open_daily_steps')),
         );

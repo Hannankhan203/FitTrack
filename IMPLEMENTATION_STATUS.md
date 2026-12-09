@@ -191,4 +191,11 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - **Verified and completed:** Audited the existing Home cards and five-tab shell, then added daily/weekly dashboard contracts and a repository composition layer over existing workout history, cardio, meals/nutrition goals, hydration totals/goals, daily steps/goals, weight records/goals, and profile fitness targets. Added startup wiring and a Home repository scope without changing the existing Home presentation or navigation.
 - **Behavior:** Explicit unavailable/partial states preserve valid zeros and absent records/goals. Local calendar dates and bounded reads are used; account changes discard in-flight summaries. Signed-out reads are skipped.
 - **Verification:** `flutter pub get` completed; focused Home suite passed 20 tests; full suite passed 515 tests with 1 skipped; `flutter analyze` reported no issues. Formatting and `git diff --check` are recorded in `docs/reports/phase-11-prompt-01.md`.
-- **Scope:** Dashboard UI expansion is deferred to Prompt 02. No live Supabase operations or migrations were performed. Prompt 02 has not started.
+- **Scope:** Prompt 01 established the data layer; Prompt 02 completed the daily Home overview and feature summaries. No live Supabase operations or migrations were performed. See `docs/reports/phase-11-prompt-02.md` for current UI verification.
+
+## Phase 11 Prompt 02 — Daily fitness overview and feature summaries
+
+- **Status:** Complete at source and automated-test level.
+- Home now displays a daily overview with real workout, nutrition, hydration, steps, and weight summaries from the aggregate repository. Empty, unset, partial, and unavailable data are distinguished without fabricated values.
+- Existing feature destinations and five-tab navigation are preserved. Home refreshes on pull/retry and when reactivated, and clears stale data across authenticated account changes. Responsive, scrollable sections support theme brightness and accessible labels.
+- Report: `docs/reports/phase-11-prompt-02.md`.

@@ -39,6 +39,8 @@ class _AppShellState extends State<AppShell> {
       HomePage(
         refreshVersion: _homeRefreshVersion,
         dashboardRepository: HomeDashboardRepositoryScope.maybeOf(context),
+        onOpenWorkouts: () => _selectDestination(1),
+        onOpenNutrition: () => _selectDestination(2),
       ),
       WorkoutsPage(
         onExerciseSelected: (exercise) =>
@@ -57,11 +59,7 @@ class _AppShellState extends State<AppShell> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) => setState(() {
-          if (index == 0 && _selectedIndex != 0) _homeRefreshVersion++;
-          if (index == 3 && _selectedIndex != 3) _progressRefreshVersion++;
-          _selectedIndex = index;
-        }),
+        onDestinationSelected: _selectDestination,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -92,4 +90,10 @@ class _AppShellState extends State<AppShell> {
       ),
     );
   }
+
+  void _selectDestination(int index) => setState(() {
+    if (index == 0 && _selectedIndex != 0) _homeRefreshVersion++;
+    if (index == 3 && _selectedIndex != 3) _progressRefreshVersion++;
+    _selectedIndex = index;
+  });
 }

@@ -185,12 +185,23 @@ final class HomeDashboardRepository {
       final sessionResult = results[0] as WorkoutResult<List<WorkoutSession>>?;
       final cardioResult = results[1] as CardioResult<CardioAnalytics>?;
       HomeDashboardSection<int> strength;
+      HomeDashboardSection<int> strengthDuration;
+      HomeDashboardSection<String?> recentStrengthWorkout;
       if (sessionsRepository == null) {
         strength = const HomeDashboardUnavailable(
           HomeDashboardUnavailableReason.notConfigured,
         );
+        strengthDuration = const HomeDashboardUnavailable(
+          HomeDashboardUnavailableReason.notConfigured,
+        );
+        recentStrengthWorkout = const HomeDashboardUnavailable(
+          HomeDashboardUnavailableReason.notConfigured,
+        );
       } else if (sessionResult is WorkoutFailure<List<WorkoutSession>>) {
-        strength = HomeDashboardUnavailable(_workoutReason(sessionResult.kind));
+        final reason = _workoutReason(sessionResult.kind);
+        strength = HomeDashboardUnavailable(reason);
+        strengthDuration = HomeDashboardUnavailable(reason);
+        recentStrengthWorkout = HomeDashboardUnavailable(reason);
       } else {
         final sessions =
             (sessionResult as WorkoutSuccess<List<WorkoutSession>>).value;
@@ -203,10 +214,36 @@ final class HomeDashboardRepository {
           strength = const HomeDashboardUnavailable(
             HomeDashboardUnavailableReason.ownershipMismatch,
           );
+          strengthDuration = const HomeDashboardUnavailable(
+            HomeDashboardUnavailableReason.ownershipMismatch,
+          );
+          recentStrengthWorkout = const HomeDashboardUnavailable(
+            HomeDashboardUnavailableReason.ownershipMismatch,
+          );
         } else {
+          final latest = sessions.isEmpty
+              ? null
+              : sessions.reduce(
+                  (left, right) =>
+                      left.startedAt.isAfter(right.startedAt) ? left : right,
+                );
+          final partial = sessions.length == 100;
           strength = HomeDashboardAvailable<int>(
             sessions.length,
-            partial: sessions.length == 100,
+            partial: partial,
+          );
+          strengthDuration = HomeDashboardAvailable<int>(
+            sessions.fold<int>(
+              0,
+              (sum, session) =>
+                  sum +
+                  session.completedAt!.difference(session.startedAt).inSeconds,
+            ),
+            partial: partial,
+          );
+          recentStrengthWorkout = HomeDashboardAvailable<String?>(
+            latest?.name,
+            partial: partial,
           );
         }
       }
@@ -227,11 +264,17 @@ final class HomeDashboardRepository {
       return HomeDashboardAvailable(
         HomeDashboardWorkoutSummary(
           completedStrengthSessions: strength,
+          completedStrengthDurationSeconds: strengthDuration,
+          recentStrengthWorkoutName: recentStrengthWorkout,
           cardio: cardioSection,
         ),
         partial:
             !strength.isAvailable ||
             strength.isPartial ||
+            !strengthDuration.isAvailable ||
+            strengthDuration.isPartial ||
+            !recentStrengthWorkout.isAvailable ||
+            recentStrengthWorkout.isPartial ||
             !cardioSection.isAvailable ||
             cardioSection.isPartial,
       );

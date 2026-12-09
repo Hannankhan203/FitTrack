@@ -75,6 +75,8 @@ void main() {
       workouts: HomeDashboardAvailable(
         HomeDashboardWorkoutSummary(
           completedStrengthSessions: const HomeDashboardAvailable(0),
+          completedStrengthDurationSeconds: const HomeDashboardAvailable(0),
+          recentStrengthWorkoutName: const HomeDashboardAvailable(null),
           cardio: const HomeDashboardAvailable(
             CardioAnalytics(
               activityCount: 0,

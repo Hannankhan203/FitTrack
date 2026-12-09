@@ -23,6 +23,10 @@ class AuthRepositoryScope extends InheritedWidget {
   static AuthSessionController controllerOf(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<AuthRepositoryScope>()!
       .sessionController;
+  static AuthSessionController? maybeControllerOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AuthRepositoryScope>()
+          ?.sessionController;
 
   @override
   bool updateShouldNotify(AuthRepositoryScope oldWidget) =>

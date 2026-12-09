@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 11 Prompt 02 — Daily fitness overview and feature summaries
+
+- **Date:** 2026-12-09
+- **Changes:** Replaced the Home placeholder snapshot with a responsive daily overview and workout, nutrition/calorie, hydration, steps, and weight summaries sourced from the shared `HomeDashboardRepository`. Added completed strength duration/recent workout fields from saved completed-session data, profile-name greeting, section-specific partial/unavailable presentation, refresh handling, and stale account-result protection. Existing feature routes and five-tab shell remain in use.
+- **Files created/modified:** See `docs/reports/phase-11-prompt-02.md`.
+- **Verification:** `flutter pub get` completed with no `pubspec.yaml`/lockfile changes; focused Home tests passed 27/27; combined Home, Hydration, Daily Steps, and app-shell regressions passed 70/70; full serial suite passed 522 with 1 existing configuration-dependent skip; `flutter analyze` found no issues; formatter checked 239 files with no changes; `git diff --check` passed.
+- **Scope:** No live Supabase access or migration. Weekly analytics and full goal progress remain reserved for later prompts; Prompt 03 has not started.
+
 ## Phase 10 Prompt 05 — Final QA and integration sign-off
 
 - **Date:** 2026-12-09
