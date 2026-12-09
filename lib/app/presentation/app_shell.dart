@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../features/workouts/domain/exercise.dart';
 import '../../features/workouts/presentation/exercise_details_page.dart';
 import '../../features/home/presentation/home_page.dart';
+import '../../features/home/presentation/home_dashboard_repository_scope.dart';
 import '../../features/nutrition/presentation/nutrition_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
 import '../../features/progress/presentation/progress_page.dart';
@@ -35,7 +36,10 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(refreshVersion: _homeRefreshVersion),
+      HomePage(
+        refreshVersion: _homeRefreshVersion,
+        dashboardRepository: HomeDashboardRepositoryScope.maybeOf(context),
+      ),
       WorkoutsPage(
         onExerciseSelected: (exercise) =>
             _openExerciseDetails(context, exercise),

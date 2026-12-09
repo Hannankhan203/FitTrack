@@ -33,6 +33,18 @@ Future<void> main() async {
   final progressPhotoRepositories = progressPhotoRepositoriesForStartup(
     startup,
   );
+  final homeDashboardRepository = homeDashboardRepositoryForStartup(
+    startup,
+    workouts: workoutRepositories,
+    cardio: cardioActivityRepository,
+    meals: mealRepository,
+    nutritionGoals: nutritionGoalsRepository,
+    hydrationEntries: hydrationEntryRepository,
+    hydrationGoals: hydrationGoalRepository,
+    steps: dailyStepsRepository,
+    weight: weightRepositories,
+    fitnessTargets: profileRepositories?.fitnessTargets,
+  );
   if (startup case SupabaseInitializationUnavailable(:final error)) {
     _reportUnavailable(error);
   }
@@ -52,6 +64,7 @@ Future<void> main() async {
       hydrationGoalRepository: hydrationGoalRepository,
       weightRepositories: weightRepositories,
       progressPhotoRepositories: progressPhotoRepositories,
+      homeDashboardRepository: homeDashboardRepository,
       recoveryRedirectUri: config.authRedirectUri,
     ),
   );

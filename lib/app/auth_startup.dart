@@ -37,6 +37,42 @@ import '../features/weight/domain/weight_repository.dart';
 import '../features/progress_photos/data/progress_photo_gateway.dart';
 import '../features/progress_photos/data/supabase_progress_photo_repositories.dart';
 import '../features/progress_photos/domain/progress_photo_repository.dart';
+import '../features/home/domain/home_dashboard_repository.dart';
+import '../features/profile/domain/fitness_targets_repository.dart';
+
+/// Composes the existing feature repositories for Home's daily data contract.
+/// Null repository configuration is retained as an explicit unavailable state.
+HomeDashboardRepository? homeDashboardRepositoryForStartup(
+  SupabaseInitializationResult startup, {
+  required WorkoutRepositories? workouts,
+  required CardioActivityRepository? cardio,
+  required MealRepository? meals,
+  required NutritionGoalsRepository? nutritionGoals,
+  required HydrationEntryRepository? hydrationEntries,
+  required HydrationGoalRepository? hydrationGoals,
+  required DailyStepsRepository? steps,
+  required WeightRepositories? weight,
+  required FitnessTargetsRepository? fitnessTargets,
+}) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) => HomeDashboardRepository(
+    currentUserId: () => client.auth.currentUser?.id,
+    authenticatedUserChanges: client.auth.onAuthStateChange.map(
+      (event) => event.session?.user.id,
+    ),
+    workouts: workouts?.sessions is WorkoutHistoryRepository
+        ? workouts!.sessions as WorkoutHistoryRepository
+        : null,
+    cardio: cardio,
+    meals: meals,
+    nutritionGoals: nutritionGoals,
+    hydrationEntries: hydrationEntries,
+    hydrationGoals: hydrationGoals,
+    steps: steps,
+    weight: weight,
+    fitnessTargets: fitnessTargets,
+  ),
+  SupabaseInitializationUnavailable() => null,
+};
 
 /// Selects the app's real repository only after Supabase initialized cleanly.
 AuthRepository? authRepositoryForStartup(

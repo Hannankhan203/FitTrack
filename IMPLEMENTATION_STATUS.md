@@ -185,3 +185,10 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Final source audit corrected the migration's JPEG object-path constraints to match the canonical `.jpg` path emitted by the app, including the delete policy. Detail-route changes now clear signed-URL/image state and refresh gallery/comparison routes.
 - Repository verification passed: 505 tests passed and one configuration-dependent test was skipped; `flutter analyze`, formatting, and `git diff --check` passed. `flutter pub get` added no dependencies or lockfile changes. See `docs/reports/phase-10-prompt-05.md`.
 - Phase 10 is complete at source and automated-test level. Migration 013 deployment, live RLS/Storage verification, and physical-device checks remain deferred.
+
+## Phase 11 Prompt 01 — Home dashboard foundation
+
+- **Verified and completed:** Audited the existing Home cards and five-tab shell, then added daily/weekly dashboard contracts and a repository composition layer over existing workout history, cardio, meals/nutrition goals, hydration totals/goals, daily steps/goals, weight records/goals, and profile fitness targets. Added startup wiring and a Home repository scope without changing the existing Home presentation or navigation.
+- **Behavior:** Explicit unavailable/partial states preserve valid zeros and absent records/goals. Local calendar dates and bounded reads are used; account changes discard in-flight summaries. Signed-out reads are skipped.
+- **Verification:** `flutter pub get` completed; focused Home suite passed 20 tests; full suite passed 515 tests with 1 skipped; `flutter analyze` reported no issues. Formatting and `git diff --check` are recorded in `docs/reports/phase-11-prompt-01.md`.
+- **Scope:** Dashboard UI expansion is deferred to Prompt 02. No live Supabase operations or migrations were performed. Prompt 02 has not started.

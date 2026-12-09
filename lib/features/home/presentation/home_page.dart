@@ -17,12 +17,20 @@ import '../../weight/domain/weight_repository.dart';
 import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_record_form_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
+import '../domain/home_dashboard_repository.dart';
 
 /// Minimal branded home screen for the FitTrack application shell.
 class HomePage extends StatelessWidget {
-  const HomePage({this.refreshVersion = 0, super.key});
+  const HomePage({
+    this.refreshVersion = 0,
+    this.dashboardRepository,
+    super.key,
+  });
 
   final int refreshVersion;
+
+  /// Prepared aggregation source for the follow-on Home dashboard views.
+  final HomeDashboardRepository? dashboardRepository;
 
   @override
   Widget build(BuildContext context) {

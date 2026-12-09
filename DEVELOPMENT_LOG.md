@@ -415,3 +415,10 @@
 - **Changes:** Added newest-first cursor-paginated private photo history with inclusive date-range filtering, lazy adaptive gallery tiles, an owner-scoped temporary signed URL cache, and detail/edit/delete navigation. Session changes clear visible data and URL state; successful detail edits/deletes and uploads refresh the gallery when returning.
 - **Verification:** Exact focused/full test, analyzer, format, and diff-check results are recorded in `docs/reports/phase-10-prompt-03.md`.
 - **Restrictions:** Migration 013 remains source-only. No live Supabase project, Storage bucket, account, or physical device was accessed.
+
+## Phase 11 Prompt 01 — Home dashboard foundation
+
+- **Date:** 2026-12-09
+- **Changes:** Audited and preserved the existing Home weight, hydration, and Daily Steps entry points plus the five-tab shell. Added immutable daily/weekly dashboard contracts and a Home aggregation repository that composes existing authenticated repositories and feature summaries. Startup injects the shared-client service and Home receives it through a repository scope. Partial/unavailable data, explicit zeroes, absent records/goals, local dates, signed-out access, and stale account responses are represented separately.
+- **Verification:** `flutter pub get` succeeded with no dependency changes; focused Home tests passed **20**; full suite passed **515 tests with 1 skipped**; `flutter analyze` reported no issues. Final format and diff checks are recorded in `docs/reports/phase-11-prompt-01.md`.
+- **Scope:** No new database migration, live Supabase request, or navigation destination. Prompt 02 has not started.
