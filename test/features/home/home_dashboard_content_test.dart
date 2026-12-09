@@ -44,12 +44,261 @@ void main() {
     expect(find.text('45 min'), findsOneWidget);
     expect(find.text('Upper Body Strength'), findsOneWidget);
     expect(find.text('1 · 30 min'), findsOneWidget);
-    expect(find.text('Protein'), findsOneWidget);
+    expect(find.text('Protein'), findsWidgets);
     expect(find.text('40.5 g'), findsOneWidget);
     expect(find.text('1.25 L'), findsOneWidget);
     expect(find.text('4,000 steps'), findsOneWidget);
     expect(find.text('2.50 kg above target'), findsOneWidget);
     expect(find.text('1,379.5 kcal'), findsOneWidget);
+    expect(find.text('0 of 6 configured daily goals achieved'), findsOneWidget);
+    expect(
+      find.byKey(const Key('home_daily_goal_progress_calories')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('home_daily_goal_progress_protein')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('home_daily_goal_progress_carbohydrates')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('home_daily_goal_progress_fat')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('home_daily_goal_progress_water')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('home_daily_goal_progress_steps')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('goal indicators retain raw progress below at and above target', (
+    tester,
+  ) async {
+    final goal = _nutritionGoal(
+      calories: 1000,
+      protein: 40,
+      carbohydrates: 100,
+      fat: 20,
+    );
+    await _pumpContent(
+      tester,
+      _populatedSummary(
+        calories: 500,
+        protein: 40,
+        carbohydrates: 150,
+        fat: 0,
+        nutritionGoal: goal,
+        hydrationMl: 3000,
+        hydrationGoal: _hydrationGoal(2000),
+        stepRecord: _stepRecord(15000),
+        stepGoal: _stepGoal(10000),
+      ),
+    );
+
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('150%'), findsNWidgets(3));
+    expect(find.text('500 kcal remaining'), findsOneWidget);
+    expect(find.text('Goal reached'), findsWidgets);
+    expect(find.text('50 g over goal'), findsOneWidget);
+    expect(find.text('1 L over goal'), findsWidgets);
+    expect(find.text('5,000 steps over goal'), findsWidgets);
+    expect(find.text('150 g of 100 g'), findsOneWidget);
+    expect(find.text('3 L of 2 L'), findsOneWidget);
+    expect(find.text('15,000 steps of 10,000 steps'), findsOneWidget);
+
+    final caloriesIndicator = tester.widget<LinearProgressIndicator>(
+      find.byKey(const Key('home_daily_goal_progress_calories')),
+    );
+    final overGoalIndicator = tester.widget<LinearProgressIndicator>(
+      find.byKey(const Key('home_daily_goal_progress_water')),
+    );
+    expect(caloriesIndicator.value, 0.5);
+    expect(overGoalIndicator.value, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpContent(
+      tester,
+      _populatedSummary(
+        calories: 1000,
+        nutritionGoal: _nutritionGoal(calories: 1000),
+      ),
+    );
+    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('Goal reached'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpContent(
+      tester,
+      _populatedSummary(
+        calories: 1500,
+        nutritionGoal: _nutritionGoal(calories: 1000),
+      ),
+    );
+    expect(find.text('150%'), findsOneWidget);
+    expect(find.text('500 kcal over goal'), findsOneWidget);
+    final caloriesOverGoal = tester.widget<LinearProgressIndicator>(
+      find.byKey(const Key('home_daily_goal_progress_calories')),
+    );
+    expect(caloriesOverGoal.value, 1);
+  });
+
+  testWidgets(
+    'configured zero intake counts as progress; unset targets do not',
+    (tester) async {
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          calories: 0,
+          protein: 0,
+          carbohydrates: 0,
+          fat: 0,
+          nutritionGoal: _nutritionGoal(calories: 1000),
+          hydrationMl: 0,
+          hydrationGoal: _hydrationGoal(2000),
+          stepRecord: _stepRecord(0),
+          stepGoal: _stepGoal(10000),
+        ),
+      );
+      expect(
+        find.text('0 of 3 configured daily goals achieved'),
+        findsOneWidget,
+      );
+      expect(find.text('0 kcal of 1,000 kcal'), findsOneWidget);
+      expect(find.text('0 ml of 2 L'), findsOneWidget);
+      expect(find.text('0 steps of 10,000 steps'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 0,
+          noNutritionGoal: true,
+          noHydrationGoal: true,
+          noStepGoal: true,
+          weightGoal: _weightGoal(65),
+        ),
+      );
+      expect(find.text('No daily goals configured'), findsOneWidget);
+      expect(find.text('Weight goal'), findsOneWidget);
+      expect(find.text('65.00 kg'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    },
+  );
+
+  testWidgets('partial and unavailable data are excluded from goal counts', (
+    tester,
+  ) async {
+    await _pumpContent(
+      tester,
+      _populatedSummary(
+        calories: 500,
+        nutritionGoal: _nutritionGoal(calories: 1000),
+        partialNutrition: true,
+        stepsSection: HomeDashboardAvailable(
+          HomeDashboardStepsSummary(
+            record: _stepRecord(5000),
+            goal: const HomeDashboardUnavailable(
+              HomeDashboardUnavailableReason.unavailable,
+            ),
+          ),
+          partial: true,
+        ),
+      ),
+    );
+    expect(
+      find.text('Progress unavailable: intake data is incomplete.'),
+      findsOneWidget,
+    );
+    expect(find.text('50%'), findsNothing);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('home_daily_goal_completion')))
+          .data,
+      '0 of 1 evaluable daily goals achieved · 1 awaiting today’s data · Some data unavailable',
+    );
+    expect(find.textContaining('Some data unavailable'), findsOneWidget);
+    expect(find.byKey(const Key('home_daily_goals_partial')), findsOneWidget);
+    expect(
+      find.byKey(const Key('home_daily_goal_progress_calories')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('goal setup and management actions use existing feature routes', (
+    tester,
+  ) async {
+    final opened = <String>[];
+    await _pumpContent(
+      tester,
+      _populatedSummary(
+        mealCount: 0,
+        noNutritionGoal: true,
+        noHydrationGoal: true,
+        noStepGoal: true,
+      ),
+      onOpen: (section) => opened.add(section),
+    );
+    for (final entry in [
+      (const Key('home_manage_nutrition_goals'), 'nutrition'),
+      (const Key('home_manage_hydration_goal'), 'hydration'),
+      (const Key('home_manage_steps_goal'), 'steps'),
+    ]) {
+      final button = find.byKey(entry.$1);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pump();
+    }
+    expect(opened, ['nutrition', 'hydration', 'steps']);
+  });
+
+  testWidgets('refresh and Home reactivation reload updated goal data', (
+    tester,
+  ) async {
+    var refreshVersion = 0;
+    late StateSetter updateParent;
+    final steps = _CountingSteps();
+    final repository = HomeDashboardRepository(
+      currentUserId: () => _owner,
+      steps: steps,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            updateParent = setState;
+            return HomePage(
+              refreshVersion: refreshVersion,
+              dashboardRepository: repository,
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(steps.goalReads, 1);
+    expect(find.text('Daily steps goal not set.'), findsOneWidget);
+
+    steps.goal = _stepGoal(8000);
+    await tester.tap(find.byKey(const Key('home_dashboard_refresh')));
+    await tester.pumpAndSettle();
+    expect(steps.goalReads, 2);
+    expect(find.textContaining('8,000 step goal'), findsOneWidget);
+
+    steps.goal = _stepGoal(9000);
+    updateParent(() => refreshVersion++);
+    await tester.pumpAndSettle();
+    expect(steps.goalReads, 3);
+    expect(find.textContaining('9,000 step goal'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    repository.dispose();
   });
 
   testWidgets('confirmed zero, no records, and unset goals stay distinct', (
@@ -158,6 +407,12 @@ void main() {
       expect(opened, ['workouts', 'nutrition', 'hydration', 'steps', 'weight']);
       expect(
         find.bySemanticsLabel(RegExp(r'Steps: 6,000\s*steps')),
+        findsWidgets,
+      );
+      expect(
+        find.bySemanticsLabel(
+          RegExp(r'Calories: 620\.5 kcal of 2,000 kcal, 31\.0 percent'),
+        ),
         findsOneWidget,
       );
     } finally {
@@ -314,6 +569,12 @@ HomeDashboardDailySummary _populatedSummary({
   double carbohydrates = 72,
   double fat = 18,
   NutritionGoals? nutritionGoal,
+  bool noNutritionGoal = false,
+  bool noHydrationGoal = false,
+  bool noStepGoal = false,
+  bool partialNutrition = false,
+  HomeDashboardSection<HomeDashboardNutritionSummary>? nutritionSection,
+  HomeDashboardSection<HomeDashboardStepsSummary>? stepsSection,
   int hydrationMl = 750,
   HydrationGoal? hydrationGoal,
   DailyStepRecord? stepRecord,
@@ -326,7 +587,7 @@ HomeDashboardDailySummary _populatedSummary({
   final created = _now.subtract(const Duration(days: 5));
   final nutrition =
       nutritionGoal ??
-      (mealCount == 0
+      (mealCount == 0 || noNutritionGoal
           ? null
           : NutritionGoals(
               userId: _owner,
@@ -339,7 +600,7 @@ HomeDashboardDailySummary _populatedSummary({
             ));
   final hydration =
       hydrationGoal ??
-      (hydrationMl == 0
+      (hydrationMl == 0 || noHydrationGoal
           ? null
           : HydrationGoal(
               userId: _owner,
@@ -350,7 +611,7 @@ HomeDashboardDailySummary _populatedSummary({
   final steps = stepRecord ?? (mealCount == 0 ? null : _stepRecord(6000));
   final stepsGoal =
       stepGoal ??
-      (mealCount == 0
+      (mealCount == 0 || noStepGoal
           ? null
           : StepGoal(
               userId: _owner,
@@ -411,12 +672,15 @@ HomeDashboardDailySummary _populatedSummary({
         cardio: HomeDashboardAvailable(cardios),
       ),
     ),
-    nutrition: HomeDashboardAvailable(
-      HomeDashboardNutritionSummary(
-        intake: intake,
-        goals: HomeDashboardAvailable(nutrition),
-      ),
-    ),
+    nutrition:
+        nutritionSection ??
+        HomeDashboardAvailable(
+          HomeDashboardNutritionSummary(
+            intake: intake,
+            goals: HomeDashboardAvailable(nutrition),
+          ),
+          partial: partialNutrition,
+        ),
     hydration:
         hydrationSection ??
         HomeDashboardAvailable(
@@ -425,12 +689,14 @@ HomeDashboardDailySummary _populatedSummary({
             goal: HomeDashboardAvailable(hydration),
           ),
         ),
-    steps: HomeDashboardAvailable(
-      HomeDashboardStepsSummary(
-        record: steps,
-        goal: HomeDashboardAvailable(stepsGoal),
-      ),
-    ),
+    steps:
+        stepsSection ??
+        HomeDashboardAvailable(
+          HomeDashboardStepsSummary(
+            record: steps,
+            goal: HomeDashboardAvailable(stepsGoal),
+          ),
+        ),
     weight: HomeDashboardAvailable(
       HomeDashboardWeightSummary(
         latest: latest,
@@ -440,6 +706,44 @@ HomeDashboardDailySummary _populatedSummary({
     fitnessTargets: HomeDashboardAvailable(FitnessTargets(userId: _owner)),
   );
 }
+
+NutritionGoals _nutritionGoal({
+  double? calories,
+  double? protein,
+  double? carbohydrates,
+  double? fat,
+}) => NutritionGoals(
+  userId: _owner,
+  dailyCaloriesKcal: calories,
+  dailyProteinG: protein,
+  dailyCarbohydratesG: carbohydrates,
+  dailyFatG: fat,
+  createdAt: _now.subtract(const Duration(days: 5)),
+  updatedAt: _now,
+);
+
+HydrationGoal _hydrationGoal(int targetMl) => HydrationGoal(
+  userId: _owner,
+  targetMl: targetMl,
+  createdAt: _now.subtract(const Duration(days: 5)),
+  updatedAt: _now,
+);
+
+StepGoal _stepGoal(int target) => StepGoal(
+  userId: _owner,
+  dailyTarget: target,
+  createdAt: _now.subtract(const Duration(days: 5)),
+  updatedAt: _now,
+);
+
+WeightGoal _weightGoal(double targetKg) => WeightGoal(
+  id: _id2,
+  ownerUserId: _owner,
+  targetWeightKg: targetKg,
+  goalCreatedOn: DateTime.utc(_today.year, _today.month, _today.day),
+  createdAt: _now,
+  updatedAt: _now,
+);
 
 DailyStepRecord _stepRecord(int count) => DailyStepRecord(
   id: _id3,
@@ -462,6 +766,24 @@ class _GatedSteps implements DailyStepsRepository {
   @override
   Future<DailyStepsResult<StepGoal?>> getGoal() async =>
       const DailyStepsSuccess(null);
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CountingSteps implements DailyStepsRepository {
+  StepGoal? goal;
+  int goalReads = 0;
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord?>> getForDate(DateTime date) async =>
+      const DailyStepsSuccess(null);
+
+  @override
+  Future<DailyStepsResult<StepGoal?>> getGoal() async {
+    goalReads++;
+    return DailyStepsSuccess(goal);
+  }
 
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

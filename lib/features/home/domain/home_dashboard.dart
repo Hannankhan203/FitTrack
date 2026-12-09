@@ -2,11 +2,13 @@ import 'package:flutter/foundation.dart';
 
 import '../../cardio/domain/cardio_analytics.dart';
 import '../../hydration/domain/hydration_goal.dart';
+import '../../hydration/domain/hydration_values.dart';
 import '../../nutrition/domain/daily_nutrition_summary.dart';
 import '../../nutrition/domain/nutrition_goals.dart';
 import '../../profile/domain/fitness_targets.dart';
 import '../../steps/domain/daily_step_record.dart';
 import '../../steps/domain/step_goal.dart';
+import '../../steps/domain/step_goal_progress.dart';
 import '../../steps/domain/daily_steps_values.dart';
 import '../../weight/domain/weight_goal.dart';
 import '../../weight/domain/weight_record.dart';
@@ -131,6 +133,108 @@ final class HomeDashboardDailySummary {
   final HomeDashboardSection<HomeDashboardWeightSummary> weight;
   final HomeDashboardSection<FitnessTargets?> fitnessTargets;
 
+  /// Counts explicitly configured daily targets only when today's actual
+  /// intake/activity is available. Weight remains a separate long-term goal.
+  HomeDailyGoalCompletion get dailyGoalCompletion {
+    var configured = 0;
+    var evaluable = 0;
+    var achieved = 0;
+    var awaitingData = 0;
+    var hasUnavailableData = false;
+
+    void addGoal({required bool actualAvailable, required bool isAchieved}) {
+      configured++;
+      if (!actualAvailable) {
+        awaitingData++;
+        return;
+      }
+      evaluable++;
+      if (isAchieved) achieved++;
+    }
+
+    switch (nutrition) {
+      case HomeDashboardUnavailable<HomeDashboardNutritionSummary>():
+        hasUnavailableData = true;
+      case HomeDashboardAvailable<HomeDashboardNutritionSummary>(
+        :final value,
+        :final partial,
+      ):
+        switch (value.goals) {
+          case HomeDashboardUnavailable<NutritionGoals?>():
+            hasUnavailableData = true;
+          case HomeDashboardAvailable<NutritionGoals?>(value: final goals?):
+            final goalValues = [
+              (goals.dailyCaloriesKcal, value.intake.caloriesKcal),
+              (goals.dailyProteinG, value.intake.proteinG),
+              (goals.dailyCarbohydratesG, value.intake.carbohydratesG),
+              (goals.dailyFatG, value.intake.fatG),
+            ];
+            for (final (target, actual) in goalValues) {
+              if (target == null) continue;
+              final progress = NutritionProgress(
+                consumed: actual,
+                target: target,
+              );
+              addGoal(
+                actualAvailable: !partial,
+                isAchieved: progress.consumed >= target,
+              );
+            }
+          case HomeDashboardAvailable<NutritionGoals?>(value: null):
+            break;
+        }
+    }
+
+    switch (hydration) {
+      case HomeDashboardUnavailable<HomeDashboardHydrationSummary>():
+        hasUnavailableData = true;
+      case HomeDashboardAvailable<HomeDashboardHydrationSummary>(:final value):
+        switch (value.goal) {
+          case HomeDashboardUnavailable<HydrationGoal?>():
+            hasUnavailableData = true;
+          case HomeDashboardAvailable<HydrationGoal?>(value: final goal?):
+            final progress = HydrationGoalProgress.calculate(
+              consumedMl: value.consumedMl,
+              targetMl: goal.targetMl,
+            );
+            addGoal(actualAvailable: true, isAchieved: progress.isAchieved);
+          case HomeDashboardAvailable<HydrationGoal?>(value: null):
+            break;
+        }
+    }
+
+    switch (steps) {
+      case HomeDashboardUnavailable<HomeDashboardStepsSummary>():
+        hasUnavailableData = true;
+      case HomeDashboardAvailable<HomeDashboardStepsSummary>(:final value):
+        switch (value.goal) {
+          case HomeDashboardUnavailable<StepGoal?>():
+            hasUnavailableData = true;
+          case HomeDashboardAvailable<StepGoal?>(value: final goal?):
+            final record = value.record;
+            if (record == null) {
+              addGoal(actualAvailable: false, isAchieved: false);
+            } else {
+              final progress = StepGoalProgress.calculate(
+                recordedSteps: record.stepCount,
+                goal: goal.dailyTarget,
+              );
+              addGoal(actualAvailable: true, isAchieved: progress.goalReached);
+            }
+          case HomeDashboardAvailable<StepGoal?>(value: null):
+            break;
+        }
+    }
+
+    return HomeDailyGoalCompletion(
+      configuredGoals: configured,
+      evaluableGoals: evaluable,
+      achievedGoals: achieved,
+      awaitingDataGoals: awaitingData,
+      hasUnavailableData: hasUnavailableData,
+    );
+  }
+
   bool get isPartial =>
       [
         workouts,
@@ -182,6 +286,27 @@ final class HomeDashboardDailySummary {
         water.consumedMl == 0 &&
         (step.record == null || step.record!.stepCount == 0);
   }
+}
+
+@immutable
+final class HomeDailyGoalCompletion {
+  const HomeDailyGoalCompletion({
+    required this.configuredGoals,
+    required this.evaluableGoals,
+    required this.achievedGoals,
+    required this.awaitingDataGoals,
+    required this.hasUnavailableData,
+  });
+
+  final int configuredGoals;
+  final int evaluableGoals;
+  final int achievedGoals;
+  final int awaitingDataGoals;
+  final bool hasUnavailableData;
+
+  /// Percentage over goals with both a valid target and today's actual data.
+  double? get achievedPercent =>
+      evaluableGoals == 0 ? null : achievedGoals / evaluableGoals * 100;
 }
 
 /// Day-level rollup contract for the later weekly dashboard prompt.

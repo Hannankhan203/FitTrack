@@ -424,7 +424,10 @@ class _HydrationPageState extends State<HydrationPage> {
     final goal = _goal;
     final progress = goal == null
         ? null
-        : (totalMl / goal.targetMl).clamp(0.0, 1.0);
+        : HydrationGoalProgress.calculate(
+            consumedMl: totalMl,
+            targetMl: goal.targetMl,
+          );
     return Card(
       color: colors.primaryContainer,
       child: Padding(
@@ -447,9 +450,15 @@ class _HydrationPageState extends State<HydrationPage> {
             ),
             if (goal != null) ...[
               const SizedBox(height: AppSpacing.md),
-              LinearProgressIndicator(value: progress),
+              LinearProgressIndicator(
+                value: progress!.visualProgress,
+                semanticsLabel:
+                    'Water goal progress: $totalMl of ${goal.targetMl} ml',
+                semanticsValue: _percentage(progress.visualProgress * 100),
+              ),
               const SizedBox(height: AppSpacing.xs),
               Text('$totalMl of ${goal.targetMl} ml goal'),
+              Text('${_percentage(progress.achievedPercent!)}% achieved'),
             ],
           ],
         ),
@@ -621,6 +630,9 @@ class _HydrationPageState extends State<HydrationPage> {
   String _dateLabel(BuildContext context, DateTime value) =>
       MaterialLocalizations.of(context).formatMediumDate(value);
 }
+
+String _percentage(double value) =>
+    value % 1 == 0 ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
 
 class _AmountDialog extends StatefulWidget {
   const _AmountDialog({

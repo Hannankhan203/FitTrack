@@ -19,6 +19,43 @@ HydrationEntry entry({int ml = 350, DateTime? date}) => HydrationEntry(
 );
 
 void main() {
+  test('hydration goal progress preserves actuals and clamps only the bar', () {
+    final zero = HydrationGoalProgress.calculate(consumedMl: 0, targetMl: 2000);
+    expect(zero.achievedPercent, 0);
+    expect(zero.visualProgress, 0);
+    expect(zero.remainingMl, 2000);
+    expect(zero.isAchieved, isFalse);
+
+    final reached = HydrationGoalProgress.calculate(
+      consumedMl: 2000,
+      targetMl: 2000,
+    );
+    expect(reached.achievedPercent, 100);
+    expect(reached.remainingMl, 0);
+    expect(reached.exceededMl, 0);
+    expect(reached.isAchieved, isTrue);
+
+    final over = HydrationGoalProgress.calculate(
+      consumedMl: 4500,
+      targetMl: 1500,
+    );
+    expect(over.achievedPercent, 300);
+    expect(over.visualProgress, 1);
+    expect(over.exceededMl, 3000);
+    expect(over.isAchieved, isTrue);
+  });
+
+  test('hydration goal progress rejects invalid actual and target values', () {
+    expect(
+      () => HydrationGoalProgress.calculate(consumedMl: -1, targetMl: 1000),
+      throwsA(isA<HydrationValidationException>()),
+    );
+    expect(
+      () => HydrationGoalProgress.calculate(consumedMl: 0, targetMl: 0),
+      throwsA(isA<HydrationValidationException>()),
+    );
+  });
+
   test(
     'hydration period metrics count only recorded days and deduplicate ids',
     () {

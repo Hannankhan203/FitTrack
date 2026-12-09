@@ -41,6 +41,52 @@ int addHydrationTotal(int totalMl, int amountMl) {
   return totalMl + amountMl;
 }
 
+/// Deterministic progress for a recorded daily amount against an explicit goal.
+/// The percentage keeps over-goal values; only the indicator value is clamped.
+final class HydrationGoalProgress {
+  HydrationGoalProgress.calculate({
+    required this.consumedMl,
+    required this.targetMl,
+  }) {
+    if (consumedMl < 0 || (targetMl != null && targetMl! <= 0)) {
+      throw const HydrationValidationException('progress');
+    }
+  }
+
+  final int consumedMl;
+  final int? targetMl;
+
+  double? get achievedPercent {
+    final target = targetMl;
+    if (target == null) return null;
+    return consumedMl / target * 100;
+  }
+
+  double get visualProgress {
+    final target = targetMl;
+    if (target == null) return 0;
+    return (consumedMl / target).clamp(0.0, 1.0).toDouble();
+  }
+
+  int? get remainingMl {
+    final target = targetMl;
+    if (target == null || consumedMl >= target) {
+      return target == null ? null : 0;
+    }
+    return target - consumedMl;
+  }
+
+  int? get exceededMl {
+    final target = targetMl;
+    if (target == null || consumedMl <= target) {
+      return target == null ? null : 0;
+    }
+    return consumedMl - target;
+  }
+
+  bool get isAchieved => targetMl != null && consumedMl >= targetMl!;
+}
+
 /// A UTC-midnight carrier for local calendar components, matching Daily Steps.
 DateTime hydrationCalendarDate(DateTime value) =>
     _stepsDate(() => steps.stepsCalendarDate(value), 'consumed_date');

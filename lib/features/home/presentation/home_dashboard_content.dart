@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../hydration/domain/hydration_goal.dart';
+import '../../hydration/domain/hydration_values.dart';
+import '../../nutrition/domain/daily_nutrition_summary.dart';
+import '../../nutrition/domain/nutrition_goals.dart';
+import '../../steps/domain/step_goal.dart';
+import '../../steps/domain/step_goal_progress.dart';
 import '../domain/home_dashboard.dart';
 
 /// Daily snapshot presentation. Values and availability come only from the
@@ -82,6 +88,8 @@ class HomeDashboardContent extends StatelessWidget {
             },
           ),
         ),
+        const SizedBox(height: AppSpacing.md),
+        _dailyGoalsCard(context),
         if (summary.isPartial) ...[
           const SizedBox(height: AppSpacing.sm),
           Semantics(
@@ -120,6 +128,264 @@ class HomeDashboardContent extends StatelessWidget {
       ],
     );
   }
+
+  Widget _dailyGoalsCard(BuildContext context) {
+    final completion = summary.dailyGoalCompletion;
+    final nutritionChildren = _nutritionGoalRows(context);
+    final hydrationChildren = _hydrationGoalRows(context);
+    final stepsChildren = _stepsGoalRows(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Daily goals', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _completionLabel(completion),
+            key: const Key('home_daily_goal_completion'),
+          ),
+          if (completion.hasUnavailableData) ...[
+            const SizedBox(height: AppSpacing.xs),
+            const Text(
+              'Some goal or activity data is unavailable. It is excluded from the completion count.',
+              key: Key('home_daily_goals_partial'),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          _goalGroup(
+            context,
+            title: 'Calories and macronutrients',
+            icon: Icons.restaurant_outlined,
+            children: nutritionChildren,
+            onManage: onOpenNutrition,
+            actionLabel: 'Manage nutrition goals',
+            actionKey: const Key('home_manage_nutrition_goals'),
+          ),
+          const Divider(height: AppSpacing.lg),
+          _goalGroup(
+            context,
+            title: 'Hydration',
+            icon: Icons.water_drop_outlined,
+            children: hydrationChildren,
+            onManage: onOpenHydration,
+            actionLabel: 'Manage hydration goal',
+            actionKey: const Key('home_manage_hydration_goal'),
+          ),
+          const Divider(height: AppSpacing.lg),
+          _goalGroup(
+            context,
+            title: 'Steps',
+            icon: Icons.directions_walk_outlined,
+            children: stepsChildren,
+            onManage: onOpenSteps,
+            actionLabel: 'Manage steps goal',
+            actionKey: const Key('home_manage_steps_goal'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _nutritionGoalRows(BuildContext context) {
+    switch (summary.nutrition) {
+      case HomeDashboardUnavailable<HomeDashboardNutritionSummary>(
+        :final reason,
+      ):
+        return [Text('Nutrition data: ${_unavailableLabel(reason)}')];
+      case HomeDashboardAvailable<HomeDashboardNutritionSummary>(
+        :final value,
+        :final partial,
+      ):
+        switch (value.goals) {
+          case HomeDashboardUnavailable<NutritionGoals?>(:final reason):
+            return [Text('Nutrition goals: ${_unavailableLabel(reason)}')];
+          case HomeDashboardAvailable<NutritionGoals?>(value: null):
+            return const [Text('No nutrition targets set.')];
+          case HomeDashboardAvailable<NutritionGoals?>(value: final goals?):
+            final rows = <Widget>[];
+            void addNutritionGoal(
+              String key,
+              String label,
+              double? target,
+              double actual,
+              String unit,
+            ) {
+              if (target == null) return;
+              final progress = NutritionProgress(
+                consumed: actual,
+                target: target,
+              );
+              rows.add(
+                _GoalProgressRow(
+                  key: Key('home_daily_goal_$key'),
+                  label: label,
+                  actualText: '${_number(actual)} $unit',
+                  targetText: '${_number(target)} $unit',
+                  achievedPercent: partial ? null : progress.percentage,
+                  visualProgress: progress.visualProgress,
+                  progressAvailable: !partial,
+                  status: !partial
+                      ? progress.isOverTarget
+                            ? '${_number(actual - target)} $unit over goal'
+                            : progress.remaining == 0
+                            ? 'Goal reached'
+                            : '${_number(progress.remaining!)} $unit remaining'
+                      : 'Partial intake · progress unavailable',
+                ),
+              );
+            }
+
+            addNutritionGoal(
+              'calories',
+              'Calories',
+              goals.dailyCaloriesKcal,
+              value.intake.caloriesKcal,
+              'kcal',
+            );
+            addNutritionGoal(
+              'protein',
+              'Protein',
+              goals.dailyProteinG,
+              value.intake.proteinG,
+              'g',
+            );
+            addNutritionGoal(
+              'carbohydrates',
+              'Carbohydrates',
+              goals.dailyCarbohydratesG,
+              value.intake.carbohydratesG,
+              'g',
+            );
+            addNutritionGoal(
+              'fat',
+              'Fat',
+              goals.dailyFatG,
+              value.intake.fatG,
+              'g',
+            );
+            if (rows.isEmpty) return const [Text('No nutrition targets set.')];
+            return rows;
+        }
+    }
+  }
+
+  List<Widget> _hydrationGoalRows(BuildContext context) {
+    switch (summary.hydration) {
+      case HomeDashboardUnavailable<HomeDashboardHydrationSummary>(
+        :final reason,
+      ):
+        return [Text('Hydration data: ${_unavailableLabel(reason)}')];
+      case HomeDashboardAvailable<HomeDashboardHydrationSummary>(:final value):
+        switch (value.goal) {
+          case HomeDashboardUnavailable<HydrationGoal?>(:final reason):
+            return [Text('Hydration goal: ${_unavailableLabel(reason)}')];
+          case HomeDashboardAvailable<HydrationGoal?>(value: null):
+            return const [Text('Daily water goal not set.')];
+          case HomeDashboardAvailable<HydrationGoal?>(value: final goal?):
+            final progress = HydrationGoalProgress.calculate(
+              consumedMl: value.consumedMl,
+              targetMl: goal.targetMl,
+            );
+            final targetMl = goal.targetMl;
+            final status = progress.isAchieved
+                ? progress.exceededMl == 0
+                      ? 'Goal reached'
+                      : '${_water(progress.exceededMl!)} over goal'
+                : '${_water(progress.remainingMl!)} remaining';
+            return [
+              _GoalProgressRow(
+                key: const Key('home_daily_goal_hydration'),
+                label: 'Water',
+                actualText: _water(value.consumedMl),
+                targetText: _water(targetMl),
+                achievedPercent: progress.achievedPercent!,
+                visualProgress: progress.visualProgress,
+                status: status,
+              ),
+            ];
+        }
+    }
+  }
+
+  List<Widget> _stepsGoalRows(BuildContext context) {
+    switch (summary.steps) {
+      case HomeDashboardUnavailable<HomeDashboardStepsSummary>(:final reason):
+        return [Text('Steps data: ${_unavailableLabel(reason)}')];
+      case HomeDashboardAvailable<HomeDashboardStepsSummary>(:final value):
+        switch (value.goal) {
+          case HomeDashboardUnavailable<StepGoal?>(:final reason):
+            return [Text('Steps goal: ${_unavailableLabel(reason)}')];
+          case HomeDashboardAvailable<StepGoal?>(value: null):
+            return const [Text('Daily steps goal not set.')];
+          case HomeDashboardAvailable<StepGoal?>(value: final goal?):
+            final recordedSteps = value.record?.stepCount;
+            if (recordedSteps == null) {
+              return [
+                _DataLine(
+                  label: 'Steps',
+                  value:
+                      '${_groupInteger(goal.dailyTarget)} step goal · Today’s steps not recorded',
+                ),
+              ];
+            }
+            final progress = StepGoalProgress.calculate(
+              recordedSteps: recordedSteps,
+              goal: goal.dailyTarget,
+            );
+            final remaining = progress.remainingSteps!;
+            final status = progress.goalReached
+                ? recordedSteps == goal.dailyTarget
+                      ? 'Goal reached'
+                      : '${_groupInteger(recordedSteps - goal.dailyTarget)} steps over goal'
+                : '${_groupInteger(remaining)} steps remaining';
+            return [
+              _GoalProgressRow(
+                key: const Key('home_daily_goal_steps'),
+                label: 'Steps',
+                actualText: '${_groupInteger(recordedSteps)} steps',
+                targetText: '${_groupInteger(goal.dailyTarget)} steps',
+                achievedPercent: progress.achievedPercent!,
+                visualProgress: progress.visualProgress,
+                status: status,
+              ),
+            ];
+        }
+    }
+  }
+
+  Widget _goalGroup(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+    required VoidCallback onManage,
+    required String actionLabel,
+    required Key actionKey,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        children: [
+          Icon(icon, color: Theme.of(context).colorScheme.primary, size: 20),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      ...children,
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: actionKey,
+          onPressed: onManage,
+          icon: const Icon(Icons.tune),
+          label: Text(actionLabel),
+        ),
+      ),
+    ],
+  );
 
   Widget _workoutCard(BuildContext context) {
     final section = summary.workouts;
@@ -402,7 +668,7 @@ class HomeDashboardContent extends StatelessWidget {
     return _FeatureCard(
       icon: Icons.monitor_weight_outlined,
       title: 'Weight Management',
-      subtitle: 'Latest saved measurement and chosen target.',
+      subtitle: 'Long-term weight goal · latest saved measurement and target.',
       onOpen: onOpenWeight,
       actionLabel: 'Open Weight Management',
       actionKey: const Key('home_open_weight_management'),
@@ -418,6 +684,80 @@ class HomeDashboardContent extends StatelessWidget {
             value: _weightDifference(latest.weightKg, goal.targetWeightKg),
           ),
       ],
+    );
+  }
+}
+
+class _GoalProgressRow extends StatelessWidget {
+  const _GoalProgressRow({
+    required this.label,
+    required this.actualText,
+    required this.targetText,
+    required this.achievedPercent,
+    required this.visualProgress,
+    required this.status,
+    this.progressAvailable = true,
+    super.key,
+  });
+
+  final String label;
+  final String actualText;
+  final String targetText;
+  final double? achievedPercent;
+  final double visualProgress;
+  final String status;
+  final bool progressAvailable;
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = achievedPercent;
+    final semantics = percent == null
+        ? '$label: $actualText of $targetText; progress unavailable'
+        : '$label: $actualText of $targetText, ${_percentage(percent)} percent';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Semantics(
+        container: true,
+        label: semantics,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                Text(
+                  percent == null ? '—' : '${_percentage(percent)}%',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text('$actualText of $targetText'),
+            const SizedBox(height: AppSpacing.xs),
+            if (progressAvailable)
+              LinearProgressIndicator(
+                key: Key(
+                  'home_daily_goal_progress_${label.toLowerCase().replaceAll(' ', '_')}',
+                ),
+                value: visualProgress,
+                semanticsLabel: '$label progress',
+                // Flutter's progress semantics value is numeric and bounded
+                // to the indicator range; the unclamped percentage and actual
+                // amount are available in the parent semantics label.
+                semanticsValue: _percentage(visualProgress * 100),
+              )
+            else
+              const Text('Progress unavailable: intake data is incomplete.'),
+            const SizedBox(height: AppSpacing.xs),
+            Text(status),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -702,6 +1042,36 @@ String _number(num value) {
   if (value % 1 == 0) return _groupInteger(value.toInt());
   final parts = value.toStringAsFixed(1).split('.');
   return '${_groupInteger(int.parse(parts[0]))}.${parts[1]}';
+}
+
+String _percentage(double value) {
+  if (!value.isFinite) return 'Unavailable';
+  if (value >= 1000000000) return value.toStringAsPrecision(3);
+  return _number(value);
+}
+
+String _completionLabel(HomeDailyGoalCompletion completion) {
+  final pieces = <String>[];
+  if (completion.evaluableGoals > 0) {
+    final denominator =
+        completion.hasUnavailableData || completion.awaitingDataGoals > 0
+        ? '${completion.evaluableGoals} evaluable'
+        : '${completion.configuredGoals} configured';
+    pieces.add(
+      '${completion.achievedGoals} of $denominator daily goals achieved',
+    );
+  } else if (completion.awaitingDataGoals > 0) {
+    pieces.add(
+      '${completion.awaitingDataGoals} configured ${completion.awaitingDataGoals == 1 ? 'goal awaits' : 'goals await'} today’s data',
+    );
+  } else if (!completion.hasUnavailableData) {
+    pieces.add('No daily goals configured');
+  }
+  if (completion.awaitingDataGoals > 0 && completion.evaluableGoals > 0) {
+    pieces.add('${completion.awaitingDataGoals} awaiting today’s data');
+  }
+  if (completion.hasUnavailableData) pieces.add('Some data unavailable');
+  return pieces.join(' · ');
 }
 
 String _weightDifference(double currentKg, double targetKg) {

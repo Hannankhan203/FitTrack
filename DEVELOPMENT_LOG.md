@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 11 Prompt 03 — Daily goals and progress indicators
+
+- **Date:** 2026-12-09
+- **Changes:** Added Home daily-goal progress for configured calories/macros, water and steps, plus a completion count based only on configured goals with available current data. Reused nutrition and step progress contracts and introduced a shared hydration goal progress value reused in Hydration. Retained un-clamped actuals/percentages, clamped only bars, and excluded long-term weight from daily completion.
+- **Files created/modified:** See `docs/reports/phase-11-prompt-03.md`.
+- **Verification:** Focused Home/nutrition/hydration/steps/weight/shell regression tests passed 119/119; full serial suite passed 529 with 1 existing configuration-dependent skip; `flutter analyze` found no issues; formatter checked 239 Dart files with no changes; `git diff --check` passed; `flutter pub get` completed with no dependency or lockfile changes.
+- **Scope:** No live Supabase operation or migration. Weekly analytics remain for Prompt 04; Prompt 04 has not started.
+
 ## Phase 11 Prompt 02 — Daily fitness overview and feature summaries
 
 - **Date:** 2026-12-09

@@ -199,3 +199,10 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Home now displays a daily overview with real workout, nutrition, hydration, steps, and weight summaries from the aggregate repository. Empty, unset, partial, and unavailable data are distinguished without fabricated values.
 - Existing feature destinations and five-tab navigation are preserved. Home refreshes on pull/retry and when reactivated, and clears stale data across authenticated account changes. Responsive, scrollable sections support theme brightness and accessible labels.
 - Report: `docs/reports/phase-11-prompt-02.md`.
+
+## Phase 11 Prompt 03 — Daily goals and progress indicators
+
+- **Status:** Complete at source and automated-test level.
+- Home now displays progress for each configured calorie, protein, carbohydrate, fat, water, and steps goal. Actual values and percentages remain un-clamped while visual indicators stop at 100%. Daily completion excludes unknown/unavailable actuals and does not include the separate long-term weight target.
+- Goal status preserves configured/unset/unavailable distinctions and partial nutrition data. Existing Nutrition, Hydration, Steps, and Weight management flows remain the owners of edits. Home refresh and account-switch handling remain tied to the existing aggregate lifecycle.
+- Report: `docs/reports/phase-11-prompt-03.md`.
