@@ -1,5 +1,14 @@
 # Development log
 
+## Phase 14 Prompt 01 — Security and privacy architecture audit
+
+- **Date:** 2026-12-10
+- **Audit scope:** Inspected Supabase initialization/configuration, auth repository/session controller, login/registration/logout/recovery, Profile ownership, owner-scoped feature repositories, all 13 migration sources, RLS and private photo Storage policies, platform callback configuration, logging/error handling, and Settings/privacy surfaces.
+- **Findings:** Source migrations use authenticated owner policies and auth-user foreign keys for profile, fitness, workout, cardio, steps, custom food/exercise, meal, hydration, weight, and photo metadata. Photo objects are private and owner-folder constrained, but they are outside SQL cascades. No live deployed-RLS assertion is possible from this source-only audit. Security gaps and implementation dependencies—including same-status identity changes, missing platform callback registration, no signed-in password reauthentication, no export/deletion/retention UI, EXIF retention uncertainty, RPC grant hardening, and a workout-template delete restriction—are detailed in the report.
+- **Plan:** Prompts 02–06 are dependency ordered for identity-aware sessions, password/callback flows, trusted-server export/deletion, privacy/data protection controls, and final QA. No auth behavior, SQL migration, dependency, platform config, live service, or destructive operation was changed.
+- **Verification:** Documentation-only audit; no executable code changed, so tests/analyzer were not run. `git diff --check` is run after saving this report and documentation.
+- **Scope:** Prompt 01 complete; Prompt 02 has not started.
+
 ## Phase 13 Prompt 05 — Final QA and documentation sign-off
 
 - **Date:** 2026-12-10
