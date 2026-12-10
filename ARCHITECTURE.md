@@ -55,7 +55,7 @@ lib/
 config/                         Placeholder and ignored local define files
 ```
 
-## Settings & preferences architecture (Phase 13 Prompts 01–04)
+## Settings & preferences architecture (Phase 13 Prompts 01–05)
 
 `AppTheme.light` and `AppTheme.dark` centralize the Material 3 emerald/teal palettes and component defaults. `features/settings` contains the appearance and notification preference domain/repository contracts, local `shared_preferences` adapters, app-scoped controllers, reusable preference panels, and `SettingsPage`. The appearance controller loads before the auth flow is shown; the app displays a startup progress state until the stored mode is restored or a safe system fallback is ready. Notification preferences load independently and never block startup. Signed-out users retain the appearance selector on Login. Authenticated users open the consolidated Settings route from Profile; it embeds the shared appearance and notification preference panels and is not a sixth navigation destination.
 
