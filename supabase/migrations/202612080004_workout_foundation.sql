@@ -804,7 +804,10 @@ grant execute on function public.fittrack_previous_workout_performance(uuid) to 
 -- rows. The caller's owner is always auth.uid(); p_through is exclusive.
 create or replace function public.fittrack_workout_analytics(
   p_from timestamptz default null,
-  p_through timestamptz default null
+  p_through timestamptz default null,
+  p_after timestamptz default null,
+  p_after_id uuid default null,
+  p_limit integer default 50
 )
 returns table(session_record jsonb, exercise_record jsonb, set_record jsonb, category_id text)
 language plpgsql security invoker
@@ -816,9 +819,23 @@ begin
   if p_from is not null and p_through is not null and p_from >= p_through then
     raise check_violation using message = 'Invalid analytics date range.';
   end if;
+  if p_limit is null or p_limit < 1 or p_limit > 50
+     or ((p_after is null) <> (p_after_id is null)) then
+    raise check_violation using message = 'Invalid analytics page.';
+  end if;
   return query
     select to_jsonb(s), to_jsonb(e), to_jsonb(w), c.category_id
-    from public.workout_sessions s
+    from (
+      select ws.*
+      from public.workout_sessions ws
+      where ws.owner_user_id = current_owner and ws.status = 'completed'
+        and ws.started_at <= now()
+        and (p_from is null or ws.started_at >= p_from)
+        and (p_through is null or ws.started_at < p_through)
+        and (p_after is null or (ws.started_at, ws.id) > (p_after, p_after_id))
+      order by ws.started_at, ws.id
+      limit p_limit
+    ) s
     left join public.workout_session_exercises e
       on e.session_id = s.id and e.owner_user_id = current_owner
     left join public.workout_sets w
@@ -826,14 +843,11 @@ begin
     left join public.custom_exercises c
       on e.exercise_source = 'custom' and c.id::text = e.exercise_id
       and c.user_id = current_owner
-    where s.owner_user_id = current_owner and s.status = 'completed'
-      and (p_from is null or s.started_at >= p_from)
-      and (p_through is null or s.started_at < p_through)
     order by s.started_at, s.id, e.exercise_order, w.set_number;
 end;
 $$;
-revoke all on function public.fittrack_workout_analytics(timestamptz, timestamptz) from public, anon;
-grant execute on function public.fittrack_workout_analytics(timestamptz, timestamptz) to authenticated;
+revoke all on function public.fittrack_workout_analytics(timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon;
+grant execute on function public.fittrack_workout_analytics(timestamptz, timestamptz, timestamptz, uuid, integer) to authenticated;
 
 create or replace function public.fittrack_save_workout_set(
   p_set_id uuid,

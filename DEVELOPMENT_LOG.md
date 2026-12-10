@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 12 Prompt 02 — Workout performance analytics and exercise progress charts
+
+- **Date:** 2026-12-10
+- **Audit/reuse:** Reviewed the existing workout models, authenticated session repository, migration 004 analytics RPC, Progress range integration, charts, and workout/Progress tests. Reused saved completed workouts and exact built-in/custom exercise identities; preserved the existing Epley 1RM calculation and did not add new workout data or exercise copies.
+- **Changes:** Bounded the analytics RPC to 50 selected sessions per stable `(started_at, id)` cursor page and a 100-page cap. Added ordering/ownership/join validation, future-date exclusion, duplicate protection, safe account-switch rejection, retained partial results on later-page failures, and an explicit partial UI state. Expanded workout summary with recorded total/average duration, duration coverage, active workout days, completed set/repetition counts, and weighted volume. Kept range-scoped performance bests explicit, made Epley chart points one per exercise/workout, and prevented gaps in incomplete reads from displaying as zero. Updated migration 004 source only.
+- **Verification:** `flutter pub get` succeeded with no dependency changes; focused workout/domain/repository/Progress tests passed **30**; full `flutter test --concurrency=1` passed **545 tests, 1 skipped, 0 failed**; `flutter analyze` reported no issues; formatter checked **242 files, 0 changed**; `git diff --check` passed. Details: `docs/reports/phase-12-prompt-02.md`.
+- **Restrictions:** No live Supabase connection, migration execution, credentials, commits, or device verification. Prompt 03 was not started.
+
 ## Phase 12 Prompt 01 — Progress analytics architecture and integration audit
 
 - **Date:** 2026-12-10

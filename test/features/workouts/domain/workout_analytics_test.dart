@@ -145,8 +145,30 @@ void main() {
     },
   );
 
+  test('future completed rows are excluded even in all-history bounds', () {
+    final future = _session(
+      '123e4567-e89b-42d3-a456-426614174018',
+      DateTime.now().toUtc().add(const Duration(hours: 1)),
+      WorkoutSessionStatus.completed,
+    );
+    final result = calculator.calculate(
+      [_record(session: future, exerciseId: 'bench_press')],
+      periodStart: DateTime.utc(1),
+      periodEndExclusive: DateTime.now().toUtc().add(const Duration(days: 1)),
+      allHistory: true,
+    );
+    expect(result.completedWorkouts, 0);
+    expect(result.exerciseFrequency, isEmpty);
+  });
+
   test('volume, set totals, frequency and Epley records use eligible completed sets', () {
     final records = [
+      _record(
+        session: current,
+        exerciseId: 'bench_press',
+        set: _set(id: setA, parent: rowA, kg: 60, reps: 8),
+      ),
+      // Malformed duplicate join rows must not inflate totals or chart volume.
       _record(
         session: current,
         exerciseId: 'bench_press',
@@ -187,6 +209,7 @@ void main() {
     expect(result.completedSets, 2);
     expect(result.repetitions, 28);
     expect(result.weightedVolumeKgReps, 480);
+    expect(result.volume.fold(0.0, (sum, point) => sum + point.value), 480);
     expect(p.sessions, 2);
     expect(p.loggedSets, 3);
     expect(p.repetitions, 33);
@@ -235,6 +258,60 @@ void main() {
       result.performanceByIdentity.values.single.bestEstimatedOneRepMax,
       isNull,
     );
+  });
+
+  test('trend has one chronological Epley point per workout; summary exposes duration coverage', () {
+    final otherDay = _session(
+      '123e4567-e89b-42d3-a456-426614174016',
+      dayOne.add(const Duration(days: 2)),
+      WorkoutSessionStatus.completed,
+    );
+    final records = [
+      _record(
+        session: current,
+        exerciseId: 'bench_press',
+        set: _set(id: setA, parent: rowA, kg: 60, reps: 8),
+      ),
+      _record(
+        session: current,
+        exerciseId: 'bench_press',
+        order: 2,
+        set: _set(
+          id: '123e4567-e89b-42d3-a456-426614174033',
+          parent: rowB,
+          kg: 62,
+          reps: 6,
+        ),
+      ),
+      _record(
+        session: otherDay,
+        exerciseId: 'bench_press',
+        set: _set(
+          id: '123e4567-e89b-42d3-a456-426614174034',
+          parent: rowA,
+          kg: 65,
+          reps: 5,
+        ),
+      ),
+    ];
+    final result = calculator.calculate(
+      records,
+      periodStart: dayOne.subtract(const Duration(days: 1)),
+      periodEndExclusive: otherDay.startedAt.add(const Duration(days: 1)),
+      allHistory: false,
+      isPartial: true,
+    );
+    final summary = result.performanceByIdentity.values.single;
+    expect(result.completedWorkouts, 2);
+    expect(result.activeWorkoutDays, 2);
+    expect(result.durationRecords, 2);
+    expect(result.averageDuration, const Duration(minutes: 40));
+    expect(result.isPartial, isTrue);
+    expect(summary.trend, hasLength(2));
+    expect(summary.trend.first.date, current.startedAt);
+    expect(summary.trend.last.date, otherDay.startedAt);
+    expect(summary.heaviest?.value, 65);
+    expect(summary.bestEstimatedOneRepMax?.value, closeTo(76, .01));
   });
 
   test('custom category distribution and all-history period aggregate exact identities', () {

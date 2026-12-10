@@ -39,8 +39,9 @@ class _Analytics implements WorkoutAnalyticsRepository {
   bool fail = false;
   DateTime? from, through;
   int calls = 0;
+  bool isPartial = false;
   @override
-  Future<WorkoutResult<List<WorkoutAnalyticsRecord>>> analytics({
+  Future<WorkoutResult<WorkoutAnalyticsData>> analytics({
     DateTime? from,
     DateTime? through,
   }) async {
@@ -49,7 +50,9 @@ class _Analytics implements WorkoutAnalyticsRepository {
     this.through = through;
     return fail
         ? const WorkoutFailure(WorkoutFailureKind.unavailable)
-        : WorkoutSuccess(records);
+        : WorkoutSuccess(
+            WorkoutAnalyticsData(records: records, isPartial: isPartial),
+          );
   }
 }
 
@@ -280,6 +283,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Workout progress'), findsOneWidget);
       expect(find.text('Completed workouts'), findsOneWidget);
+      expect(find.text('Average recorded duration'), findsOneWidget);
+      expect(find.text('Active workout days'), findsOneWidget);
       for (
         var i = 0;
         i < 8 &&
@@ -296,12 +301,29 @@ void main() {
         find.byKey(const Key('analytics_exercise_selector')),
         findsOneWidget,
       );
+      final selector = tester.widget<DropdownMenu<String>>(
+        find.byKey(const Key('analytics_exercise_selector')),
+      );
+      expect(selector.enableFilter, isTrue);
       await tester.pumpAndSettle();
       expect(find.text(exercise.name), findsWidgets);
       expect(find.textContaining('Estimated 1RM · Epley:'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('partial workout pages are labeled in Progress', (tester) async {
+    final repository = _Analytics([_record(exercise)])..isPartial = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProgressPage(repository: repository, exercises: exercises),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('progress_workout_partial')), findsOneWidget);
+  });
 
   testWidgets(
     'selected date ranges and all history use consistent repository bounds',
@@ -416,6 +438,12 @@ void main() {
       await tester.scrollUntilVisible(
         find.byKey(const Key('cardio_progress_heading')),
         400,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('progress_analytics_list')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       expect(find.text('Cardio progress'), findsOneWidget);
       expect(find.text('Recorded activities'), findsOneWidget);
@@ -425,14 +453,6 @@ void main() {
       expect(find.textContaining('80 kcal'), findsWidgets);
       expect(cardio.listQueries.single.limit, 5);
       expect(tester.takeException(), isNull);
-      await tester.scrollUntilVisible(
-        find.byKey(
-          const Key(
-            'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174101',
-          ),
-        ),
-        300,
-      );
       await tester.ensureVisible(
         find.byKey(
           const Key(

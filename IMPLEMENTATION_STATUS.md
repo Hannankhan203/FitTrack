@@ -227,3 +227,11 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Fixed Steps and Hydration history aggregation to validate page ordering/cursor advancement, deduplicate records, use a finite 100-page cap, and label retained values partial after later-page failures or unsafe continuation.
 - Verification: focused Progress/Steps/Hydration tests passed **56**; full serial suite passed **542 tests, 1 skipped, 0 failed**; analyzer found no issues; formatter checked **242 files, 0 changed**; `git diff --check` passed; `flutter pub get` succeeded without dependency changes. See `docs/reports/phase-12-prompt-01.md`.
 - Nutrition trends, exercise-specific expanded charts, goal-completion history, and further long-term analytics remain for their later prompts. No live Supabase access or migration execution occurred.
+
+## Phase 12 Prompt 02 — Workout performance analytics and exercise progress charts
+
+- **Status:** Complete at source and automated-test level. Progress now includes total and average recorded workout duration, completion timestamp coverage, distinct active workout days, completed sets/reps, positive-load volume, and frequency for the selected date range.
+- Exercise analytics use stable source/ID/owner identities and expose selected-range best weight, repetitions, Epley estimated 1RM, and one chronological estimated-1RM point per workout. No new exercise catalog, session log, or recommendation calculation was added.
+- Workout analytics now use owner-scoped 50-session RPC pages and a stable timestamp/UUID cursor with a 100-page safety cap. Invalid ordering, malformed rows, repeated pagination, account changes, and later-page failures are handled; retained partial results are labeled and do not imply missing buckets are zero. Migration 004 was updated as source only.
+- Verification: focused workout/Progress tests passed **30**; full serial suite passed **545 tests, 1 skipped, 0 failed**; analyzer found no issues; formatter checked **242 files, 0 changed**; `git diff --check` passed; `flutter pub get` succeeded without dependency changes. See `docs/reports/phase-12-prompt-02.md`.
+- No live Supabase operation, migration execution, credential access, or physical-device verification occurred. Prompt 03 has not started.

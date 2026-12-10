@@ -164,8 +164,19 @@ class WorkoutAnalyticsRecord {
   final String? categoryId;
 }
 
+/// Completed workout analytics rows collected from a bounded history read.
+final class WorkoutAnalyticsData {
+  WorkoutAnalyticsData({
+    required List<WorkoutAnalyticsRecord> records,
+    this.isPartial = false,
+  }) : records = List.unmodifiable(records);
+
+  final List<WorkoutAnalyticsRecord> records;
+  final bool isPartial;
+}
+
 abstract interface class WorkoutAnalyticsRepository {
-  Future<WorkoutResult<List<WorkoutAnalyticsRecord>>> analytics({
+  Future<WorkoutResult<WorkoutAnalyticsData>> analytics({
     DateTime? from,
     DateTime? through,
   });

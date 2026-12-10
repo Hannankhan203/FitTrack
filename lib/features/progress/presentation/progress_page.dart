@@ -230,15 +230,15 @@ class _ProgressPageState extends State<ProgressPage> {
     final (from, through) = _bounds();
     final result = await repository.analytics(from: from, through: through);
     if (!mounted || request != _workoutRequest) return;
-    if (result case WorkoutFailure<List<WorkoutAnalyticsRecord>>(:final kind)) {
+    if (result case WorkoutFailure<WorkoutAnalyticsData>(:final kind)) {
       setState(() {
         _loading = false;
         _error = _failure(kind);
       });
       return;
     }
-    final records =
-        (result as WorkoutSuccess<List<WorkoutAnalyticsRecord>>).value;
+    final data = (result as WorkoutSuccess<WorkoutAnalyticsData>).value;
+    final records = data.records;
     final start =
         from ??
         (records
@@ -251,6 +251,7 @@ class _ProgressPageState extends State<ProgressPage> {
       periodStart: start,
       periodEndExclusive: end,
       allHistory: _range == ProgressAnalyticsRange.allHistory,
+      isPartial: data.isPartial,
     );
     final catalog = <String, Exercise>{
       for (final e
@@ -883,10 +884,31 @@ class _ProgressPageState extends State<ProgressPage> {
             ),
           if (!_loading && _error != null)
             _AnalyticsError(message: _error!, onRetry: _load),
+          if (!_loading && _error == null && summary?.isPartial == true)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(AppSpacing.md),
+                child: Text(
+                  'Workout analytics are partial. Some saved history pages could not be read safely.',
+                  key: Key('progress_workout_partial'),
+                ),
+              ),
+            ),
           if (!_loading &&
               _error == null &&
-              (summary == null || summary.completedWorkouts == 0))
+              (summary == null ||
+                  (summary.completedWorkouts == 0 && !summary.isPartial)))
             const _AnalyticsEmpty(),
+          if (!_loading &&
+              _error == null &&
+              summary?.completedWorkouts == 0 &&
+              summary?.isPartial == true)
+            const Padding(
+              padding: EdgeInsets.all(AppSpacing.md),
+              child: Text(
+                'No completed workout records were confirmed in the available pages.',
+              ),
+            ),
           if (!_loading &&
               _error == null &&
               summary != null &&
@@ -985,23 +1007,24 @@ class _ProgressPageState extends State<ProgressPage> {
               style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: AppSpacing.sm),
-            DropdownButtonFormField<String>(
+            DropdownMenu<String>(
               key: const Key('analytics_exercise_selector'),
-              initialValue: _selectedIdentity,
-              decoration: const InputDecoration(
-                labelText: 'Exercise',
+              initialSelection: _selectedIdentity,
+              width: double.infinity,
+              enableFilter: true,
+              enableSearch: true,
+              label: const Text('Exercise'),
+              inputDecorationTheme: const InputDecorationTheme(
                 border: OutlineInputBorder(),
               ),
-              items: [
+              dropdownMenuEntries: [
                 for (final entry in entries)
-                  DropdownMenuItem(
+                  DropdownMenuEntry(
                     value: entry.key,
-                    child: Text(
-                      _catalog[entry.key]?.name ?? 'Unavailable exercise',
-                    ),
+                    label: _catalog[entry.key]?.name ?? 'Unavailable exercise',
                   ),
               ],
-              onChanged: (value) => setState(() => _selectedIdentity = value),
+              onSelected: (value) => setState(() => _selectedIdentity = value),
             ),
             if (selected != null) ...[
               const SizedBox(height: AppSpacing.sm),
@@ -1032,6 +1055,10 @@ class _ProgressPageState extends State<ProgressPage> {
                     suffix: 'kg',
                   ),
                 ],
+              ),
+              Text(
+                'Best values are calculated from completed records in the selected range; excluded dates are not compared.',
+                style: theme.textTheme.bodySmall,
               ),
               if (selected.bestEstimatedOneRepMax != null)
                 Text(
@@ -1671,14 +1698,28 @@ class _MetricGrid extends StatelessWidget {
       final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
       final items = [
         ('Completed workouts', '${summary.completedWorkouts}'),
-        ('Total duration', _durationTotal(summary.duration)),
+        ('Total recorded duration', _durationTotal(summary.duration)),
+        (
+          'Average recorded duration',
+          summary.averageDuration == null
+              ? 'Unavailable'
+              : _durationTotal(summary.averageDuration!),
+        ),
+        ('Active workout days', '${summary.activeWorkoutDays}'),
+        (
+          'Sessions with duration',
+          '${summary.durationRecords} of ${summary.completedWorkouts}',
+        ),
         ('Completed sets', '${summary.completedSets}'),
         ('Completed reps', '${summary.repetitions}'),
         (
           'Weighted volume',
           '${summary.weightedVolumeKgReps.toStringAsFixed(0)} kg × reps',
         ),
-        ('Average per week', summary.averageWorkoutsPerWeek.toStringAsFixed(1)),
+        (
+          'Average per week',
+          summary.averageWorkoutsPerWeek?.toStringAsFixed(1) ?? 'Partial',
+        ),
       ];
       return Wrap(
         spacing: 10,
@@ -1825,9 +1866,15 @@ class _TrendPainter extends CustomPainter {
       );
       canvas.drawCircle(p, 5, Paint()..color = color);
     } else if (points.length > 1) {
+      final firstDate = points.first.date;
+      final lastDate = points.last.date;
+      final span = lastDate.difference(firstDate).inMicroseconds;
+      double xFor(WorkoutMetricPoint point) => span == 0
+          ? left + w / 2
+          : left + w * point.date.difference(firstDate).inMicroseconds / span;
       final path = Path();
       for (var i = 0; i < points.length; i++) {
-        final x = left + w * i / (points.length - 1);
+        final x = xFor(points[i]);
         final y = top + h - (points[i].value / scale * h);
         if (i == 0) {
           path.moveTo(x, y);
@@ -1848,7 +1895,7 @@ class _TrendPainter extends CustomPainter {
         i < points.length;
         i += ((points.length / 20).ceil().clamp(1, 100))
       ) {
-        final x = left + w * i / (points.length - 1);
+        final x = xFor(points[i]);
         final y = top + h - (points[i].value / scale * h);
         canvas.drawCircle(Offset(x, y), 3, Paint()..color = color);
       }

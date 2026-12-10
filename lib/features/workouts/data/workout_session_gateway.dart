@@ -51,6 +51,9 @@ abstract interface class WorkoutSessionGateway {
     String userId, {
     DateTime? from,
     DateTime? through,
+    DateTime? after,
+    String? afterId,
+    required int limit,
   });
   Future<WorkoutDataRow> addSessionExercise(
     String userId,
@@ -266,6 +269,9 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
     String userId, {
     DateTime? from,
     DateTime? through,
+    DateTime? after,
+    String? afterId,
+    required int limit,
   }) async => _guard(() async {
     _requireUser(userId);
     final result = await _client.rpc(
@@ -273,6 +279,9 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
       params: {
         'p_from': from?.toUtc().toIso8601String(),
         'p_through': through?.toUtc().toIso8601String(),
+        'p_after': after?.toUtc().toIso8601String(),
+        'p_after_id': afterId,
+        'p_limit': limit,
       },
     );
     return (result as List)

@@ -43,6 +43,10 @@ class WorkoutAnalyticsSummary {
   const WorkoutAnalyticsSummary({
     required this.completedWorkouts,
     required this.duration,
+    required this.averageDuration,
+    required this.durationRecords,
+    required this.activeWorkoutDays,
+    required this.isPartial,
     required this.completedSets,
     required this.repetitions,
     required this.weightedVolumeKgReps,
@@ -56,7 +60,12 @@ class WorkoutAnalyticsSummary {
   });
   final int completedWorkouts, completedSets, repetitions;
   final Duration duration;
-  final double weightedVolumeKgReps, averageWorkoutsPerWeek;
+  final Duration? averageDuration;
+  final int durationRecords;
+  final int activeWorkoutDays;
+  final bool isPartial;
+  final double weightedVolumeKgReps;
+  final double? averageWorkoutsPerWeek;
   final List<WorkoutMetricPoint> frequency, volume;
   final Map<String, int> categoryFrequency, exerciseFrequency;
   final List<WorkoutSession> recentSessions;
@@ -76,11 +85,13 @@ class WorkoutAnalyticsCalculator {
     required DateTime periodStart,
     required DateTime periodEndExclusive,
     required bool allHistory,
+    bool isPartial = false,
   }) {
     final rows = input
         .where(
           (r) =>
               r.session.status == WorkoutSessionStatus.completed &&
+              r.session.startedAt.isBefore(DateTime.now().toUtc()) &&
               (allHistory ||
                   !r.session.startedAt.isBefore(periodStart.toUtc())) &&
               (allHistory ||
@@ -103,9 +114,11 @@ class WorkoutAnalyticsCalculator {
     }
     final sessionList = sessions.values.toList()
       ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
-    final completedSets = rows
-        .map((r) => r.set)
-        .whereType<WorkoutSet>()
+    final completedSetsById = <String, WorkoutSet>{};
+    for (final set in rows.map((r) => r.set).whereType<WorkoutSet>()) {
+      completedSetsById[set.id] = set;
+    }
+    final completedSets = completedSetsById.values
         .where((s) => s.isCompleted)
         .toList();
     final validDurations = sessionList
@@ -119,6 +132,23 @@ class WorkoutAnalyticsCalculator {
       Duration.zero,
       (sum, value) => sum + value,
     );
+    final durationRecords = sessionList
+        .where(
+          (s) => s.completedAt != null && !s.completedAt!.isBefore(s.startedAt),
+        )
+        .length;
+    final averageDuration = durationRecords == 0
+        ? null
+        : Duration(
+            microseconds: totalDuration.inMicroseconds ~/ durationRecords,
+          );
+    final activeWorkoutDays = sessionList
+        .map((session) {
+          final local = session.startedAt.toLocal();
+          return DateTime(local.year, local.month, local.day);
+        })
+        .toSet()
+        .length;
     final categoryCounts = <String, int>{};
     final exerciseCounts = <String, int>{};
     for (final entry in exercises.entries) {
@@ -139,12 +169,14 @@ class WorkoutAnalyticsCalculator {
           )
           .toList();
       final sessionIds = sessionExerciseRows.map((r) => r.session.id).toSet();
-      final exerciseSets = sessionExerciseRows
-          .map((r) => r.set)
-          .whereType<WorkoutSet>()
-          .toList();
+      final exerciseSetsById = <String, WorkoutSet>{};
+      for (final set
+          in sessionExerciseRows.map((r) => r.set).whereType<WorkoutSet>()) {
+        exerciseSetsById[set.id] = set;
+      }
+      final exerciseSets = exerciseSetsById.values.toList();
       WorkoutRecordValue? heaviest, highestReps, bestE1rm;
-      final e1rmPoints = <WorkoutMetricPoint>[];
+      final bestE1rmBySession = <String, WorkoutMetricPoint>{};
       for (final row in sessionExerciseRows) {
         final set = row.set;
         if (set == null || !set.isCompleted) continue;
@@ -173,13 +205,20 @@ class WorkoutAnalyticsCalculator {
             workoutName: row.session.name,
           );
           if (bestE1rm == null || estimated > bestE1rm.value) bestE1rm = record;
-          e1rmPoints.add(WorkoutMetricPoint(row.session.startedAt, estimated));
+          final prior = bestE1rmBySession[row.session.id];
+          if (prior == null || estimated > prior.value) {
+            bestE1rmBySession[row.session.id] = WorkoutMetricPoint(
+              row.session.startedAt,
+              estimated,
+            );
+          }
         }
       }
       final latestSession = sessionList
           .where((s) => sessionIds.contains(s.id))
           .lastOrNull;
-      e1rmPoints.sort((a, b) => a.date.compareTo(b.date));
+      final e1rmPoints = bestE1rmBySession.values.toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
       performance[identity] = ExercisePerformanceSummary(
         identity: identity,
         sessions: sessionIds.length,
@@ -208,9 +247,15 @@ class WorkoutAnalyticsCalculator {
       final b = bucket(session.startedAt);
       freq[b] = (freq[b] ?? 0) + 1;
     }
+    final volumeSetIds = <String>{};
     for (final row in rows) {
       final set = row.set;
-      if (set == null || !set.isCompleted || set.weightKg <= 0) continue;
+      if (set == null ||
+          !set.isCompleted ||
+          set.weightKg <= 0 ||
+          !volumeSetIds.add(set.id)) {
+        continue;
+      }
       final b = bucket(row.session.startedAt);
       vol[b] = (vol[b] ?? 0) + set.weightKg * set.repetitions;
     }
@@ -220,6 +265,7 @@ class WorkoutAnalyticsCalculator {
       periodEndExclusive,
       daily,
       allHistory,
+      !isPartial,
     );
     final volumePoints = _fillBuckets(
       vol,
@@ -227,6 +273,7 @@ class WorkoutAnalyticsCalculator {
       periodEndExclusive,
       daily,
       allHistory,
+      !isPartial,
     );
     final denominator = allHistory
         ? _allHistoryWeeks(sessionList)
@@ -238,12 +285,18 @@ class WorkoutAnalyticsCalculator {
     return WorkoutAnalyticsSummary(
       completedWorkouts: sessionList.length,
       duration: totalDuration,
+      averageDuration: averageDuration,
+      durationRecords: durationRecords,
+      activeWorkoutDays: activeWorkoutDays,
+      isPartial: isPartial,
       completedSets: completedSets.length,
       repetitions: completedSets.fold(0, (sum, s) => sum + s.repetitions),
       weightedVolumeKgReps: completedSets
           .where((s) => s.weightKg > 0)
           .fold(0.0, (sum, s) => sum + s.weightKg * s.repetitions),
-      averageWorkoutsPerWeek: sessionList.length / denominator,
+      averageWorkoutsPerWeek: isPartial
+          ? null
+          : sessionList.length / denominator,
       frequency: frequencyPoints,
       volume: volumePoints,
       categoryFrequency: Map.unmodifiable(categoryCounts),
@@ -266,8 +319,17 @@ class WorkoutAnalyticsCalculator {
     DateTime end,
     bool daily,
     bool all,
+    bool fillMissingBuckets,
   ) {
     if (values.isEmpty) return const [];
+    if (!fillMissingBuckets) {
+      final entries = values.entries.toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
+      return List.unmodifiable([
+        for (final entry in entries)
+          WorkoutMetricPoint(entry.key, entry.value.toDouble()),
+      ]);
+    }
     final keys = values.keys.toList()..sort();
     final current = all ? keys.first : _bucket(start, daily);
     final last = all

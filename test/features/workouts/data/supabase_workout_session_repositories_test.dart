@@ -22,7 +22,14 @@ class _Gateway implements WorkoutSessionGateway {
   WorkoutTemplate? template;
   List<WorkoutDataRow> previousPerformanceRows = const [];
   List<WorkoutDataRow> analyticsRows = const [];
+  final analyticsPages = <List<WorkoutDataRow>>[];
+  int analyticsCalls = 0;
+  int? failAnalyticsCall;
+  String? switchOwnerOnAnalyticsCall;
   DateTime? analyticsFrom, analyticsThrough;
+  DateTime? analyticsAfter;
+  String? analyticsAfterId;
+  int? analyticsLimit;
   bool failWrites = false;
   int nextSession = 20;
   int nextExercise = 30;
@@ -203,7 +210,17 @@ class _Gateway implements WorkoutSessionGateway {
     String userId, {
     DateTime? from,
     DateTime? through,
+    DateTime? after,
+    String? afterId,
+    required int limit,
   }) async {
+    analyticsCalls++;
+    if (switchOwnerOnAnalyticsCall == '$analyticsCalls') {
+      authenticatedUserId = otherUser;
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
     if (authenticatedUserId != userId) {
       throw const WorkoutGatewayException(
         WorkoutGatewayFailureKind.permissionDenied,
@@ -211,6 +228,15 @@ class _Gateway implements WorkoutSessionGateway {
     }
     analyticsFrom = from;
     analyticsThrough = through;
+    analyticsAfter = after;
+    analyticsAfterId = afterId;
+    analyticsLimit = limit;
+    if (failAnalyticsCall == analyticsCalls) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.unavailable,
+      );
+    }
+    if (analyticsPages.isNotEmpty) return analyticsPages.removeAt(0);
     return analyticsRows;
   }
 
@@ -792,85 +818,139 @@ void main() {
     },
   );
 
-  test(
-    'analytics maps only owner completed records and keeps canonical kg',
-    () async {
-      final exercise = exercises.getAllBuiltInExercises().first;
-      final sessionData = gateway._sessionRow(
-        id: sessionId,
-        owner: user,
-        name: 'Strength day',
-        status: 'completed',
-        completedAt: now.add(const Duration(minutes: 45)).toIso8601String(),
-      );
-      final exerciseData = {
-        'id': templateExerciseId,
-        'owner_user_id': user,
-        'session_id': sessionId,
-        'exercise_id': exercise.id,
-        'exercise_source': 'built_in',
-        'exercise_owner_id': null,
-        'exercise_order': 1,
-        'planned_sets': 3,
-        'target_repetitions': 8,
-        'target_weight_kg': 40.0,
-        'notes': null,
-      };
-      final setData = {
-        'id': '123e4567-e89b-42d3-a456-426614174060',
-        'owner_user_id': user,
-        'session_exercise_id': templateExerciseId,
-        'set_number': 1,
-        'repetitions': 8,
-        'weight_kg': 42.5,
-        'is_completed': true,
-        'notes': null,
-        'created_at': now.toIso8601String(),
-        'updated_at': now.toIso8601String(),
-      };
-      gateway.analyticsRows = [
-        {
-          'session_record': sessionData,
-          'exercise_record': exerciseData,
-          'set_record': setData,
-          'category_id': null,
-        },
-      ];
-      final from = now.subtract(const Duration(days: 7));
-      final through = now.add(const Duration(days: 1));
-      final result = await sessions.analytics(from: from, through: through);
-      expect(result, isA<WorkoutSuccess<List<WorkoutAnalyticsRecord>>>());
-      final record =
-          (result as WorkoutSuccess<List<WorkoutAnalyticsRecord>>).value.single;
-      expect(record.session.status, WorkoutSessionStatus.completed);
-      expect(record.exercise?.exercise.exerciseId, exercise.id);
-      expect(record.categoryId, exercise.categoryId);
-      expect(record.set?.weightKg, 42.5);
-      expect(gateway.analyticsFrom, from);
-      expect(gateway.analyticsThrough, through);
-      gateway.analyticsRows = [
+  test('analytics maps only owner completed records and keeps canonical kg', () async {
+    final exercise = exercises.getAllBuiltInExercises().first;
+    final sessionData = gateway._sessionRow(
+      id: sessionId,
+      owner: user,
+      name: 'Strength day',
+      status: 'completed',
+      completedAt: now.add(const Duration(minutes: 45)).toIso8601String(),
+    );
+    final exerciseData = {
+      'id': templateExerciseId,
+      'owner_user_id': user,
+      'session_id': sessionId,
+      'exercise_id': exercise.id,
+      'exercise_source': 'built_in',
+      'exercise_owner_id': null,
+      'exercise_order': 1,
+      'planned_sets': 3,
+      'target_repetitions': 8,
+      'target_weight_kg': 40.0,
+      'notes': null,
+    };
+    final setData = {
+      'id': '123e4567-e89b-42d3-a456-426614174060',
+      'owner_user_id': user,
+      'session_exercise_id': templateExerciseId,
+      'set_number': 1,
+      'repetitions': 8,
+      'weight_kg': 42.5,
+      'is_completed': true,
+      'notes': null,
+      'created_at': now.toIso8601String(),
+      'updated_at': now.toIso8601String(),
+    };
+    gateway.analyticsRows = [
+      {
+        'session_record': sessionData,
+        'exercise_record': exerciseData,
+        'set_record': setData,
+        'category_id': null,
+      },
+    ];
+    final from = now.subtract(const Duration(days: 7));
+    final through = now.add(const Duration(days: 1));
+    final result = await sessions.analytics(from: from, through: through);
+    expect(result, isA<WorkoutSuccess<WorkoutAnalyticsData>>());
+    final pageData = (result as WorkoutSuccess<WorkoutAnalyticsData>).value;
+    final record = pageData.records.single;
+    expect(record.session.status, WorkoutSessionStatus.completed);
+    expect(record.exercise?.exercise.exerciseId, exercise.id);
+    expect(record.categoryId, exercise.categoryId);
+    expect(record.set?.weightKg, 42.5);
+    expect(gateway.analyticsFrom, from);
+    expect(gateway.analyticsThrough, through);
+    expect(gateway.analyticsLimit, 50);
+    expect(gateway.analyticsAfter, isNull);
+
+    gateway.analyticsCalls = 0;
+    gateway.analyticsRows = const [];
+    final analyticsPage = [
+      for (var index = 61; index <= 110; index++)
         {
           'session_record': {
             ...sessionData,
-            'status': 'abandoned',
-            'completed_at': null,
+            'id':
+                '123e4567-e89b-42d3-a456-${index.toString().padLeft(12, '0')}',
+            'started_at': now.add(Duration(minutes: index)).toIso8601String(),
+            'completed_at': now
+                .add(Duration(minutes: index + 40))
+                .toIso8601String(),
           },
           'exercise_record': null,
           'set_record': null,
           'category_id': null,
         },
-      ];
-      expect(
-        await sessions.analytics(),
-        isA<WorkoutFailure<List<WorkoutAnalyticsRecord>>>(),
-      );
-      gateway.authenticatedUserId = null;
-      expect(
-        await sessions.analytics(),
-        isA<WorkoutFailure<List<WorkoutAnalyticsRecord>>>(),
-      );
-    },
-  );
+    ];
+    gateway.analyticsPages.add(analyticsPage);
+    gateway.failAnalyticsCall = 2;
+    final partial = await sessions.analytics(from: from, through: through);
+    expect(partial, isA<WorkoutSuccess<WorkoutAnalyticsData>>());
+    final partialData = (partial as WorkoutSuccess<WorkoutAnalyticsData>).value;
+    expect(partialData.records, hasLength(50));
+    expect(partialData.isPartial, isTrue);
+    expect(gateway.analyticsAfter, isNotNull);
+    expect(gateway.analyticsAfterId, isNotNull);
+    gateway.failAnalyticsCall = null;
+    gateway.authenticatedUserId = user;
+    gateway.analyticsCalls = 0;
+    gateway.analyticsPages.add(analyticsPage);
+    gateway.switchOwnerOnAnalyticsCall = '2';
+    final switched = await sessions.analytics(from: from, through: through);
+    expect(switched, isA<WorkoutFailure<WorkoutAnalyticsData>>());
+    expect(
+      (switched as WorkoutFailure<WorkoutAnalyticsData>).kind,
+      WorkoutFailureKind.ownershipMismatch,
+    );
+    gateway.switchOwnerOnAnalyticsCall = null;
+    gateway.authenticatedUserId = user;
+    gateway.analyticsCalls = 0;
+    gateway.analyticsPages
+      ..clear()
+      ..add(analyticsPage)
+      ..add(analyticsPage);
+    final repeatedPage = await sessions.analytics(from: from, through: through);
+    expect(repeatedPage, isA<WorkoutSuccess<WorkoutAnalyticsData>>());
+    final repeatedData =
+        (repeatedPage as WorkoutSuccess<WorkoutAnalyticsData>).value;
+    expect(repeatedData.records, hasLength(50));
+    expect(repeatedData.isPartial, isTrue);
+    expect(gateway.analyticsCalls, 2);
+    gateway.analyticsCalls = 0;
+    gateway.analyticsRows = [
+      {
+        'session_record': {
+          ...sessionData,
+          'status': 'abandoned',
+          'completed_at': null,
+        },
+        'exercise_record': null,
+        'set_record': null,
+        'category_id': null,
+      },
+    ];
+    expect(
+      await sessions.analytics(),
+      isA<WorkoutFailure<WorkoutAnalyticsData>>(),
+    );
+    gateway.authenticatedUserId = null;
+    expect(
+      await sessions.analytics(),
+      isA<WorkoutFailure<WorkoutAnalyticsData>>(),
+    );
+  });
 
   test(
     'maps gateway failure and validates malformed set draft before write',

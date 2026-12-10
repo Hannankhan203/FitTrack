@@ -25,7 +25,7 @@ class SupabaseWorkoutSessionRepository
   final WorkoutTemplateLookup _getTemplate;
 
   @override
-  Future<WorkoutResult<List<WorkoutAnalyticsRecord>>> analytics({
+  Future<WorkoutResult<WorkoutAnalyticsData>> analytics({
     DateTime? from,
     DateTime? through,
   }) async {
@@ -34,65 +34,130 @@ class SupabaseWorkoutSessionRepository
     if (from != null && through != null && !from.isBefore(through)) {
       return _failure(WorkoutFailureKind.invalidData);
     }
+    const pageSize = 50;
+    const maxPages = 100;
+    final records = <WorkoutAnalyticsRecord>[];
+    final seenRows = <String>{};
+    DateTime? after;
+    String? afterId;
+    var partial = false;
     try {
-      final rows = await _gateway.selectAnalytics(
-        userId,
-        from: from,
-        through: through,
+      for (var pageNumber = 0; pageNumber < maxPages; pageNumber++) {
+        final rows = await _gateway.selectAnalytics(
+          userId,
+          from: from,
+          through: through,
+          after: after,
+          afterId: afterId,
+          limit: pageSize,
+        );
+        if (!_sameUser(userId)) {
+          return _failure(WorkoutFailureKind.ownershipMismatch);
+        }
+        final pageSessions = <WorkoutSession>[];
+        for (final row in rows) {
+          final sessionJson = row['session_record'] as Map?;
+          if (sessionJson == null) {
+            return _failure(WorkoutFailureKind.invalidData);
+          }
+          final session = WorkoutSession.fromJson(
+            Map<String, dynamic>.from(sessionJson),
+          );
+          if (session.ownerId != userId ||
+              session.status != WorkoutSessionStatus.completed) {
+            return _failure(WorkoutFailureKind.invalidData);
+          }
+          if (pageSessions.isEmpty || pageSessions.last.id != session.id) {
+            if (pageSessions.isNotEmpty &&
+                _compareAnalyticsSession(pageSessions.last, session) >= 0) {
+              partial = true;
+              break;
+            }
+            if (after != null &&
+                _compareAnalyticsCursor(session, after, afterId!) <= 0) {
+              partial = true;
+              break;
+            }
+            pageSessions.add(session);
+          }
+          final exerciseJson = row['exercise_record'] as Map?;
+          WorkoutSessionExercise? exercise;
+          String? categoryId = row['category_id'] as String?;
+          if (exerciseJson != null) {
+            final exerciseData = Map<String, dynamic>.from(exerciseJson);
+            exercise = _parseExercise(exerciseData, session.id, userId);
+            if (exercise == null) {
+              return _failure(WorkoutFailureKind.invalidData);
+            }
+            categoryId ??= _exercises
+                .getBuiltInExerciseById(exercise.exercise.exerciseId)
+                ?.categoryId;
+          }
+          final setJson = row['set_record'] as Map?;
+          WorkoutSet? set;
+          if (setJson != null) {
+            if (exercise == null) {
+              return _failure(WorkoutFailureKind.invalidData);
+            }
+            final setData = Map<String, dynamic>.from(setJson);
+            if (setData['owner_user_id'] != userId ||
+                setData['session_exercise_id'] != exercise.id) {
+              return _failure(WorkoutFailureKind.invalidData);
+            }
+            set = WorkoutSet.fromJson(setData);
+          }
+          final rowIdentity =
+              '${session.id}:${exercise?.id ?? ''}:${set?.id ?? ''}';
+          if (!seenRows.add(rowIdentity)) continue;
+          records.add(
+            WorkoutAnalyticsRecord(
+              session: session,
+              exercise: exercise,
+              set: set,
+              categoryId: categoryId,
+            ),
+          );
+        }
+        if (partial || rows.isEmpty) break;
+        if (pageSessions.isEmpty) {
+          partial = true;
+          break;
+        }
+        final last = pageSessions.last;
+        if (pageSessions.length < pageSize) break;
+        after = last.startedAt;
+        afterId = last.id;
+        if (pageNumber == maxPages - 1) partial = true;
+      }
+      return WorkoutSuccess(
+        WorkoutAnalyticsData(records: records, isPartial: partial),
       );
+    } on WorkoutGatewayException catch (error) {
       if (!_sameUser(userId)) {
         return _failure(WorkoutFailureKind.ownershipMismatch);
       }
-      final records = <WorkoutAnalyticsRecord>[];
-      for (final row in rows) {
-        final sessionJson = row['session_record'] as Map?;
-        if (sessionJson == null) {
-          return _failure(WorkoutFailureKind.invalidData);
-        }
-        final session = WorkoutSession.fromJson(
-          Map<String, dynamic>.from(sessionJson),
-        );
-        if (session.ownerId != userId ||
-            session.status != WorkoutSessionStatus.completed) {
-          return _failure(WorkoutFailureKind.invalidData);
-        }
-        final exerciseJson = row['exercise_record'] as Map?;
-        WorkoutSessionExercise? exercise;
-        String? categoryId = row['category_id'] as String?;
-        if (exerciseJson != null) {
-          final exerciseData = Map<String, dynamic>.from(exerciseJson);
-          exercise = _parseExercise(exerciseData, session.id, userId);
-          if (exercise == null) return _failure(WorkoutFailureKind.invalidData);
-          categoryId ??= _exercises
-              .getBuiltInExerciseById(exercise.exercise.exerciseId)
-              ?.categoryId;
-        }
-        final setJson = row['set_record'] as Map?;
-        WorkoutSet? set;
-        if (setJson != null) {
-          if (exercise == null) return _failure(WorkoutFailureKind.invalidData);
-          final setData = Map<String, dynamic>.from(setJson);
-          if (setData['owner_user_id'] != userId ||
-              setData['session_exercise_id'] != exercise.id) {
-            return _failure(WorkoutFailureKind.invalidData);
-          }
-          set = WorkoutSet.fromJson(setData);
-        }
-        records.add(
-          WorkoutAnalyticsRecord(
-            session: session,
-            exercise: exercise,
-            set: set,
-            categoryId: categoryId,
-          ),
+      if (records.isNotEmpty) {
+        return WorkoutSuccess(
+          WorkoutAnalyticsData(records: records, isPartial: true),
         );
       }
-      return WorkoutSuccess(List.unmodifiable(records));
-    } on WorkoutGatewayException catch (error) {
       return _failure(_map(error.kind));
     } on WorkoutValidationException {
+      if (!_sameUser(userId)) {
+        return _failure(WorkoutFailureKind.ownershipMismatch);
+      }
+      if (records.isNotEmpty) {
+        return WorkoutSuccess(
+          WorkoutAnalyticsData(records: records, isPartial: true),
+        );
+      }
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
+      if (records.isNotEmpty && _sameUser(userId)) {
+        return WorkoutSuccess(
+          WorkoutAnalyticsData(records: records, isPartial: true),
+        );
+      }
       return _failure(
         _sameUser(userId)
             ? WorkoutFailureKind.unexpected
@@ -643,6 +708,20 @@ class SupabaseWorkoutSessionRepository
 
   WorkoutFailure<T> _failure<T>(WorkoutFailureKind kind) =>
       WorkoutFailure<T>(kind);
+}
+
+int _compareAnalyticsSession(WorkoutSession left, WorkoutSession right) {
+  final byDate = left.startedAt.compareTo(right.startedAt);
+  return byDate == 0 ? left.id.compareTo(right.id) : byDate;
+}
+
+int _compareAnalyticsCursor(
+  WorkoutSession session,
+  DateTime cursorDate,
+  String cursorId,
+) {
+  final byDate = session.startedAt.compareTo(cursorDate);
+  return byDate == 0 ? session.id.compareTo(cursorId) : byDate;
 }
 
 class SupabaseWorkoutSetRepository
