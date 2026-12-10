@@ -8,6 +8,7 @@ import 'package:fittrack/features/progress_photos/presentation/progress_photo_hi
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_upload_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image_lib;
 
 const _owner = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -443,11 +444,13 @@ class _Image implements ProgressPhotoImage {
   @override
   String get path => 'missing-local-preview.jpg';
   @override
-  Future<int> length() async => 3;
+  Future<int> length() async => _validJpeg().length;
   @override
-  Future<Uint8List> readAsBytes() async =>
-      Uint8List.fromList([0xff, 0xd8, 0xff]);
+  Future<Uint8List> readAsBytes() async => _validJpeg();
 }
+
+Uint8List _validJpeg() =>
+    image_lib.encodeJpg(image_lib.Image(width: 2, height: 2));
 
 class _Repository implements ProgressPhotoRepository {
   _Repository({this.session, List<ProgressPhoto>? photos}) {

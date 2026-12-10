@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -11,10 +9,13 @@ import '../../auth/presentation/auth_repository_scope.dart';
 import '../data/supabase_personal_data_repository.dart';
 import '../domain/account_data_repository.dart';
 import '../domain/personal_data_export.dart';
+import 'personal_data_archive_sharer.dart';
 import 'personal_data_repository_scope.dart';
 
 class PersonalDataPage extends StatelessWidget {
-  const PersonalDataPage({super.key});
+  const PersonalDataPage({this.archiveSharer, super.key});
+
+  final PersonalDataArchiveSharer? archiveSharer;
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +54,7 @@ class PersonalDataPage extends StatelessWidget {
                       generation: controller.generation,
                       currentOwner: () => controller.userId,
                       currentGeneration: () => controller.generation,
+                      archiveSharer: archiveSharer,
                     ),
                 ],
               ),
@@ -107,12 +109,14 @@ class _ExportPanel extends StatefulWidget {
     required this.generation,
     required this.currentOwner,
     required this.currentGeneration,
+    required this.archiveSharer,
   });
   final PersonalDataRepository repository;
   final String ownerId;
   final int generation;
   final String? Function() currentOwner;
   final int Function() currentGeneration;
+  final PersonalDataArchiveSharer? archiveSharer;
   @override
   State<_ExportPanel> createState() => _ExportPanelState();
 }
@@ -123,15 +127,13 @@ class _ExportPanelState extends State<_ExportPanel> {
   String? _status;
   String? _error;
   PersonalDataExportCancellation? _cancellation;
-  File? _temporaryArchive;
+  late final PersonalDataArchiveSharer _archiveSharer =
+      widget.archiveSharer ?? PersonalDataArchiveSharer();
 
   @override
   void dispose() {
     _cancellation?.cancel();
-    final temporary = _temporaryArchive;
-    if (temporary != null) {
-      unawaited(temporary.delete().then<void>((_) {}, onError: (Object _) {}));
-    }
+    unawaited(_archiveSharer.cleanup());
     super.dispose();
   }
 
@@ -164,15 +166,8 @@ class _ExportPanelState extends State<_ExportPanel> {
         return;
       }
       if (cancellation.isCancelled) throw const PersonalDataExportCancelled();
-      final file = File(
-        '${Directory.systemTemp.path}${Platform.pathSeparator}fittrack_${SupabasePersonalDataRepository.createOperationId()}.zip',
-      );
-      _temporaryArchive = file;
-      try {
-        await file.writeAsBytes(result.archiveBytes, flush: true);
-      } finally {
-        result.archiveBytes.fillRange(0, result.archiveBytes.length, 0);
-      }
+      final sharing = _archiveSharer.shareArchive(result.archiveBytes);
+      result.archiveBytes.fillRange(0, result.archiveBytes.length, 0);
       if (!mounted ||
           widget.currentOwner() != widget.ownerId ||
           widget.currentGeneration() != widget.generation) {
@@ -184,18 +179,7 @@ class _ExportPanelState extends State<_ExportPanel> {
             ? 'Opening the share sheet for your ZIP archive…'
             : 'This ZIP is partial. Unavailable categories are listed in its manifest: ${result.unavailableCategories.join(', ')}';
       });
-      final shareResult = await SharePlus.instance.share(
-        ShareParams(
-          title: 'FitTrack personal data export',
-          files: [
-            XFile(
-              file.path,
-              mimeType: 'application/zip',
-              name: 'fittrack-personal-data.zip',
-            ),
-          ],
-        ),
-      );
+      final shareStatus = await sharing;
       if (!mounted ||
           widget.currentOwner() != widget.ownerId ||
           widget.currentGeneration() != widget.generation) {
@@ -205,7 +189,7 @@ class _ExportPanelState extends State<_ExportPanel> {
         () => _status = [
           if (!result.isComplete)
             'Partial export. Unavailable categories: ${result.unavailableCategories.join(', ')}.',
-          shareResult.status == ShareResultStatus.dismissed
+          shareStatus == PersonalArchiveShareOutcome.dismissed
               ? 'Sharing was canceled. The temporary archive has been removed.'
               : 'The share sheet closed. Check the destination you selected.',
         ].join(' '),
@@ -232,11 +216,7 @@ class _ExportPanelState extends State<_ExportPanel> {
         );
       }
     } finally {
-      final temporary = _temporaryArchive;
-      _temporaryArchive = null;
-      if (temporary != null) {
-        await temporary.delete().then<void>((_) {}, onError: (Object _) {});
-      }
+      await _archiveSharer.cleanup();
       _sharing = false;
       if (mounted &&
           widget.currentOwner() == widget.ownerId &&

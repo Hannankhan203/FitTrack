@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
 import '../errors/supabase_setup_error.dart';
+import 'secure_auth_storage.dart';
 
 typedef SupabaseClientFactory = Future<SupabaseClient> Function(
   SupabaseConfig config,
@@ -72,10 +73,15 @@ class SupabaseInitializer {
   }
 
   Future<SupabaseClient> _initializeWithSupabase(SupabaseConfig config) async {
+    final sessionKey =
+        'sb-${Uri.parse(config.url).host.split('.').first}-auth-token';
+    final secureAuthStorage = SecureSupabaseAuthStorage(sessionKey: sessionKey);
     await Supabase.initialize(
       url: config.url,
       publishableKey: config.publishableKey,
       authOptions: FlutterAuthClientOptions(
+        localStorage: secureAuthStorage,
+        pkceAsyncStorage: secureAuthStorage,
         detectSessionInUriPredicate: (uri) =>
             SupabaseConfig.isAuthCallbackUri(uri, config.authRedirectUri),
       ),

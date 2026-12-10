@@ -1,13 +1,36 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/nutrition/data/nutrition_goals_gateway.dart';
 import 'package:fittrack/features/nutrition/data/supabase_nutrition_goals_repository.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
+import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
 const _other = '123e4567-e89b-42d3-a456-426614174001';
 
 void main() {
+  testWidgets('nutrition validation does not expose raw model errors', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NutritionGoalsPage(repository: _EmptyGoalsRepository()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save goals'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Set at least one valid goal and check the target values.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('At least one nutrition target is required.'),
+      findsNothing,
+    );
+  });
+
   test(
     'derives owner, handles missing record, creates and updates goals',
     () async {
@@ -124,6 +147,21 @@ void main() {
       NutritionGoalsFailureKind.unavailable,
     );
   });
+}
+
+class _EmptyGoalsRepository implements NutritionGoalsRepository {
+  @override
+  String? get currentUserId => _owner;
+
+  @override
+  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async =>
+      const NutritionGoalsSuccess(null);
+
+  @override
+  Future<NutritionGoalsResult<NutritionGoals>> save(
+    NutritionGoalsDraft draft, {
+    DateTime? expectedUpdatedAt,
+  }) async => const NutritionGoalsFailure(NutritionGoalsFailureKind.unexpected);
 }
 
 class _FakeGoalsGateway implements NutritionGoalsGateway {

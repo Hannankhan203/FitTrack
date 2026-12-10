@@ -114,10 +114,10 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
         _saving = false;
         _message = 'Enter a valid positive number, or leave the field blank.';
       });
-    } on ArgumentError catch (error) {
+    } on ArgumentError {
       setState(() {
         _saving = false;
-        _message = error.message?.toString() ?? 'Set at least one valid goal.';
+        _message = 'Set at least one valid goal and check the target values.';
       });
     } on Exception {
       if (!mounted) return;

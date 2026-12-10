@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../domain/progress_photo.dart';
+import '../domain/progress_photo_privacy.dart';
 import '../domain/progress_photo_repository.dart';
 import '../domain/progress_photo_values.dart';
 import 'progress_photo_picker.dart';
@@ -125,12 +126,25 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
       if (mime == null) {
         throw const ProgressPhotoValidationException('mime_type');
       }
-      final size = await image.length();
-      validateProgressPhotoSize(size);
-      bytes = await image.readAsBytes();
-      if (bytes.length != size || !progressPhotoContentMatches(bytes, mime)) {
+      final sourceSize = await image.length();
+      validateProgressPhotoSize(sourceSize);
+      final sourceBytes = await image.readAsBytes();
+      if (sourceBytes.length != sourceSize ||
+          !progressPhotoContentMatches(sourceBytes, mime)) {
         throw const ProgressPhotoValidationException('content');
       }
+      late final Uint8List sanitizedBytes;
+      try {
+        sanitizedBytes = sanitizeProgressPhotoMetadata(
+          sourceBytes,
+          mimeType: mime,
+        );
+      } finally {
+        sourceBytes.fillRange(0, sourceBytes.length, 0);
+      }
+      bytes = sanitizedBytes;
+      final size = sanitizedBytes.length;
+      validateProgressPhotoSize(size);
       final draft = ProgressPhotoDraft(
         captureDate: _captureDate,
         mimeType: mime,
@@ -140,7 +154,7 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
       );
       final lifecycle = widget.repositories.lifecycle;
       final ownerBefore = widget.repositories.currentUserId;
-      final result = await lifecycle.create(draft, bytes);
+      final result = await lifecycle.create(draft, sanitizedBytes);
       if (!mounted) return;
       if (ownerBefore != widget.repositories.currentUserId) {
         setState(() {
@@ -199,6 +213,11 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
             Text(
               'Keep a private record of your progress.',
               style: theme.textTheme.bodyLarge,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'New uploads have embedded image metadata removed before they are stored. Existing photos are not changed.',
+              style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: AppSpacing.md),
             Semantics(

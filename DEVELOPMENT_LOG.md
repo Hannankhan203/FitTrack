@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 14 Prompt 05 — Privacy controls and data protection
+
+- **Date:** 2026-12-11
+- **Audit:** Reviewed auth/session and password recovery, owner-scoped repositories/models, all 14 migration sources, Storage/RPC policies, account export/deletion, photo gallery/comparison/upload, Settings/preferences, logs/errors, and Android/iOS permissions. Existing controls included private owner-folder photo storage, memory-only short-lived signed URLs, account-switch invalidation, owner-scoped export, source-only deletion, and device-local preferences. Found Supabase session/PKCE storage was using the SDK's default SharedPreferences storage, new photo uploads retained embedded metadata, and one nutrition validation error could surface raw exception text.
+- **Changes:** Added the Settings Privacy Information screen and links to existing Profile and personal-data controls. Added pre-upload JPEG re-encoding with orientation preserved, PNG EXIF/text/time metadata removal, and WebP EXIF/XMP removal; historical remote photos remain unchanged. Export sharing now uses a focused temporary-archive lifecycle helper with cleanup on completion, failure, or disposal. Supabase session and PKCE data now use platform secure storage and migrate only their legacy auth keys from SharedPreferences. Disabled Android backup to avoid restoring encrypted auth values without the device keystore key. Replaced the raw nutrition validation message with safe user-facing text. Appearance/reminder preferences and five-tab navigation remain unchanged.
+- **Verification:** `flutter pub get` succeeded. Focused privacy/photo/export/Settings/auth tests: **73 passed**; final Settings/privacy regression suite: **13 passed**. Full `flutter test --concurrency=1 --reporter compact`: **670 passed, 1 skipped, 0 failed**. `flutter analyze`: **No issues found**. `dart format --output=none --set-exit-if-changed lib test`: **300 files, 0 changed**. `git diff --check`: passed (Git emitted only CRLF conversion advisory warnings).
+- **Limitations:** No live Supabase connection, migration deployment, real account/photo, email, or account deletion occurred. Deployed RLS/Storage/RPC grants, device-level secure-storage restore, picker/share behavior, and provider backup retention are not live/device verified. EXIF removal applies only to new supported uploads; historical photos are not rewritten. Privacy disclosures are factual app descriptions, not legal/compliance claims.
+
 ## Phase 14 Prompt 04 — Personal data export and account deletion
 
 - **Date:** 2026-12-11

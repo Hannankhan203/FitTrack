@@ -17,6 +17,7 @@ import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
 import 'appearance_preference_panel.dart';
 import 'notification_preferences_panel.dart';
+import 'privacy_information_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({required this.onEditProfile, super.key});
@@ -72,6 +73,32 @@ class SettingsPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const SectionHeader(
+                    title: 'Privacy',
+                    subtitle: 'Understand how FitTrack stores and protects your information.',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppCard(
+                    padding: EdgeInsets.zero,
+                    child: SettingsNavigationTile(
+                      key: const Key('settings_privacy_information'),
+                      icon: Icons.shield_outlined,
+                      title: 'Privacy information and controls',
+                      subtitle:
+                          'Data use, storage, export, and account controls',
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => PrivacyInformationPage(
+                            onEditProfile: () {
+                              Navigator.of(context).pop();
+                              onEditProfile();
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
                   const SectionHeader(
                     title: 'App preferences',
                     subtitle: 'Choose how FitTrack works on this device.',

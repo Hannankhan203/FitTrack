@@ -13,6 +13,7 @@ import 'package:fittrack/features/profile/presentation/profile_page.dart';
 import 'package:fittrack/features/settings/domain/appearance_preference.dart';
 import 'package:fittrack/features/settings/domain/notification_preference.dart';
 import 'package:fittrack/features/settings/presentation/settings_page.dart';
+import 'package:fittrack/features/settings/presentation/privacy_information_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
@@ -33,6 +34,10 @@ void main() {
     expect(find.byKey(const Key('settings_edit_profile')), findsOneWidget);
     expect(find.byKey(const Key('settings_change_password')), findsOneWidget);
     expect(find.byKey(const Key('settings_personal_data')), findsOneWidget);
+    expect(
+      find.byKey(const Key('settings_privacy_information')),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('settings_fitness_targets')), findsOneWidget);
     expect(find.byKey(const Key('settings_nutrition_goals')), findsOneWidget);
     expect(find.byKey(const Key('settings_weight_management')), findsOneWidget);
@@ -55,6 +60,100 @@ void main() {
       4,
     );
   });
+
+  testWidgets('Privacy information links to the existing profile controls', (
+    tester,
+  ) async {
+    final harness = await _openSettings(tester);
+    addTearDown(harness.dispose);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('settings_privacy_information')),
+    );
+    await tester.tap(find.byKey(const Key('settings_privacy_information')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PrivacyInformationPage), findsOneWidget);
+    for (
+      var attempt = 0;
+      attempt < 6 &&
+          find.byKey(const Key('privacy_manage_profile')).evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -700));
+      await tester.pumpAndSettle();
+    }
+    expect(
+      tester
+          .widget<ListTile>(find.byKey(const Key('privacy_manage_profile')))
+          .onTap,
+      isNotNull,
+    );
+    expect(
+      tester
+          .widget<ListTile>(
+            find.byKey(const Key('privacy_manage_account_data')),
+          )
+          .onTap,
+      isNull,
+    );
+    tester
+        .widget<ListTile>(find.byKey(const Key('privacy_manage_profile')))
+        .onTap!
+        .call();
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePage), findsOneWidget);
+    expect(find.byKey(const Key('profile_display_name')), findsOneWidget);
+  });
+
+  testWidgets(
+    'privacy information remains readable in light/dark narrow layouts',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      for (final theme in [ThemeData(), ThemeData.dark()]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: PrivacyInformationPage(onEditProfile: () {}),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Privacy information'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'privacy disclosures match current storage and service behavior',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 5000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(home: PrivacyInformationPage(onEditProfile: () {})),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('remain on this device'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'does not currently request notification permission',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Provider-managed backups'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'not a statement of legal or regulatory certification',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('Settings reuses the existing combined profile editor', (
     tester,
