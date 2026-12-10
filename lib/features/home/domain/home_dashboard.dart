@@ -318,6 +318,10 @@ final class HomeDashboardWeeklyDay {
     this.completedStrengthWorkouts,
     this.cardioActivities,
     this.workoutDurationSeconds,
+    this.strengthDurationSeconds,
+    this.cardioDurationSeconds,
+    this.cardioDistanceKm,
+    this.cardioDistanceRecordedActivities,
     this.consumedCaloriesKcal,
     this.proteinG,
     this.carbohydratesG,
@@ -334,6 +338,12 @@ final class HomeDashboardWeeklyDay {
     if ((completedStrengthWorkouts != null && completedStrengthWorkouts! < 0) ||
         (cardioActivities != null && cardioActivities! < 0) ||
         (workoutDurationSeconds != null && workoutDurationSeconds! < 0) ||
+        (strengthDurationSeconds != null && strengthDurationSeconds! < 0) ||
+        (cardioDurationSeconds != null && cardioDurationSeconds! < 0) ||
+        (cardioDistanceKm != null &&
+            (!cardioDistanceKm!.isFinite || cardioDistanceKm! < 0)) ||
+        (cardioDistanceRecordedActivities != null &&
+            cardioDistanceRecordedActivities! < 0) ||
         (consumedCaloriesKcal != null &&
             (!consumedCaloriesKcal!.isFinite || consumedCaloriesKcal! < 0)) ||
         [
@@ -360,6 +370,10 @@ final class HomeDashboardWeeklyDay {
   final int? completedStrengthWorkouts;
   final int? cardioActivities;
   final int? workoutDurationSeconds;
+  final int? strengthDurationSeconds;
+  final int? cardioDurationSeconds;
+  final double? cardioDistanceKm;
+  final int? cardioDistanceRecordedActivities;
   final double? consumedCaloriesKcal;
   final double? proteinG;
   final double? carbohydratesG;
@@ -460,6 +474,15 @@ final class HomeDashboardWeeklySummary {
       _sumKnown(days.map((day) => day.cardioActivities));
   int? get workoutDurationSeconds =>
       _sumKnown(days.map((day) => day.workoutDurationSeconds));
+  int? get strengthDurationSeconds =>
+      _sumKnown(days.map((day) => day.strengthDurationSeconds));
+  int? get cardioDurationSeconds =>
+      _sumKnown(days.map((day) => day.cardioDurationSeconds));
+  double? get cardioDistanceKm =>
+      _sumKnownDouble(days.map((day) => day.cardioDistanceKm));
+  int get cardioDistanceRecordedActivities => days
+      .map((day) => day.cardioDistanceRecordedActivities ?? 0)
+      .fold<int>(0, (sum, count) => sum + count);
   int? get hydrationMl => _sumKnown(days.map((day) => day.hydrationMl));
   int? get steps => _sumKnown(days.map((day) => day.steps));
   int? get bestSteps => days.map((day) => day.steps).whereType<int>().isEmpty

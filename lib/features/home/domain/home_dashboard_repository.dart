@@ -461,6 +461,9 @@ final class HomeDashboardRepository {
                   (r) => r.consumedDate == day && distinctWater!.contains(r.id),
                 )
                 .fold<int>(0, (sum, r) => sum + r.amountMl);
+      final distanceRecords = cardioForDay
+          ?.where((activity) => activity.distanceKm != null)
+          .toList();
       final records = stepForDay;
       final weightRecords = weightForDay == null
           ? null
@@ -483,6 +486,23 @@ final class HomeDashboardRepository {
                       0,
                       (sum, r) => sum + r.durationSeconds,
                     ),
+          strengthDurationSeconds: sessionsForDay?.fold<int>(
+            0,
+            (sum, record) =>
+                sum +
+                record.completedAt!.difference(record.startedAt).inSeconds,
+          ),
+          cardioDurationSeconds: cardioForDay?.fold<int>(
+            0,
+            (sum, activity) => sum + activity.durationSeconds,
+          ),
+          cardioDistanceKm: distanceRecords == null || distanceRecords.isEmpty
+              ? null
+              : distanceRecords.fold<double>(
+                  0,
+                  (sum, activity) => sum + activity.distanceKm!,
+                ),
+          cardioDistanceRecordedActivities: distanceRecords?.length,
           consumedCaloriesKcal: nutrition?.entryCount == 0
               ? null
               : nutrition?.caloriesKcal,

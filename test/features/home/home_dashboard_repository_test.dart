@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/home/domain/home_dashboard.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
+import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
@@ -12,6 +13,8 @@ import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.da
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
+
+import '../cardio/support/fake_cardio_activity_repository.dart';
 
 const _ownerA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _ownerB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -140,6 +143,41 @@ void main() {
         summary.isPartial,
         isTrue,
       ); // Other repositories are intentionally absent.
+    },
+  );
+
+  test(
+    'weekly aggregation exposes cardio duration and recorded distance',
+    () async {
+      final now = DateTime.now();
+      final date = DateTime.utc(now.year, now.month, now.day);
+      final localActivityAt = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        12,
+      ).toUtc();
+      final activity = CardioActivity(
+        id: '123e4567-e89b-42d3-a456-426614174101',
+        ownerUserId: cardioTestOwner,
+        activityType: CardioActivityType.running,
+        activityAt: localActivityAt,
+        durationSeconds: 1800,
+        distanceKm: 4.25,
+        createdAt: localActivityAt,
+        updatedAt: localActivityAt,
+      );
+      final result = await HomeDashboardRepository(
+        currentUserId: () => cardioTestOwner,
+        cardio: FakeCardioActivityRepository(initial: [activity]),
+      ).loadWeekly(now);
+
+      final summary = (result as HomeDashboardWeeklyLoaded).summary;
+      final day = summary.days.singleWhere((value) => value.date == date);
+      expect(day.cardioActivities, 1);
+      expect(day.cardioDurationSeconds, 1800);
+      expect(day.cardioDistanceKm, 4.25);
+      expect(day.cardioDistanceRecordedActivities, 1);
     },
   );
 

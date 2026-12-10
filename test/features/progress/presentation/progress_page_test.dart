@@ -7,6 +7,8 @@ import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/domain/registration.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
+import 'package:fittrack/features/progress/domain/weekly_progress_analytics.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
@@ -451,7 +453,7 @@ void main() {
       expect(find.textContaining('1 missing'), findsWidgets);
       expect(find.textContaining('1.25 km'), findsWidgets);
       expect(find.textContaining('80 kcal'), findsWidgets);
-      expect(cardio.listQueries.single.limit, 5);
+      expect(cardio.listQueries.single.limit, 100);
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(
         find.byKey(
@@ -497,6 +499,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('cardio_progress_error')),
+        400,
+      );
       expect(find.textContaining('temporarily unavailable'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const Key('retry_cardio_progress')),
@@ -564,8 +570,45 @@ void main() {
     await tester.pumpAndSettle();
     first.complete(CardioSuccess(_summary(1)));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Recorded activities'), 400);
     expect(find.text('2'), findsWidgets);
     expect(cardio.analyticsQueries, hasLength(2));
+  });
+
+  testWidgets('Progress week navigation loads previous calendar week', (
+    tester,
+  ) async {
+    final repository = HomeDashboardRepository(currentUserId: () => owner);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProgressPage(
+            repository: _Analytics(const []),
+            exercises: exercises,
+            weeklyRepository: repository,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    final current = WeeklyProgressAnalytics.bounds(now);
+    String label(DateTime from, DateTime through) =>
+        '${from.month}/${from.day}/${from.year} – '
+        '${through.month}/${through.day}/${through.year}';
+    expect(find.text(label(current.from, current.through)), findsOneWidget);
+    await tester.tap(find.byTooltip('Previous week'));
+    await tester.pumpAndSettle();
+    final previous = WeeklyProgressAnalytics.bounds(
+      now.subtract(const Duration(days: 7)),
+    );
+    expect(find.text(label(previous.from, previous.through)), findsOneWidget);
+    await tester.tap(find.byTooltip('Next week'));
+    await tester.pumpAndSettle();
+    expect(find.text(label(current.from, current.through)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    repository.dispose();
   });
 }
 

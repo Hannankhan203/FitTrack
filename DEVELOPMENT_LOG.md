@@ -499,3 +499,10 @@
 - **Changes:** Added a read-only Progress summary for configured nutrition, hydration, step, and long-term weight goals using saved histories. Recorded dates define daily denominators; missing dates remain unknown, explicit zeroes remain eligible, and partial sources suppress rates and streaks. Weight progress uses the explicit goal date, first available measurement baseline, and target without inferring intent. Existing goal-management routes and five-tab navigation remain unchanged.
 - **Verification:** `flutter pub get` succeeded with no dependency changes; focused regressions passed **52 tests**; full suite passed **580 tests with 1 skipped**; `flutter analyze` reported no issues; formatter checked **255 files with 0 changes**; `git diff --check` passed. Exact commands and limitations are recorded in `docs/reports/phase-12-prompt-05.md`.
 - **Scope:** No live Supabase request, migration, physical-device test, or Git commit. Prompt 06 has not started.
+
+## Phase 12 Prompt 06 — Weekly and long-term progress
+
+- **Date:** 2026-12-10
+- **Changes:** Added weekly navigation/comparison in Progress by reusing the Home weekly aggregation, with Monday-first local dates, current-week future exclusion, cache invalidation, and source/coverage-aware comparisons. Added separate weekly strength/cardio durations and cardio distance to the shared summary, plus actual-date long-term cardio trend charts using bounded cursor reads. Existing long-term ranges and charts, unified history, and Prompt 05 Goal Completion remain integrated.
+- **Verification:** `flutter pub get` succeeded with no manifest/lockfile changes; focused and full test-suite results, analyzer, format, and diff checks are recorded in `docs/reports/phase-12-prompt-06.md`.
+- **Scope:** No live Supabase, migration, device test, or commit. Prompt 07 has not started.

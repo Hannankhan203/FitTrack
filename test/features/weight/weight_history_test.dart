@@ -548,6 +548,7 @@ void main() {
           400,
           scrollable: _scrollableFor(const Key('progress_analytics_list')),
         );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('progress_open_weight_history')));
         await tester.pumpAndSettle();
         expect(find.text('Weight History'), findsOneWidget);

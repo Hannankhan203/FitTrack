@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../home/domain/home_dashboard.dart';
+import '../../home/domain/home_dashboard_repository.dart';
+import '../../home/presentation/home_dashboard_repository_scope.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/domain/auth_session_controller.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
@@ -43,6 +46,7 @@ import '../../nutrition/presentation/daily_meals_page.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_activity_repository.dart';
 import '../../cardio/domain/cardio_analytics.dart';
+import '../domain/cardio_trend_series.dart';
 import '../../cardio/presentation/cardio_activity_details_page.dart';
 import '../../cardio/presentation/cardio_section_page.dart';
 import '../../cardio/presentation/cardio_repository_scope.dart';
@@ -63,8 +67,10 @@ import '../data/progress_activity_history_repository.dart';
 import '../domain/activity_history.dart';
 import '../domain/progress_analytics_range.dart';
 import '../domain/goal_completion_analytics.dart';
+import '../domain/weekly_progress_analytics.dart';
 import 'progress_activity_history_section.dart';
 import 'progress_goal_completion_section.dart';
+import 'weekly_progress_section.dart';
 
 /// Workout analytics in the existing Progress destination; no new tab added.
 class ProgressPage extends StatefulWidget {
@@ -79,6 +85,7 @@ class ProgressPage extends StatefulWidget {
     this.weightRepositories,
     this.mealRepository,
     this.nutritionGoalsRepository,
+    this.weeklyRepository,
     super.key,
   });
   final int refreshVersion;
@@ -91,6 +98,7 @@ class ProgressPage extends StatefulWidget {
   final WeightRepositories? weightRepositories;
   final MealRepository? mealRepository;
   final NutritionGoalsRepository? nutritionGoalsRepository;
+  final HomeDashboardRepository? weeklyRepository;
   @override
   State<ProgressPage> createState() => _ProgressPageState();
 }
@@ -110,6 +118,8 @@ class _ProgressPageState extends State<ProgressPage> {
   List<CardioActivity> _recentCardio = const [];
   bool _cardioLoading = true;
   String? _cardioError;
+  CardioTrendSeries? _cardioTrends;
+  bool _cardioHistoryPartial = false;
   DailyStepsAnalytics? _stepsSummary;
   List<DailyStepRecord> _stepsRecords = const [];
   StepGoal? _stepsGoal;
@@ -118,6 +128,16 @@ class _ProgressPageState extends State<ProgressPage> {
   bool _stepsGoalUnavailable = false;
   String? _stepsError;
   int _workoutRequest = 0, _cardioRequest = 0, _stepsRequest = 0;
+  HomeDashboardRepository? _weeklyRepository;
+  bool _ownsWeeklyRepository = false;
+  WeeklyProgressAnalytics? _weeklyAnalytics;
+  DateTime _weeklySelectedDate = DateTime.now();
+  bool _weeklyLoading = true;
+  String? _weeklyError;
+  String? _weeklyOwner;
+  int _weeklyRequest = 0;
+  final Map<DateTime, HomeDashboardWeeklySummary> _weeklyCache = {};
+  StreamSubscription<String?>? _weeklyOwnerSubscription;
   HydrationEntryRepository? _hydrationRepository;
   HydrationGoalRepository? _hydrationGoalRepository;
   HydrationPeriodAnalytics? _hydrationSummary;
@@ -167,9 +187,9 @@ class _ProgressPageState extends State<ProgressPage> {
   ProgressPhotoUrlCache? _activityPhotoUrls;
   int _activityRefreshVersion = 0;
 
-  void _handleSessionStatusChanged() {
+  void _handleSessionStatusChanged({bool reloadAuthenticated = false}) {
     final status = _sessionController?.status;
-    if (status == AuthSessionStatus.authenticated) {
+    if (status == AuthSessionStatus.authenticated && !reloadAuthenticated) {
       unawaited(_refreshAll());
       return;
     }
@@ -179,6 +199,7 @@ class _ProgressPageState extends State<ProgressPage> {
     _hydrationRequest++;
     _weightRequest++;
     _nutritionRequest++;
+    _weeklyRequest++;
     setState(() {
       _summary = null;
       _catalog = const {};
@@ -186,6 +207,8 @@ class _ProgressPageState extends State<ProgressPage> {
       _loading = false;
       _cardioSummary = null;
       _recentCardio = const [];
+      _cardioTrends = null;
+      _cardioHistoryPartial = false;
       _cardioError = null;
       _cardioLoading = false;
       _stepsSummary = null;
@@ -221,7 +244,15 @@ class _ProgressPageState extends State<ProgressPage> {
       _nutritionPartial = false;
       _nutritionGoalsUnavailable = true;
       _nutritionLoading = false;
+      _weeklyAnalytics = null;
+      _weeklyCache.clear();
+      _weeklyError = null;
+      _weeklyLoading = false;
+      _weeklyOwner = null;
     });
+    if (status == AuthSessionStatus.authenticated) {
+      unawaited(_refreshAll());
+    }
   }
 
   @override
@@ -263,6 +294,32 @@ class _ProgressPageState extends State<ProgressPage> {
         widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
     _nutritionGoalsRepository =
         widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
+    final weeklySource =
+        widget.weeklyRepository ??
+        HomeDashboardRepositoryScope.maybeOf(context);
+    if (widget.weeklyRepository != null) {
+      _weeklyRepository = weeklySource;
+    } else if (weeklySource != null) {
+      // Progress and Home may load their weekly summaries simultaneously.
+      // Give this page its own request generation while reusing the same
+      // owner-scoped feature repositories and aggregation implementation.
+      _weeklyRepository = HomeDashboardRepository(
+        currentUserId: weeklySource.currentUserId,
+        workouts: weeklySource.workouts,
+        cardio: weeklySource.cardio,
+        meals: weeklySource.meals,
+        nutritionGoals: weeklySource.nutritionGoals,
+        hydrationEntries: weeklySource.hydrationEntries,
+        hydrationGoals: weeklySource.hydrationGoals,
+        steps: weeklySource.steps,
+        weight: weeklySource.weight,
+        fitnessTargets: weeklySource.fitnessTargets,
+        authenticatedUserChanges: weeklySource.authenticatedUserChanges,
+      );
+      _ownsWeeklyRepository = true;
+    }
+    _weeklyOwnerSubscription = _weeklyRepository?.authenticatedUserChanges
+        ?.listen(_handleWeeklyOwnerChanged);
     _photoRepositories = ProgressPhotoRepositoryScope.maybeOf(context);
     final photos = _photoRepositories;
     if (photos != null) {
@@ -287,17 +344,21 @@ class _ProgressPageState extends State<ProgressPage> {
     _loadHydration();
     _loadWeight();
     _loadNutrition();
+    _loadWeeklyProgress();
   }
 
   @override
   void dispose() {
     _sessionController?.removeListener(_handleSessionStatusChanged);
+    unawaited(_weeklyOwnerSubscription?.cancel());
     _workoutRequest++;
     _cardioRequest++;
     _stepsRequest++;
     _hydrationRequest++;
     _weightRequest++;
     _nutritionRequest++;
+    _weeklyRequest++;
+    if (_ownsWeeklyRepository) _weeklyRepository?.dispose();
     _activityRefreshVersion++;
     super.dispose();
   }
@@ -400,23 +461,82 @@ class _ProgressPageState extends State<ProgressPage> {
       });
       return;
     }
-    final recentResult = await repository.list(
-      from: from,
-      through: through,
-      limit: 5,
-    );
-    if (!mounted || request != _cardioRequest) return;
-    if (recentResult case CardioFailure<List<CardioActivity>>(:final kind)) {
-      setState(() {
-        _cardioLoading = false;
-        _cardioError = _cardioFailure(kind);
-      });
-      return;
+    const pageSize = 100;
+    const maxPages = 5;
+    final activities = <CardioActivity>[];
+    final ids = <String>{};
+    CardioActivity? cursor;
+    var historyPartial = false;
+    for (var pageNumber = 0; pageNumber < maxPages; pageNumber++) {
+      CardioResult<List<CardioActivity>> pageResult;
+      try {
+        pageResult = await repository.list(
+          from: from,
+          through: through,
+          before: cursor,
+          limit: pageSize,
+        );
+      } on Object {
+        historyPartial = true;
+        break;
+      }
+      if (!mounted || request != _cardioRequest) return;
+      if (pageResult case CardioFailure<List<CardioActivity>>()) {
+        historyPartial = true;
+        break;
+      }
+      final page = (pageResult as CardioSuccess<List<CardioActivity>>).value;
+      var ordered = page.length <= pageSize;
+      for (var index = 1; index < page.length; index++) {
+        final previous = page[index - 1];
+        final current = page[index];
+        final order = previous.activityAt.compareTo(current.activityAt);
+        if (order < 0 ||
+            (order == 0 && previous.id.compareTo(current.id) <= 0)) {
+          ordered = false;
+          break;
+        }
+      }
+      if (cursor != null && page.isNotEmpty) {
+        final order = cursor.activityAt.compareTo(page.first.activityAt);
+        if (order < 0 ||
+            (order == 0 && cursor.id.compareTo(page.first.id) <= 0)) {
+          ordered = false;
+        }
+      }
+      if (!ordered ||
+          page.any(
+            (item) =>
+                (from != null && item.activityAt.isBefore(from.toUtc())) ||
+                (through != null && !item.activityAt.isBefore(through.toUtc())),
+          )) {
+        historyPartial = true;
+        break;
+      }
+      for (final item in page) {
+        if (ids.add(item.id)) activities.add(item);
+      }
+      if (page.length < pageSize) break;
+      final next = page.last;
+      if (cursor != null) {
+        final order = cursor.activityAt.compareTo(next.activityAt);
+        if (order < 0 || (order == 0 && cursor.id.compareTo(next.id) <= 0)) {
+          historyPartial = true;
+          break;
+        }
+      }
+      cursor = next;
+      if (pageNumber == maxPages - 1) historyPartial = true;
     }
+    final trends = CardioTrendSeries.calculate(
+      activities,
+      isPartial: historyPartial,
+    );
     setState(() {
       _cardioSummary = (summaryResult as CardioSuccess<CardioAnalytics>).value;
-      _recentCardio =
-          (recentResult as CardioSuccess<List<CardioActivity>>).value;
+      _recentCardio = activities.take(5).toList(growable: false);
+      _cardioTrends = trends;
+      _cardioHistoryPartial = historyPartial;
       _cardioLoading = false;
       _cardioError = null;
     });
@@ -424,6 +544,7 @@ class _ProgressPageState extends State<ProgressPage> {
 
   Future<void> _refreshAll() async {
     if (mounted) setState(() => _activityRefreshVersion++);
+    _weeklyCache.clear();
     await Future.wait<void>([
       _load(),
       _loadCardio(),
@@ -431,7 +552,136 @@ class _ProgressPageState extends State<ProgressPage> {
       _loadHydration(),
       _loadWeight(),
       _loadNutrition(),
+      _loadWeeklyProgress(),
     ]);
+  }
+
+  Future<void> _loadWeeklyProgress() async {
+    final repository = _weeklyRepository;
+    final request = ++_weeklyRequest;
+    if (repository == null) {
+      if (!mounted) return;
+      setState(() {
+        _weeklyAnalytics = null;
+        _weeklyLoading = false;
+        _weeklyError = 'Weekly history is unavailable.';
+      });
+      return;
+    }
+    final owner = repository.currentUserId();
+    setState(() {
+      _weeklyAnalytics = null;
+      _weeklyOwner = owner;
+      _weeklyLoading = true;
+      _weeklyError = null;
+    });
+    if (owner == null) {
+      if (!mounted || request != _weeklyRequest) return;
+      setState(() {
+        _weeklyAnalytics = null;
+        _weeklyLoading = false;
+        _weeklyError = 'Sign in to view weekly progress.';
+      });
+      return;
+    }
+    final selected = _weeklySelectedDate;
+    final selectedBounds = WeeklyProgressAnalytics.bounds(selected);
+    final currentKey = selectedBounds.from;
+    final cachedCurrent = _weeklyCache[currentKey];
+    HomeDashboardWeeklyLoadResult currentResult;
+    if (cachedCurrent != null) {
+      currentResult = HomeDashboardWeeklyLoaded(cachedCurrent);
+    } else {
+      try {
+        currentResult = await repository.loadWeekly(selected);
+      } on Object {
+        currentResult = const HomeDashboardWeeklyFailure(
+          HomeDashboardLoadFailureReason.invalidDate,
+        );
+      }
+    }
+    if (!mounted || request != _weeklyRequest) return;
+    if (repository.currentUserId() != owner) {
+      _clearWeeklyForOwnerChange();
+      return;
+    }
+    if (currentResult case HomeDashboardWeeklyLoaded(:final summary)) {
+      final bounds = WeeklyProgressAnalytics.bounds(selected);
+      _weeklyCache[bounds.from] = summary;
+      HomeDashboardWeeklySummary? previous;
+      final previousSelected = bounds.from.subtract(const Duration(days: 7));
+      previous = _weeklyCache[previousSelected];
+      if (previous == null) {
+        try {
+          final result = await repository.loadWeekly(previousSelected);
+          if (result case HomeDashboardWeeklyLoaded(:final summary)) {
+            previous = summary;
+            _weeklyCache[previousSelected] = summary;
+          }
+        } on Object {
+          previous = null;
+        }
+      }
+      if (!mounted || request != _weeklyRequest) return;
+      if (repository.currentUserId() != owner) {
+        _clearWeeklyForOwnerChange();
+        return;
+      }
+      setState(() {
+        _weeklyAnalytics = WeeklyProgressAnalytics(
+          current: summary,
+          previous: previous,
+          comparisonDayCount: summary.days.length,
+        );
+        _weeklyLoading = false;
+        _weeklyError = null;
+      });
+      return;
+    }
+    setState(() {
+      _weeklyAnalytics = null;
+      _weeklyCache.clear();
+      _weeklyLoading = false;
+      _weeklyError = 'Weekly history is unavailable. Retry to load it again.';
+    });
+  }
+
+  void _clearWeeklyForOwnerChange() {
+    if (!mounted) return;
+    setState(() {
+      _weeklyAnalytics = null;
+      _weeklyOwner = _weeklyRepository?.currentUserId();
+      _weeklyLoading = false;
+      _weeklyError = 'Your account changed while weekly history was loading.';
+    });
+  }
+
+  void _handleWeeklyOwnerChanged(String? owner) {
+    if (owner == _weeklyOwner || !mounted) return;
+    _handleSessionStatusChanged(reloadAuthenticated: true);
+    if (owner != null &&
+        _sessionController?.status != AuthSessionStatus.authenticated) {
+      unawaited(_refreshAll());
+    }
+  }
+
+  void _retryWeeklyProgress() {
+    final bounds = WeeklyProgressAnalytics.bounds(_weeklySelectedDate);
+    _weeklyCache.remove(bounds.from);
+    _weeklyCache.remove(bounds.from.subtract(const Duration(days: 7)));
+    unawaited(_loadWeeklyProgress());
+  }
+
+  void _shiftWeekly(int days) {
+    final proposed = _weeklySelectedDate.add(Duration(days: days));
+    final local = DateTime(proposed.year, proposed.month, proposed.day);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final currentWeek = today.subtract(Duration(days: today.weekday - 1));
+    final selectedWeek = local.subtract(Duration(days: local.weekday - 1));
+    if (selectedWeek.isAfter(currentWeek)) return;
+    setState(() => _weeklySelectedDate = local);
+    unawaited(_loadWeeklyProgress());
   }
 
   Future<void> _loadNutrition() async {
@@ -1427,6 +1677,11 @@ class _ProgressPageState extends State<ProgressPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final summary = _summary;
+    final today = DateTime.now();
+    final todayStart = DateTime(today.year, today.month, today.day);
+    final currentWeekStart = todayStart.subtract(
+      Duration(days: todayStart.weekday - 1),
+    );
     final goalCompletion = ProgressGoalCompletionSection(
       key: const Key('progress_goal_completion_section'),
       range: _range,
@@ -1543,6 +1798,27 @@ class _ProgressPageState extends State<ProgressPage> {
             'Workout progress',
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          WeeklyProgressSection(
+            key: const Key('progress_weekly_overview'),
+            analytics: _weeklyAnalytics,
+            selectedDate: _weeklySelectedDate,
+            currentWeekStart: currentWeekStart,
+            loading: _weeklyLoading,
+            error: _weeklyError,
+            onPrevious: () => _shiftWeekly(-7),
+            onNext: () => _shiftWeekly(7),
+            onRetry: _retryWeeklyProgress,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text('Long-term progress', style: theme.textTheme.headlineSmall),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Choose a calendar range for workout, cardio, nutrition, hydration, steps, weight, and goal history. Charts show recorded dates only.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -1708,6 +1984,8 @@ class _ProgressPageState extends State<ProgressPage> {
             error: _cardioError,
             summary: _cardioSummary,
             recent: _recentCardio,
+            trends: _cardioTrends,
+            historyPartial: _cardioHistoryPartial,
             onRetry: _loadCardio,
             onOpenActivity: _openCardioDetails,
             onOpenHistory: _openCardioHistory,
@@ -2057,6 +2335,8 @@ class _CardioProgressSection extends StatelessWidget {
     required this.error,
     required this.summary,
     required this.recent,
+    required this.trends,
+    required this.historyPartial,
     required this.onRetry,
     required this.onOpenActivity,
     required this.onOpenHistory,
@@ -2066,6 +2346,8 @@ class _CardioProgressSection extends StatelessWidget {
   final String? error;
   final CardioAnalytics? summary;
   final List<CardioActivity> recent;
+  final CardioTrendSeries? trends;
+  final bool historyPartial;
   final VoidCallback onRetry;
   final ValueChanged<CardioActivity> onOpenActivity;
   final VoidCallback onOpenHistory;
@@ -2135,6 +2417,57 @@ class _CardioProgressSection extends StatelessWidget {
           )
         else ...[
           _cardioMetrics(summary!),
+          if (historyPartial)
+            const Padding(
+              padding: EdgeInsets.only(top: AppSpacing.sm),
+              child: Text(
+                'Cardio trends use the available history pages and are partial.',
+                key: Key('progress_cardio_trend_partial'),
+              ),
+            ),
+          if (trends != null && trends!.activities.length >= 2) ...[
+            const SizedBox(height: AppSpacing.md),
+            _ChartCard(
+              title: 'Cardio activity trend',
+              subtitle: 'Recorded sessions by local date · gaps are omitted',
+              child: _TrendChart(
+                points: trends!.activities,
+                color: theme.colorScheme.primary,
+                unit: 'sessions',
+                integer: true,
+              ),
+            ),
+            _ChartCard(
+              title: 'Cardio duration trend',
+              subtitle: 'Recorded duration by local date',
+              child: _TrendChart(
+                points: [
+                  for (final point in trends!.durationSeconds)
+                    WorkoutMetricPoint(point.date, point.value / 60),
+                ],
+                color: theme.colorScheme.tertiary,
+                unit: 'minutes',
+              ),
+            ),
+            if (trends!.distanceKm.length >= 2)
+              _ChartCard(
+                title: 'Cardio distance trend',
+                subtitle:
+                    'Recorded distance only · ${trends!.activitiesWithDistance} activities had distance',
+                child: _TrendChart(
+                  points: trends!.distanceKm,
+                  color: theme.colorScheme.secondary,
+                  unit: 'km',
+                ),
+              ),
+          ] else if (trends != null)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: Text(
+                'Cardio trend charts need at least two recorded dates.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
           const SizedBox(height: AppSpacing.md),
           Card(
             key: const Key('cardio_type_breakdown'),

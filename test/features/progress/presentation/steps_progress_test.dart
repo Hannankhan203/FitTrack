@@ -91,9 +91,12 @@ void main() {
     );
     expect(repository.requestedRanges.last.$2, _today());
 
-    await tester.ensureVisible(
+    await tester.scrollUntilVisible(
       find.byKey(const Key('progress_open_step_history')),
+      400,
+      scrollable: _progressScrollable(),
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('progress_open_step_history')));
     await tester.pumpAndSettle();
     expect(find.byType(DailyStepsHistoryPage), findsOneWidget);
@@ -173,3 +176,10 @@ void main() {
     expect(find.text('Daily goal data is unavailable.'), findsOneWidget);
   });
 }
+
+Finder _progressScrollable() => find
+    .descendant(
+      of: find.byKey(const Key('progress_analytics_list')),
+      matching: find.byType(Scrollable),
+    )
+    .first;

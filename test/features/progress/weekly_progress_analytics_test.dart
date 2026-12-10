@@ -1,0 +1,204 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/home/domain/home_dashboard.dart';
+import 'package:fittrack/features/progress/domain/weekly_progress_analytics.dart';
+import 'package:fittrack/features/progress/presentation/weekly_progress_section.dart';
+
+void main() {
+  test('week bounds start Monday and cross month and year boundaries', () {
+    final bounds = WeeklyProgressAnalytics.bounds(
+      DateTime(2025, 1, 1),
+      now: DateTime(2025, 1, 2),
+    );
+    expect(bounds.from, DateTime.utc(2024, 12, 30));
+    expect(bounds.through, DateTime.utc(2025, 1, 2));
+  });
+
+  test('rejects a selected date after local today', () {
+    expect(
+      () => WeeklyProgressAnalytics.bounds(
+        DateTime(2025, 1, 3),
+        now: DateTime(2025, 1, 2),
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('compares same weekdays and withholds percent for a zero baseline', () {
+    final now = DateTime(2025, 1, 8);
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final monday = today.subtract(Duration(days: today.weekday - 1));
+    final current = _summary(
+      monday,
+      List.generate(
+        today.weekday,
+        (i) => _day(
+          monday.add(Duration(days: i)),
+          steps: i == 0 ? 0 : (i == 2 ? 300 : null),
+          strength: i == 0 ? 1 : 0,
+        ),
+      ),
+      through: today,
+    );
+    final previous = _summary(
+      monday.subtract(const Duration(days: 7)),
+      List.generate(7, (i) {
+        final day = monday
+            .subtract(const Duration(days: 7))
+            .add(Duration(days: i));
+        return _day(day, steps: i == 0 ? 0 : (i == 2 ? 0 : null), strength: 0);
+      }),
+      through: monday.subtract(const Duration(days: 1)),
+    );
+    final analytics = WeeklyProgressAnalytics(
+      current: current,
+      previous: previous,
+      comparisonDayCount: current.days.length,
+    );
+
+    final strength = analytics.metric(
+      WeeklyProgressMetricKind.strengthWorkouts,
+    );
+    expect(strength.currentTotal, 1);
+    expect(strength.previousTotal, 0);
+    expect(strength.delta, 1);
+    expect(strength.percentChange, isNull);
+    final steps = analytics.metric(WeeklyProgressMetricKind.steps);
+    expect(steps.currentTotal, 300);
+    expect(steps.currentRecordedDays, 2);
+    expect(steps.previousTotal, 0);
+    expect(steps.percentChange, isNull);
+  });
+
+  test('unavailable and partial sources do not report comparisons', () {
+    final start = DateTime.utc(2025, 1, 6);
+    final current = _summary(
+      start,
+      List.generate(7, (i) => _day(start.add(Duration(days: i)), steps: i)),
+      through: start.add(const Duration(days: 6)),
+      stepsPartial: true,
+    );
+    final previous = _summary(
+      start.subtract(const Duration(days: 7)),
+      List.generate(
+        7,
+        (i) => _day(
+          start.subtract(const Duration(days: 7)).add(Duration(days: i)),
+          steps: 1,
+        ),
+      ),
+      through: start.subtract(const Duration(days: 1)),
+    );
+    final metric = WeeklyProgressAnalytics(
+      current: current,
+      previous: previous,
+      comparisonDayCount: 7,
+    ).metric(WeeklyProgressMetricKind.steps);
+    expect(metric.currentTotal, 21);
+    expect(metric.partial, isTrue);
+    expect(metric.delta, isNull);
+    expect(metric.percentChange, isNull);
+  });
+
+  test('does not compare totals when recorded-day coverage differs', () {
+    final start = DateTime.utc(2025, 1, 6);
+    final current = _summary(
+      start,
+      List.generate(
+        7,
+        (i) => _day(start.add(Duration(days: i)), steps: i == 1 ? null : 10),
+      ),
+      through: start.add(const Duration(days: 6)),
+    );
+    final previousStart = start.subtract(const Duration(days: 7));
+    final previous = _summary(
+      previousStart,
+      List.generate(
+        7,
+        (i) => _day(previousStart.add(Duration(days: i)), steps: 10),
+      ),
+      through: previousStart.add(const Duration(days: 6)),
+    );
+    final metric = WeeklyProgressAnalytics(
+      current: current,
+      previous: previous,
+      comparisonDayCount: 7,
+    ).metric(WeeklyProgressMetricKind.steps);
+    expect(metric.currentTotal, 60);
+    expect(metric.delta, isNull);
+    expect(metric.percentChange, isNull);
+  });
+
+  testWidgets('weekly controls are accessible and render in both themes', (
+    tester,
+  ) async {
+    final start = DateTime.utc(2025, 1, 6);
+    final summary = _summary(
+      start,
+      List.generate(
+        7,
+        (i) => _day(start.add(Duration(days: i)), steps: i * 100),
+      ),
+      through: start.add(const Duration(days: 6)),
+    );
+    var previousCount = 0;
+    var nextCount = 0;
+    await tester.binding.setSurfaceSize(const Size(360, 760));
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            colorSchemeSeed: Colors.teal,
+            brightness: brightness,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: WeeklyProgressSection(
+                analytics: WeeklyProgressAnalytics(
+                  current: summary,
+                  previous: null,
+                  comparisonDayCount: 7,
+                ),
+                selectedDate: DateTime(2025, 1, 8),
+                currentWeekStart: DateTime(2025, 1, 6),
+                loading: false,
+                error: null,
+                onPrevious: () => previousCount++,
+                onNext: () => nextCount++,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Weekly progress'), findsOneWidget);
+      expect(find.byTooltip('Previous week'), findsOneWidget);
+      expect(find.byTooltip('Next week'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Previous week'));
+      await tester.pump();
+    }
+    expect(previousCount, 2);
+    expect(nextCount, 0);
+    await tester.binding.setSurfaceSize(null);
+  });
+}
+
+HomeDashboardWeeklySummary _summary(
+  DateTime from,
+  List<HomeDashboardWeeklyDay> days, {
+  required DateTime through,
+  bool stepsPartial = false,
+}) => HomeDashboardWeeklySummary(
+  from: from,
+  through: through,
+  days: days,
+  stepsPartial: stepsPartial,
+);
+
+HomeDashboardWeeklyDay _day(DateTime date, {int? steps, int? strength}) =>
+    HomeDashboardWeeklyDay(
+      date: date,
+      steps: steps,
+      completedStrengthWorkouts: strength,
+    );

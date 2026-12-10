@@ -257,3 +257,12 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Weight target tracking is separate and long-term. Baseline is the first saved measurement on/after `WeightGoal.goalCreatedOn`; latest, amount/difference, target crossing and gain/loss direction are derived only from persisted weights and the explicitly configured target. If bounded partial history cannot establish the baseline, progress direction/fraction is withheld. Later-page read failures preserve already-loaded weight records and mark history partial.
 - No persisted explicit workout goal exists, so no workout completion goal is shown. Existing goal edit routes, Home behavior, five-tab navigation, BMI, and existing feature sections remain in use. No migration or live Supabase operation occurred.
 - No live Supabase operation, migration execution, credential access, or physical-device verification occurred. Prompt 03 has not started.
+
+## Phase 12 Prompt 06 — Weekly and long-term progress
+
+- **Status:** Implemented and verified at source and automated-test level; exact final results are in `docs/reports/phase-12-prompt-06.md`.
+- Progress now has a Monday-first week navigator through the selected week, clamped to today for the current week. It reuses the existing Home weekly owner-scoped aggregation and compares with matching weekdays from the preceding week. Incomplete sources, mismatched recorded-day coverage, and zero prior totals do not produce misleading percentages.
+- Weekly summaries include completed strength workouts, cardio sessions/duration/recorded distance, strength duration, saved nutrition totals and per-recorded-day averages, hydration, steps, and weight records/first-to-latest measurements. Unrecorded data is not converted to zero.
+- Existing 7/30/90/all-history Progress analytics remain the long-term horizon selector. Added bounded chronological cardio session, duration, and recorded-distance charts. Existing performance, nutrition, hydration, steps, weight/BMI, activity history, and Prompt 05 Goal Completion remain integrated.
+- Week results are page-locally cached by calendar Monday and invalidated on refresh/account change; stale requests are discarded. Cardio trend reads validate ordering/cursors, deduplicate IDs, cap at 500 rows, and retain known points with a partial state after later-page failure.
+- No new navigation destination, database migration, persistence layer, dependency, live Supabase operation, device test, or Git commit was introduced. Prompt 07 has not started.

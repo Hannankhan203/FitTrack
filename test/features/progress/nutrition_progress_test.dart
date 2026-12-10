@@ -28,6 +28,11 @@ void main() {
     await tester.pumpWidget(_app(meals, goals));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('progress_nutrition_section')),
+      400,
+      scrollable: _progressScrollable(),
+    );
     expect(find.byKey(const Key('progress_nutrition_section')), findsOneWidget);
     expect(find.text('Recorded calories'), findsOneWidget);
     expect(find.text('1000 kcal'), findsOneWidget);
@@ -115,6 +120,13 @@ void main() {
     },
   );
 }
+
+Finder _progressScrollable() => find
+    .descendant(
+      of: find.byKey(const Key('progress_analytics_list')),
+      matching: find.byType(Scrollable),
+    )
+    .first;
 
 Widget _app(_Meals meals, _Goals goals) => MaterialApp(
   theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
