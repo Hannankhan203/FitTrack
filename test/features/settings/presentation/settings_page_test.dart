@@ -255,9 +255,15 @@ void main() {
   );
 
   testWidgets(
-    'account switch while Settings is open reloads instead of editing stale data',
+    'account switch resets Settings and preserves installation preferences',
     (tester) async {
-      final harness = await _openSettings(tester);
+      final harness = await _openSettings(
+        tester,
+        appearancePreference: AppearancePreference.dark,
+        notifications: FakeNotificationPreferencesRepository(
+          enabled: {NotificationPreference.hydration},
+        ),
+      );
       addTearDown(harness.dispose);
       const switchedOwner = '123e4567-e89b-42d3-a456-426614174099';
       harness.profiles
@@ -282,10 +288,18 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('settings_edit_profile')));
       await tester.pumpAndSettle();
-
+      harness.auth.emitSession(
+        AuthSessionStatus.authenticated,
+        userId: switchedOwner,
+      );
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('profile_save_name')), findsNothing);
-      expect(find.text('Jordan Lee'), findsWidgets);
-      expect(find.text('Alex Morgan'), findsNothing);
+      expect(find.byKey(const Key('settings_edit_profile')), findsNothing);
+      expect(harness.appearance.stored, AppearancePreference.dark);
+      expect(
+        harness.notifications.enabled,
+        contains(NotificationPreference.hydration),
+      );
     },
   );
 

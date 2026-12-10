@@ -1,5 +1,9 @@
 # Implementation status
 
+## Phase 14 — Security & Privacy
+
+- **Prompt 02 status:** Complete. Auth sessions carry identity and generation; actual identity changes remount account-owned navigation state. Same-user refreshes do not reset it. Sign-out remains pending until the repository succeeds or the auth stream reports a truthful state. Account preferences remain installation-local. See `docs/reports/phase-14-prompt-02.md` for verification and limitations.
+
 ## Foundation
 
 - **Status:** Implemented

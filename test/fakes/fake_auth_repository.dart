@@ -7,6 +7,7 @@ import 'package:fittrack/features/auth/domain/registration.dart';
 class FakeAuthRepository implements AuthRepository {
   FakeAuthRepository({
     this.initialStatus = AuthSessionStatus.unauthenticated,
+    this.initialUserId,
     this.loginResult = const AuthOperationSuccess(),
     this.logoutResult = const AuthOperationSuccess(),
     this.accountProfile = const AuthAccountProfile(
@@ -18,18 +19,26 @@ class FakeAuthRepository implements AuthRepository {
     this.profileUpdateResult = const AuthOperationSuccess(),
   });
   final AuthSessionStatus initialStatus;
+  final String? initialUserId;
+  String? currentUserId;
   AuthOperationResult loginResult, logoutResult;
   AuthAccountProfile accountProfile;
   final AuthOperationResult recoveryResult, passwordResult, profileUpdateResult;
-  final changes = StreamController<AuthSessionStatus>.broadcast();
+  final changes = StreamController<AuthSession>.broadcast();
   int loginCalls = 0, logoutCalls = 0, registrationCalls = 0;
   int recoveryCalls = 0, passwordUpdateCalls = 0, profileUpdateCalls = 0;
   String? recoveryEmail, recoveryRedirect, updatedPassword, updatedName;
   RegistrationRequest? lastRegistration;
   @override
-  Stream<AuthSessionStatus> get authStateChanges => changes.stream;
+  Stream<AuthSession> get authStateChanges => changes.stream;
   @override
-  Future<AuthSessionStatus> restoreSession() async => initialStatus;
+  Future<AuthSession> restoreSession() async =>
+      AuthSession(initialStatus, userId: currentUserId ?? initialUserId);
+  void emitSession(AuthSessionStatus status, {String? userId}) {
+    currentUserId = userId;
+    changes.add(AuthSession(status, userId: userId));
+  }
+
   @override
   Future<AuthOperationResult> signInWithPassword(
     String email,
@@ -37,7 +46,7 @@ class FakeAuthRepository implements AuthRepository {
   ) async {
     loginCalls++;
     if (loginResult is AuthOperationSuccess) {
-      changes.add(AuthSessionStatus.authenticated);
+      emitSession(AuthSessionStatus.authenticated, userId: currentUserId);
     }
     return loginResult;
   }
@@ -46,7 +55,7 @@ class FakeAuthRepository implements AuthRepository {
   Future<AuthOperationResult> signOut() async {
     logoutCalls++;
     if (logoutResult is AuthOperationSuccess) {
-      changes.add(AuthSessionStatus.unauthenticated);
+      emitSession(AuthSessionStatus.unauthenticated);
     }
     return logoutResult;
   }

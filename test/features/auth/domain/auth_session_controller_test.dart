@@ -10,14 +10,18 @@ void main() {
   test('restores an existing session and subscribes only once', () async {
     var listens = 0;
     var cancellations = 0;
-    final events = StreamController<AuthSessionStatus>.broadcast(
+    final events = StreamController<AuthSession>.broadcast(
       onListen: () => listens++,
       onCancel: () => cancellations++,
     );
-    final repo = _Repo(events.stream, AuthSessionStatus.authenticated);
+    final repo = _Repo(
+      events.stream,
+      const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+    );
     final controller = AuthSessionController(repo);
     await Future.wait([controller.start(), controller.start()]);
     expect(controller.status, AuthSessionStatus.authenticated);
+    expect(controller.userId, 'user-a');
     expect(listens, 1);
     await controller.start();
     expect(listens, 1);
@@ -28,29 +32,152 @@ void main() {
   });
 
   test('stream changes override restoration that completes later', () async {
-    final restore = Completer<AuthSessionStatus>();
-    final events = StreamController<AuthSessionStatus>.broadcast();
+    final restore = Completer<AuthSession>();
+    final events = StreamController<AuthSession>.broadcast();
     final controller = AuthSessionController(
       _Repo(
         events.stream,
-        AuthSessionStatus.unauthenticated,
+        const AuthSession(AuthSessionStatus.unauthenticated),
         restoration: restore.future,
       ),
     );
     final starting = controller.start();
-    events.add(AuthSessionStatus.authenticated);
+    events.add(
+      const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+    );
     await Future<void>.delayed(Duration.zero);
-    restore.complete(AuthSessionStatus.unauthenticated);
+    restore.complete(const AuthSession(AuthSessionStatus.unauthenticated));
     await starting;
     expect(controller.status, AuthSessionStatus.authenticated);
     controller.dispose();
     await events.close();
   });
 
-  test('login and logout operations update centralized state', () async {
-    final events = StreamController<AuthSessionStatus>.broadcast();
+  test('late restoration cannot undo a newer sign-out event', () async {
+    final restore = Completer<AuthSession>();
+    final events = StreamController<AuthSession>.broadcast();
     final controller = AuthSessionController(
-      _Repo(events.stream, AuthSessionStatus.unauthenticated),
+      _Repo(
+        events.stream,
+        const AuthSession(
+          AuthSessionStatus.authenticated,
+          userId: 'stale-user',
+        ),
+        restoration: restore.future,
+      ),
+    );
+    final starting = controller.start();
+    events.add(const AuthSession(AuthSessionStatus.unauthenticated));
+    await Future<void>.delayed(Duration.zero);
+    restore.complete(
+      const AuthSession(AuthSessionStatus.authenticated, userId: 'stale-user'),
+    );
+    await starting;
+    expect(controller.status, AuthSessionStatus.unauthenticated);
+    expect(controller.userId, isNull);
+    controller.dispose();
+    await events.close();
+  });
+
+  test('auth stream errors enter a safe unavailable state', () async {
+    final events = StreamController<AuthSession>.broadcast();
+    final controller = AuthSessionController(
+      _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+      ),
+    );
+    await controller.start();
+    events.addError(StateError('sensitive SDK error'));
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.status, AuthSessionStatus.unavailable);
+    expect(controller.userId, isNull);
+    controller.dispose();
+    await events.close();
+  });
+
+  test(
+    'account replacement increments identity generation without status change',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final controller = AuthSessionController(
+        _Repo(
+          events.stream,
+          const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+        ),
+      );
+      await controller.start();
+      final initialGeneration = controller.generation;
+      events.add(
+        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-b'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.status, AuthSessionStatus.authenticated);
+      expect(controller.userId, 'user-b');
+      expect(controller.generation, initialGeneration + 1);
+      controller.dispose();
+      await events.close();
+    },
+  );
+
+  test(
+    'same-user token refresh does not change identity generation or notify',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final controller = AuthSessionController(
+        _Repo(
+          events.stream,
+          const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+        ),
+      );
+      await controller.start();
+      var notifications = 0;
+      final initialGeneration = controller.generation;
+      controller.addListener(() => notifications++);
+      events.add(
+        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.generation, initialGeneration);
+      expect(notifications, 0);
+      controller.dispose();
+      await events.close();
+    },
+  );
+
+  test(
+    'sign-out pending is observable and failed sign-out retains session',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final pending = Completer<AuthOperationResult>();
+      final repo = _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+      )..signOutResult = pending.future;
+      final controller = AuthSessionController(repo);
+      await controller.start();
+      final operation = controller.signOut();
+      expect(controller.signOutInProgress, isTrue);
+      expect(controller.status, AuthSessionStatus.authenticated);
+      pending.complete(
+        const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected)),
+      );
+      await operation;
+      expect(controller.signOutInProgress, isFalse);
+      expect(controller.status, AuthSessionStatus.authenticated);
+      expect(controller.userId, 'user-a');
+      controller.dispose();
+      await events.close();
+    },
+  );
+
+  test('login and logout operations update centralized state', () async {
+    final events = StreamController<AuthSession>.broadcast();
+    final controller = AuthSessionController(
+      _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.unauthenticated),
+      ),
     );
     await controller.start();
     expect(
@@ -67,9 +194,12 @@ void main() {
   test(
     'recovery event gates password update and stale links are rejected',
     () async {
-      final events = StreamController<AuthSessionStatus>.broadcast();
+      final events = StreamController<AuthSession>.broadcast();
       final controller = AuthSessionController(
-        _Repo(events.stream, AuthSessionStatus.unauthenticated),
+        _Repo(
+          events.stream,
+          const AuthSession(AuthSessionStatus.unauthenticated),
+        ),
       );
       await controller.start();
       final invalid = await controller.updatePassword('Strongpass1');
@@ -77,12 +207,12 @@ void main() {
         (invalid as AuthOperationFailed).failure.kind,
         AuthFailureKind.recoverySessionUnavailable,
       );
-      events.add(AuthSessionStatus.recoveryUnavailable);
+      events.add(const AuthSession(AuthSessionStatus.recoveryUnavailable));
       await Future<void>.delayed(Duration.zero);
       expect(controller.status, AuthSessionStatus.recoveryUnavailable);
       controller.returnToLogin();
       expect(controller.status, AuthSessionStatus.unauthenticated);
-      events.add(AuthSessionStatus.passwordRecovery);
+      events.add(const AuthSession(AuthSessionStatus.passwordRecovery));
       await Future<void>.delayed(Duration.zero);
       expect(controller.status, AuthSessionStatus.passwordRecovery);
       expect(
@@ -98,21 +228,22 @@ void main() {
 
 class _Repo implements AuthRepository {
   _Repo(this.events, this.initial, {this.restoration});
-  final Stream<AuthSessionStatus> events;
-  final AuthSessionStatus initial;
-  final Future<AuthSessionStatus>? restoration;
+  final Stream<AuthSession> events;
+  final AuthSession initial;
+  final Future<AuthSession>? restoration;
+  Future<AuthOperationResult>? signOutResult;
   @override
-  Stream<AuthSessionStatus> get authStateChanges => events;
+  Stream<AuthSession> get authStateChanges => events;
   @override
-  Future<AuthSessionStatus> restoreSession() =>
-      restoration ?? Future.value(initial);
+  Future<AuthSession> restoreSession() => restoration ?? Future.value(initial);
   @override
   Future<AuthOperationResult> signInWithPassword(
     String email,
     String password,
   ) async => const AuthOperationSuccess();
   @override
-  Future<AuthOperationResult> signOut() async => const AuthOperationSuccess();
+  Future<AuthOperationResult> signOut() =>
+      signOutResult ?? Future.value(const AuthOperationSuccess());
   @override
   Future<RegistrationResult> register(RegistrationRequest request) async =>
       const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired);

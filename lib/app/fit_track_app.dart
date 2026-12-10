@@ -155,15 +155,19 @@ class _FitTrackAppState extends State<FitTrackApp> {
                             controller: _notificationPreferencesController,
                             child: AnimatedBuilder(
                               animation: _appearanceController,
-                              builder: (context, _) => MaterialApp(
-                                title: AppConfig.appName,
-                                debugShowCheckedModeBanner: false,
-                                theme: AppTheme.light,
-                                darkTheme: AppTheme.dark,
-                                themeMode: _appearanceController.themeMode,
-                                home: _appearanceController.initialized
-                                    ? const _AuthGate()
-                                    : const _AppearanceLoadingPage(),
+                              builder: (context, _) => AnimatedBuilder(
+                                animation: _controller,
+                                builder: (context, _) => MaterialApp(
+                                  key: ValueKey(_controller.generation),
+                                  title: AppConfig.appName,
+                                  debugShowCheckedModeBanner: false,
+                                  theme: AppTheme.light,
+                                  darkTheme: AppTheme.dark,
+                                  themeMode: _appearanceController.themeMode,
+                                  home: _appearanceController.initialized
+                                      ? const _AuthGate()
+                                      : const _AppearanceLoadingPage(),
+                                ),
                               ),
                             ),
                           ),
@@ -202,19 +206,40 @@ class _AuthGate extends StatelessWidget {
     final controller = AuthRepositoryScope.controllerOf(context);
     return AnimatedBuilder(
       animation: controller,
-      builder: (context, _) => switch (controller.status) {
-        AuthSessionStatus.initializing => const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        ),
-        AuthSessionStatus.authenticated => ProfileCompletionGate(
-          repositories: ProfileRepositoryScope.maybeOf(context),
-          sessionController: controller,
-        ),
-        AuthSessionStatus.passwordRecovery => const PasswordUpdatePage(),
-        AuthSessionStatus.recoveryUnavailable =>
-          const PasswordRecoveryUnavailablePage(),
-        AuthSessionStatus.unauthenticated ||
-        AuthSessionStatus.unavailable => const LoginPage(),
+      builder: (context, _) {
+        final content = switch (controller.status) {
+          AuthSessionStatus.initializing => const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          ),
+          AuthSessionStatus.authenticated => ProfileCompletionGate(
+            repositories: ProfileRepositoryScope.maybeOf(context),
+            sessionController: controller,
+          ),
+          AuthSessionStatus.passwordRecovery => const PasswordUpdatePage(),
+          AuthSessionStatus.recoveryUnavailable =>
+            const PasswordRecoveryUnavailablePage(),
+          AuthSessionStatus.unauthenticated ||
+          AuthSessionStatus.unavailable => const LoginPage(),
+        };
+        return controller.signOutInProgress
+            ? Stack(
+                children: [
+                  content,
+                  const Positioned.fill(
+                    child: ModalBarrier(
+                      dismissible: false,
+                      color: Color(0x66000000),
+                    ),
+                  ),
+                  Center(
+                    child: Semantics(
+                      label: 'Signing out',
+                      child: const CircularProgressIndicator(),
+                    ),
+                  ),
+                ],
+              )
+            : content;
       },
     );
   }

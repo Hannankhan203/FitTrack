@@ -56,9 +56,9 @@ HomeDashboardRepository? homeDashboardRepositoryForStartup(
 }) => switch (startup) {
   SupabaseInitializationSuccess(:final client) => HomeDashboardRepository(
     currentUserId: () => client.auth.currentUser?.id,
-    authenticatedUserChanges: client.auth.onAuthStateChange.map(
-      (event) => event.session?.user.id,
-    ),
+    authenticatedUserChanges: client.auth.onAuthStateChange
+        .map((event) => event.session?.user.id)
+        .distinct(),
     workouts: workouts?.sessions is WorkoutHistoryRepository
         ? workouts!.sessions as WorkoutHistoryRepository
         : null,
@@ -219,9 +219,9 @@ ProgressPhotoRepositories? progressPhotoRepositoriesForStartup(
       SupabaseProgressPhotoObjectGateway(client),
     ),
     authenticatedUserId: () => client.auth.currentUser?.id,
-    authenticatedUserChanges: client.auth.onAuthStateChange.map(
-      (event) => event.session?.user.id,
-    ),
+    authenticatedUserChanges: client.auth.onAuthStateChange
+        .map((event) => event.session?.user.id)
+        .distinct(),
   ),
   SupabaseInitializationUnavailable() => null,
 };

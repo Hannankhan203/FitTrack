@@ -55,13 +55,14 @@ class SupabaseAuthRepository implements AuthRepository {
     required this._signUp,
     required this._signIn,
     required this._signOut,
-    required this._restore,
+    required Future<AuthSessionStatus> Function() restore,
     required Stream<AuthSessionStatus> authChanges,
     SupabaseRecoveryRequest? recoveryRequest,
     SupabasePasswordUpdate? passwordUpdate,
     SupabaseReadUser? readUser,
     SupabaseMetadataUpdate? metadataUpdate,
-  }) : _recoveryRequest = recoveryRequest ?? _unavailableRecovery,
+  }) : _restore = (() async => AuthSession(await restore())),
+       _recoveryRequest = recoveryRequest ?? _unavailableRecovery,
        _passwordUpdate = passwordUpdate ?? _unavailablePasswordUpdate,
        _readUser = readUser ?? _noCurrentUser,
        _metadataUpdate = metadataUpdate ?? _unavailableMetadataUpdate {
@@ -75,8 +76,8 @@ class SupabaseAuthRepository implements AuthRepository {
   final SupabasePasswordUpdate _passwordUpdate;
   final SupabaseReadUser _readUser;
   final SupabaseMetadataUpdate _metadataUpdate;
-  final Future<AuthSessionStatus> Function() _restore;
-  late final Stream<AuthSessionStatus> _authChanges;
+  final Future<AuthSession> Function() _restore;
+  late final Stream<AuthSession> _authChanges;
   bool _hasRecoverySession = false;
 
   static Future<AuthResponse> _unavailableSignIn({
@@ -94,38 +95,49 @@ class SupabaseAuthRepository implements AuthRepository {
   static User? _noCurrentUser() => null;
   static Future<void> _unavailableMetadataUpdate(Map<String, dynamic> data) =>
       throw StateError('No profile client was injected.');
-  static Future<AuthSessionStatus> _unavailableRestore() async =>
-      AuthSessionStatus.unavailable;
+  static Future<AuthSession> _unavailableRestore() async =>
+      const AuthSession(AuthSessionStatus.unavailable);
   @override
-  Future<AuthSessionStatus> restoreSession() => _restore();
+  Future<AuthSession> restoreSession() => _restore();
   @override
-  Stream<AuthSessionStatus> get authStateChanges => _authChanges;
+  Stream<AuthSession> get authStateChanges => _authChanges;
 
-  AuthSessionStatus _mapAuthState(AuthState state) {
+  AuthSession _mapAuthState(AuthState state) {
+    final userId = state.session?.user.id;
     if (state.event == AuthChangeEvent.passwordRecovery) {
       _hasRecoverySession = state.session != null;
-      return _hasRecoverySession
-          ? AuthSessionStatus.passwordRecovery
-          : AuthSessionStatus.recoveryUnavailable;
+      return AuthSession(
+        _hasRecoverySession
+            ? AuthSessionStatus.passwordRecovery
+            : AuthSessionStatus.recoveryUnavailable,
+        userId: userId,
+      );
     }
     if (state.event == AuthChangeEvent.signedOut) {
       final wasRecoverySession = _hasRecoverySession;
       _hasRecoverySession = false;
-      if (wasRecoverySession) return AuthSessionStatus.recoveryUnavailable;
+      if (wasRecoverySession) {
+        return const AuthSession(AuthSessionStatus.recoveryUnavailable);
+      }
     }
     if (state.event == AuthChangeEvent.signedIn ||
         state.event == AuthChangeEvent.initialSession) {
       _hasRecoverySession = false;
     }
-    if (state.session == null) return AuthSessionStatus.unauthenticated;
-    return _hasRecoverySession
-        ? AuthSessionStatus.passwordRecovery
-        : AuthSessionStatus.authenticated;
+    if (state.session == null) {
+      return const AuthSession(AuthSessionStatus.unauthenticated);
+    }
+    return AuthSession(
+      _hasRecoverySession
+          ? AuthSessionStatus.passwordRecovery
+          : AuthSessionStatus.authenticated,
+      userId: userId,
+    );
   }
 
-  AuthSessionStatus _rememberRecoveryStatus(AuthSessionStatus status) {
+  AuthSession _rememberRecoveryStatus(AuthSessionStatus status) {
     _hasRecoverySession = status == AuthSessionStatus.passwordRecovery;
-    return status;
+    return AuthSession(status, userId: _readUser()?.id);
   }
 
   @override
@@ -158,7 +170,12 @@ class SupabaseAuthRepository implements AuthRepository {
     try {
       await _passwordUpdate(password);
       _hasRecoverySession = false;
-      return const AuthOperationSuccess();
+      return AuthOperationSuccess(
+        session: AuthSession(
+          AuthSessionStatus.authenticated,
+          userId: _readUser()?.id,
+        ),
+      );
     } on AuthException catch (error) {
       return AuthOperationFailed(_mapOperationalError(error));
     } on Exception {
@@ -247,7 +264,12 @@ class SupabaseAuthRepository implements AuthRepository {
           AuthFailure(AuthFailureKind.unexpected),
         );
       }
-      return const AuthOperationSuccess();
+      return AuthOperationSuccess(
+        session: AuthSession(
+          AuthSessionStatus.authenticated,
+          userId: response.session!.user.id,
+        ),
+      );
     } on AuthException catch (error) {
       return AuthOperationFailed(_mapLoginError(error));
     } on Exception {
@@ -259,7 +281,9 @@ class SupabaseAuthRepository implements AuthRepository {
   Future<AuthOperationResult> signOut() async {
     try {
       await _signOut();
-      return const AuthOperationSuccess();
+      return const AuthOperationSuccess(
+        session: AuthSession(AuthSessionStatus.unauthenticated),
+      );
     } on AuthException catch (error) {
       return AuthOperationFailed(_mapLoginError(error));
     } on Exception {
@@ -320,12 +344,14 @@ class SupabaseAuthRepository implements AuthRepository {
     await client.auth.signOut();
   };
 
-  static Future<AuthSessionStatus> Function() _createSdkRestore(
+  static Future<AuthSession> Function() _createSdkRestore(
     SupabaseClient client,
-  ) =>
-      () async => client.auth.currentSession != null
-      ? AuthSessionStatus.authenticated
-      : AuthSessionStatus.unauthenticated;
+  ) => () async {
+    final session = client.auth.currentSession;
+    return session == null
+        ? const AuthSession(AuthSessionStatus.unauthenticated)
+        : AuthSession(AuthSessionStatus.authenticated, userId: session.user.id);
+  };
 
   @override
   Future<RegistrationResult> register(RegistrationRequest request) async {

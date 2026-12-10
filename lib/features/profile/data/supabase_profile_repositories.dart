@@ -33,6 +33,9 @@ abstract class _SupabaseOwnedRepository<T> {
     }
     try {
       final row = await _gateway.selectOwned(_table, userId);
+      if (_currentUserId() != userId) {
+        return const ProfileDataFailure(ProfileFailureKind.unauthenticated);
+      }
       return ProfileDataSuccess(row == null ? null : decode(row));
     } on ProfileGatewayException catch (error) {
       return ProfileDataFailure(_mapGatewayFailure(error.kind));
@@ -64,6 +67,9 @@ abstract class _SupabaseOwnedRepository<T> {
         values,
         expectedUpdatedAt: updatedAt(value),
       );
+      if (_currentUserId() != userId) {
+        return const ProfileDataFailure(ProfileFailureKind.unauthenticated);
+      }
       return ProfileDataSuccess(decode(row));
     } on ProfileGatewayException catch (error) {
       return ProfileDataFailure(_mapGatewayFailure(error.kind));

@@ -60,12 +60,14 @@ class _Analytics implements WorkoutAnalyticsRepository {
 
 class _ProgressAuthRepository implements AuthRepository {
   _ProgressAuthRepository(this.events);
-  final Stream<AuthSessionStatus> events;
+  final Stream<AuthSession> events;
   @override
-  Stream<AuthSessionStatus> get authStateChanges => events;
+  Stream<AuthSession> get authStateChanges => events;
   @override
-  Future<AuthSessionStatus> restoreSession() async =>
-      AuthSessionStatus.authenticated;
+  Future<AuthSession> restoreSession() async => const AuthSession(
+    AuthSessionStatus.authenticated,
+    userId: 'progress-user',
+  );
   @override
   Future<RegistrationResult> register(RegistrationRequest request) async =>
       const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired);
@@ -138,7 +140,7 @@ void main() {
   testWidgets('sign-out clears retained analytics and sign-in reloads them', (
     tester,
   ) async {
-    final events = StreamController<AuthSessionStatus>.broadcast();
+    final events = StreamController<AuthSession>.broadcast();
     final authRepository = _ProgressAuthRepository(events.stream);
     final controller = AuthSessionController(authRepository);
     await controller.start();
@@ -167,11 +169,16 @@ void main() {
     expect(workoutRepository.calls, 1);
     expect(find.text('Completed workouts'), findsOneWidget);
 
-    events.add(AuthSessionStatus.unauthenticated);
+    events.add(const AuthSession(AuthSessionStatus.unauthenticated));
     await tester.pumpAndSettle();
     expect(find.text('Completed workouts'), findsNothing);
 
-    events.add(AuthSessionStatus.authenticated);
+    events.add(
+      const AuthSession(
+        AuthSessionStatus.authenticated,
+        userId: 'progress-user',
+      ),
+    );
     await tester.pumpAndSettle();
     expect(workoutRepository.calls, 2);
     expect(find.text('Completed workouts'), findsOneWidget);

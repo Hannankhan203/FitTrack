@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fittrack/features/profile/data/profile_table_gateway.dart';
@@ -144,6 +146,26 @@ void main() {
     expect(gateway.upsertCalls, 0);
   });
 
+  test(
+    'discards an in-flight profile read after the authenticated owner changes',
+    () async {
+      final gateway = _FakeProfileTableGateway(_userId);
+      final completion = Completer<ProfileDataRow?>();
+      gateway.selectCompletion = completion;
+      final repository = SupabaseProfileRepository.withGateway(gateway);
+      final pending = repository.loadCurrentProfile();
+      gateway.userId = _otherUserId;
+      completion.complete(null);
+
+      final result = await pending;
+      expect(result, isA<ProfileDataFailure<PersonalProfile?>>());
+      expect(
+        (result as ProfileDataFailure<PersonalProfile?>).kind,
+        ProfileFailureKind.unauthenticated,
+      );
+    },
+  );
+
   test('maps permission failures and malformed stored rows safely', () async {
     final deniedGateway = _FakeProfileTableGateway(_userId)
       ..failure = const ProfileGatewayException(
@@ -221,10 +243,11 @@ void main() {
 }
 
 class _FakeProfileTableGateway implements ProfileTableGateway {
-  _FakeProfileTableGateway(this.authenticatedUserId);
+  _FakeProfileTableGateway(this.userId);
 
+  String? userId;
   @override
-  final String? authenticatedUserId;
+  String? get authenticatedUserId => userId;
 
   ProfileDataRow? record;
   String? recordTable;
@@ -234,6 +257,7 @@ class _FakeProfileTableGateway implements ProfileTableGateway {
   ProfileDataRow? lastValues;
   int selectCalls = 0;
   int upsertCalls = 0;
+  Completer<ProfileDataRow?>? selectCompletion;
 
   @override
   Future<ProfileDataRow?> selectOwned(String table, String userId) async {
@@ -241,6 +265,7 @@ class _FakeProfileTableGateway implements ProfileTableGateway {
     lastTable = table;
     lastUserId = userId;
     if (failure case final error?) throw error;
+    if (selectCompletion case final completion?) return completion.future;
     if (recordTable != null && recordTable != table) return null;
     if (record?['user_id'] != userId) return null;
     return record;

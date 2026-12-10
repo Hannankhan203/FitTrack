@@ -355,10 +355,10 @@ class FakeAuthRepository implements AuthRepository {
   int calls = 0;
   RegistrationRequest? lastRequest;
   @override
-  Future<AuthSessionStatus> restoreSession() async =>
-      AuthSessionStatus.unauthenticated;
+  Future<AuthSession> restoreSession() async =>
+      const AuthSession(AuthSessionStatus.unauthenticated);
   @override
-  Stream<AuthSessionStatus> get authStateChanges => const Stream.empty();
+  Stream<AuthSession> get authStateChanges => const Stream.empty();
   @override
   Future<AuthOperationResult> signInWithPassword(
     String email,

@@ -5,15 +5,21 @@ import 'package:flutter/foundation.dart';
 import 'auth_repository.dart';
 import 'auth_session.dart';
 
-/// Owns one auth-state subscription for the lifetime of the application.
+/// Owns the application auth identity and one SDK event subscription.
 class AuthSessionController extends ChangeNotifier {
   AuthSessionController(this._repository);
   final AuthRepository? _repository;
-  AuthSessionStatus _status = AuthSessionStatus.initializing;
-  AuthSessionStatus get status => _status;
-  StreamSubscription<AuthSessionStatus>? _subscription;
+  AuthSession _session = const AuthSession(AuthSessionStatus.initializing);
+  AuthSession get session => _session;
+  AuthSessionStatus get status => _session.status;
+  String? get userId => _session.userId;
+  int get generation => _session.generation;
+  bool get signOutInProgress => _signOutInProgress;
+
+  StreamSubscription<AuthSession>? _subscription;
   Future<void>? _startFuture;
-  int _revision = 0;
+  int _eventRevision = 0;
+  bool _signOutInProgress = false;
   bool _disposed = false;
 
   Future<void> start() => _startFuture ??= _start();
@@ -21,34 +27,45 @@ class AuthSessionController extends ChangeNotifier {
   Future<void> _start() async {
     final repository = _repository;
     if (repository == null) {
-      _setStatus(AuthSessionStatus.unavailable);
+      _apply(const AuthSession(AuthSessionStatus.unavailable));
       return;
     }
     _subscription = repository.authStateChanges.listen(
-      (status) => _setStatus(status),
+      _onSessionEvent,
       onError: (Object _, StackTrace _) =>
-          _setStatus(AuthSessionStatus.unavailable),
+          _onSessionEvent(const AuthSession(AuthSessionStatus.unavailable)),
     );
-    final revision = _revision;
+    final revision = _eventRevision;
     try {
       final restored = await repository.restoreSession();
-      if (revision == _revision) _setStatus(restored);
+      if (revision == _eventRevision) _apply(restored);
     } catch (_) {
-      if (revision == _revision) _setStatus(AuthSessionStatus.unavailable);
+      if (revision == _eventRevision) {
+        _apply(const AuthSession(AuthSessionStatus.unavailable));
+      }
     }
+  }
+
+  void _onSessionEvent(AuthSession incoming) {
+    _eventRevision++;
+    _apply(incoming);
   }
 
   Future<AuthOperationResult> signIn(String email, String password) async {
     final repository = _repository;
     if (repository == null) {
-      _setStatus(AuthSessionStatus.unavailable);
+      _apply(const AuthSession(AuthSessionStatus.unavailable));
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.connectionUnavailable),
       );
     }
+    final revision = _eventRevision;
     final result = await repository.signInWithPassword(email.trim(), password);
-    if (result is AuthOperationSuccess) {
-      _setStatus(AuthSessionStatus.authenticated);
+    if (result is AuthOperationSuccess && revision == _eventRevision) {
+      _apply(
+        result.session ??
+            AuthSession(AuthSessionStatus.authenticated, userId: userId),
+      );
     }
     return result;
   }
@@ -60,11 +77,19 @@ class AuthSessionController extends ChangeNotifier {
         AuthFailure(AuthFailureKind.connectionUnavailable),
       );
     }
-    final result = await repository.signOut();
-    if (result is AuthOperationSuccess) {
-      _setStatus(AuthSessionStatus.unauthenticated);
+    _signOutInProgress = true;
+    notifyListeners();
+    final revision = _eventRevision;
+    try {
+      final result = await repository.signOut();
+      if (revision == _eventRevision && result is AuthOperationSuccess) {
+        _apply(const AuthSession(AuthSessionStatus.unauthenticated));
+      }
+      return result;
+    } finally {
+      _signOutInProgress = false;
+      if (!_disposed) notifyListeners();
     }
-    return result;
   }
 
   Future<AuthOperationResult> sendPasswordRecovery(
@@ -86,7 +111,7 @@ class AuthSessionController extends ChangeNotifier {
   }
 
   Future<AuthOperationResult> updatePassword(String password) async {
-    if (_status != AuthSessionStatus.passwordRecovery) {
+    if (status != AuthSessionStatus.passwordRecovery) {
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.recoverySessionUnavailable),
       );
@@ -97,25 +122,29 @@ class AuthSessionController extends ChangeNotifier {
         AuthFailure(AuthFailureKind.recoverySessionUnavailable),
       );
     }
+    final revision = _eventRevision;
     final result = await repository.updatePassword(password);
-    if (result is AuthOperationSuccess) {
-      _setStatus(AuthSessionStatus.authenticated);
+    if (result is AuthOperationSuccess && revision == _eventRevision) {
+      _apply(
+        result.session ??
+            AuthSession(AuthSessionStatus.authenticated, userId: userId),
+      );
     } else if (result case AuthOperationFailed(
       failure: AuthFailure(kind: AuthFailureKind.recoverySessionUnavailable),
     )) {
-      _setStatus(AuthSessionStatus.recoveryUnavailable);
+      _apply(const AuthSession(AuthSessionStatus.recoveryUnavailable));
     }
     return result;
   }
 
   void returnToLogin() {
-    if (_status == AuthSessionStatus.recoveryUnavailable) {
-      _setStatus(AuthSessionStatus.unauthenticated);
+    if (status == AuthSessionStatus.recoveryUnavailable) {
+      _apply(const AuthSession(AuthSessionStatus.unauthenticated));
     }
   }
 
   Future<AuthAccountResult> getAccountProfile() async {
-    if (_status != AuthSessionStatus.authenticated || _repository == null) {
+    if (status != AuthSessionStatus.authenticated || _repository == null) {
       return const AuthAccountFailed(
         AuthFailure(AuthFailureKind.accountUnavailable),
       );
@@ -124,7 +153,7 @@ class AuthSessionController extends ChangeNotifier {
   }
 
   Future<AuthOperationResult> updateDisplayName(String fullName) async {
-    if (_status != AuthSessionStatus.authenticated || _repository == null) {
+    if (status != AuthSessionStatus.authenticated || _repository == null) {
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.accountUnavailable),
       );
@@ -132,10 +161,18 @@ class AuthSessionController extends ChangeNotifier {
     return _repository.updateDisplayName(fullName.trim());
   }
 
-  void _setStatus(AuthSessionStatus status) {
-    _revision++;
-    if (_status == status || _disposed) return;
-    _status = status;
+  void _apply(AuthSession next) {
+    if (_disposed) return;
+    final identityChanged = _session.userId != next.userId;
+    final generation = identityChanged
+        ? _session.generation + 1
+        : _session.generation;
+    final normalized = next.withGeneration(generation);
+    if (_session.status == normalized.status &&
+        _session.userId == normalized.userId) {
+      return;
+    }
+    _session = normalized;
     notifyListeners();
   }
 

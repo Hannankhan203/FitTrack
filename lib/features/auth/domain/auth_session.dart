@@ -8,6 +8,18 @@ enum AuthSessionStatus {
   recoveryUnavailable,
 }
 
+/// Identity-bearing app session. Generation changes only when the user ID
+/// changes, so token refreshes do not reset account-scoped navigation.
+class AuthSession {
+  const AuthSession(this.status, {this.userId, this.generation = 0});
+  final AuthSessionStatus status;
+  final String? userId;
+  final int generation;
+
+  AuthSession withGeneration(int value) =>
+      AuthSession(status, userId: userId, generation: value);
+}
+
 enum AuthFailureKind {
   invalidCredentials,
   connectionUnavailable,
@@ -42,7 +54,8 @@ sealed class AuthOperationResult {
 }
 
 class AuthOperationSuccess extends AuthOperationResult {
-  const AuthOperationSuccess();
+  const AuthOperationSuccess({this.session});
+  final AuthSession? session;
 }
 
 class AuthOperationFailed extends AuthOperationResult {
