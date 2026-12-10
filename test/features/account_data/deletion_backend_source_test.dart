@@ -82,7 +82,7 @@ void main() {
     expect(migration, isNot(contains('references auth.users')));
   });
 
-  test('active deletion freezes all 20 account table policies', () {
+  test('active deletion freezes all account tables and progress photo Storage', () {
     expect(migration, contains('security definer'));
     expect(migration, contains('set search_path = pg_catalog, public'));
     expect(
@@ -106,6 +106,20 @@ void main() {
         .allMatches(migration)
         .length;
     expect(freezes, 20);
+    expect(
+      migration,
+      contains('create policy progress_photos_storage_deletion_freeze'),
+    );
+    expect(
+      migration,
+      contains('on storage.objects as restrictive for all to authenticated'),
+    );
+    expect(
+      migration,
+      contains(
+        "bucket_id <> 'progress-photos'\n  or not public.fittrack_account_deletion_in_progress()",
+      ),
+    );
   });
 
   test('service role key is referenced only in trusted backend source', () {

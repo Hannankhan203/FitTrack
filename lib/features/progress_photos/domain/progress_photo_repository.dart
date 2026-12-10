@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'progress_photo.dart';
+import 'progress_photo_privacy.dart';
 import 'progress_photo_values.dart';
 
 abstract interface class ProgressPhotoRepository {
@@ -30,6 +31,15 @@ abstract interface class ProgressPhotoStorageRepository {
     Duration lifetime = const Duration(minutes: 10),
   });
   Future<ProgressPhotoStorageResult<void>> delete(ProgressPhoto photo);
+}
+
+/// Implemented by the production storage adapter so lifecycle calls can pass
+/// a sanitizer-created payload without re-encoding it a second time.
+abstract interface class SanitizedProgressPhotoStorageRepository {
+  Future<ProgressPhotoStorageResult<void>> uploadSanitized(
+    ProgressPhoto photo,
+    SanitizedProgressPhotoPayload payload,
+  );
 }
 
 enum ProgressPhotoFailureKind {
@@ -94,12 +104,42 @@ final class ProgressPhotoLifecycleService {
         !progressPhotoContentMatches(bytes, draft.mimeType)) {
       return const ProgressPhotoFailure(ProgressPhotoFailureKind.invalidData);
     }
+    late final SanitizedProgressPhotoPayload payload;
+    try {
+      payload = prepareProgressPhotoUpload(bytes, mimeType: draft.mimeType);
+    } on ProgressPhotoValidationException {
+      return const ProgressPhotoFailure(ProgressPhotoFailureKind.invalidData);
+    }
+    try {
+      final sanitizedDraft = ProgressPhotoDraft(
+        captureDate: draft.captureDate,
+        mimeType: draft.mimeType,
+        fileSizeBytes: payload.bytes.length,
+        imageWidth: draft.imageWidth,
+        imageHeight: draft.imageHeight,
+        note: draft.note,
+      );
+      return await _createSanitized(sanitizedDraft, payload);
+    } finally {
+      payload.bytes.fillRange(0, payload.bytes.length, 0);
+    }
+  }
+
+  Future<ProgressPhotoResult<ProgressPhoto>> _createSanitized(
+    ProgressPhotoDraft draft,
+    SanitizedProgressPhotoPayload payload,
+  ) async {
     final created = await metadata.create(draft);
     if (created case ProgressPhotoFailure<ProgressPhoto>(:final kind)) {
       return ProgressPhotoFailure(kind);
     }
     final photo = (created as ProgressPhotoSuccess<ProgressPhoto>).value;
-    final uploaded = await storage.upload(photo, bytes);
+    final storageRepository = storage;
+    final uploaded =
+        storageRepository is SanitizedProgressPhotoStorageRepository
+        ? await (storageRepository as SanitizedProgressPhotoStorageRepository)
+              .uploadSanitized(photo, payload)
+        : await storageRepository.upload(photo, payload.bytes);
     if (uploaded is ProgressPhotoStorageSuccess<void>) {
       return ProgressPhotoSuccess(photo);
     }

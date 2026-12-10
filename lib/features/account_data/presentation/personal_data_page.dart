@@ -133,8 +133,17 @@ class _ExportPanelState extends State<_ExportPanel> {
   @override
   void dispose() {
     _cancellation?.cancel();
-    unawaited(_archiveSharer.cleanup());
+    unawaited(_cleanupOnDispose());
     super.dispose();
+  }
+
+  Future<void> _cleanupOnDispose() async {
+    try {
+      await _archiveSharer.cleanup();
+    } on PersonalArchiveCleanupFailure {
+      // The page is already gone, so there is no safe UI surface to report to.
+      // The OS may still purge its temporary directory according to policy.
+    }
   }
 
   Future<void> _export() async {
@@ -146,6 +155,7 @@ class _ExportPanelState extends State<_ExportPanel> {
       _status = null;
     });
     _cancellation = cancellation;
+    var cleanupFailureReported = false;
     try {
       final result = await widget.repository.exportPersonalData(
         widget.ownerId,
@@ -160,40 +170,46 @@ class _ExportPanelState extends State<_ExportPanel> {
           }
         },
       );
-      if (!mounted ||
-          widget.currentOwner() != widget.ownerId ||
-          widget.currentGeneration() != widget.generation) {
-        return;
+      try {
+        if (!mounted ||
+            widget.currentOwner() != widget.ownerId ||
+            widget.currentGeneration() != widget.generation) {
+          return;
+        }
+        if (cancellation.isCancelled) {
+          throw const PersonalDataExportCancelled();
+        }
+        final sharing = _archiveSharer.shareArchive(result.archiveBytes);
+        result.archiveBytes.fillRange(0, result.archiveBytes.length, 0);
+        if (!mounted ||
+            widget.currentOwner() != widget.ownerId ||
+            widget.currentGeneration() != widget.generation) {
+          return;
+        }
+        setState(() {
+          _sharing = true;
+          _status = result.isComplete
+              ? 'Opening the share sheet for your ZIP archive…'
+              : 'This ZIP is partial. Unavailable categories are listed in its manifest: ${result.unavailableCategories.join(', ')}';
+        });
+        final shareStatus = await sharing;
+        if (!mounted ||
+            widget.currentOwner() != widget.ownerId ||
+            widget.currentGeneration() != widget.generation) {
+          return;
+        }
+        setState(
+          () => _status = [
+            if (!result.isComplete)
+              'Partial export. Unavailable categories: ${result.unavailableCategories.join(', ')}.',
+            shareStatus == PersonalArchiveShareOutcome.dismissed
+                ? 'Sharing was canceled. The temporary archive has been removed.'
+                : 'The share sheet closed. Check the destination you selected.',
+          ].join(' '),
+        );
+      } finally {
+        result.archiveBytes.fillRange(0, result.archiveBytes.length, 0);
       }
-      if (cancellation.isCancelled) throw const PersonalDataExportCancelled();
-      final sharing = _archiveSharer.shareArchive(result.archiveBytes);
-      result.archiveBytes.fillRange(0, result.archiveBytes.length, 0);
-      if (!mounted ||
-          widget.currentOwner() != widget.ownerId ||
-          widget.currentGeneration() != widget.generation) {
-        return;
-      }
-      setState(() {
-        _sharing = true;
-        _status = result.isComplete
-            ? 'Opening the share sheet for your ZIP archive…'
-            : 'This ZIP is partial. Unavailable categories are listed in its manifest: ${result.unavailableCategories.join(', ')}';
-      });
-      final shareStatus = await sharing;
-      if (!mounted ||
-          widget.currentOwner() != widget.ownerId ||
-          widget.currentGeneration() != widget.generation) {
-        return;
-      }
-      setState(
-        () => _status = [
-          if (!result.isComplete)
-            'Partial export. Unavailable categories: ${result.unavailableCategories.join(', ')}.',
-          shareStatus == PersonalArchiveShareOutcome.dismissed
-              ? 'Sharing was canceled. The temporary archive has been removed.'
-              : 'The share sheet closed. Check the destination you selected.',
-        ].join(' '),
-      );
     } on PersonalDataExportCancelled {
       if (mounted &&
           widget.currentOwner() == widget.ownerId &&
@@ -207,6 +223,15 @@ class _ExportPanelState extends State<_ExportPanel> {
               _error = 'The signed-in account changed. Start the export again.',
         );
       }
+    } on PersonalArchiveCleanupFailure {
+      cleanupFailureReported = true;
+      if (mounted &&
+          widget.currentOwner() == widget.ownerId &&
+          widget.currentGeneration() == widget.generation) {
+        setState(
+          () => _error = 'The share sheet may have completed, but removal of the temporary ZIP could not be confirmed. Check app storage before retrying.',
+        );
+      }
     } on Exception {
       if (mounted &&
           widget.currentOwner() == widget.ownerId &&
@@ -216,7 +241,19 @@ class _ExportPanelState extends State<_ExportPanel> {
         );
       }
     } finally {
-      await _archiveSharer.cleanup();
+      if (!cleanupFailureReported) {
+        try {
+          await _archiveSharer.cleanup();
+        } on PersonalArchiveCleanupFailure {
+          if (mounted &&
+              widget.currentOwner() == widget.ownerId &&
+              widget.currentGeneration() == widget.generation) {
+            setState(
+              () => _error = 'The temporary ZIP could not be removed from app storage. Check app storage before retrying.',
+            );
+          }
+        }
+      }
       _sharing = false;
       if (mounted &&
           widget.currentOwner() == widget.ownerId &&

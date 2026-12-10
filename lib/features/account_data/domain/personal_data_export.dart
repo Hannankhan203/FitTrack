@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
@@ -169,121 +170,157 @@ class PersonalDataExportService {
     final statuses = <ExportCategoryStatus>[];
     final unavailable = <String>[];
     final photoObjects = <Map<String, Object?>>[];
-    for (
-      var categoryIndex = 0;
-      categoryIndex < personalDataCategories.length;
-      categoryIndex++
-    ) {
-      final category = personalDataCategories[categoryIndex];
-      guard();
-      try {
-        final rows = <Map<String, dynamic>>[];
-        var offset = 0;
-        while (true) {
-          final page = await _gateway.listOwnedRows(
-            table: category.table,
-            ownerColumn: category.ownerColumn,
-            ownerId: expectedUserId,
-            offset: offset,
-            limit: 500,
-          );
-          guard();
-          rows.addAll(page);
-          if (page.length < 500) break;
-          offset += page.length;
-        }
+    final transientBuffers = <Uint8List>[];
+    final transientRows = <Map<String, dynamic>>[];
+    void addFile(String name, List<int> contents) {
+      final owned = Uint8List.fromList(contents);
+      files[name] = owned;
+      transientBuffers.add(owned);
+    }
 
-        if (category.name == 'progress_photos') {
-          final portableRows = <Map<String, Object?>>[];
-          final categoryPhotos = <Map<String, Object?>>[];
-          for (final row in rows) {
+    try {
+      for (
+        var categoryIndex = 0;
+        categoryIndex < personalDataCategories.length;
+        categoryIndex++
+      ) {
+        final category = personalDataCategories[categoryIndex];
+        guard();
+        try {
+          final rows = <Map<String, dynamic>>[];
+          var offset = 0;
+          while (true) {
+            final page = await _gateway.listOwnedRows(
+              table: category.table,
+              ownerColumn: category.ownerColumn,
+              ownerId: expectedUserId,
+              offset: offset,
+              limit: 500,
+            );
             guard();
-            final id = row['id']?.toString() ?? 'photo';
-            final path = row.remove('storage_object_path')?.toString();
-            final ext = switch (row['mime_type']) {
-              'image/png' => 'png',
-              'image/webp' => 'webp',
-              _ => 'jpg',
-            };
-            final name = 'photos/$id.$ext';
-            final portable = Map<String, Object?>.from(row)..['file'] = name;
-            portableRows.add(portable);
-            if (path == null) throw const _PersonalDataExportException();
-            final bytes = await _gateway.downloadPrivatePhoto(path);
-            guard();
-            categoryPhotos.add({'path': name, 'contents': bytes});
+            rows.addAll(page);
+            transientRows.addAll(page);
+            if (page.length < 500) break;
+            offset += page.length;
           }
-          files['progress_photos.json'] = utf8.encode(
-            const JsonEncoder.withIndent('  ').convert(portableRows),
-          );
-          photoObjects.addAll(categoryPhotos);
+
+          if (category.name == 'progress_photos') {
+            final portableRows = <Map<String, Object?>>[];
+            final categoryPhotos = <Map<String, Object?>>[];
+            for (final row in rows) {
+              guard();
+              final id = row['id']?.toString() ?? 'photo';
+              final path = row.remove('storage_object_path')?.toString();
+              final ext = switch (row['mime_type']) {
+                'image/png' => 'png',
+                'image/webp' => 'webp',
+                _ => 'jpg',
+              };
+              final name = 'photos/$id.$ext';
+              final portable = Map<String, Object?>.from(row)..['file'] = name;
+              portableRows.add(portable);
+              if (path == null) throw const _PersonalDataExportException();
+              final bytes = await _gateway.downloadPrivatePhoto(path);
+              final privateBytes = Uint8List.fromList(bytes);
+              transientBuffers.add(privateBytes);
+              if (bytes is Uint8List) bytes.fillRange(0, bytes.length, 0);
+              guard();
+              categoryPhotos.add({'path': name, 'contents': privateBytes});
+            }
+            addFile(
+              'progress_photos.json',
+              utf8.encode(
+                const JsonEncoder.withIndent('  ').convert(portableRows),
+              ),
+            );
+            photoObjects.addAll(categoryPhotos);
+            statuses.add(
+              ExportCategoryStatus(category: category.name, count: rows.length),
+            );
+          } else {
+            addFile(
+              '${category.name}.json',
+              utf8.encode(const JsonEncoder.withIndent('  ').convert(rows)),
+            );
+            statuses.add(
+              ExportCategoryStatus(category: category.name, count: rows.length),
+            );
+          }
+        } on PersonalDataIdentityChanged {
+          rethrow;
+        } on PersonalDataExportCancelled {
+          rethrow;
+        } on Exception {
+          unavailable.add(category.name);
           statuses.add(
-            ExportCategoryStatus(category: category.name, count: rows.length),
-          );
-        } else {
-          files['${category.name}.json'] = utf8.encode(
-            const JsonEncoder.withIndent('  ').convert(rows),
-          );
-          statuses.add(
-            ExportCategoryStatus(category: category.name, count: rows.length),
+            ExportCategoryStatus(
+              category: category.name,
+              count: null,
+              available: false,
+            ),
           );
         }
-      } on PersonalDataIdentityChanged {
-        rethrow;
-      } on PersonalDataExportCancelled {
-        rethrow;
-      } on Exception {
-        unavailable.add(category.name);
-        statuses.add(
-          ExportCategoryStatus(
-            category: category.name,
-            count: null,
-            available: false,
-          ),
-        );
+        onProgress?.call(categoryIndex + 1, personalDataCategories.length);
       }
-      onProgress?.call(categoryIndex + 1, personalDataCategories.length);
+      guard();
+      statuses.insert(
+        0,
+        const ExportCategoryStatus(category: 'auth_identity', count: 1),
+      );
+      addFile(
+        'manifest.json',
+        utf8.encode(
+          const JsonEncoder.withIndent('  ').convert({
+            'format': 'fittrack-personal-data-zip-v1',
+            'generated_at': DateTime.now().toUtc().toIso8601String(),
+            'account': {
+              'email': _gateway.accountEmail,
+              'display_name': _gateway.accountDisplayName,
+              'created_at': _gateway.accountCreatedAt,
+            },
+            'complete': unavailable.isEmpty,
+            'categories': statuses.map((value) => value.toJson()).toList(),
+          }),
+        ),
+      );
+      addFile(
+        'README.md',
+        utf8.encode(
+          'FitTrack personal data export. Dates retain their stored date-only or timestamp form.\n'
+          'Each successfully exported table category is a separate JSON file named for that category; Auth identity fields are in the manifest account object. Database IDs and timestamps are preserved. Profiles store height in cm and weight in kg; cardio distance is km, hydration is ml, and meal quantities/macronutrients use grams. Date-only database fields remain date-only strings.\n'
+          'Workout links use source_template_id, template_id, session_id, and session_exercise_id in their respective records. Meal entries preserve their saved food_name_snapshot and nutrient values; they are not recomputed from current food records.\n'
+          'Built-in exercise and food catalogs and derived analytics are not account-owned data and are omitted. Device-local appearance and reminder preferences are stored on this device and are omitted.\n'
+          'Progress photo metadata includes a `file` path for safely retrieved image files in the `photos/` folder. No Storage URL or raw Storage object path is included.\n'
+          'A category marked unavailable failed to export; it must not be interpreted as empty.',
+        ),
+      );
+      for (final photo in photoObjects) {
+        files[photo['path']! as String] = photo['contents']! as List<int>;
+      }
+      final archive = Archive();
+      for (final file in files.entries) {
+        archive.addFile(ArchiveFile(file.key, file.value.length, file.value));
+      }
+      final encoded = ZipEncoder().encode(archive);
+      if (encoded == null) throw const _PersonalDataExportException();
+      return PersonalDataExport(
+        encoded,
+        isComplete: unavailable.isEmpty,
+        unavailableCategories: List.unmodifiable(unavailable),
+      );
+    } finally {
+      for (final bytes in transientBuffers) {
+        bytes.fillRange(0, bytes.length, 0);
+      }
+      files.clear();
+      photoObjects.clear();
+      for (final row in transientRows) {
+        row.clear();
+      }
+      transientRows.clear();
+      statuses.clear();
+      unavailable.clear();
     }
-    guard();
-    statuses.insert(
-      0,
-      const ExportCategoryStatus(category: 'auth_identity', count: 1),
-    );
-    files['manifest.json'] = utf8.encode(
-      const JsonEncoder.withIndent('  ').convert({
-        'format': 'fittrack-personal-data-zip-v1',
-        'generated_at': DateTime.now().toUtc().toIso8601String(),
-        'account': {
-          'email': _gateway.accountEmail,
-          'display_name': _gateway.accountDisplayName,
-          'created_at': _gateway.accountCreatedAt,
-        },
-        'complete': unavailable.isEmpty,
-        'categories': statuses.map((value) => value.toJson()).toList(),
-      }),
-    );
-    files['README.md'] = utf8.encode(
-      'FitTrack personal data export. Dates retain their stored date-only or timestamp form.\n'
-      'Each successfully exported table category is a separate JSON file named for that category; Auth identity fields are in the manifest account object. Database IDs and timestamps are preserved. Profiles store height in cm and weight in kg; cardio distance is km, hydration is ml, and meal quantities/macronutrients use grams. Date-only database fields remain date-only strings.\n'
-      'Workout links use source_template_id, template_id, session_id, and session_exercise_id in their respective records. Meal entries preserve their saved food_name_snapshot and nutrient values; they are not recomputed from current food records.\n'
-      'Built-in exercise and food catalogs and derived analytics are not account-owned data and are omitted. Device-local appearance and reminder preferences are stored on this device and are omitted.\n'
-      'Progress photo metadata includes a `file` path for safely retrieved image files in the `photos/` folder. No Storage URL or raw Storage object path is included.\n'
-      'A category marked unavailable failed to export; it must not be interpreted as empty.',
-    );
-    for (final photo in photoObjects) {
-      files[photo['path']! as String] = photo['contents']! as List<int>;
-    }
-    final archive = Archive();
-    for (final file in files.entries) {
-      archive.addFile(ArchiveFile(file.key, file.value.length, file.value));
-    }
-    final encoded = ZipEncoder().encode(archive);
-    if (encoded == null) throw const _PersonalDataExportException();
-    return PersonalDataExport(
-      encoded,
-      isComplete: unavailable.isEmpty,
-      unavailableCategories: List.unmodifiable(unavailable),
-    );
   }
 }
 

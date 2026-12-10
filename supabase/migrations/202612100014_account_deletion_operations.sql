@@ -152,3 +152,19 @@ create policy progress_photos_deletion_freeze on public.progress_photos as restr
   for all to authenticated
   using (not public.fittrack_account_deletion_in_progress())
   with check (not public.fittrack_account_deletion_in_progress());
+
+-- Storage has its own RLS boundary. Without this restriction an authenticated
+-- client could upload a new object after the Edge Function's bucket sweep but
+-- before Auth deletion, leaving an ownerless private object behind.
+drop policy if exists progress_photos_storage_deletion_freeze
+  on storage.objects;
+create policy progress_photos_storage_deletion_freeze
+on storage.objects as restrictive for all to authenticated
+using (
+  bucket_id <> 'progress-photos'
+  or not public.fittrack_account_deletion_in_progress()
+)
+with check (
+  bucket_id <> 'progress-photos'
+  or not public.fittrack_account_deletion_in_progress()
+);

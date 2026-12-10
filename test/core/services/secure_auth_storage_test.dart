@@ -25,6 +25,28 @@ void main() {
     expect(await storage.accessToken(), 'session-secret');
   });
 
+  test('failed migration preserves legacy session and can retry', () async {
+    final secure = _SecureStore()..failNextWrite = true;
+    final preferences = _LegacyStore()
+      ..values['sb-project-auth-token'] = 'session-secret';
+    final storage = SecureSupabaseAuthStorage(
+      sessionKey: 'sb-project-auth-token',
+      secureStore: secure,
+      legacyStore: preferences,
+    );
+
+    await expectLater(storage.initialize(), throwsStateError);
+    expect(preferences.values['sb-project-auth-token'], 'session-secret');
+    expect(secure.values, isEmpty);
+
+    await storage.initialize();
+    expect(
+      secure.values['fittrack.supabase.auth.sb-project-auth-token'],
+      'session-secret',
+    );
+    expect(preferences.values, isEmpty);
+  });
+
   test(
     'new session and PKCE values never remain in SharedPreferences',
     () async {
@@ -109,6 +131,7 @@ void main() {
 
 class _SecureStore implements SecureAuthValueStore {
   final Map<String, String> values = {};
+  bool failNextWrite = false;
 
   @override
   Future<void> delete(String key) async => values.remove(key);
@@ -117,7 +140,13 @@ class _SecureStore implements SecureAuthValueStore {
   Future<String?> read(String key) async => values[key];
 
   @override
-  Future<void> write(String key, String value) async => values[key] = value;
+  Future<void> write(String key, String value) async {
+    if (failNextWrite) {
+      failNextWrite = false;
+      throw StateError('secure write failed');
+    }
+    values[key] = value;
+  }
 }
 
 class _LegacyStore implements LegacyAuthValueStore {

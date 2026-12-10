@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -143,7 +144,8 @@ void main() {
             'file_size_bytes': 3,
           },
         ];
-      gateway.photoBytes['$owner/photo-1.jpg'] = [1, 2, 3];
+      final downloadedBytes = Uint8List.fromList([1, 2, 3]);
+      gateway.photoBytes['$owner/photo-1.jpg'] = downloadedBytes;
       final result = await PersonalDataExportService(gateway).export(owner);
       final archive = ZipDecoder().decodeBytes(result.archiveBytes);
       final metadata =
@@ -151,6 +153,7 @@ void main() {
       expect(metadata['file'], 'photos/photo-1.jpg');
       expect(metadata.containsKey('storage_object_path'), isFalse);
       expect(archive.findFile('photos/photo-1.jpg')?.content, [1, 2, 3]);
+      expect(downloadedBytes, [0, 0, 0]);
       final allText = archive.files
           .where((file) => file.isFile && file.name.endsWith('.json'))
           .map((file) => utf8.decode(file.content as List<int>))

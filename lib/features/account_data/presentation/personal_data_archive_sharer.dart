@@ -6,8 +6,13 @@ import 'package:share_plus/share_plus.dart';
 import '../data/supabase_personal_data_repository.dart';
 
 typedef PersonalArchiveShare = Future<ShareResultStatus> Function(File file);
+typedef PersonalArchiveDelete = Future<void> Function(File file);
 
 enum PersonalArchiveShareOutcome { shared, dismissed }
+
+final class PersonalArchiveCleanupFailure implements Exception {
+  const PersonalArchiveCleanupFailure();
+}
 
 /// Writes an export only for the duration of the OS share sheet and removes
 /// it on completion, failure, or page disposal.
@@ -15,11 +20,14 @@ class PersonalDataArchiveSharer {
   PersonalDataArchiveSharer({
     Directory? temporaryDirectory,
     PersonalArchiveShare? share,
+    PersonalArchiveDelete? deleteFile,
   }) : _temporaryDirectory = temporaryDirectory ?? Directory.systemTemp,
-       _share = share ?? _shareWithSystem;
+       _share = share ?? _shareWithSystem,
+       _deleteFile = deleteFile ?? _deleteArchiveFile;
 
   final Directory _temporaryDirectory;
   final PersonalArchiveShare _share;
+  final PersonalArchiveDelete _deleteFile;
   File? _activeFile;
 
   Future<PersonalArchiveShareOutcome> shareArchive(
@@ -41,9 +49,10 @@ class PersonalDataArchiveSharer {
         privateBytes.fillRange(0, privateBytes.length, 0);
       }
       final result = await _share(file);
-      return result == ShareResultStatus.dismissed
+      final outcome = result == ShareResultStatus.dismissed
           ? PersonalArchiveShareOutcome.dismissed
           : PersonalArchiveShareOutcome.shared;
+      return outcome;
     } finally {
       await cleanup();
     }
@@ -51,11 +60,18 @@ class PersonalDataArchiveSharer {
 
   Future<void> cleanup() async {
     final file = _activeFile;
-    _activeFile = null;
-    if (file != null) {
-      await file.delete().then<void>((_) {}, onError: (Object _) {});
+    if (file == null) return;
+    try {
+      if (await file.exists()) await _deleteFile(file);
+      _activeFile = null;
+    } on Exception {
+      throw const PersonalArchiveCleanupFailure();
     }
   }
+}
+
+Future<void> _deleteArchiveFile(File file) async {
+  await file.delete();
 }
 
 Future<ShareResultStatus> _shareWithSystem(File file) => SharePlus.instance

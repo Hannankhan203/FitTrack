@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../domain/progress_photo.dart';
-import '../domain/progress_photo_privacy.dart';
 import '../domain/progress_photo_repository.dart';
 import '../domain/progress_photo_values.dart';
 import 'progress_photo_picker.dart';
@@ -131,30 +130,20 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
       final sourceBytes = await image.readAsBytes();
       if (sourceBytes.length != sourceSize ||
           !progressPhotoContentMatches(sourceBytes, mime)) {
+        sourceBytes.fillRange(0, sourceBytes.length, 0);
         throw const ProgressPhotoValidationException('content');
       }
-      late final Uint8List sanitizedBytes;
-      try {
-        sanitizedBytes = sanitizeProgressPhotoMetadata(
-          sourceBytes,
-          mimeType: mime,
-        );
-      } finally {
-        sourceBytes.fillRange(0, sourceBytes.length, 0);
-      }
-      bytes = sanitizedBytes;
-      final size = sanitizedBytes.length;
-      validateProgressPhotoSize(size);
+      bytes = sourceBytes;
       final draft = ProgressPhotoDraft(
         captureDate: _captureDate,
         mimeType: mime,
-        fileSizeBytes: size,
+        fileSizeBytes: sourceSize,
         fileExtension: extension,
         note: _note.text.trim().isEmpty ? null : _note.text.trim(),
       );
       final lifecycle = widget.repositories.lifecycle;
       final ownerBefore = widget.repositories.currentUserId;
-      final result = await lifecycle.create(draft, sanitizedBytes);
+      final result = await lifecycle.create(draft, sourceBytes);
       if (!mounted) return;
       if (ownerBefore != widget.repositories.currentUserId) {
         setState(() {

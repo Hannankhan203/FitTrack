@@ -49,6 +49,31 @@ void main() {
   });
 
   test(
+    'cleanup failure is surfaced and the retained file can be retried',
+    () async {
+      var failDelete = true;
+      final sharer = PersonalDataArchiveSharer(
+        temporaryDirectory: directory,
+        share: (_) async => ShareResultStatus.success,
+        deleteFile: (file) async {
+          if (failDelete) throw const FileSystemException('delete failed');
+          await file.delete();
+        },
+      );
+
+      await expectLater(
+        sharer.shareArchive(Uint8List.fromList([9, 8, 7])),
+        throwsA(isA<PersonalArchiveCleanupFailure>()),
+      );
+      expect(await directory.list().isEmpty, isFalse);
+
+      failDelete = false;
+      await sharer.cleanup();
+      expect(await directory.list().isEmpty, isTrue);
+    },
+  );
+
+  test(
     'cleanup on page disposal removes an archive during pending sharing',
     () async {
       final started = Completer<void>();

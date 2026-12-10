@@ -5,8 +5,10 @@ import 'package:fittrack/features/progress_photos/data/progress_photo_gateway.da
 import 'package:fittrack/features/progress_photos/data/supabase_progress_photo_repositories.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
+import 'package:fittrack/features/progress_photos/domain/progress_photo_privacy.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_values.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image_lib;
 
 const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const otherOwnerId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -299,14 +301,11 @@ void main() {
     test('upload failure compensates metadata and returns failure', () async {
       final metadata = _MemoryRepository();
       final storage = _ObjectStorage()..uploadFails = true;
-      final result =
-          await ProgressPhotoLifecycleService(
-            metadata: metadata,
-            storage: storage,
-          ).create(
-            _draft(fileSizeBytes: 3),
-            Uint8List.fromList([0xff, 0xd8, 0xff]),
-          );
+      final bytes = _validJpeg();
+      final result = await ProgressPhotoLifecycleService(
+        metadata: metadata,
+        storage: storage,
+      ).create(_draft(fileSizeBytes: bytes.length), bytes);
       expect(result, isA<ProgressPhotoFailure<ProgressPhoto>>());
       expect(metadata.photos, isEmpty);
       expect(storage.deleted, isTrue);
@@ -319,14 +318,11 @@ void main() {
         final storage = _ObjectStorage()
           ..uploadFails = true
           ..deleteFails = true;
-        final result =
-            await ProgressPhotoLifecycleService(
-              metadata: metadata,
-              storage: storage,
-            ).create(
-              _draft(fileSizeBytes: 3),
-              Uint8List.fromList([0xff, 0xd8, 0xff]),
-            );
+        final bytes = _validJpeg();
+        final result = await ProgressPhotoLifecycleService(
+          metadata: metadata,
+          storage: storage,
+        ).create(_draft(fileSizeBytes: bytes.length), bytes);
         expect(result, isA<ProgressPhotoFailure<ProgressPhoto>>());
         expect(
           (result as ProgressPhotoFailure).kind,
@@ -335,6 +331,34 @@ void main() {
         expect(metadata.photos, hasLength(1));
         expect(storage.deleteCalls, 1);
         expect(metadata.deleteCalls, 0);
+      },
+    );
+
+    test(
+      'lifecycle sanitizes every upload and stores the sanitized length',
+      () async {
+        final metadata = _MemoryRepository();
+        final storage = _ObjectStorage();
+        final bytes = _validJpeg(withPrivateMarker: true);
+        final result = await ProgressPhotoLifecycleService(
+          metadata: metadata,
+          storage: storage,
+        ).create(_draft(fileSizeBytes: bytes.length), bytes);
+
+        expect(result, isA<ProgressPhotoSuccess<ProgressPhoto>>());
+        expect(storage.uploadedBytes, isNotNull);
+        expect(
+          metadata.photos.single.fileSizeBytes,
+          storage.uploadedBytes!.length,
+        );
+        expect(
+          String.fromCharCodes(storage.uploadedBytes!),
+          isNot(contains('GPS_PRIVATE_MARKER')),
+        );
+        expect(
+          progressPhotoContentMatches(storage.uploadedBytes!, 'image/jpeg'),
+          isTrue,
+        );
       },
     );
 
@@ -429,6 +453,28 @@ void main() {
       },
     );
   });
+
+  test('direct Supabase storage upload cannot bypass sanitization', () async {
+    final gateway = _ObjectGateway()..userId = ownerId;
+    final storage = SupabaseProgressPhotoStorageRepository(gateway);
+    final rawBytes = _validJpeg(withPrivateMarker: true);
+    final sanitizedBytes = sanitizeProgressPhotoMetadata(
+      rawBytes,
+      mimeType: 'image/jpeg',
+    );
+    final result = await storage.upload(
+      _photo(fileSizeBytes: sanitizedBytes.length),
+      rawBytes,
+    );
+
+    expect(result, isA<ProgressPhotoStorageSuccess<void>>());
+    expect(gateway.uploadedBytes, isNotNull);
+    expect(
+      String.fromCharCodes(gateway.uploadedBytes!),
+      isNot(contains('GPS_PRIVATE_MARKER')),
+    );
+    expect(gateway.uploadedBytes, sanitizedBytes);
+  });
 }
 
 ProgressPhotoDraft _draft({
@@ -449,10 +495,19 @@ ProgressPhotoDraft _draft({
   note: note,
 );
 
+Uint8List _validJpeg({bool withPrivateMarker = false}) {
+  final pixels = image_lib.Image(width: 2, height: 2);
+  if (withPrivateMarker) {
+    pixels.exif.imageIfd[0x010e] = 'GPS_PRIVATE_MARKER';
+  }
+  return Uint8List.fromList(image_lib.encodeJpg(pixels));
+}
+
 ProgressPhoto _photo({
   String owner = ownerId,
   String id = photoId,
   DateTime? captureDate,
+  int fileSizeBytes = 3,
 }) => ProgressPhoto(
   id: id,
   ownerUserId: owner,
@@ -461,7 +516,7 @@ ProgressPhoto _photo({
   createdAt: DateTime.utc(2026, 12, 1),
   updatedAt: DateTime.utc(2026, 12, 1),
   mimeType: 'image/jpeg',
-  fileSizeBytes: 3,
+  fileSizeBytes: fileSizeBytes,
   imageWidth: null,
   imageHeight: null,
   note: null,
@@ -537,6 +592,7 @@ class _MetadataGateway implements ProgressPhotoMetadataGateway {
               ? byDate
               : (right['id'] as String).compareTo(left['id'] as String);
         });
+
     return selected.take(limit).toList();
   }
 
@@ -590,6 +646,7 @@ class _ObjectGateway implements ProgressPhotoObjectGateway {
   int? signedSeconds;
   bool failSignedUrl = false;
   bool changeSessionDuringSign = false;
+  Uint8List? uploadedBytes;
 
   @override
   String? get authenticatedUserId => userId;
@@ -619,7 +676,9 @@ class _ObjectGateway implements ProgressPhotoObjectGateway {
     String path,
     Uint8List bytes,
     String mimeType,
-  ) async {}
+  ) async {
+    uploadedBytes = Uint8List.fromList(bytes);
+  }
 }
 
 class _MemoryRepository implements ProgressPhotoRepository {
@@ -692,6 +751,7 @@ class _ObjectStorage implements ProgressPhotoStorageRepository {
   bool deleted = false;
   bool returnNotFoundWhenDeleted = false;
   int deleteCalls = 0;
+  Uint8List? uploadedBytes;
 
   @override
   Future<ProgressPhotoStorageResult<void>> upload(
@@ -701,7 +761,12 @@ class _ObjectStorage implements ProgressPhotoStorageRepository {
       ? const ProgressPhotoStorageFailure(
           ProgressPhotoFailureKind.storageFailure,
         )
-      : const ProgressPhotoStorageSuccess(null);
+      : _captureUpload(bytes);
+
+  ProgressPhotoStorageResult<void> _captureUpload(Uint8List bytes) {
+    uploadedBytes = Uint8List.fromList(bytes);
+    return const ProgressPhotoStorageSuccess(null);
+  }
 
   @override
   Future<ProgressPhotoStorageResult<String>> signedViewUrl(

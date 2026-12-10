@@ -69,8 +69,18 @@ class SecureSupabaseAuthStorage extends LocalStorage
 
   String _secureKey(String key) => '$_namespace$key';
 
-  Future<void> _initializeOnce() =>
-      _initialization ??= _migrateLegacyValue(sessionKey);
+  Future<void> _initializeOnce() async {
+    final running = _initialization;
+    if (running != null) return running;
+    final migration = _migrateLegacyValue(sessionKey);
+    _initialization = migration;
+    try {
+      await migration;
+    } catch (_) {
+      if (identical(_initialization, migration)) _initialization = null;
+      rethrow;
+    }
+  }
 
   Future<String?> _readAndMigrate(String key) async {
     final secureValue = await _secureStore.read(_secureKey(key));

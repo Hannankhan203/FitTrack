@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../domain/progress_photo.dart';
+import '../domain/progress_photo_privacy.dart';
 import '../domain/progress_photo_repository.dart';
 import '../domain/progress_photo_values.dart';
 import 'progress_photo_gateway.dart';
@@ -276,7 +277,9 @@ class SupabaseProgressPhotoRepository implements ProgressPhotoRepository {
 }
 
 class SupabaseProgressPhotoStorageRepository
-    implements ProgressPhotoStorageRepository {
+    implements
+        ProgressPhotoStorageRepository,
+        SanitizedProgressPhotoStorageRepository {
   const SupabaseProgressPhotoStorageRepository(this._gateway);
   final ProgressPhotoObjectGateway _gateway;
 
@@ -285,9 +288,31 @@ class SupabaseProgressPhotoStorageRepository
     ProgressPhoto photo,
     Uint8List bytes,
   ) async {
-    if (bytes.length != photo.fileSizeBytes ||
-        !progressPhotoContentMatches(bytes, photo.mimeType) ||
-        photo.fileSizeBytes > maxProgressPhotoBytes) {
+    late final SanitizedProgressPhotoPayload payload;
+    try {
+      payload = prepareProgressPhotoUpload(bytes, mimeType: photo.mimeType);
+    } on ProgressPhotoValidationException {
+      return const ProgressPhotoStorageFailure(
+        ProgressPhotoFailureKind.invalidData,
+      );
+    }
+    try {
+      return await uploadSanitized(photo, payload);
+    } finally {
+      payload.bytes.fillRange(0, payload.bytes.length, 0);
+    }
+  }
+
+  @override
+  Future<ProgressPhotoStorageResult<void>> uploadSanitized(
+    ProgressPhoto photo,
+    SanitizedProgressPhotoPayload payload,
+  ) async {
+    final bytes = payload.bytes;
+    if (payload.mimeType != photo.mimeType ||
+        bytes.length != photo.fileSizeBytes ||
+        bytes.length > maxProgressPhotoBytes ||
+        !progressPhotoContentMatches(bytes, photo.mimeType)) {
       return const ProgressPhotoStorageFailure(
         ProgressPhotoFailureKind.invalidData,
       );

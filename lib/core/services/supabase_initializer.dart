@@ -79,6 +79,9 @@ class SupabaseInitializer {
     await Supabase.initialize(
       url: config.url,
       publishableKey: config.publishableKey,
+      // Supabase SDK debug logs may include request or auth error details.
+      // Keep diagnostics limited to FitTrack's sanitized setup errors.
+      debug: false,
       authOptions: FlutterAuthClientOptions(
         localStorage: secureAuthStorage,
         pkceAsyncStorage: secureAuthStorage,
