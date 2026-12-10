@@ -506,3 +506,10 @@
 - **Changes:** Added weekly navigation/comparison in Progress by reusing the Home weekly aggregation, with Monday-first local dates, current-week future exclusion, cache invalidation, and source/coverage-aware comparisons. Added separate weekly strength/cardio durations and cardio distance to the shared summary, plus actual-date long-term cardio trend charts using bounded cursor reads. Existing long-term ranges and charts, unified history, and Prompt 05 Goal Completion remain integrated.
 - **Verification:** `flutter pub get` succeeded with no manifest/lockfile changes; focused and full test-suite results, analyzer, format, and diff checks are recorded in `docs/reports/phase-12-prompt-06.md`.
 - **Scope:** No live Supabase, migration, device test, or commit. Prompt 07 has not started.
+
+## Phase 12 Prompt 07 — Final QA and documentation sign-off
+
+- **Date:** 2026-12-10
+- **Changes:** Audited all seven Phase 12 prompts and the integrated Progress destination, repository/data semantics, bounds and cursor handling, account safety, Home preservation, existing routes, five-tab navigation, accessibility, and both themes. No confirmed material production defect was found, so no production change was made. Finalized Phase 12 documentation and corrected Prompt 06's report with the now-completed repository-wide checks.
+- **Verification:** Focused Phase 12/integration suite passed **412 tests**; full `flutter test --concurrency=1` passed **590 tests with 1 compile-time Supabase configuration test skipped**; `flutter analyze` reported no issues; `dart format --output=none --set-exit-if-changed lib test` checked **260 files, 0 changed**; `git diff --check` passed.
+- **Scope and remaining verification:** No live Supabase/deployed RLS or physical-device verification, migration, dependency change, production correction, or Git commit. Phase 12 is complete; no later phase was started.

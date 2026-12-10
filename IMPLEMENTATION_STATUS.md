@@ -266,3 +266,11 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Existing 7/30/90/all-history Progress analytics remain the long-term horizon selector. Added bounded chronological cardio session, duration, and recorded-distance charts. Existing performance, nutrition, hydration, steps, weight/BMI, activity history, and Prompt 05 Goal Completion remain integrated.
 - Week results are page-locally cached by calendar Monday and invalidated on refresh/account change; stale requests are discarded. Cardio trend reads validate ordering/cursors, deduplicate IDs, cap at 500 rows, and retain known points with a partial state after later-page failure.
 - No new navigation destination, database migration, persistence layer, dependency, live Supabase operation, device test, or Git commit was introduced. Prompt 07 has not started.
+
+## Phase 12 Prompt 07 — Final QA and sign-off
+
+- **Status:** Phase 12 complete at source, documentation, and automated-test level. The seven-prompt integration audit found no confirmed material production defect; no production correction was required.
+- Progress remains within the existing five destinations and reuses established owner-scoped repositories for workouts, cardio, nutrition, hydration, steps, weight/BMI, and transformation photos. Unified Activity History, Prompt 05 Goal Completion, and Prompt 06 weekly/long-term analytics remain integrated; Home behavior and existing detail/management routes remain intact.
+- Verified semantics include missing versus explicit zero, unset versus unavailable goal/source, partial versus complete histories, saved nutrition snapshots, current-goal historical disclosure, valid weight baselines, valid BMI inputs, local/date-only boundaries, Monday-first weeks, and charts without invented missing-date points.
+- Verification: focused Phase 12/integration set **412 passed**; full suite **590 passed, 1 skipped, 0 failed**; `flutter analyze` found no issues; repository formatter checked **260 files, 0 changed**; `git diff --check` passed. The single skipped test requires local Supabase compile-time defines.
+- Live Supabase/deployed RLS and physical-device verification remain deferred. No migration, dependency, production code change, or commit was made during sign-off. See `docs/reports/phase-12-prompt-07.md`.

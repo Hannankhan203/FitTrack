@@ -1,7 +1,7 @@
 # Phase 12 Prompt 06 — Weekly & Long-Term Progress
 
 **Date:** 2026-12-10  
-**Status:** Implemented and verified at source and automated-test level, subject to the final tool-gated checks noted below.
+**Status:** Implemented and verified at source and automated-test level; final repository-wide format and diff checks were completed during Prompt 07.
 
 ## Executive summary
 
@@ -58,15 +58,15 @@ Modified:
 - Focused command covering weekly/cardio tests, Goal Completion regressions, Progress page, Steps, nutrition, Home weekly repository/domain, and weight history — **76 passed, 0 failed**.
 - `flutter analyze` — **No issues found**.
 - `flutter test --concurrency=1` — **590 passed, 1 skipped, 0 failed**. The skipped compile-time Supabase environment test requires local configuration defines; no credentials or remote connection were used.
-- `dart format` on the changed Dart source and test files — **19 files checked, 0 changed** on the final focused formatting pass. The final repository-wide `dart format --output=none --set-exit-if-changed lib test` was started but produced no output or completion after several minutes and was interrupted; the repository-wide format result remains unverified. No alternative execution or file changes were attempted.
-- Final `git diff --check` — **passed**. Git printed only LF-to-CRLF normalization notices for working-copy files; it reported no whitespace errors.
+- `dart format --output=none --set-exit-if-changed lib test` — **260 files checked, 0 changed** (completed during Phase 12 Prompt 07 final QA).
+- `git diff --check` — **passed** during the Prompt 06 check and Prompt 07 final QA.
 
 ## Known limitations and deferred verification
 
 - Prior-week comparisons are withheld for partial/unavailable source reads and when per-day recorded coverage differs. This avoids presenting a misleading change but means some weeks show totals without a comparison.
 - Historical goal values are not snapshotted; existing goal history compares against current settings and labels this limitation.
 - No device rendering, live Supabase connectivity, deployed migration/RLS, or production data verification was performed.
-- Final repository-wide formatter result remains unverified because the process stalled without output. `git diff --check` passed. Full automated tests and analysis completed successfully.
+- The compile-time Supabase configuration test requires local defines and was skipped. No device rendering, live Supabase connectivity, deployed migration/RLS, or production data verification was performed.
 
 ## Preserved behavior and completion
 
