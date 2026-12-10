@@ -3,6 +3,7 @@
 ## Phase 14 — Security & Privacy
 
 - **Prompt 02 status:** Complete. Auth sessions carry identity and generation; actual identity changes remount account-owned navigation state. Same-user refreshes do not reset it. Sign-out remains pending until the repository succeeds or the auth stream reports a truthful state. Account preferences remain installation-local. See `docs/reports/phase-14-prompt-02.md` for verification and limitations.
+- **Prompt 03 status:** Complete at source and automated-test level. Settings offers a signed-in password change with current-password verification and identity guards; reset emails use the app callback URI, Supabase Flutter's PKCE deep-link observer, and explicit recovery-event routing. The registered development callback is `com.example.fittrack://auth-callback`; the Supabase redirect allowlist still needs manual configuration. Email delivery, callback exchange against a real project, and physical-device cold/warm deep links are unverified. See `docs/reports/phase-14-prompt-03.md`.
 
 ## Foundation
 
@@ -39,7 +40,7 @@
 - **Status:** Sign-up UI and repository operation implemented; live registration deferred.
 - The unauthenticated entry screen supports validated email/password login and links to registration. The Supabase repository supports registration, login, sign-out, session restoration, and auth-state events with typed sanitized outcomes. Profile offers confirmation-gated logout.
 - Valid initialization selects the client-backed `SupabaseAuthRepository`; missing or invalid configuration keeps the safe unavailable UI. Tests use injected fakes or an in-memory SDK client and do not require credentials or network access.
-- Password recovery and password update screens, recovery-session gating, configurable callback URI, and editable display-name metadata are implemented. Registration that returns no session remains unauthenticated. The exact URI allowlist and platform callback must be configured manually; actual account deletion is deferred to a trusted backend.
+- Signed-in password changes reauthenticate with the current account email/password and update only while the original user ID remains current; recovery updates also verify owner identity around the asynchronous SDK call. Password reset uses the same policy and only the SDK's password-recovery event routes to reset UI. A registered development app callback URI is configured in Android/iOS and compile-time configuration. Add it to the Supabase Auth redirect allowlist manually. Registration without a returned session remains unauthenticated. Account deletion remains deferred to a trusted backend.
 
 ## Profile and fitness foundation and onboarding
 

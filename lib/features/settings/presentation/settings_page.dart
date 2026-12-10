@@ -5,6 +5,7 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
+import '../../auth/presentation/change_password_page.dart';
 import '../../nutrition/presentation/food_repository_scope.dart';
 import '../../nutrition/presentation/nutrition_goals_page.dart';
 import '../../profile/presentation/fitness_goals_page.dart';
@@ -24,7 +25,11 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final session = AuthRepositoryScope.maybeControllerOf(context);
     if (session == null) {
-      return _content(context, personalSettingsAvailable: false);
+      return _content(
+        context,
+        personalSettingsAvailable: false,
+        accountSecurityAvailable: false,
+      );
     }
     return AnimatedBuilder(
       animation: session,
@@ -38,6 +43,8 @@ class SettingsPage extends StatelessWidget {
         return _content(
           context,
           personalSettingsAvailable: personalSettingsAvailable,
+          accountSecurityAvailable:
+              session.status == AuthSessionStatus.authenticated,
         );
       },
     );
@@ -46,6 +53,7 @@ class SettingsPage extends StatelessWidget {
   Widget _content(
     BuildContext context, {
     required bool personalSettingsAvailable,
+    required bool accountSecurityAvailable,
   }) {
     final nutritionGoalsRepository = FoodRepositoryScope.goalsOf(context);
     final weightRepositories = WeightRepositoryScope.maybeOf(context);
@@ -73,6 +81,29 @@ class SettingsPage extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   const NotificationPreferencesPanel(),
+                  if (accountSecurityAvailable) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    const SectionHeader(
+                      title: 'Account security',
+                      subtitle: 'Manage how you access your FitTrack account.',
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppCard(
+                      padding: EdgeInsets.zero,
+                      child: SettingsNavigationTile(
+                        key: const Key('settings_change_password'),
+                        icon: Icons.password_rounded,
+                        title: 'Change password',
+                        subtitle:
+                            'Verify your current password before updating it',
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ChangePasswordPage(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.lg),
                   const SectionHeader(
                     title: 'Personal settings',

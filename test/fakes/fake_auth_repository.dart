@@ -17,6 +17,7 @@ class FakeAuthRepository implements AuthRepository {
     this.recoveryResult = const AuthOperationSuccess(),
     this.passwordResult = const AuthOperationSuccess(),
     this.profileUpdateResult = const AuthOperationSuccess(),
+    this.changePasswordResult = const AuthOperationSuccess(),
   });
   final AuthSessionStatus initialStatus;
   final String? initialUserId;
@@ -24,9 +25,12 @@ class FakeAuthRepository implements AuthRepository {
   AuthOperationResult loginResult, logoutResult;
   AuthAccountProfile accountProfile;
   final AuthOperationResult recoveryResult, passwordResult, profileUpdateResult;
+  final AuthOperationResult changePasswordResult;
   final changes = StreamController<AuthSession>.broadcast();
   int loginCalls = 0, logoutCalls = 0, registrationCalls = 0;
   int recoveryCalls = 0, passwordUpdateCalls = 0, profileUpdateCalls = 0;
+  int changePasswordCalls = 0;
+  Completer<AuthOperationResult>? changePasswordCompleter;
   String? recoveryEmail, recoveryRedirect, updatedPassword, updatedName;
   RegistrationRequest? lastRegistration;
   @override
@@ -85,6 +89,16 @@ class FakeAuthRepository implements AuthRepository {
     passwordUpdateCalls++;
     updatedPassword = password;
     return passwordResult;
+  }
+
+  @override
+  Future<AuthOperationResult> changeSignedInPassword({
+    required String expectedUserId,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    changePasswordCalls++;
+    return changePasswordCompleter?.future ?? changePasswordResult;
   }
 
   @override

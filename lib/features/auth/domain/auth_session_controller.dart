@@ -122,8 +122,15 @@ class AuthSessionController extends ChangeNotifier {
         AuthFailure(AuthFailureKind.recoverySessionUnavailable),
       );
     }
+    final startingUserId = userId;
+    final startingGeneration = generation;
     final revision = _eventRevision;
     final result = await repository.updatePassword(password);
+    if (startingUserId != userId || startingGeneration != generation) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.accountChanged),
+      );
+    }
     if (result is AuthOperationSuccess && revision == _eventRevision) {
       _apply(
         result.session ??
@@ -135,6 +142,49 @@ class AuthSessionController extends ChangeNotifier {
       _apply(const AuthSession(AuthSessionStatus.recoveryUnavailable));
     }
     return result;
+  }
+
+  /// Reauthenticates and changes a password without exposing credentials in
+  /// controller state. The repository verifies [expectedUserId] at each step.
+  Future<AuthOperationResult> changeSignedInPassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final repository = _repository;
+    final startingUserId = userId;
+    final startingGeneration = generation;
+    if (status != AuthSessionStatus.authenticated ||
+        repository == null ||
+        startingUserId == null) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.accountUnavailable),
+      );
+    }
+    if (currentPassword == newPassword) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.passwordUnchanged),
+      );
+    }
+    final result = await repository.changeSignedInPassword(
+      expectedUserId: startingUserId,
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+    if (startingUserId != userId || startingGeneration != generation) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.accountChanged),
+      );
+    }
+    return result;
+  }
+
+  Future<AuthOperationResult> cancelPasswordRecovery() async {
+    if (status != AuthSessionStatus.passwordRecovery) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.recoverySessionUnavailable),
+      );
+    }
+    return signOut();
   }
 
   void returnToLogin() {

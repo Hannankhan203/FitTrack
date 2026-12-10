@@ -13,6 +13,11 @@ abstract interface class AuthRepository {
     String redirectTo,
   );
   Future<AuthOperationResult> updatePassword(String password);
+  Future<AuthOperationResult> changeSignedInPassword({
+    required String expectedUserId,
+    required String currentPassword,
+    required String newPassword,
+  });
   Future<AuthAccountResult> getAccountProfile();
   Future<AuthOperationResult> updateDisplayName(String fullName);
 }

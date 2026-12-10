@@ -4,6 +4,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/auth_session.dart';
+import '../domain/password_policy.dart';
 import 'auth_repository_scope.dart';
 
 class PasswordUpdatePage extends StatefulWidget {
@@ -19,21 +20,14 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
   String? _error;
   @override
   void dispose() {
+    _password.clear();
+    _confirm.clear();
     _password.dispose();
     _confirm.dispose();
     super.dispose();
   }
 
-  String? _validatePassword(String? value) {
-    final password = value ?? '';
-    if (password.isEmpty) return 'Enter a new password.';
-    if (password.length < 8) return 'Use at least 8 characters.';
-    if (!RegExp(r'[A-Za-z]').hasMatch(password) ||
-        !RegExp(r'[0-9]').hasMatch(password)) {
-      return 'Include at least one letter and one number.';
-    }
-    return null;
-  }
+  String? _validatePassword(String? value) => validateNewPassword(value);
 
   String? _validateConfirmation(String? value) {
     if (value == null || value.isEmpty) return 'Confirm your new password.';
@@ -64,6 +58,34 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
       if (mounted) {
         setState(
           () => _error = 'We could not update your password. Request a new reset link and try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancelRecovery() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await AuthRepositoryScope.controllerOf(context)
+          .cancelPasswordRecovery();
+      if (!mounted) return;
+      if (result case AuthOperationFailed(:final failure)) {
+        setState(() => _error = failure.userMessage);
+      } else {
+        _password.clear();
+        _confirm.clear();
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'We could not leave password recovery. Please try again.',
         );
       }
     } finally {
@@ -199,6 +221,12 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
                                   ),
                                 )
                               : const Text('Update Password'),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        TextButton(
+                          key: const Key('cancel_password_recovery'),
+                          onPressed: _busy ? null : _cancelRecovery,
+                          child: const Text('Cancel and return to login'),
                         ),
                       ],
                     ),

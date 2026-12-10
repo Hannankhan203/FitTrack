@@ -1,0 +1,168 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/features/auth/presentation/change_password_page.dart';
+
+import '../../../fakes/fake_auth_repository.dart';
+
+const _userId = '123e4567-e89b-42d3-a456-426614174000';
+
+void main() {
+  testWidgets(
+    'validates current password, policy, confirmation, and difference',
+    (tester) async {
+      final harness = await _pumpChangePassword(tester);
+      addTearDown(harness.dispose);
+
+      await tester.enterText(
+        find.byKey(const Key('current_password')),
+        'Samepass123',
+      );
+      await tester.enterText(
+        find.byKey(const Key('signed_in_new_password')),
+        'Samepass123',
+      );
+      await tester.enterText(
+        find.byKey(const Key('signed_in_confirm_password')),
+        'Samepass123',
+      );
+      await tester.tap(find.byKey(const Key('change_password_submit')));
+      await tester.pump();
+      expect(
+        find.text(
+          'Choose a new password that differs from your current password.',
+        ),
+        findsOneWidget,
+      );
+      expect(harness.auth.changePasswordCalls, 0);
+
+      await tester.enterText(
+        find.byKey(const Key('signed_in_new_password')),
+        'short',
+      );
+      await tester.tap(find.byKey(const Key('change_password_submit')));
+      await tester.pump();
+      expect(find.text('Use at least 8 characters.'), findsOneWidget);
+    },
+  );
+
+  testWidgets('prevents duplicate submission and clears fields after success', (
+    tester,
+  ) async {
+    final harness = await _pumpChangePassword(tester);
+    addTearDown(harness.dispose);
+    final completion = Completer<AuthOperationResult>();
+    harness.auth.changePasswordCompleter = completion;
+    await _fillValidForm(tester);
+
+    await tester.tap(find.byKey(const Key('change_password_submit')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('change_password_submit')));
+    await tester.pump();
+    expect(harness.auth.changePasswordCalls, 1);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('change_password_submit')))
+          .onPressed,
+      isNull,
+    );
+
+    completion.complete(const AuthOperationSuccess());
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Your password was updated successfully.'),
+      findsOneWidget,
+    );
+    for (final key in const [
+      Key('current_password'),
+      Key('signed_in_new_password'),
+      Key('signed_in_confirm_password'),
+    ]) {
+      final field = tester.widget<TextFormField>(find.byKey(key));
+      expect(field.controller!.text, isEmpty);
+    }
+  });
+
+  testWidgets(
+    'shows safe reauthentication failure and retains fields for retry',
+    (tester) async {
+      final harness = await _pumpChangePassword(
+        tester,
+        auth: FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _userId,
+          changePasswordResult: const AuthOperationFailed(
+            AuthFailure(AuthFailureKind.invalidCurrentPassword),
+          ),
+        ),
+      );
+      addTearDown(harness.dispose);
+      await _fillValidForm(tester);
+      await tester.tap(find.byKey(const Key('change_password_submit')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('The current password is incorrect. Check it and try again.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('current_password')))
+            .controller!
+            .text,
+        'Currentpass123',
+      );
+    },
+  );
+}
+
+Future<void> _fillValidForm(WidgetTester tester) async {
+  await tester.enterText(
+    find.byKey(const Key('current_password')),
+    'Currentpass123',
+  );
+  await tester.enterText(
+    find.byKey(const Key('signed_in_new_password')),
+    'Newpass456',
+  );
+  await tester.enterText(
+    find.byKey(const Key('signed_in_confirm_password')),
+    'Newpass456',
+  );
+}
+
+Future<_Harness> _pumpChangePassword(
+  WidgetTester tester, {
+  FakeAuthRepository? auth,
+}) async {
+  auth ??= FakeAuthRepository(
+    initialStatus: AuthSessionStatus.authenticated,
+    initialUserId: _userId,
+  );
+  final session = AuthSessionController(auth);
+  await session.start();
+  await tester.pumpWidget(
+    MaterialApp(
+      home: AuthRepositoryScope(
+        repository: auth,
+        sessionController: session,
+        child: const ChangePasswordPage(),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return _Harness(auth, session);
+}
+
+class _Harness {
+  const _Harness(this.auth, this.session);
+  final FakeAuthRepository auth;
+  final AuthSessionController session;
+  void dispose() {
+    session.dispose();
+    auth.changes.close();
+  }
+}

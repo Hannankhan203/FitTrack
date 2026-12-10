@@ -29,6 +29,9 @@ enum AuthFailureKind {
   recoverySessionUnavailable,
   accountUnavailable,
   weakPassword,
+  invalidCurrentPassword,
+  accountChanged,
+  passwordUnchanged,
 }
 
 class AuthFailure {
@@ -46,6 +49,12 @@ class AuthFailure {
     AuthFailureKind.accountUnavailable =>
       'We could not load or update your account right now. Please try again.',
     AuthFailureKind.weakPassword => 'Choose a stronger password and try again.',
+    AuthFailureKind.invalidCurrentPassword =>
+      'The current password is incorrect. Check it and try again.',
+    AuthFailureKind.accountChanged =>
+      'Your signed-in account changed. Reopen password settings and try again.',
+    AuthFailureKind.passwordUnchanged =>
+      'Choose a new password that differs from your current password.',
   };
 }
 

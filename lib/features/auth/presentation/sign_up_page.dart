@@ -4,6 +4,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/registration.dart';
+import '../domain/password_policy.dart';
 import 'auth_repository_scope.dart';
 import 'login_page.dart';
 
@@ -114,16 +115,8 @@ class _SignUpPageState extends State<SignUpPage> {
     return null;
   }
 
-  String? _validatePassword(String? value) {
-    final password = value ?? '';
-    if (password.isEmpty) return 'Enter a password.';
-    if (password.length < 8) return 'Use at least 8 characters.';
-    if (!RegExp(r'[A-Za-z]').hasMatch(password) ||
-        !RegExp(r'[0-9]').hasMatch(password)) {
-      return 'Include at least one letter and one number.';
-    }
-    return null;
-  }
+  String? _validatePassword(String? value) =>
+      validatePasswordPolicy(value, emptyMessage: 'Enter a password.');
 
   String? _validateConfirmation(String? value) {
     if (value == null || value.isEmpty) return 'Confirm your password.';

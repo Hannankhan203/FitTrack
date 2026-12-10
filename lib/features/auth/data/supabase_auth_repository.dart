@@ -20,6 +20,15 @@ typedef SupabaseRecoveryRequest = Future<void> Function(
   required String redirectTo,
 });
 typedef SupabasePasswordUpdate = Future<void> Function(String password);
+typedef SupabaseGuardedPasswordUpdate = Future<void> Function(
+  String password,
+  String expectedUserId,
+);
+typedef SupabaseSignedInPasswordUpdate = Future<void> Function({
+  required String currentPassword,
+  required String newPassword,
+  required String expectedUserId,
+});
 typedef SupabaseReadUser = User? Function();
 typedef SupabaseMetadataUpdate = Future<void> Function(
   Map<String, dynamic> data,
@@ -33,9 +42,11 @@ class SupabaseAuthRepository implements AuthRepository {
       _signOut = _createSdkSignOut(client),
       _restore = _createSdkRestore(client),
       _recoveryRequest = _createSdkRecoveryRequest(client),
-      _passwordUpdate = _createSdkPasswordUpdate(client),
+      _guardedPasswordUpdate = _createSdkGuardedPasswordUpdate(client),
+      _signedInPasswordUpdate = _createSdkSignedInPasswordUpdate(client),
       _readUser = _createSdkReadUser(client),
       _metadataUpdate = _createSdkMetadataUpdate(client) {
+    _observedUserId = _readUser()?.id;
     _authChanges = client.auth.onAuthStateChange.map(_mapAuthState);
   }
 
@@ -45,7 +56,8 @@ class SupabaseAuthRepository implements AuthRepository {
       _signIn = _unavailableSignIn,
       _signOut = _unavailableSignOut,
       _recoveryRequest = _unavailableRecovery,
-      _passwordUpdate = _unavailablePasswordUpdate,
+      _guardedPasswordUpdate = _unavailableGuardedPasswordUpdate,
+      _signedInPasswordUpdate = _unavailableSignedInPasswordUpdate,
       _readUser = _noCurrentUser,
       _metadataUpdate = _unavailableMetadataUpdate,
       _restore = _unavailableRestore,
@@ -59,13 +71,21 @@ class SupabaseAuthRepository implements AuthRepository {
     required Stream<AuthSessionStatus> authChanges,
     SupabaseRecoveryRequest? recoveryRequest,
     SupabasePasswordUpdate? passwordUpdate,
+    SupabaseGuardedPasswordUpdate? guardedPasswordUpdate,
+    SupabaseSignedInPasswordUpdate? signedInPasswordUpdate,
     SupabaseReadUser? readUser,
     SupabaseMetadataUpdate? metadataUpdate,
   }) : _restore = (() async => AuthSession(await restore())),
        _recoveryRequest = recoveryRequest ?? _unavailableRecovery,
-       _passwordUpdate = passwordUpdate ?? _unavailablePasswordUpdate,
+       _guardedPasswordUpdate =
+           guardedPasswordUpdate ??
+           ((password, _) =>
+               (passwordUpdate ?? _unavailablePasswordUpdate)(password)),
+       _signedInPasswordUpdate =
+           signedInPasswordUpdate ?? _unavailableSignedInPasswordUpdate,
        _readUser = readUser ?? _noCurrentUser,
        _metadataUpdate = metadataUpdate ?? _unavailableMetadataUpdate {
+    _observedUserId = _readUser()?.id;
     _authChanges = authChanges.map(_rememberRecoveryStatus);
   }
 
@@ -73,12 +93,21 @@ class SupabaseAuthRepository implements AuthRepository {
   final SupabasePasswordSignIn _signIn;
   final SupabaseSignOut _signOut;
   final SupabaseRecoveryRequest _recoveryRequest;
-  final SupabasePasswordUpdate _passwordUpdate;
+  final SupabaseGuardedPasswordUpdate _guardedPasswordUpdate;
+  final SupabaseSignedInPasswordUpdate _signedInPasswordUpdate;
   final SupabaseReadUser _readUser;
   final SupabaseMetadataUpdate _metadataUpdate;
   final Future<AuthSession> Function() _restore;
   late final Stream<AuthSession> _authChanges;
   bool _hasRecoverySession = false;
+  String? _observedUserId;
+  int _identityRevision = 0;
+
+  void _observeIdentity(String? nextUserId) {
+    if (_observedUserId == nextUserId) return;
+    _observedUserId = nextUserId;
+    _identityRevision++;
+  }
 
   static Future<AuthResponse> _unavailableSignIn({
     required String email,
@@ -92,6 +121,15 @@ class SupabaseAuthRepository implements AuthRepository {
   }) => throw StateError('No recovery client was injected.');
   static Future<void> _unavailablePasswordUpdate(String password) =>
       throw StateError('No update client was injected.');
+  static Future<void> _unavailableGuardedPasswordUpdate(
+    String password,
+    String expectedUserId,
+  ) => throw StateError('No update client was injected.');
+  static Future<void> _unavailableSignedInPasswordUpdate({
+    required String currentPassword,
+    required String newPassword,
+    required String expectedUserId,
+  }) => throw StateError('No signed-in password update client was injected.');
   static User? _noCurrentUser() => null;
   static Future<void> _unavailableMetadataUpdate(Map<String, dynamic> data) =>
       throw StateError('No profile client was injected.');
@@ -104,6 +142,7 @@ class SupabaseAuthRepository implements AuthRepository {
 
   AuthSession _mapAuthState(AuthState state) {
     final userId = state.session?.user.id;
+    _observeIdentity(userId);
     if (state.event == AuthChangeEvent.passwordRecovery) {
       _hasRecoverySession = state.session != null;
       return AuthSession(
@@ -114,11 +153,8 @@ class SupabaseAuthRepository implements AuthRepository {
       );
     }
     if (state.event == AuthChangeEvent.signedOut) {
-      final wasRecoverySession = _hasRecoverySession;
       _hasRecoverySession = false;
-      if (wasRecoverySession) {
-        return const AuthSession(AuthSessionStatus.recoveryUnavailable);
-      }
+      return const AuthSession(AuthSessionStatus.unauthenticated);
     }
     if (state.event == AuthChangeEvent.signedIn ||
         state.event == AuthChangeEvent.initialSession) {
@@ -137,7 +173,9 @@ class SupabaseAuthRepository implements AuthRepository {
 
   AuthSession _rememberRecoveryStatus(AuthSessionStatus status) {
     _hasRecoverySession = status == AuthSessionStatus.passwordRecovery;
-    return AuthSession(status, userId: _readUser()?.id);
+    final userId = _readUser()?.id;
+    _observeIdentity(userId);
+    return AuthSession(status, userId: userId);
   }
 
   @override
@@ -162,13 +200,20 @@ class SupabaseAuthRepository implements AuthRepository {
 
   @override
   Future<AuthOperationResult> updatePassword(String password) async {
-    if (!_hasRecoverySession || _readUser() == null) {
+    final user = _readUser();
+    if (!_hasRecoverySession || user == null) {
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.recoverySessionUnavailable),
       );
     }
+    final identityRevision = _identityRevision;
     try {
-      await _passwordUpdate(password);
+      await _guardedPasswordUpdate(password, user.id);
+      if (_identityRevision != identityRevision || _readUser()?.id != user.id) {
+        return const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.accountChanged),
+        );
+      }
       _hasRecoverySession = false;
       return AuthOperationSuccess(
         session: AuthSession(
@@ -178,9 +223,93 @@ class SupabaseAuthRepository implements AuthRepository {
       );
     } on AuthException catch (error) {
       return AuthOperationFailed(_mapOperationalError(error));
+    } on _AuthIdentityChangedException {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.accountChanged),
+      );
     } on Exception {
       return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
     }
+  }
+
+  @override
+  Future<AuthOperationResult> changeSignedInPassword({
+    required String expectedUserId,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final user = _readUser();
+    if (user == null || user.id != expectedUserId || user.email == null) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.accountChanged),
+      );
+    }
+    if (currentPassword.isEmpty || newPassword.isEmpty) {
+      return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
+    }
+    if (currentPassword == newPassword) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.passwordUnchanged),
+      );
+    }
+    final identityRevision = _identityRevision;
+    try {
+      final reauthenticated = await _signIn(
+        email: user.email!,
+        password: currentPassword,
+      );
+      if (reauthenticated.session == null) {
+        return const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.invalidCurrentPassword),
+        );
+      }
+      if (identityRevision != _identityRevision ||
+          reauthenticated.session!.user.id != expectedUserId ||
+          _readUser()?.id != expectedUserId) {
+        return const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.accountChanged),
+        );
+      }
+      await _signedInPasswordUpdate(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+        expectedUserId: expectedUserId,
+      );
+      if (identityRevision != _identityRevision ||
+          _readUser()?.id != expectedUserId) {
+        return const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.accountChanged),
+        );
+      }
+      return AuthOperationSuccess(
+        session: AuthSession(
+          AuthSessionStatus.authenticated,
+          userId: expectedUserId,
+        ),
+      );
+    } on AuthException catch (error) {
+      return AuthOperationFailed(_mapPasswordChangeError(error));
+    } on _AuthIdentityChangedException {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.accountChanged),
+      );
+    } on Exception {
+      return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
+    }
+  }
+
+  AuthFailure _mapPasswordChangeError(AuthException error) {
+    if (error.code == 'invalid_credentials' ||
+        error.code == 'invalid_grant' ||
+        error.code == 'bad_password') {
+      return const AuthFailure(AuthFailureKind.invalidCurrentPassword);
+    }
+    if (error.code == 'reauthentication_needed' ||
+        error.code == 'reauthentication_not_valid' ||
+        error is AuthSessionMissingException) {
+      return const AuthFailure(AuthFailureKind.accountChanged);
+    }
+    return _mapOperationalError(error);
   }
 
   @override
@@ -325,11 +454,39 @@ class SupabaseAuthRepository implements AuthRepository {
       (String email, {required String redirectTo}) =>
           client.auth.resetPasswordForEmail(email, redirectTo: redirectTo);
 
-  static SupabasePasswordUpdate _createSdkPasswordUpdate(
+  static SupabaseGuardedPasswordUpdate _createSdkGuardedPasswordUpdate(
     SupabaseClient client,
-  ) => (password) async {
+  ) => (password, expectedUserId) async {
+    if (client.auth.currentUser?.id != expectedUserId) {
+      throw _AuthIdentityChangedException();
+    }
     await client.auth.updateUser(UserAttributes(password: password));
+    if (client.auth.currentUser?.id != expectedUserId) {
+      throw _AuthIdentityChangedException();
+    }
   };
+
+  static SupabaseSignedInPasswordUpdate _createSdkSignedInPasswordUpdate(
+    SupabaseClient client,
+  ) =>
+      ({
+        required currentPassword,
+        required newPassword,
+        required expectedUserId,
+      }) async {
+        if (client.auth.currentUser?.id != expectedUserId) {
+          throw _AuthIdentityChangedException();
+        }
+        await client.auth.updateUser(
+          UserAttributes(
+            password: newPassword,
+            currentPassword: currentPassword,
+          ),
+        );
+        if (client.auth.currentUser?.id != expectedUserId) {
+          throw _AuthIdentityChangedException();
+        }
+      };
 
   static SupabaseReadUser _createSdkReadUser(SupabaseClient client) =>
       () => client.auth.currentUser;
@@ -401,3 +558,5 @@ class SupabaseAuthRepository implements AuthRepository {
     return const RegistrationFailure(RegistrationFailureKind.unexpected);
   }
 }
+
+class _AuthIdentityChangedException implements Exception {}

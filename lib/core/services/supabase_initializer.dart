@@ -75,6 +75,10 @@ class SupabaseInitializer {
     await Supabase.initialize(
       url: config.url,
       publishableKey: config.publishableKey,
+      authOptions: FlutterAuthClientOptions(
+        detectSessionInUriPredicate: (uri) =>
+            SupabaseConfig.isAuthCallbackUri(uri, config.authRedirectUri),
+      ),
     );
     return Supabase.instance.client;
   }

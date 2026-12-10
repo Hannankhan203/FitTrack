@@ -5,6 +5,7 @@ import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/forgot_password_page.dart';
+import 'package:fittrack/features/auth/presentation/login_page.dart';
 import 'package:fittrack/features/auth/presentation/password_update_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_page.dart';
 
@@ -164,6 +165,29 @@ void main() {
       expect(expired.passwordUpdateCalls, 0);
     },
   );
+
+  testWidgets('canceling recovery clears its session and returns to login', (
+    tester,
+  ) async {
+    final repo = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.passwordRecovery,
+    );
+    await _pump(tester, repo);
+    await tester.enterText(
+      find.byKey(const Key('new_password')),
+      'Strongpass1',
+    );
+    await tester.enterText(
+      find.byKey(const Key('confirm_new_password')),
+      'Strongpass1',
+    );
+    await tester.tap(find.byKey(const Key('cancel_password_recovery')));
+    await tester.pumpAndSettle();
+
+    expect(repo.logoutCalls, 1);
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(PasswordUpdatePage), findsNothing);
+  });
 
   testWidgets(
     'profile shows and updates metadata safely without deletion affordance',

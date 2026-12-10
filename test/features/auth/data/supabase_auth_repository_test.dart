@@ -239,6 +239,226 @@ void main() {
   });
 
   test(
+    'signed-in password change verifies the same identity before updating',
+    () async {
+      const user = User(
+        id: 'user-id',
+        appMetadata: {},
+        userMetadata: {},
+        aud: 'authenticated',
+        createdAt: '2026-12-07T00:00:00Z',
+        email: 'alex@example.com',
+      );
+      final session = Session(
+        accessToken: 'opaque',
+        tokenType: 'bearer',
+        user: user,
+      );
+      User? activeUser = user;
+      String? checkedEmail, checkedPassword, updatedPassword, checkedCurrent;
+      var updateCalls = 0;
+      final repository = SupabaseAuthRepository.withOperations(
+        signUp: ({required email, required password, data}) async =>
+            AuthResponse(),
+        signIn: ({required email, required password}) async {
+          checkedEmail = email;
+          checkedPassword = password;
+          return AuthResponse(user: user, session: session);
+        },
+        signOut: () async {},
+        restore: () async => AuthSessionStatus.authenticated,
+        authChanges: const Stream.empty(),
+        readUser: () => activeUser,
+        signedInPasswordUpdate:
+            ({
+              required currentPassword,
+              required newPassword,
+              required expectedUserId,
+            }) async {
+              updateCalls++;
+              checkedCurrent = currentPassword;
+              updatedPassword = newPassword;
+            },
+      );
+
+      final result = await repository.changeSignedInPassword(
+        expectedUserId: 'user-id',
+        currentPassword: 'Oldpass123',
+        newPassword: 'Newpass456',
+      );
+
+      expect(result, isA<AuthOperationSuccess>());
+      expect(checkedEmail, 'alex@example.com');
+      expect(checkedPassword, 'Oldpass123');
+      expect(checkedCurrent, 'Oldpass123');
+      expect(updatedPassword, 'Newpass456');
+      expect(updateCalls, 1);
+    },
+  );
+
+  test(
+    'wrong current password and changed identity never update password',
+    () async {
+      const user = User(
+        id: 'user-id',
+        appMetadata: {},
+        userMetadata: {},
+        aud: 'authenticated',
+        createdAt: '2026-12-07T00:00:00Z',
+        email: 'alex@example.com',
+      );
+      var updateCalls = 0;
+      var activeUser = user;
+      final invalid = SupabaseAuthRepository.withOperations(
+        signUp: ({required email, required password, data}) async =>
+            AuthResponse(),
+        signIn: ({required email, required password}) async =>
+            throw const AuthApiException(
+              'private auth response',
+              code: 'invalid_credentials',
+            ),
+        signOut: () async {},
+        restore: () async => AuthSessionStatus.authenticated,
+        authChanges: const Stream.empty(),
+        readUser: () => activeUser,
+        signedInPasswordUpdate:
+            ({
+              required currentPassword,
+              required newPassword,
+              required expectedUserId,
+            }) async {
+              updateCalls++;
+            },
+      );
+      final wrongPassword = await invalid.changeSignedInPassword(
+        expectedUserId: 'user-id',
+        currentPassword: 'wrong',
+        newPassword: 'Newpass456',
+      );
+      expect(
+        (wrongPassword as AuthOperationFailed).failure.kind,
+        AuthFailureKind.invalidCurrentPassword,
+      );
+      expect(updateCalls, 0);
+
+      const replacement = User(
+        id: 'other-user',
+        appMetadata: {},
+        userMetadata: {},
+        aud: 'authenticated',
+        createdAt: '2026-12-07T00:00:00Z',
+        email: 'other@example.com',
+      );
+      final replacementSession = Session(
+        accessToken: 'opaque',
+        tokenType: 'bearer',
+        user: replacement,
+      );
+      final switched = SupabaseAuthRepository.withOperations(
+        signUp: ({required email, required password, data}) async =>
+            AuthResponse(),
+        signIn: ({required email, required password}) async {
+          activeUser = replacement;
+          return AuthResponse(user: replacement, session: replacementSession);
+        },
+        signOut: () async {},
+        restore: () async => AuthSessionStatus.authenticated,
+        authChanges: const Stream.empty(),
+        readUser: () => activeUser,
+        signedInPasswordUpdate:
+            ({
+              required currentPassword,
+              required newPassword,
+              required expectedUserId,
+            }) async {
+              updateCalls++;
+            },
+      );
+      final changedAccount = await switched.changeSignedInPassword(
+        expectedUserId: 'user-id',
+        currentPassword: 'Oldpass123',
+        newPassword: 'Newpass456',
+      );
+      expect(
+        (changedAccount as AuthOperationFailed).failure.kind,
+        AuthFailureKind.accountChanged,
+      );
+      expect(updateCalls, 0);
+    },
+  );
+
+  test(
+    'identity change during reauthentication aborts even if identity returns',
+    () async {
+      const user = User(
+        id: 'user-id',
+        appMetadata: {},
+        userMetadata: {},
+        aud: 'authenticated',
+        createdAt: '2026-12-07T00:00:00Z',
+        email: 'alex@example.com',
+      );
+      const other = User(
+        id: 'other-user',
+        appMetadata: {},
+        userMetadata: {},
+        aud: 'authenticated',
+        createdAt: '2026-12-07T00:00:00Z',
+        email: 'other@example.com',
+      );
+      final session = Session(
+        accessToken: 'opaque',
+        tokenType: 'bearer',
+        user: user,
+      );
+      final reauthentication = Completer<AuthResponse>();
+      final events = StreamController<AuthSessionStatus>.broadcast();
+      User? activeUser = user;
+      var updateCalls = 0;
+      final repository = SupabaseAuthRepository.withOperations(
+        signUp: ({required email, required password, data}) async =>
+            AuthResponse(),
+        signIn: ({required email, required password}) =>
+            reauthentication.future,
+        signOut: () async {},
+        restore: () async => AuthSessionStatus.authenticated,
+        authChanges: events.stream,
+        readUser: () => activeUser,
+        signedInPasswordUpdate:
+            ({
+              required currentPassword,
+              required newPassword,
+              required expectedUserId,
+            }) async {
+              updateCalls++;
+            },
+      );
+      final subscription = repository.authStateChanges.listen((_) {});
+      final pending = repository.changeSignedInPassword(
+        expectedUserId: 'user-id',
+        currentPassword: 'Oldpass123',
+        newPassword: 'Newpass456',
+      );
+      activeUser = other;
+      events.add(AuthSessionStatus.authenticated);
+      await Future<void>.delayed(Duration.zero);
+      activeUser = user;
+      events.add(AuthSessionStatus.authenticated);
+      await Future<void>.delayed(Duration.zero);
+      reauthentication.complete(AuthResponse(user: user, session: session));
+
+      final result = await pending;
+      expect(
+        (result as AuthOperationFailed).failure.kind,
+        AuthFailureKind.accountChanged,
+      );
+      expect(updateCalls, 0);
+      await subscription.cancel();
+      await events.close();
+    },
+  );
+
+  test(
     'recovery failures are safe and missing redirect prevents an operation',
     () async {
       final limited = SupabaseAuthRepository.withOperations(

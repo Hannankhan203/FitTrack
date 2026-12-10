@@ -171,6 +171,38 @@ void main() {
     },
   );
 
+  test(
+    'signed-in password operation is rejected if identity changes in flight',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final completion = Completer<AuthOperationResult>();
+      final repo = _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+      )..passwordChange = completion.future;
+      final controller = AuthSessionController(repo);
+      await controller.start();
+      final pending = controller.changeSignedInPassword(
+        currentPassword: 'Oldpass123',
+        newPassword: 'Newpass456',
+      );
+      events.add(
+        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-b'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      completion.complete(const AuthOperationSuccess());
+
+      final result = await pending;
+      expect(
+        (result as AuthOperationFailed).failure.kind,
+        AuthFailureKind.accountChanged,
+      );
+      expect(controller.userId, 'user-b');
+      controller.dispose();
+      await events.close();
+    },
+  );
+
   test('login and logout operations update centralized state', () async {
     final events = StreamController<AuthSession>.broadcast();
     final controller = AuthSessionController(
@@ -232,6 +264,7 @@ class _Repo implements AuthRepository {
   final AuthSession initial;
   final Future<AuthSession>? restoration;
   Future<AuthOperationResult>? signOutResult;
+  Future<AuthOperationResult>? passwordChange;
   @override
   Stream<AuthSession> get authStateChanges => events;
   @override
@@ -255,6 +288,12 @@ class _Repo implements AuthRepository {
   @override
   Future<AuthOperationResult> updatePassword(String password) async =>
       const AuthOperationSuccess();
+  @override
+  Future<AuthOperationResult> changeSignedInPassword({
+    required String expectedUserId,
+    required String currentPassword,
+    required String newPassword,
+  }) => passwordChange ?? Future.value(const AuthOperationSuccess());
   @override
   Future<AuthAccountResult> getAccountProfile() async =>
       const AuthAccountLoaded(AuthAccountProfile(email: null, fullName: null));

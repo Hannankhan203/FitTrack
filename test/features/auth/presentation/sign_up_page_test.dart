@@ -375,6 +375,12 @@ class FakeAuthRepository implements AuthRepository {
   Future<AuthOperationResult> updatePassword(String password) async =>
       const AuthOperationSuccess();
   @override
+  Future<AuthOperationResult> changeSignedInPassword({
+    required String expectedUserId,
+    required String currentPassword,
+    required String newPassword,
+  }) async => const AuthOperationSuccess();
+  @override
   Future<AuthAccountResult> getAccountProfile() async =>
       const AuthAccountLoaded(AuthAccountProfile(email: null, fullName: null));
   @override

@@ -77,6 +77,43 @@ void main() {
     expect(config.isValid, isTrue);
   });
 
+  test('recognizes only auth callback parameters on the configured URI', () {
+    const redirect = SupabaseConfig.authCallbackRedirectUri;
+    expect(
+      SupabaseConfig.isAuthCallbackUri(
+        Uri.parse('$redirect?code=one-time-code'),
+        redirect,
+      ),
+      isTrue,
+    );
+    expect(
+      SupabaseConfig.isAuthCallbackUri(
+        Uri.parse('com.example.fittrack://auth-callback#access_token=value'),
+        redirect,
+      ),
+      isTrue,
+    );
+    expect(
+      SupabaseConfig.isAuthCallbackUri(
+        Uri.parse('com.example.fittrack://other-path?code=not-auth'),
+        redirect,
+      ),
+      isFalse,
+    );
+    expect(
+      SupabaseConfig.isAuthCallbackUri(
+        Uri.parse('com.example.fittrack://auth-callback?screen=home'),
+        redirect,
+      ),
+      isFalse,
+    );
+  });
+
+  test('environment config uses the registered app callback by default', () {
+    final config = SupabaseConfig.fromEnvironment();
+    expect(config.authRedirectUri, SupabaseConfig.authCallbackRedirectUri);
+  });
+
   test('rejects insecure remote URLs and example placeholders', () {
     const config = SupabaseConfig(
       url: 'http://project.supabase.co',

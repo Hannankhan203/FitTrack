@@ -3,17 +3,25 @@
 /// Values are supplied with `--dart-define-from-file`; no credential is
 /// stored in the application source.
 class SupabaseConfig {
+  static const authCallbackRedirectUri = 'com.example.fittrack://auth-callback';
   const SupabaseConfig({
     required this.url,
     required this.publishableKey,
     this.authRedirectUri = '',
   });
 
-  factory SupabaseConfig.fromEnvironment() => const SupabaseConfig(
-    url: String.fromEnvironment('SUPABASE_URL'),
-    publishableKey: String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
-    authRedirectUri: String.fromEnvironment('SUPABASE_AUTH_REDIRECT_URI'),
-  );
+  factory SupabaseConfig.fromEnvironment() {
+    const configuredRedirect = String.fromEnvironment(
+      'SUPABASE_AUTH_REDIRECT_URI',
+    );
+    return SupabaseConfig(
+      url: const String.fromEnvironment('SUPABASE_URL'),
+      publishableKey: const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
+      authRedirectUri: configuredRedirect.trim().isEmpty
+          ? authCallbackRedirectUri
+          : configuredRedirect,
+    );
+  }
 
   final String url;
   final String publishableKey;
@@ -79,6 +87,41 @@ class SupabaseConfig {
       'tel',
     };
     return uri.host.isNotEmpty && !reservedSchemes.contains(scheme);
+  }
+
+  /// Matches only this app's configured callback endpoint with Auth callback
+  /// parameters. This keeps unrelated app links out of Supabase's exchange.
+  static bool isAuthCallbackUri(Uri incoming, String redirectUri) {
+    final expected = Uri.tryParse(redirectUri.trim());
+    if (expected == null ||
+        incoming.scheme.toLowerCase() != expected.scheme.toLowerCase() ||
+        incoming.host.toLowerCase() != expected.host.toLowerCase() ||
+        incoming.path != expected.path ||
+        incoming.port != expected.port ||
+        incoming.userInfo.isNotEmpty) {
+      return false;
+    }
+    final fragmentParameters = <String, String>{};
+    if (incoming.fragment.isNotEmpty) {
+      try {
+        fragmentParameters.addAll(Uri.splitQueryString(incoming.fragment));
+      } on FormatException {
+        return false;
+      }
+    }
+    const authParameters = {
+      'access_token',
+      'refresh_token',
+      'code',
+      'error',
+      'error_code',
+      'error_description',
+    };
+    return authParameters.any(
+      (key) =>
+          incoming.queryParameters.containsKey(key) ||
+          fragmentParameters.containsKey(key),
+    );
   }
 
   static bool _isPublishableKey(String value) =>

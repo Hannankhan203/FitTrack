@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/change_password_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
@@ -30,9 +31,18 @@ void main() {
     expect(find.text('App preferences'), findsOneWidget);
     expect(find.text('Personal settings'), findsOneWidget);
     expect(find.byKey(const Key('settings_edit_profile')), findsOneWidget);
+    expect(find.byKey(const Key('settings_change_password')), findsOneWidget);
     expect(find.byKey(const Key('settings_fitness_targets')), findsOneWidget);
     expect(find.byKey(const Key('settings_nutrition_goals')), findsOneWidget);
     expect(find.byKey(const Key('settings_weight_management')), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const Key('settings_change_password')),
+    );
+    await tester.tap(find.byKey(const Key('settings_change_password')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChangePasswordPage), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsNothing);
 
     await tester.pageBack();
