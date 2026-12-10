@@ -502,6 +502,10 @@ void main() {
         find.byKey(const Key('retry_cardio_progress')),
         400,
       );
+      await tester.ensureVisible(
+        find.byKey(const Key('retry_cardio_progress')),
+      );
+      await tester.pumpAndSettle();
       cardio.analyticsFailure = null;
       await tester.tap(find.byKey(const Key('retry_cardio_progress')));
       await tester.pumpAndSettle();
@@ -521,6 +525,10 @@ void main() {
         find.byKey(const Key('open_cardio_history_from_progress')),
         400,
       );
+      await tester.ensureVisible(
+        find.byKey(const Key('open_cardio_history_from_progress')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const Key('open_cardio_history_from_progress')),
       );

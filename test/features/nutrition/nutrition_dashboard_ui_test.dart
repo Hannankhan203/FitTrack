@@ -241,6 +241,8 @@ class _Meals implements MealRepository {
   Completer<MealRepositoryResult<List<MealEntry>>>? firstRequest;
   int requests = 0;
   @override
+  String? get currentUserId => _owner;
+  @override
   Future<MealRepositoryResult<MealEntry>> add(MealEntryDraft draft) async =>
       throw UnimplementedError();
   @override

@@ -13,6 +13,9 @@ class SupabaseMealRepository implements MealRepository {
       : null;
 
   @override
+  String? get currentUserId => _owner;
+
+  @override
   Future<MealRepositoryResult<MealEntry>> add(MealEntryDraft draft) async {
     final owner = _owner;
     if (owner == null) {

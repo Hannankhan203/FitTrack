@@ -1,0 +1,241 @@
+import 'dart:async';
+
+import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
+import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
+import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
+import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
+import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
+import 'package:fittrack/features/progress/presentation/progress_page.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _ownerA = '123e4567-e89b-42d3-a456-426614174000';
+const _ownerB = '123e4567-e89b-42d3-a456-426614174001';
+
+void main() {
+  testWidgets('Progress renders saved snapshot trends and current targets', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final today = _today;
+    final meals = _Meals(_ownerA, [
+      _entry(10, today.subtract(const Duration(days: 2)), 400),
+      _entry(11, today.subtract(const Duration(days: 2)), 600),
+      _entry(12, today, 0),
+    ]);
+    final goals = _Goals(_ownerA, _goal(_ownerA, calories: 500));
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    await tester.pumpWidget(_app(meals, goals));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('progress_nutrition_section')), findsOneWidget);
+    expect(find.text('Recorded calories'), findsOneWidget);
+    expect(find.text('1000 kcal'), findsOneWidget);
+    expect(find.text('Avg per recorded day'), findsOneWidget);
+    expect(find.textContaining('500 kcal/day'), findsOneWidget);
+    expect(
+      find.byKey(const Key('progress_nutrition_chart_daily_calories')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_chart_daily_protein')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_chart_daily_carbohydrates')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_chart_daily_fat')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_goal_calories')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stale page is discarded after the meal account changes', (
+    tester,
+  ) async {
+    final meals = _Meals(_ownerA, [])..pending = Completer();
+    await tester.pumpWidget(_app(meals, _Goals(_ownerA, null)));
+    await tester.pump();
+    meals.currentUserId = _ownerB;
+    meals.pending!.complete(MealRepositorySuccess([_entry(20, _today, 900)]));
+    await tester.pumpAndSettle();
+
+    expect(find.text('900 kcal'), findsNothing);
+    expect(
+      find.text('Nutrition history changed accounts. Retry to reload.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('empty history does not turn missing dates into zero days', (
+    tester,
+  ) async {
+    final meals = _Meals(_ownerA, []);
+    await tester.pumpWidget(_app(meals, _Goals(_ownerA, null)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('progress_nutrition_empty')), findsOneWidget);
+    expect(
+      find.text(
+        'No daily nutrition targets are configured. Set them in Nutrition.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'later-page failure retains known meals and disables day counts',
+    (tester) async {
+      final entries = List.generate(
+        100,
+        (index) =>
+            _entry(index + 100, _today.subtract(Duration(days: index)), 500),
+      );
+      final meals = _Meals(_ownerA, entries)..failOnContinuation = true;
+      await tester.pumpWidget(
+        _app(meals, _Goals(_ownerA, _goal(_ownerA, calories: 500))),
+      );
+      await tester.pumpAndSettle();
+      final allHistory = find.byKey(const Key('analytics_range_allHistory'));
+      await tester.ensureVisible(allHistory);
+      await tester.tap(allHistory);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('progress_nutrition_partial')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('day counts unavailable'), findsOneWidget);
+      expect(find.text('50000 kcal'), findsOneWidget);
+    },
+  );
+}
+
+Widget _app(_Meals meals, _Goals goals) => MaterialApp(
+  theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+  darkTheme: ThemeData(
+    colorSchemeSeed: Colors.teal,
+    brightness: Brightness.dark,
+    useMaterial3: true,
+  ),
+  home: Scaffold(
+    body: ProgressPage(mealRepository: meals, nutritionGoalsRepository: goals),
+  ),
+);
+
+final DateTime _today = _calendar(DateTime.now());
+DateTime _calendar(DateTime value) =>
+    DateTime(value.year, value.month, value.day);
+
+int _compareDateOnly(DateTime left, DateTime right) {
+  final year = left.year.compareTo(right.year);
+  if (year != 0) return year;
+  final month = left.month.compareTo(right.month);
+  return month != 0 ? month : left.day.compareTo(right.day);
+}
+
+MealEntry _entry(int number, DateTime day, double kcal) {
+  final timestamp = DateTime.utc(day.year, day.month, day.day, 12, number % 60);
+  return MealEntry(
+    id: '123e4567-e89b-42d3-a456-426614174${number.toString().padLeft(3, '0')}',
+    ownerUserId: _ownerA,
+    foodId: 'naan-plain',
+    foodName: 'Snapshot food',
+    mealType: MealType.lunch,
+    calendarDate: day,
+    quantityGrams: 100,
+    nutrition: FoodNutrition(
+      caloriesKcal: kcal,
+      proteinG: kcal / 20,
+      carbohydratesG: kcal / 10,
+      fatG: kcal / 50,
+    ),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  );
+}
+
+NutritionGoals _goal(String owner, {required double calories}) {
+  final now = DateTime.now().toUtc();
+  return NutritionGoals(
+    userId: owner,
+    dailyCaloriesKcal: calories,
+    dailyProteinG: null,
+    dailyCarbohydratesG: null,
+    dailyFatG: null,
+    createdAt: now,
+    updatedAt: now,
+  );
+}
+
+class _Meals implements MealRepository {
+  _Meals(this.currentUserId, this.entries);
+  @override
+  String? currentUserId;
+  final List<MealEntry> entries;
+  Completer<MealRepositoryResult<List<MealEntry>>>? pending;
+  bool failOnContinuation = false;
+
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listHistory({
+    required DateTime from,
+    required DateTime through,
+    MealType? mealType,
+    MealEntry? before,
+    int limit = 30,
+  }) async {
+    if (pending != null) return pending!.future;
+    if (failOnContinuation) {
+      if (from.year != 1) return const MealRepositorySuccess(<MealEntry>[]);
+      if (before != null) {
+        return const MealRepositoryFailure(
+          MealRepositoryFailureKind.unavailable,
+        );
+      }
+      return MealRepositorySuccess(entries.take(limit).toList());
+    }
+    final result =
+        entries.where((entry) {
+          final d = entry.calendarDate;
+          final inRange =
+              _compareDateOnly(d, from) >= 0 &&
+              _compareDateOnly(d, through) <= 0;
+          if (!inRange || (mealType != null && entry.mealType != mealType)) {
+            return false;
+          }
+          if (before == null) {
+            return true;
+          }
+          final dateCmp = d.compareTo(before.calendarDate);
+          if (dateCmp != 0) return dateCmp < 0;
+          final timeCmp = entry.createdAt.compareTo(before.createdAt);
+          return timeCmp != 0 ? timeCmp < 0 : entry.id.compareTo(before.id) < 0;
+        }).toList()..sort((a, b) {
+          final date = b.calendarDate.compareTo(a.calendarDate);
+          if (date != 0) return date;
+          final time = b.createdAt.compareTo(a.createdAt);
+          return time != 0 ? time : b.id.compareTo(a.id);
+        });
+    return MealRepositorySuccess(result.take(limit).toList());
+  }
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Goals implements NutritionGoalsRepository {
+  _Goals(this.currentUserId, this.value);
+  @override
+  final String? currentUserId;
+  final NutritionGoals? value;
+  @override
+  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async =>
+      NutritionGoalsSuccess(value);
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

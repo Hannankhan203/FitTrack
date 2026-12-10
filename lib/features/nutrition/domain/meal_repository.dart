@@ -1,6 +1,7 @@
 import 'meal_entry.dart';
 
 abstract interface class MealRepository {
+  String? get currentUserId;
   Future<MealRepositoryResult<MealEntry>> add(MealEntryDraft draft);
   Future<MealRepositoryResult<List<MealEntry>>> listForDate(
     DateTime date, {

@@ -234,4 +234,11 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Exercise analytics use stable source/ID/owner identities and expose selected-range best weight, repetitions, Epley estimated 1RM, and one chronological estimated-1RM point per workout. No new exercise catalog, session log, or recommendation calculation was added.
 - Workout analytics now use owner-scoped 50-session RPC pages and a stable timestamp/UUID cursor with a 100-page safety cap. Invalid ordering, malformed rows, repeated pagination, account changes, and later-page failures are handled; retained partial results are labeled and do not imply missing buckets are zero. Migration 004 was updated as source only.
 - Verification: focused workout/Progress tests passed **30**; full serial suite passed **545 tests, 1 skipped, 0 failed**; analyzer found no issues; formatter checked **242 files, 0 changed**; `git diff --check` passed; `flutter pub get` succeeded without dependency changes. See `docs/reports/phase-12-prompt-02.md`.
+
+## Phase 12 Prompt 03 — Nutrition trends and calorie/macronutrient analytics
+
+- **Status:** Implemented; verification results are recorded in `docs/reports/phase-12-prompt-03.md`.
+- Progress now aggregates saved nutrient snapshots across the selected calendar range and shows calories/macros totals and recorded-day averages, recorded-day and meal-entry counts, daily calorie and macro charts, meal-type distribution, and configured current target comparisons. Missing dates are omitted; explicit zero-intake records remain distinct from absent dates. No targets are inferred and historical goal configuration is unavailable.
+- Nutrition history uses bounded, ordered, deduplicated, owner-validated cursor pages; later read failures preserve available entries as partial. Goal-day counts are omitted for partial reads. Progress rerange/reactivation refresh, sign-out clearing, and account-switch stale-response protection include nutrition. The five destinations remain unchanged.
+- No Supabase migration or live database operation was performed. Prompt 04 has not started.
 - No live Supabase operation, migration execution, credential access, or physical-device verification occurred. Prompt 03 has not started.

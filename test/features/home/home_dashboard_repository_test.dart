@@ -232,6 +232,9 @@ class _Meals implements MealRepository {
   int calls = 0;
 
   @override
+  String? get currentUserId => _ownerA;
+
+  @override
   Future<MealRepositoryResult<List<MealEntry>>> listHistory({
     required DateTime from,
     required DateTime through,

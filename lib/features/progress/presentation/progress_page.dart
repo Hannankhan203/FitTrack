@@ -29,6 +29,13 @@ import '../../weight/presentation/weight_goal_form_page.dart';
 import '../../weight/presentation/weight_history_page.dart';
 import '../../weight/presentation/weight_progress_summary_card.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
+import '../../nutrition/domain/meal_entry.dart';
+import '../../nutrition/domain/meal_repository.dart';
+import '../../nutrition/domain/nutrition_analytics.dart';
+import '../../nutrition/domain/nutrition_goals.dart';
+import '../../nutrition/domain/nutrition_goals_repository.dart';
+import '../../nutrition/presentation/food_repository_scope.dart';
+import '../../nutrition/presentation/nutrition_progress_section.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_activity_repository.dart';
 import '../../cardio/domain/cardio_analytics.dart';
@@ -57,6 +64,8 @@ class ProgressPage extends StatefulWidget {
     this.hydrationRepository,
     this.hydrationGoalRepository,
     this.weightRepositories,
+    this.mealRepository,
+    this.nutritionGoalsRepository,
     super.key,
   });
   final int refreshVersion;
@@ -67,6 +76,8 @@ class ProgressPage extends StatefulWidget {
   final HydrationEntryRepository? hydrationRepository;
   final HydrationGoalRepository? hydrationGoalRepository;
   final WeightRepositories? weightRepositories;
+  final MealRepository? mealRepository;
+  final NutritionGoalsRepository? nutritionGoalsRepository;
   @override
   State<ProgressPage> createState() => _ProgressPageState();
 }
@@ -111,6 +122,15 @@ class _ProgressPageState extends State<ProgressPage> {
   String? _weightError;
   String? _weightOwner;
   int _weightRequest = 0;
+  MealRepository? _mealRepository;
+  NutritionGoalsRepository? _nutritionGoalsRepository;
+  NutritionRangeAnalytics? _nutritionAnalytics;
+  String? _nutritionError;
+  String? _nutritionOwner;
+  bool _nutritionLoading = true;
+  bool _nutritionPartial = false;
+  bool _nutritionGoalsUnavailable = false;
+  int _nutritionRequest = 0;
 
   void _handleSessionStatusChanged() {
     final status = _sessionController?.status;
@@ -123,6 +143,7 @@ class _ProgressPageState extends State<ProgressPage> {
     _stepsRequest++;
     _hydrationRequest++;
     _weightRequest++;
+    _nutritionRequest++;
     setState(() {
       _summary = null;
       _catalog = const {};
@@ -152,6 +173,12 @@ class _ProgressPageState extends State<ProgressPage> {
       _weightGoalUnavailable = false;
       _latestWeightUnavailable = false;
       _weightOwner = null;
+      _nutritionAnalytics = null;
+      _nutritionError = null;
+      _nutritionOwner = null;
+      _nutritionPartial = false;
+      _nutritionGoalsUnavailable = false;
+      _nutritionLoading = false;
     });
   }
 
@@ -189,11 +216,16 @@ class _ProgressPageState extends State<ProgressPage> {
         HydrationRepositoryScope.goalsOf(context);
     _weightRepositories =
         widget.weightRepositories ?? WeightRepositoryScope.maybeOf(context);
+    _mealRepository =
+        widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
+    _nutritionGoalsRepository =
+        widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
     _load();
     _loadCardio();
     _loadSteps();
     _loadHydration();
     _loadWeight();
+    _loadNutrition();
   }
 
   @override
@@ -204,6 +236,7 @@ class _ProgressPageState extends State<ProgressPage> {
     _stepsRequest++;
     _hydrationRequest++;
     _weightRequest++;
+    _nutritionRequest++;
     super.dispose();
   }
 
@@ -334,7 +367,215 @@ class _ProgressPageState extends State<ProgressPage> {
       _loadSteps(),
       _loadHydration(),
       _loadWeight(),
+      _loadNutrition(),
     ]);
+  }
+
+  Future<void> _loadNutrition() async {
+    final request = ++_nutritionRequest;
+    final repository = _mealRepository;
+    if (repository == null) {
+      setState(() {
+        _nutritionAnalytics = null;
+        _nutritionLoading = false;
+        _nutritionPartial = false;
+        _nutritionGoalsUnavailable = true;
+        _nutritionError = 'Nutrition history is unavailable.';
+      });
+      return;
+    }
+    final owner = repository.currentUserId;
+    final bounds = _range.calendarBounds();
+    setState(() {
+      if (_nutritionOwner != owner) {
+        _nutritionAnalytics = null;
+        _nutritionError = null;
+        _nutritionPartial = false;
+        _nutritionGoalsUnavailable = false;
+      }
+      _nutritionOwner = owner;
+      _nutritionLoading = true;
+      _nutritionError = null;
+    });
+    if (owner == null) {
+      setState(() {
+        _nutritionLoading = false;
+        _nutritionError = 'Sign in to view nutrition trends.';
+      });
+      return;
+    }
+
+    const pageSize = 100;
+    const maxPages = 100;
+    final entries = <MealEntry>[];
+    final seenIds = <String>{};
+    MealEntry? cursor;
+    var partial = false;
+    var failed = false;
+    for (var pageNumber = 0; pageNumber < maxPages; pageNumber++) {
+      final result = await _readNutritionPage(
+        repository,
+        from: bounds.from,
+        through: bounds.through,
+        before: cursor,
+        limit: pageSize,
+      );
+      if (!mounted || request != _nutritionRequest) return;
+      if (repository.currentUserId != owner) {
+        _clearNutritionForOwnerChange();
+        return;
+      }
+      if (result case MealRepositoryFailure<List<MealEntry>>(:final kind)) {
+        if (entries.isEmpty) {
+          setState(() {
+            _nutritionLoading = false;
+            _nutritionError = _mealFailure(kind);
+            _nutritionAnalytics = null;
+          });
+          return;
+        }
+        partial = true;
+        failed = true;
+        break;
+      }
+      final page = (result as MealRepositorySuccess<List<MealEntry>>).value;
+      if (page.any(
+        (entry) =>
+            entry.ownerUserId != owner ||
+            entry.calendarDate.isBefore(bounds.from) ||
+            entry.calendarDate.isAfter(bounds.through),
+      )) {
+        if (entries.isEmpty) {
+          setState(() {
+            _nutritionLoading = false;
+            _nutritionError = 'Nutrition history could not be verified.';
+            _nutritionAnalytics = null;
+          });
+          return;
+        }
+        partial = true;
+        failed = true;
+        break;
+      }
+      var ordered = true;
+      for (var index = 1; index < page.length; index++) {
+        if (_compareMealHistory(page[index - 1], page[index]) <= 0) {
+          ordered = false;
+          break;
+        }
+      }
+      if (!ordered ||
+          (cursor != null &&
+              page.isNotEmpty &&
+              _compareMealHistory(cursor, page.first) <= 0)) {
+        if (entries.isEmpty) {
+          setState(() {
+            _nutritionLoading = false;
+            _nutritionError = 'Nutrition history could not be verified.';
+            _nutritionAnalytics = null;
+          });
+          return;
+        }
+        partial = true;
+        failed = true;
+        break;
+      }
+      for (final entry in page) {
+        if (seenIds.add(entry.id)) entries.add(entry);
+      }
+      if (page.length < pageSize) break;
+      final next = page.last;
+      if (cursor != null && _compareMealHistory(cursor, next) <= 0) {
+        partial = true;
+        failed = true;
+        break;
+      }
+      cursor = next;
+      if (pageNumber == maxPages - 1) partial = true;
+    }
+
+    NutritionGoals? goals;
+    var goalsUnavailable = false;
+    final goalsRepository = _nutritionGoalsRepository;
+    if (goalsRepository == null || goalsRepository.currentUserId != owner) {
+      goalsUnavailable = true;
+    } else {
+      NutritionGoalsResult<NutritionGoals?> result;
+      try {
+        result = await goalsRepository.loadCurrent();
+      } on Exception {
+        result = const NutritionGoalsFailure(
+          NutritionGoalsFailureKind.unexpected,
+        );
+      }
+      if (!mounted || request != _nutritionRequest) return;
+      if (repository.currentUserId != owner ||
+          goalsRepository.currentUserId != owner) {
+        _clearNutritionForOwnerChange();
+        return;
+      }
+      if (result case NutritionGoalsSuccess<NutritionGoals?>(:final value)) {
+        if (value == null || value.userId == owner) {
+          goals = value;
+        } else {
+          goalsUnavailable = true;
+        }
+      } else {
+        goalsUnavailable = true;
+      }
+    }
+    final analytics = NutritionRangeAnalytics.calculate(
+      entries: entries,
+      from: bounds.from,
+      through: bounds.through,
+      currentGoals: goals,
+      isPartial: partial,
+    );
+    if (!mounted || request != _nutritionRequest) return;
+    if (repository.currentUserId != owner) {
+      _clearNutritionForOwnerChange();
+      return;
+    }
+    setState(() {
+      _nutritionAnalytics = analytics;
+      _nutritionPartial = partial;
+      _nutritionGoalsUnavailable = goalsUnavailable;
+      _nutritionLoading = false;
+      _nutritionError = failed && entries.isEmpty
+          ? 'Nutrition history is unavailable.'
+          : null;
+    });
+  }
+
+  void _clearNutritionForOwnerChange() {
+    if (!mounted) return;
+    setState(() {
+      _nutritionAnalytics = null;
+      _nutritionOwner = _mealRepository?.currentUserId;
+      _nutritionLoading = false;
+      _nutritionPartial = false;
+      _nutritionGoalsUnavailable = false;
+      _nutritionError = 'Nutrition history changed accounts. Retry to reload.';
+    });
+  }
+
+  Future<MealRepositoryResult<List<MealEntry>>> _readNutritionPage(
+    MealRepository repository, {
+    required DateTime from,
+    required DateTime through,
+    required MealEntry? before,
+    required int limit,
+  }) async {
+    try {
+      return await repository.listHistory(
+        from: from,
+        through: through,
+        before: before,
+        limit: limit,
+      );
+    } on Exception {
+      return const MealRepositoryFailure(MealRepositoryFailureKind.unexpected);
+    }
   }
 
   WeightHistoryRange get _weightRange => switch (_range) {
@@ -828,6 +1069,7 @@ class _ProgressPageState extends State<ProgressPage> {
                     _loadSteps();
                     _loadHydration();
                     _loadWeight();
+                    _loadNutrition();
                   },
                 ),
             ],
@@ -959,6 +1201,14 @@ class _ProgressPageState extends State<ProgressPage> {
                 trailing: const Text('Completed'),
               ),
           ],
+          NutritionProgressSection(
+            loading: _nutritionLoading,
+            error: _nutritionError,
+            analytics: _nutritionAnalytics,
+            partial: _nutritionPartial,
+            goalsUnavailable: _nutritionGoalsUnavailable,
+            onRetry: _loadNutrition,
+          ),
           const SizedBox(height: AppSpacing.xl),
           _CardioProgressSection(
             loading: _cardioLoading,
@@ -2099,6 +2349,28 @@ String _duration(WorkoutSession session) {
 
 String _durationTotal(Duration d) =>
     '${d.inHours}h ${d.inMinutes.remainder(60)}m';
+
+int _compareMealHistory(MealEntry left, MealEntry right) {
+  final byDate = left.calendarDate.compareTo(right.calendarDate);
+  if (byDate != 0) return byDate;
+  final byCreation = left.createdAt.compareTo(right.createdAt);
+  return byCreation == 0 ? left.id.compareTo(right.id) : byCreation;
+}
+
+String _mealFailure(MealRepositoryFailureKind kind) => switch (kind) {
+  MealRepositoryFailureKind.unauthenticated =>
+    'Sign in to view nutrition trends.',
+  MealRepositoryFailureKind.permissionDenied ||
+  MealRepositoryFailureKind.ownershipMismatch =>
+    'Nutrition history is unavailable for this account.',
+  MealRepositoryFailureKind.invalidData =>
+    'Some nutrition history could not be verified.',
+  MealRepositoryFailureKind.notFound ||
+  MealRepositoryFailureKind.conflict ||
+  MealRepositoryFailureKind.unavailable ||
+  MealRepositoryFailureKind.unexpected =>
+    'Nutrition history is unavailable. Check your connection and retry.',
+};
 
 extension _NullableDateReduce on Iterable<DateTime> {
   DateTime? reduceOrNull(DateTime Function(DateTime, DateTime) combine) {

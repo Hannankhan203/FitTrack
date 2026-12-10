@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 12 Prompt 03 — Nutrition trends and calorie/macronutrient analytics
+
+- **Date:** 2026-12-10
+- **Audit/reuse:** Reused `MealEntry` nutrient snapshots, the existing bounded meal-history repository, current nutrition goals, shared Progress date-only range bounds, and the existing Progress destination. No food catalog nutrient recomputation or duplicate navigation destination was introduced.
+- **Changes:** Added range nutrition aggregation and target summaries; integrated bounded, deduplicated, owner-checked cursor loading into Progress with stale-account response rejection, partial history retention and retry; added recorded-day totals/averages, counts, daily calorie/macro charts, current-target comparison and meal-type distribution. Added the authenticated owner getter to the meal repository interface for account-switch validation. Updated permanent architecture/spec/status docs and the prompt report.
+- **Verification:** `flutter pub get` succeeded with no dependency/lockfile changes; focused nutrition and Progress tests passed **25/25**; full `flutter test --concurrency=1` passed **554 tests with 1 existing configuration-dependent test skipped**; `flutter analyze` found no issues; formatter checked **246 Dart files with 0 changes**; `git diff --check` passed. Details: `docs/reports/phase-12-prompt-03.md`.
+- **Restrictions:** No live Supabase connection or migration execution, credentials, commits, device verification, or Prompt 04 work.
+
 ## Phase 12 Prompt 02 — Workout performance analytics and exercise progress charts
 
 - **Date:** 2026-12-10

@@ -53,6 +53,20 @@ config/                         Placeholder and ignored local define files
 
 Feature directories are added when a feature is implemented. Within a feature, keep presentation, domain, and data code distinct as complexity warrants; do not create empty layers just to satisfy a pattern.
 
+Progress nutrition trends use `MealRepository.listHistory` and the current
+`NutritionGoalsRepository` through the existing nutrition scope. The meal
+repository exposes its authenticated `currentUserId` so the Progress loader can
+discard responses after account changes. `NutritionRangeAnalytics` groups
+persisted `MealEntry` nutrient snapshots by date-only calendar day, excludes
+future entries, deduplicates IDs, and compares only against current configured
+goals. The Progress page validates date range, ownership, stable descending
+cursor order and page boundaries while reading at most 100 pages of 100
+entries. If a later page fails, loaded history is retained and marked partial;
+goal day counts are suppressed for partial history. `NutritionProgressSection`
+is a presentation-only renderer for totals, recorded-day averages, daily
+calorie/macro charts, goal summaries and meal-type distribution. No navigation
+destination or database migration was added.
+
 The existing Progress destination mounts `ProgressPhotoSection` through the
 photo repository scope. It links to a bounded newest-first history and provides
 upload. `ProgressPhotoHistoryPage` supports inclusive capture-date ranges and

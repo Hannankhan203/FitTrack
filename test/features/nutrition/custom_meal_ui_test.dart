@@ -185,6 +185,8 @@ class _FakeCustomFoods implements CustomFoodRepository {
 class _FakeMeals implements MealRepository {
   final entries = <MealEntry>[];
   @override
+  String? get currentUserId => '123e4567-e89b-42d3-a456-426614174000';
+  @override
   Future<MealRepositoryResult<MealEntry>> add(MealEntryDraft d) async {
     final now = DateTime.now().toUtc();
     final e = MealEntry(
