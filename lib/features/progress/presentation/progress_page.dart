@@ -12,6 +12,7 @@ import '../../steps/domain/daily_steps_repository.dart';
 import '../../steps/domain/daily_steps_values.dart';
 import '../../steps/domain/step_goal.dart';
 import '../../steps/presentation/daily_steps_history_page.dart';
+import '../../steps/presentation/step_goal_form_page.dart';
 import '../../steps/presentation/daily_steps_repository_scope.dart';
 import '../../steps/presentation/step_formatters.dart';
 import '../../hydration/domain/hydration_analytics.dart';
@@ -35,6 +36,7 @@ import '../../nutrition/domain/meal_repository.dart';
 import '../../nutrition/domain/nutrition_analytics.dart';
 import '../../nutrition/domain/nutrition_goals.dart';
 import '../../nutrition/domain/nutrition_goals_repository.dart';
+import '../../nutrition/presentation/nutrition_goals_page.dart';
 import '../../nutrition/presentation/food_repository_scope.dart';
 import '../../nutrition/presentation/nutrition_progress_section.dart';
 import '../../nutrition/presentation/daily_meals_page.dart';
@@ -60,7 +62,9 @@ import '../../progress_photos/domain/progress_photo_repository.dart';
 import '../data/progress_activity_history_repository.dart';
 import '../domain/activity_history.dart';
 import '../domain/progress_analytics_range.dart';
+import '../domain/goal_completion_analytics.dart';
 import 'progress_activity_history_section.dart';
+import 'progress_goal_completion_section.dart';
 
 /// Workout analytics in the existing Progress destination; no new tab added.
 class ProgressPage extends StatefulWidget {
@@ -107,6 +111,7 @@ class _ProgressPageState extends State<ProgressPage> {
   bool _cardioLoading = true;
   String? _cardioError;
   DailyStepsAnalytics? _stepsSummary;
+  List<DailyStepRecord> _stepsRecords = const [];
   StepGoal? _stepsGoal;
   bool _stepsLoading = true;
   bool _stepsPartial = false;
@@ -134,12 +139,28 @@ class _ProgressPageState extends State<ProgressPage> {
   MealRepository? _mealRepository;
   NutritionGoalsRepository? _nutritionGoalsRepository;
   NutritionRangeAnalytics? _nutritionAnalytics;
+  NutritionGoals? _nutritionGoals;
   String? _nutritionError;
   String? _nutritionOwner;
   bool _nutritionLoading = true;
   bool _nutritionPartial = false;
   bool _nutritionGoalsUnavailable = false;
   int _nutritionRequest = 0;
+  WeightGoalTrackingAnalytics _weightGoalTracking =
+      const WeightGoalTrackingAnalytics(
+        targetKg: null,
+        startingKg: null,
+        latestKg: null,
+        latestRecordedKg: null,
+        direction: WeightGoalDirection.undetermined,
+        amountAchievedKg: null,
+        remainingKg: null,
+        progressFraction: null,
+        targetReached: false,
+        baselineUnavailable: false,
+        isPartial: false,
+      );
+  bool _weightGoalHistoryUnavailable = false;
   WorkoutRepositories? _workoutRepositories;
   ProgressPhotoRepositories? _photoRepositories;
   ProgressActivityHistoryRepository? _activityHistoryRepository;
@@ -168,6 +189,7 @@ class _ProgressPageState extends State<ProgressPage> {
       _cardioError = null;
       _cardioLoading = false;
       _stepsSummary = null;
+      _stepsRecords = const [];
       _stepsGoal = null;
       _stepsPartial = false;
       _stepsGoalUnavailable = false;
@@ -181,6 +203,11 @@ class _ProgressPageState extends State<ProgressPage> {
       _hydrationLoading = false;
       _weightAnalytics = null;
       _weightGoal = null;
+      _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
+        goal: null,
+        records: const [],
+      );
+      _weightGoalHistoryUnavailable = false;
       _latestWeightKg = null;
       _weightError = null;
       _weightLoading = false;
@@ -188,10 +215,11 @@ class _ProgressPageState extends State<ProgressPage> {
       _latestWeightUnavailable = false;
       _weightOwner = null;
       _nutritionAnalytics = null;
+      _nutritionGoals = null;
       _nutritionError = null;
       _nutritionOwner = null;
       _nutritionPartial = false;
-      _nutritionGoalsUnavailable = false;
+      _nutritionGoalsUnavailable = true;
       _nutritionLoading = false;
     });
   }
@@ -412,6 +440,8 @@ class _ProgressPageState extends State<ProgressPage> {
     if (repository == null) {
       setState(() {
         _nutritionAnalytics = null;
+        _nutritionGoals = null;
+        _nutritionGoals = null;
         _nutritionLoading = false;
         _nutritionPartial = false;
         _nutritionGoalsUnavailable = true;
@@ -424,6 +454,8 @@ class _ProgressPageState extends State<ProgressPage> {
     setState(() {
       if (_nutritionOwner != owner) {
         _nutritionAnalytics = null;
+        _nutritionGoals = null;
+        _nutritionGoals = null;
         _nutritionError = null;
         _nutritionPartial = false;
         _nutritionGoalsUnavailable = false;
@@ -434,7 +466,9 @@ class _ProgressPageState extends State<ProgressPage> {
     });
     if (owner == null) {
       setState(() {
+        _nutritionGoals = null;
         _nutritionLoading = false;
+        _nutritionGoalsUnavailable = true;
         _nutritionError = 'Sign in to view nutrition trends.';
       });
       return;
@@ -466,6 +500,8 @@ class _ProgressPageState extends State<ProgressPage> {
             _nutritionLoading = false;
             _nutritionError = _mealFailure(kind);
             _nutritionAnalytics = null;
+            _nutritionGoals = null;
+            _nutritionGoalsUnavailable = true;
           });
           return;
         }
@@ -485,6 +521,8 @@ class _ProgressPageState extends State<ProgressPage> {
             _nutritionLoading = false;
             _nutritionError = 'Nutrition history could not be verified.';
             _nutritionAnalytics = null;
+            _nutritionGoals = null;
+            _nutritionGoalsUnavailable = true;
           });
           return;
         }
@@ -508,6 +546,8 @@ class _ProgressPageState extends State<ProgressPage> {
             _nutritionLoading = false;
             _nutritionError = 'Nutrition history could not be verified.';
             _nutritionAnalytics = null;
+            _nutritionGoals = null;
+            _nutritionGoalsUnavailable = true;
           });
           return;
         }
@@ -573,6 +613,7 @@ class _ProgressPageState extends State<ProgressPage> {
     }
     setState(() {
       _nutritionAnalytics = analytics;
+      _nutritionGoals = goalsUnavailable ? null : goals;
       _nutritionPartial = partial;
       _nutritionGoalsUnavailable = goalsUnavailable;
       _nutritionLoading = false;
@@ -586,10 +627,11 @@ class _ProgressPageState extends State<ProgressPage> {
     if (!mounted) return;
     setState(() {
       _nutritionAnalytics = null;
+      _nutritionGoals = null;
       _nutritionOwner = _mealRepository?.currentUserId;
       _nutritionLoading = false;
       _nutritionPartial = false;
-      _nutritionGoalsUnavailable = false;
+      _nutritionGoalsUnavailable = true;
       _nutritionError = 'Nutrition history changed accounts. Retry to reload.';
     });
   }
@@ -626,6 +668,11 @@ class _ProgressPageState extends State<ProgressPage> {
       setState(() {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
+          goal: null,
+          records: const [],
+        );
+        _weightGoalHistoryUnavailable = true;
         _latestWeightKg = null;
         _weightGoalUnavailable = false;
         _latestWeightUnavailable = false;
@@ -639,6 +686,11 @@ class _ProgressPageState extends State<ProgressPage> {
       if (_weightOwner != owner) {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
+          goal: null,
+          records: const [],
+        );
+        _weightGoalHistoryUnavailable = false;
         _latestWeightKg = null;
         _weightError = null;
         _weightGoalUnavailable = false;
@@ -671,15 +723,10 @@ class _ProgressPageState extends State<ProgressPage> {
     }
     final history = results[0] as WeightResult<WeightHistoryAnalytics>;
     final goal = results[1] as WeightResult<WeightGoal?>;
-    if (history is WeightFailure<WeightHistoryAnalytics>) {
-      setState(() {
-        _weightLoading = false;
-        _weightError = _weightFailureMessage(history.kind);
-      });
-      return;
-    }
-    final analytics = (history as WeightSuccess<WeightHistoryAnalytics>).value;
-    final latestResult = analytics.latestWeightKg == null
+    final analytics = history is WeightSuccess<WeightHistoryAnalytics>
+        ? history.value
+        : null;
+    final latestResult = analytics?.latestWeightKg == null
         ? await repositories.records.getLatest()
         : null;
     if (!mounted || request != _weightRequest) return;
@@ -702,7 +749,7 @@ class _ProgressPageState extends State<ProgressPage> {
     final goalValue = goal is WeightSuccess<WeightGoal?> ? goal.value : null;
     final ownershipMismatch =
         owner != null &&
-        (analytics.recordsChronological.any(
+        ((analytics?.recordsChronological ?? const <WeightRecord>[]).any(
               (record) => record.ownerUserId != owner,
             ) ||
             (latestRecord != null && latestRecord.ownerUserId != owner) ||
@@ -711,6 +758,11 @@ class _ProgressPageState extends State<ProgressPage> {
       setState(() {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
+          goal: null,
+          records: const [],
+        );
+        _weightGoalHistoryUnavailable = true;
         _latestWeightKg = null;
         _weightLoading = false;
         _weightGoalUnavailable = false;
@@ -720,14 +772,74 @@ class _ProgressPageState extends State<ProgressPage> {
       });
       return;
     }
+    var goalHistory = _weightRange == WeightHistoryRange.allHistory
+        ? analytics
+        : null;
+    var goalHistoryUnavailable = goalValue != null && analytics == null;
+    if (goalValue != null && _weightRange != WeightHistoryRange.allHistory) {
+      goalHistoryUnavailable = true;
+      WeightResult<WeightHistoryAnalytics> allHistory;
+      try {
+        allHistory = await loadWeightHistoryAnalytics(
+          repository: repositories.records,
+          range: WeightHistoryRange.allHistory,
+        );
+      } on Object {
+        allHistory = const WeightFailure(WeightFailureKind.unavailable);
+      }
+      if (!mounted || request != _weightRequest) return;
+      if (repositories.currentUserId != owner) {
+        setState(() {
+          _weightAnalytics = null;
+          _weightGoal = null;
+          _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
+            goal: null,
+            records: const [],
+          );
+          _weightGoalHistoryUnavailable = false;
+          _latestWeightKg = null;
+          _weightLoading = false;
+          _weightGoalUnavailable = false;
+          _latestWeightUnavailable = false;
+          _weightError = 'Your account changed while weight data was loading.';
+          _weightOwner = null;
+        });
+        return;
+      }
+      if (allHistory case WeightSuccess<WeightHistoryAnalytics>(:final value)) {
+        if (owner != null &&
+            value.recordsChronological.any(
+              (record) => record.ownerUserId != owner,
+            )) {
+          goalHistoryUnavailable = true;
+        } else {
+          goalHistory = value;
+          goalHistoryUnavailable = false;
+        }
+      } else {
+        goalHistoryUnavailable = true;
+      }
+    }
+    final tracking = WeightGoalTrackingAnalytics.calculate(
+      goal: goalValue,
+      records: goalValue == null
+          ? analytics?.recordsChronological ??
+                (latestRecord == null ? const <WeightRecord>[] : [latestRecord])
+          : goalHistory?.recordsChronological ?? const <WeightRecord>[],
+      isPartial: goalHistory?.isPartial ?? false,
+    );
     setState(() {
       _weightAnalytics = analytics;
-      _latestWeightKg = analytics.latestWeightKg ?? latestRecord?.weightKg;
+      _latestWeightKg = analytics?.latestWeightKg ?? latestRecord?.weightKg;
       _latestWeightUnavailable = latestResult is WeightFailure<WeightRecord?>;
       _weightGoal = goal is WeightSuccess<WeightGoal?> ? goal.value : null;
       _weightGoalUnavailable = goal is WeightFailure<WeightGoal?>;
+      _weightGoalTracking = tracking;
+      _weightGoalHistoryUnavailable = goalHistoryUnavailable;
       _weightLoading = false;
-      _weightError = null;
+      _weightError = history is WeightFailure<WeightHistoryAnalytics>
+          ? _weightFailureMessage(history.kind)
+          : null;
     });
   }
 
@@ -771,8 +883,47 @@ class _ProgressPageState extends State<ProgressPage> {
     if (mounted) _loadWeight();
   }
 
+  Future<void> _manageNutritionGoals() async {
+    final repository = _nutritionGoalsRepository;
+    if (repository == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => NutritionGoalsPage(repository: repository),
+      ),
+    );
+    if (mounted) _loadNutrition();
+  }
+
+  Future<void> _manageHydrationGoal() async {
+    final entries = _hydrationRepository;
+    final goals = _hydrationGoalRepository;
+    if (entries == null || goals == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => HydrationPage(
+          entryRepository: entries,
+          goalRepository: goals,
+          initialDate: DateTime.now(),
+        ),
+      ),
+    );
+    if (mounted) _loadHydration();
+  }
+
+  Future<void> _manageStepsGoal() async {
+    final repository = _stepsRepository;
+    if (repository == null) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => StepGoalFormPage(repository: repository),
+      ),
+    );
+    if (mounted) _loadSteps();
+  }
+
   Future<void> _loadHydration() async {
     final request = ++_hydrationRequest;
+    final owner = _currentActivityOwner();
     final repo = _hydrationRepository;
     if (repo == null) return;
     setState(() {
@@ -782,10 +933,25 @@ class _ProgressPageState extends State<ProgressPage> {
     });
     final goalResult = await _hydrationGoalRepository?.getCurrent();
     if (!mounted || request != _hydrationRequest) return;
-    final goal = goalResult is HydrationSuccess<HydrationGoal?>
+    if (_currentActivityOwner() != owner) {
+      setState(() {
+        _hydrationSummary = null;
+        _hydrationGoal = null;
+        _hydrationLoading = false;
+        _hydrationError =
+            'Hydration history changed accounts. Retry to reload.';
+        _hydrationGoalUnavailable = false;
+      });
+      return;
+    }
+    var goal = goalResult is HydrationSuccess<HydrationGoal?>
         ? goalResult.value
         : null;
-    final goalUnavailable = goalResult is HydrationFailure<HydrationGoal?>;
+    var goalUnavailable = goalResult is HydrationFailure<HydrationGoal?>;
+    if (goal != null && owner != null && goal.userId != owner) {
+      goal = null;
+      goalUnavailable = true;
+    }
     final now = DateTime.now();
     final today = hydrationCalendarDate(now);
     final bounds = _range.calendarBounds(
@@ -810,6 +976,17 @@ class _ProgressPageState extends State<ProgressPage> {
         limit: pageSize,
       );
       if (!mounted || request != _hydrationRequest) return;
+      if (_currentActivityOwner() != owner) {
+        setState(() {
+          _hydrationSummary = null;
+          _hydrationGoal = null;
+          _hydrationLoading = false;
+          _hydrationError =
+              'Hydration history changed accounts. Retry to reload.';
+          _hydrationGoalUnavailable = false;
+        });
+        return;
+      }
       if (result is HydrationFailure<List<HydrationEntry>>) {
         if (pagesRead > 0) {
           partial = true;
@@ -825,6 +1002,16 @@ class _ProgressPageState extends State<ProgressPage> {
       }
       final page = (result as HydrationSuccess<List<HydrationEntry>>).value;
       if (page.isEmpty) break;
+      if (owner != null && page.any((row) => row.userId != owner)) {
+        setState(() {
+          _hydrationSummary = null;
+          _hydrationGoal = null;
+          _hydrationLoading = false;
+          _hydrationError = 'Hydration history could not be verified.';
+          _hydrationGoalUnavailable = true;
+        });
+        return;
+      }
       var ordered = true;
       for (var index = 1; index < page.length; index++) {
         if (_compareHydration(page[index - 1], page[index]) <= 0) {
@@ -893,12 +1080,14 @@ class _ProgressPageState extends State<ProgressPage> {
 
   Future<void> _loadSteps() async {
     final request = ++_stepsRequest;
+    final owner = _currentActivityOwner();
     final repository = _stepsRepository;
     if (repository == null) {
       setState(() {
         _stepsLoading = false;
         _stepsError = 'Daily step progress is unavailable for this session.';
         _stepsSummary = null;
+        _stepsRecords = const [];
         _stepsGoal = null;
         _stepsGoalUnavailable = true;
       });
@@ -910,14 +1099,30 @@ class _ProgressPageState extends State<ProgressPage> {
       _stepsError = null;
       _stepsGoalUnavailable = false;
       _stepsPartial = false;
+      _stepsRecords = const [];
     });
     final goalResult = await repository.getGoal();
     if (!mounted || request != _stepsRequest) return;
-    final goal = switch (goalResult) {
+    if (_currentActivityOwner() != owner) {
+      setState(() {
+        _stepsSummary = null;
+        _stepsRecords = const [];
+        _stepsGoal = null;
+        _stepsLoading = false;
+        _stepsError = 'Step history changed accounts. Retry to reload.';
+        _stepsGoalUnavailable = false;
+      });
+      return;
+    }
+    var goal = switch (goalResult) {
       DailyStepsSuccess<StepGoal?>(:final value) => value,
       DailyStepsFailure<StepGoal?>() => null,
     };
-    final goalUnavailable = goalResult is DailyStepsFailure<StepGoal?>;
+    var goalUnavailable = goalResult is DailyStepsFailure<StepGoal?>;
+    if (goal != null && owner != null && goal.userId != owner) {
+      goal = null;
+      goalUnavailable = true;
+    }
     var summary = DailyStepsAnalytics.calculate(
       records: const [],
       from: from,
@@ -929,6 +1134,7 @@ class _ProgressPageState extends State<ProgressPage> {
     const maxPages = 100;
     var pagesRead = 0;
     var partial = false;
+    final allRecords = <DailyStepRecord>[];
     final seenIds = <String>{};
     final seenDates = <DateTime>{};
     while (pagesRead < maxPages) {
@@ -939,6 +1145,17 @@ class _ProgressPageState extends State<ProgressPage> {
         limit: pageSize,
       );
       if (!mounted || request != _stepsRequest) return;
+      if (_currentActivityOwner() != owner) {
+        setState(() {
+          _stepsSummary = null;
+          _stepsRecords = const [];
+          _stepsGoal = null;
+          _stepsLoading = false;
+          _stepsError = 'Step history changed accounts. Retry to reload.';
+          _stepsGoalUnavailable = false;
+        });
+        return;
+      }
       if (result case DailyStepsFailure<List<DailyStepRecord>>(:final kind)) {
         if (pagesRead > 0) {
           partial = true;
@@ -954,6 +1171,17 @@ class _ProgressPageState extends State<ProgressPage> {
       }
       final page = (result as DailyStepsSuccess<List<DailyStepRecord>>).value;
       if (page.isEmpty) break;
+      if (owner != null && page.any((row) => row.ownerUserId != owner)) {
+        setState(() {
+          _stepsSummary = null;
+          _stepsRecords = const [];
+          _stepsGoal = null;
+          _stepsLoading = false;
+          _stepsError = 'Step history could not be verified.';
+          _stepsGoalUnavailable = true;
+        });
+        return;
+      }
       var ordered = true;
       for (var index = 1; index < page.length; index++) {
         if (!page[index - 1].calendarDate.isAfter(page[index].calendarDate)) {
@@ -974,6 +1202,7 @@ class _ProgressPageState extends State<ProgressPage> {
           partial = true;
         }
       }
+      allRecords.addAll(uniquePage);
       summary = summary.merge(
         DailyStepsAnalytics.calculate(
           records: uniquePage,
@@ -993,6 +1222,7 @@ class _ProgressPageState extends State<ProgressPage> {
     if (!mounted || request != _stepsRequest) return;
     setState(() {
       _stepsSummary = summary;
+      _stepsRecords = List.unmodifiable(allRecords);
       _stepsGoal = goal;
       _stepsGoalUnavailable = goalUnavailable;
       _stepsPartial = partial;
@@ -1081,7 +1311,24 @@ class _ProgressPageState extends State<ProgressPage> {
     };
     if (route == null) return;
     await Navigator.of(context).push<void>(route);
-    if (mounted) setState(() => _activityRefreshVersion++);
+    if (mounted) {
+      setState(() => _activityRefreshVersion++);
+      switch (activity.category) {
+        case ProgressActivityCategory.weight:
+          unawaited(_loadWeight());
+        case ProgressActivityCategory.hydration:
+          unawaited(_loadHydration());
+        case ProgressActivityCategory.steps:
+          unawaited(_loadSteps());
+        case ProgressActivityCategory.nutrition:
+          unawaited(_loadNutrition());
+        case ProgressActivityCategory.all ||
+            ProgressActivityCategory.workouts ||
+            ProgressActivityCategory.cardio ||
+            ProgressActivityCategory.photos:
+          break;
+      }
+    }
   }
 
   Route<void>? _workoutActivityRoute(ProgressActivity activity) {
@@ -1180,6 +1427,111 @@ class _ProgressPageState extends State<ProgressPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final summary = _summary;
+    final goalCompletion = ProgressGoalCompletionSection(
+      key: const Key('progress_goal_completion_section'),
+      range: _range,
+      nutrition: DailyGoalSourceSnapshot(
+        title: 'Nutrition goals',
+        manageLabel: 'Manage nutrition goals',
+        loading: _nutritionLoading,
+        unavailable: _mealRepository == null || _nutritionError != null,
+        targetUnavailable:
+            _nutritionGoalsUnavailable || _nutritionGoalsRepository == null,
+        partial: _nutritionPartial,
+        targets: {
+          DailyProgressGoalMetric.calories: _nutritionGoals?.dailyCaloriesKcal,
+          DailyProgressGoalMetric.protein: _nutritionGoals?.dailyProteinG,
+          DailyProgressGoalMetric.carbohydrates:
+              _nutritionGoals?.dailyCarbohydratesG,
+          DailyProgressGoalMetric.fat: _nutritionGoals?.dailyFatG,
+        },
+        days: {
+          for (final metric in [
+            DailyProgressGoalMetric.calories,
+            DailyProgressGoalMetric.protein,
+            DailyProgressGoalMetric.carbohydrates,
+            DailyProgressGoalMetric.fat,
+          ])
+            metric: [
+              for (final day in _nutritionAnalytics?.days ?? const [])
+                DailyGoalObservation(
+                  date: day.date,
+                  actual: switch (metric) {
+                    DailyProgressGoalMetric.calories => day.caloriesKcal,
+                    DailyProgressGoalMetric.protein => day.proteinG,
+                    DailyProgressGoalMetric.carbohydrates => day.carbohydratesG,
+                    DailyProgressGoalMetric.fat => day.fatG,
+                    _ => 0,
+                  },
+                ),
+            ],
+        },
+        onRetry: _loadNutrition,
+        onManage: _nutritionGoalsRepository == null
+            ? null
+            : _manageNutritionGoals,
+      ),
+      hydration: DailyGoalSourceSnapshot(
+        title: 'Hydration goal',
+        manageLabel: 'Manage hydration goal',
+        loading: _hydrationLoading,
+        unavailable: _hydrationRepository == null || _hydrationError != null,
+        targetUnavailable:
+            _hydrationGoalUnavailable || _hydrationGoalRepository == null,
+        partial: _hydrationPartial,
+        targets: {
+          DailyProgressGoalMetric.hydration: _hydrationGoal?.targetMl
+              .toDouble(),
+        },
+        days: {
+          DailyProgressGoalMetric.hydration: [
+            for (final day in _hydrationSummary?.days ?? const [])
+              DailyGoalObservation(
+                date: day.date,
+                actual: day.totalMl.toDouble(),
+              ),
+          ],
+        },
+        onRetry: _loadHydration,
+        onManage:
+            _hydrationRepository == null || _hydrationGoalRepository == null
+            ? null
+            : _manageHydrationGoal,
+      ),
+      steps: DailyGoalSourceSnapshot(
+        title: 'Daily steps goal',
+        manageLabel: 'Manage step goal',
+        loading: _stepsLoading,
+        unavailable: _stepsRepository == null || _stepsError != null,
+        targetUnavailable: _stepsGoalUnavailable || _stepsRepository == null,
+        partial: _stepsPartial,
+        targets: {
+          DailyProgressGoalMetric.steps: _stepsGoal?.dailyTarget.toDouble(),
+        },
+        days: {
+          DailyProgressGoalMetric.steps: [
+            for (final record in _stepsRecords)
+              DailyGoalObservation(
+                date: record.calendarDate,
+                actual: record.stepCount.toDouble(),
+              ),
+          ],
+        },
+        onRetry: _loadSteps,
+        onManage: _stepsRepository == null ? null : _manageStepsGoal,
+      ),
+      weight: WeightGoalSourceSnapshot(
+        loading: _weightLoading,
+        historyUnavailable:
+            _weightRepositories == null || _weightGoalHistoryUnavailable,
+        goalUnavailable: _weightGoalUnavailable,
+        goalConfigured: _weightGoal != null,
+        latestRecordedKg: _latestWeightKg,
+        analytics: _weightGoalTracking,
+        onRetry: _loadWeight,
+        onManage: _weightRepositories == null ? null : _manageWeightGoal,
+      ),
+    );
     return RefreshIndicator(
       onRefresh: _refreshAll,
       child: ListView(
@@ -1368,6 +1720,7 @@ class _ProgressPageState extends State<ProgressPage> {
             onOpenActivity: _openProgressActivity,
             refreshVersion: _activityRefreshVersion,
           ),
+          goalCompletion,
           if (ProgressPhotoRepositoryScope.maybeOf(context)
               case final repositories?) ...[
             const SizedBox(height: AppSpacing.md),

@@ -110,6 +110,26 @@ void main() {
       expect(summary.isPartial, isTrue);
     });
 
+    test('retains known weight history when a later page fails', () async {
+      final repo = _FakeWeightRecords([
+        _record(0, 75),
+        _record(1, 74),
+        _record(2, 73),
+      ])..failOnCall = 2;
+      final result = await loadWeightHistoryAnalytics(
+        repository: repo,
+        range: WeightHistoryRange.allHistory,
+        pageSize: 1,
+        now: _today,
+      );
+      expect(result, isA<WeightSuccess<WeightHistoryAnalytics>>());
+      final summary = (result as WeightSuccess<WeightHistoryAnalytics>).value;
+      expect(summary.recordsChronological.map((record) => record.weightKg), [
+        75,
+      ]);
+      expect(summary.isPartial, isTrue);
+    });
+
     test(
       'target progress works in both directions and marks an exact target',
       () {
@@ -511,11 +531,17 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('progress_weight_change')), findsOneWidget);
+        final requestCountBeforeRangeChange = repo.requests.length;
         await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
         await tester.pumpAndSettle();
         expect(
-          repo.requests.last.from,
-          _today.subtract(const Duration(days: 6)),
+          repo.requests
+              .skip(requestCountBeforeRangeChange)
+              .any(
+                (request) =>
+                    request.from == _today.subtract(const Duration(days: 6)),
+              ),
+          isTrue,
         );
         await tester.scrollUntilVisible(
           find.byKey(const Key('progress_open_weight_history')),

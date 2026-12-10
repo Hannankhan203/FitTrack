@@ -166,38 +166,81 @@ Future<WeightResult<WeightHistoryAnalytics>> loadWeightHistoryAnalytics({
   var hasMore = false;
 
   for (var pageNumber = 0; pageNumber < maxPages; pageNumber++) {
-    final result = await repository.listHistory(
-      from: from,
-      through: through,
-      beforeDate: beforeDate,
-      beforeId: beforeId,
-      limit: pageSize,
-    );
+    WeightResult<List<WeightRecord>> result;
+    try {
+      result = await repository.listHistory(
+        from: from,
+        through: through,
+        beforeDate: beforeDate,
+        beforeId: beforeId,
+        limit: pageSize,
+      );
+    } on Object {
+      if (records.isEmpty) {
+        return const WeightFailure(WeightFailureKind.unavailable);
+      }
+      hasMore = true;
+      break;
+    }
     if (result case WeightFailure<List<WeightRecord>>(:final kind)) {
-      return WeightFailure(kind);
+      if (records.isEmpty) return WeightFailure(kind);
+      hasMore = true;
+      break;
     }
     final page = (result as WeightSuccess<List<WeightRecord>>).value;
     if (page.length > pageSize) {
-      return const WeightFailure(WeightFailureKind.invalidData);
+      if (records.isEmpty) {
+        return const WeightFailure(WeightFailureKind.invalidData);
+      }
+      hasMore = true;
+      break;
     }
     if (page.isEmpty) {
       hasMore = false;
       break;
     }
-    final last = page.last;
-    if (beforeDate != null &&
-        !(last.measuredOn.isBefore(beforeDate) ||
-            (last.measuredOn == beforeDate &&
-                last.id.compareTo(beforeId!) < 0))) {
-      return const WeightFailure(WeightFailureKind.invalidData);
+    var ordered = true;
+    for (var index = 1; index < page.length; index++) {
+      final previous = page[index - 1];
+      final current = page[index];
+      if (!(current.measuredOn.isBefore(previous.measuredOn) ||
+          (current.measuredOn == previous.measuredOn &&
+              current.id.compareTo(previous.id) < 0))) {
+        ordered = false;
+        break;
+      }
     }
+    final cursorAdvanced =
+        beforeDate == null ||
+        page.first.measuredOn.isBefore(beforeDate) ||
+        (page.first.measuredOn == beforeDate &&
+            page.first.id.compareTo(beforeId!) < 0);
+    if (!ordered || !cursorAdvanced) {
+      if (records.isEmpty) {
+        return const WeightFailure(WeightFailureKind.invalidData);
+      }
+      hasMore = true;
+      break;
+    }
+    var inBounds = true;
     for (final record in page) {
       if (record.measuredOn.isBefore(from) ||
           record.measuredOn.isAfter(through)) {
+        inBounds = false;
+        break;
+      }
+    }
+    if (!inBounds) {
+      if (records.isEmpty) {
         return const WeightFailure(WeightFailureKind.invalidData);
       }
+      hasMore = true;
+      break;
+    }
+    for (final record in page) {
       records.putIfAbsent(record.id, () => record);
     }
+    final last = page.last;
     beforeDate = last.measuredOn;
     beforeId = last.id;
     hasMore = page.length == pageSize;

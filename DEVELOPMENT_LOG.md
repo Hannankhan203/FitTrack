@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 12 Prompt 05 — Goal completion tracking
+
+- **Date:** 2026-12-10
+- **Audit/reuse:** Reused the current NutritionGoals, HydrationGoal, StepGoal, and WeightGoal models and existing Progress-owned history pages and range loaders. Verified that daily and weight targets have no historical configuration snapshots and that no explicit workout goal is persisted.
+- **Changes:** Added shared goal completion calculations and a Goal Completion section to Progress. Daily rates use only dates with persisted records; zero records remain eligible, missing dates remain absent, and partial reads suppress rates/streaks while retaining lower-bound counts. Weight goal direction uses the first recorded measurement on/after the goal date and latest record. Added handling that retains known weight rows after a later cursor-page failure. Goal actions open existing feature routes. Progress account/range refresh lifecycle is reused.
+- **Verification:** Pending final test/analyzer/format/diff checks; results will be recorded in `docs/reports/phase-12-prompt-05.md`.
+- **Restrictions:** No live Supabase operation or migration, credentials, device verification, or Prompt 06 work.
+
 ## Phase 12 Prompt 04 — Unified activity history
 
 - **Date:** 2026-12-10
@@ -484,3 +492,10 @@
 - **Changes:** Audited and preserved the existing Home weight, hydration, and Daily Steps entry points plus the five-tab shell. Added immutable daily/weekly dashboard contracts and a Home aggregation repository that composes existing authenticated repositories and feature summaries. Startup injects the shared-client service and Home receives it through a repository scope. Partial/unavailable data, explicit zeroes, absent records/goals, local dates, signed-out access, and stale account responses are represented separately.
 - **Verification:** `flutter pub get` succeeded with no dependency changes; focused Home tests passed **20**; full suite passed **515 tests with 1 skipped**; `flutter analyze` reported no issues. Final format and diff checks are recorded in `docs/reports/phase-11-prompt-01.md`.
 - **Scope:** No new database migration, live Supabase request, or navigation destination. Prompt 02 has not started.
+
+## Phase 12 Prompt 05 — Goal completion tracking
+
+- **Date:** 2026-12-10
+- **Changes:** Added a read-only Progress summary for configured nutrition, hydration, step, and long-term weight goals using saved histories. Recorded dates define daily denominators; missing dates remain unknown, explicit zeroes remain eligible, and partial sources suppress rates and streaks. Weight progress uses the explicit goal date, first available measurement baseline, and target without inferring intent. Existing goal-management routes and five-tab navigation remain unchanged.
+- **Verification:** `flutter pub get` succeeded with no dependency changes; focused regressions passed **52 tests**; full suite passed **580 tests with 1 skipped**; `flutter analyze` reported no issues; formatter checked **255 files with 0 changes**; `git diff --check` passed. Exact commands and limitations are recorded in `docs/reports/phase-12-prompt-05.md`.
+- **Scope:** No live Supabase request, migration, physical-device test, or Git commit. Prompt 06 has not started.
