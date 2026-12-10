@@ -1,0 +1,529 @@
+import 'dart:async';
+
+import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
+import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
+import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
+import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
+import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
+import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
+import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
+import 'package:fittrack/features/progress/data/progress_activity_history_repository.dart';
+import 'package:fittrack/features/progress/domain/activity_history.dart';
+import 'package:fittrack/features/progress/domain/progress_analytics_range.dart';
+import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
+import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
+import 'package:fittrack/features/steps/domain/daily_step_record.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
+import 'package:fittrack/features/weight/domain/weight_record.dart';
+import 'package:fittrack/features/weight/domain/weight_repository.dart';
+import 'package:fittrack/features/workouts/domain/workout_models.dart';
+import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _owner = '123e4567-e89b-42d3-a456-426614174000';
+const _id1 = '123e4567-e89b-42d3-a456-426614174001';
+const _id2 = '123e4567-e89b-42d3-a456-426614174002';
+
+void main() {
+  test(
+    'merges all seven persisted sources in stable chronological order',
+    () async {
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      var owner = _owner;
+      final workouts = _Workouts([
+        _workout(_id1, owner, now.subtract(const Duration(hours: 3))),
+      ]);
+      final cardio = _Cardio([
+        _cardio(_id2, owner, now.subtract(const Duration(hours: 2))),
+      ]);
+      final steps = _Steps([_stepsRecord(_id1, owner, today)]);
+      final hydration = _Hydration([
+        _hydration(_id2, owner, today, now.subtract(const Duration(hours: 1))),
+      ]);
+      final meals = _Meals(owner, [_meal(_id1, owner, today)]);
+      final weight = _Weight([_weightRecord(_id2, owner, today)]);
+      final photo = _photo(_id1, owner, today);
+      final repo = _repository(
+        owner: () => owner,
+        workouts: workouts,
+        cardio: cardio,
+        steps: steps,
+        hydration: hydration,
+        meals: meals,
+        weight: weight,
+        photos: _Photos([photo]),
+      );
+
+      final result = await repo.load(ProgressAnalyticsRange.sevenDays);
+      expect(result.activities, hasLength(7));
+      expect(result.activities.map((item) => item.category).toSet(), {
+        ProgressActivityCategory.workouts,
+        ProgressActivityCategory.cardio,
+        ProgressActivityCategory.steps,
+        ProgressActivityCategory.hydration,
+        ProgressActivityCategory.nutrition,
+        ProgressActivityCategory.weight,
+        ProgressActivityCategory.photos,
+      });
+      expect(
+        result.activities.first.category,
+        ProgressActivityCategory.hydration,
+      );
+      expect(result.activities.first.occurredAt, isNotNull);
+      final dateOnly = result.activities.where(
+        (item) =>
+            item.category == ProgressActivityCategory.steps ||
+            item.category == ProgressActivityCategory.nutrition ||
+            item.category == ProgressActivityCategory.weight ||
+            item.category == ProgressActivityCategory.photos,
+      );
+      expect(dateOnly.every((item) => item.occurredAt == null), isTrue);
+      expect(
+        result.forCategory(ProgressActivityCategory.nutrition).single.title,
+        'Saved naan',
+      );
+      expect(
+        result.activities
+            .singleWhere(
+              (item) => item.category == ProgressActivityCategory.photos,
+            )
+            .description,
+        'Private photo saved',
+      );
+      expect(result.sources.values, everyElement(ActivitySourceState.loaded));
+    },
+  );
+
+  test(
+    'date-only records dedupe by source plus ID and sort after timed events',
+    () {
+      final day = DateTime.utc(2026, 12, 9);
+      final timed = ProgressActivity(
+        category: ProgressActivityCategory.cardio,
+        recordId: _id1,
+        calendarDate: day,
+        occurredAt: DateTime.utc(2026, 12, 9, 2),
+        title: 'Run',
+        description: '30 min',
+      );
+      final steps = ProgressActivity(
+        category: ProgressActivityCategory.steps,
+        recordId: _id1,
+        calendarDate: day,
+        title: 'Steps',
+        description: '0 steps',
+      );
+      final result = ActivityHistoryResult(
+        activities: [steps, timed, steps],
+        sources: const {},
+      );
+      expect(result.activities, [timed, steps]);
+      expect(result.forCategory(ProgressActivityCategory.steps), [steps]);
+    },
+  );
+
+  test(
+    'bounded pagination retains first page and marks a later failure partial',
+    () async {
+      final now = DateTime.now();
+      var owner = _owner;
+      final entries = List.generate(
+        30,
+        (index) => _cardio(
+          _uuid(index + 20),
+          owner,
+          now.subtract(Duration(seconds: index + 10)),
+        ),
+      );
+      final cardio = _Cardio(entries)..failAfterFirstPage = true;
+      final result = await _repository(
+        owner: () => owner,
+        cardio: cardio,
+      ).load(ProgressAnalyticsRange.thirtyDays);
+      expect(cardio.calls, 2);
+      expect(
+        result.forCategory(ProgressActivityCategory.cardio),
+        hasLength(30),
+      );
+      expect(
+        result.sources[ProgressActivityCategory.cardio],
+        ActivitySourceState.partial,
+      );
+      expect(result.isPartial, isTrue);
+    },
+  );
+
+  test('repeated cursor page is stopped and retained as partial', () async {
+    final now = DateTime.now();
+    final rows = List.generate(
+      30,
+      (index) => _cardio(
+        _uuid(index + 40),
+        _owner,
+        now.subtract(Duration(seconds: index + 5)),
+      ),
+    );
+    final cardio = _Cardio(rows)..repeatPageOnContinuation = true;
+    final result = await _repository(
+      owner: () => _owner,
+      cardio: cardio,
+    ).load(ProgressAnalyticsRange.thirtyDays);
+    expect(cardio.calls, 2);
+    expect(result.forCategory(ProgressActivityCategory.cardio), hasLength(30));
+    expect(
+      result.sources[ProgressActivityCategory.cardio],
+      ActivitySourceState.partial,
+    );
+  });
+
+  test(
+    'account switch during source read rejects the complete stale batch',
+    () async {
+      final now = DateTime.now();
+      var owner = _owner;
+      final cardio = _Cardio([])..blocked = Completer();
+      final future = _repository(
+        owner: () => owner,
+        cardio: cardio,
+      ).load(ProgressAnalyticsRange.thirtyDays);
+      await Future<void>.delayed(Duration.zero);
+      owner = '123e4567-e89b-42d3-a456-426614174010';
+      cardio.blocked!.complete(CardioSuccess([_cardio(_id1, _owner, now)]));
+      final result = await future;
+      expect(result.stale, isTrue);
+      expect(result.activities, isEmpty);
+    },
+  );
+
+  test(
+    'future timestamps are not included and missing sources are unavailable',
+    () async {
+      final now = DateTime.now();
+      final future = _cardio(_id1, _owner, now.add(const Duration(days: 1)));
+      final cardio = _Cardio([future])..ignoreBounds = true;
+      final result = await _repository(
+        owner: () => _owner,
+        cardio: cardio,
+      ).load(ProgressAnalyticsRange.allHistory);
+      expect(result.activities, isEmpty);
+      expect(
+        result.sources[ProgressActivityCategory.cardio],
+        ActivitySourceState.unavailable,
+      );
+      expect(
+        result.sources[ProgressActivityCategory.steps],
+        ActivitySourceState.unavailable,
+      );
+    },
+  );
+}
+
+RepositoryProgressActivityHistory _repository({
+  required String? Function() owner,
+  _Workouts? workouts,
+  CardioActivityRepository? cardio,
+  DailyStepsRepository? steps,
+  HydrationEntryRepository? hydration,
+  MealRepository? meals,
+  _Weight? weight,
+  _Photos? photos,
+}) => RepositoryProgressActivityHistory(
+  ownerIdProvider: owner,
+  workouts: workouts == null
+      ? null
+      : WorkoutRepositories(templates: _Templates(), sessions: workouts),
+  cardio: cardio,
+  steps: steps,
+  hydration: hydration,
+  meals: meals,
+  weight: weight == null
+      ? null
+      : WeightRepositories(
+          records: weight,
+          goals: _WeightGoal(),
+          authenticatedUserId: owner,
+        ),
+  photos: photos == null
+      ? null
+      : ProgressPhotoRepositories(
+          metadata: photos,
+          storage: _PhotoStorage(),
+          authenticatedUserId: owner,
+        ),
+);
+
+class _Templates implements WorkoutTemplateRepository {
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Workouts implements WorkoutSessionRepository, WorkoutHistoryRepository {
+  _Workouts(this.rows);
+  final List<WorkoutSession> rows;
+  @override
+  Future<WorkoutResult<List<WorkoutSession>>> history({
+    WorkoutSessionStatus? status,
+    DateTime? from,
+    DateTime? through,
+    WorkoutSession? before,
+    int limit = 20,
+  }) async => WorkoutSuccess(rows.take(limit).toList());
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Cardio implements CardioActivityRepository {
+  _Cardio(this.rows);
+  final List<CardioActivity> rows;
+  Completer<CardioResult<List<CardioActivity>>>? blocked;
+  bool failAfterFirstPage = false,
+      ignoreBounds = false,
+      repeatPageOnContinuation = false;
+  int calls = 0;
+  @override
+  Future<CardioResult<List<CardioActivity>>> list({
+    CardioActivityType? activityType,
+    DateTime? from,
+    DateTime? through,
+    CardioActivity? before,
+    int limit = 20,
+  }) async {
+    calls++;
+    if (blocked != null) return blocked!.future;
+    if (failAfterFirstPage && before != null) {
+      return const CardioFailure(CardioFailureKind.unavailable);
+    }
+    if (repeatPageOnContinuation && before != null) {
+      return CardioSuccess(rows.take(limit).toList());
+    }
+    final result =
+        rows.where((row) {
+          if (activityType != null && row.activityType != activityType) {
+            return false;
+          }
+          if (ignoreBounds) return true;
+          if (from != null && row.activityAt.isBefore(from)) return false;
+          if (through != null && !row.activityAt.isBefore(through)) {
+            return false;
+          }
+          if (before != null) {
+            final time = row.activityAt.compareTo(before.activityAt);
+            if (time != 0) return time < 0;
+            return row.id.compareTo(before.id) < 0;
+          }
+          return true;
+        }).toList()..sort((a, b) {
+          final time = b.activityAt.compareTo(a.activityAt);
+          return time != 0 ? time : b.id.compareTo(a.id);
+        });
+    return CardioSuccess(result.take(limit).toList());
+  }
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Steps implements DailyStepsRepository {
+  _Steps(this.rows);
+  final List<DailyStepRecord> rows;
+  @override
+  Future<DailyStepsResult<List<DailyStepRecord>>> list({
+    required DateTime from,
+    required DateTime through,
+    DateTime? beforeDate,
+    int limit = 30,
+  }) async => DailyStepsSuccess(rows.take(limit).toList());
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Hydration implements HydrationEntryRepository {
+  _Hydration(this.rows);
+  final List<HydrationEntry> rows;
+  @override
+  Future<HydrationResult<List<HydrationEntry>>> listHistory({
+    DateTime? from,
+    DateTime? through,
+    DateTime? beforeDate,
+    String? beforeId,
+    int limit = 30,
+  }) async => HydrationSuccess(rows.take(limit).toList());
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Meals implements MealRepository {
+  _Meals(this.currentUserId, this.rows);
+  @override
+  final String? currentUserId;
+  final List<MealEntry> rows;
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listHistory({
+    required DateTime from,
+    required DateTime through,
+    MealType? mealType,
+    MealEntry? before,
+    int limit = 30,
+  }) async => MealRepositorySuccess(rows.take(limit).toList());
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Weight implements WeightRecordRepository {
+  _Weight(this.rows);
+  final List<WeightRecord> rows;
+  @override
+  Future<WeightResult<List<WeightRecord>>> listHistory({
+    DateTime? from,
+    DateTime? through,
+    DateTime? beforeDate,
+    String? beforeId,
+    int limit = 30,
+  }) async => WeightSuccess(rows.take(limit).toList());
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _WeightGoal implements WeightGoalRepository {
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Photos implements ProgressPhotoRepository {
+  _Photos(this.rows);
+  final List<ProgressPhoto> rows;
+  @override
+  Future<ProgressPhotoResult<ProgressPhotoPage>> page(
+    ProgressPhotoFilter filter,
+  ) async {
+    final items =
+        rows
+            .where(
+              (row) =>
+                  (filter.from == null ||
+                      !row.captureDate.isBefore(filter.from!)) &&
+                  (filter.through == null ||
+                      !row.captureDate.isAfter(filter.through!)),
+            )
+            .toList()
+          ..sort((a, b) {
+            final date = b.captureDate.compareTo(a.captureDate);
+            return date != 0 ? date : b.id.compareTo(a.id);
+          });
+    return ProgressPhotoSuccess(
+      ProgressPhotoPage(
+        photos: items.take(filter.limit).toList(),
+        hasMore: items.length > filter.limit,
+        nextDate: items.length > filter.limit
+            ? items[filter.limit - 1].captureDate
+            : null,
+        nextId: items.length > filter.limit ? items[filter.limit - 1].id : null,
+      ),
+    );
+  }
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _PhotoStorage implements ProgressPhotoStorageRepository {
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+WorkoutSession _workout(String id, String owner, DateTime started) =>
+    WorkoutSession(
+      id: id,
+      ownerId: owner,
+      name: 'Completed session',
+      startedAt: started,
+      completedAt: started.add(const Duration(minutes: 45)),
+      status: WorkoutSessionStatus.completed,
+    );
+
+CardioActivity _cardio(String id, String owner, DateTime at) => CardioActivity(
+  id: id,
+  ownerUserId: owner,
+  activityType: CardioActivityType.running,
+  activityAt: at,
+  durationSeconds: 1800,
+  distanceKm: 5,
+  caloriesBurnedKcal: 200,
+  createdAt: at,
+  updatedAt: at,
+);
+
+DailyStepRecord _stepsRecord(String id, String owner, DateTime date) =>
+    DailyStepRecord(
+      id: id,
+      ownerUserId: owner,
+      calendarDate: date,
+      stepCount: 8000,
+      source: StepRecordingSource.manual,
+      createdAt: date,
+      updatedAt: date,
+    );
+
+HydrationEntry _hydration(
+  String id,
+  String owner,
+  DateTime date,
+  DateTime at,
+) => HydrationEntry(
+  id: id,
+  userId: owner,
+  amountMl: 300,
+  consumedDate: date,
+  consumedAt: at,
+  createdAt: at,
+  updatedAt: at,
+);
+
+MealEntry _meal(String id, String owner, DateTime date) {
+  final created = DateTime.utc(date.year, date.month, date.day, 12);
+  return MealEntry(
+    id: id,
+    ownerUserId: owner,
+    foodId: 'naan-plain',
+    foodName: 'Saved naan',
+    mealType: MealType.lunch,
+    calendarDate: date,
+    quantityGrams: 120,
+    nutrition: FoodNutrition(
+      caloriesKcal: 320,
+      proteinG: 8,
+      carbohydratesG: 60,
+      fatG: 5,
+    ),
+    createdAt: created,
+    updatedAt: created,
+  );
+}
+
+WeightRecord _weightRecord(String id, String owner, DateTime date) =>
+    WeightRecord(
+      id: id,
+      ownerUserId: owner,
+      weightKg: 75,
+      measuredOn: date,
+      createdAt: date,
+      updatedAt: date,
+    );
+
+ProgressPhoto _photo(String id, String owner, DateTime date) => ProgressPhoto(
+  id: id,
+  ownerUserId: owner,
+  storageObjectPath: '$owner/$id.jpg',
+  captureDate: date,
+  createdAt: date,
+  updatedAt: date,
+  mimeType: 'image/jpeg',
+  fileSizeBytes: 100,
+  imageWidth: null,
+  imageHeight: null,
+  note: null,
+);
+
+String _uuid(int value) =>
+    '123e4567-e89b-42d3-a456-426614174${value.toString().padLeft(3, '0')}';

@@ -20,6 +20,7 @@ import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_repository.dart';
 import '../../hydration/domain/hydration_values.dart';
 import '../../hydration/presentation/hydration_page.dart';
+import '../../hydration/presentation/hydration_history_page.dart';
 import '../../hydration/presentation/hydration_repository_scope.dart';
 import '../../weight/domain/weight_history_analytics.dart';
 import '../../weight/domain/weight_goal.dart';
@@ -36,6 +37,7 @@ import '../../nutrition/domain/nutrition_goals.dart';
 import '../../nutrition/domain/nutrition_goals_repository.dart';
 import '../../nutrition/presentation/food_repository_scope.dart';
 import '../../nutrition/presentation/nutrition_progress_section.dart';
+import '../../nutrition/presentation/daily_meals_page.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_activity_repository.dart';
 import '../../cardio/domain/cardio_analytics.dart';
@@ -49,9 +51,16 @@ import '../../workouts/domain/workout_models.dart';
 import '../../workouts/domain/workout_repositories.dart';
 import '../../workouts/presentation/exercise_repository_scope.dart';
 import '../../workouts/presentation/workout_repository_scope.dart';
+import '../../workouts/presentation/workout_history_page.dart';
 import '../../progress_photos/presentation/progress_photo_repository_scope.dart';
 import '../../progress_photos/presentation/progress_photo_section.dart';
+import '../../progress_photos/presentation/progress_photo_detail_page.dart';
+import '../../progress_photos/presentation/progress_photo_url_cache.dart';
+import '../../progress_photos/domain/progress_photo_repository.dart';
+import '../data/progress_activity_history_repository.dart';
+import '../domain/activity_history.dart';
 import '../domain/progress_analytics_range.dart';
+import 'progress_activity_history_section.dart';
 
 /// Workout analytics in the existing Progress destination; no new tab added.
 class ProgressPage extends StatefulWidget {
@@ -131,6 +140,11 @@ class _ProgressPageState extends State<ProgressPage> {
   bool _nutritionPartial = false;
   bool _nutritionGoalsUnavailable = false;
   int _nutritionRequest = 0;
+  WorkoutRepositories? _workoutRepositories;
+  ProgressPhotoRepositories? _photoRepositories;
+  ProgressActivityHistoryRepository? _activityHistoryRepository;
+  ProgressPhotoUrlCache? _activityPhotoUrls;
+  int _activityRefreshVersion = 0;
 
   void _handleSessionStatusChanged() {
     final status = _sessionController?.status;
@@ -203,6 +217,7 @@ class _ProgressPageState extends State<ProgressPage> {
     _started = true;
     _repository =
         widget.repository ?? WorkoutRepositoryScope.maybeOf(context)?.analytics;
+    _workoutRepositories = WorkoutRepositoryScope.maybeOf(context);
     _exercises = widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
     _cardioRepository =
         widget.cardioRepository ?? CardioRepositoryScope.maybeOf(context);
@@ -220,6 +235,24 @@ class _ProgressPageState extends State<ProgressPage> {
         widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
     _nutritionGoalsRepository =
         widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
+    _photoRepositories = ProgressPhotoRepositoryScope.maybeOf(context);
+    final photos = _photoRepositories;
+    if (photos != null) {
+      _activityPhotoUrls = ProgressPhotoUrlCache(
+        storage: photos.storage,
+        currentOwnerId: () => photos.currentUserId,
+      );
+    }
+    _activityHistoryRepository = RepositoryProgressActivityHistory(
+      ownerIdProvider: _currentActivityOwner,
+      workouts: _workoutRepositories,
+      cardio: _cardioRepository,
+      steps: _stepsRepository,
+      hydration: _hydrationRepository,
+      meals: _mealRepository,
+      weight: _weightRepositories,
+      photos: _photoRepositories,
+    );
     _load();
     _loadCardio();
     _loadSteps();
@@ -237,6 +270,7 @@ class _ProgressPageState extends State<ProgressPage> {
     _hydrationRequest++;
     _weightRequest++;
     _nutritionRequest++;
+    _activityRefreshVersion++;
     super.dispose();
   }
 
@@ -361,6 +395,7 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   Future<void> _refreshAll() async {
+    if (mounted) setState(() => _activityRefreshVersion++);
     await Future.wait<void>([
       _load(),
       _loadCardio(),
@@ -1028,6 +1063,112 @@ class _ProgressPageState extends State<ProgressPage> {
     if (mounted) _loadCardio();
   }
 
+  String? _currentActivityOwner() =>
+      _mealRepository?.currentUserId ??
+      _photoRepositories?.currentUserId ??
+      _weightRepositories?.currentUserId;
+
+  Future<void> _openProgressActivity(ProgressActivity activity) async {
+    final route = switch (activity.category) {
+      ProgressActivityCategory.workouts => _workoutActivityRoute(activity),
+      ProgressActivityCategory.cardio => _cardioActivityRoute(activity),
+      ProgressActivityCategory.steps => _stepsActivityRoute(),
+      ProgressActivityCategory.hydration => _hydrationActivityRoute(activity),
+      ProgressActivityCategory.nutrition => _nutritionActivityRoute(activity),
+      ProgressActivityCategory.weight => _weightActivityRoute(),
+      ProgressActivityCategory.photos => _photoActivityRoute(activity),
+      ProgressActivityCategory.all => null,
+    };
+    if (route == null) return;
+    await Navigator.of(context).push<void>(route);
+    if (mounted) setState(() => _activityRefreshVersion++);
+  }
+
+  Route<void>? _workoutActivityRoute(ProgressActivity activity) {
+    final repositories = _workoutRepositories;
+    final sessions = repositories?.sessions;
+    final sets = repositories?.sets;
+    final exercises = _exercises;
+    if (sessions == null || sets == null || exercises == null) return null;
+    return MaterialPageRoute<void>(
+      builder: (_) => WorkoutSessionDetailsPage(
+        sessionId: activity.recordId,
+        sessions: sessions,
+        sets: sets,
+        exercises: exercises,
+      ),
+    );
+  }
+
+  Route<void>? _cardioActivityRoute(ProgressActivity activity) {
+    final repository = _cardioRepository;
+    if (repository == null) return null;
+    return MaterialPageRoute<void>(
+      builder: (_) => CardioActivityDetailsPage(
+        repository: repository,
+        activityId: activity.recordId,
+      ),
+    );
+  }
+
+  Route<void>? _stepsActivityRoute() {
+    final repository = _stepsRepository;
+    if (repository == null) return null;
+    return MaterialPageRoute<void>(
+      builder: (_) => DailyStepsHistoryPage(repository: repository),
+    );
+  }
+
+  Route<void>? _hydrationActivityRoute(ProgressActivity activity) {
+    if (_hydrationRepository == null) return null;
+    return MaterialPageRoute<void>(
+      builder: (_) => HydrationHistoryPage(
+        repository: _hydrationRepository,
+        goalRepository: _hydrationGoalRepository,
+      ),
+    );
+  }
+
+  Route<void>? _nutritionActivityRoute(ProgressActivity activity) {
+    final repository = _mealRepository;
+    if (repository == null) return null;
+    return MaterialPageRoute<void>(
+      builder: (_) => DailyMealsPage(
+        repository: repository,
+        foodRepository: FoodRepositoryScope.of(context),
+        date: activity.calendarDate,
+      ),
+    );
+  }
+
+  Route<void>? _weightActivityRoute() {
+    final repositories = _weightRepositories;
+    if (repositories == null) return null;
+    final range = switch (_range) {
+      ProgressAnalyticsRange.sevenDays => WeightHistoryRange.sevenDays,
+      ProgressAnalyticsRange.thirtyDays => WeightHistoryRange.thirtyDays,
+      ProgressAnalyticsRange.ninetyDays => WeightHistoryRange.ninetyDays,
+      ProgressAnalyticsRange.allHistory => WeightHistoryRange.allHistory,
+    };
+    return MaterialPageRoute<void>(
+      builder: (_) =>
+          WeightHistoryPage(repositories: repositories, initialRange: range),
+    );
+  }
+
+  Route<void>? _photoActivityRoute(ProgressActivity activity) {
+    final repositories = _photoRepositories;
+    final urls = _activityPhotoUrls;
+    if (repositories == null || urls == null) return null;
+    return MaterialPageRoute<void>(
+      builder: (_) => ProgressPhotoDetailPage(
+        photoId: activity.recordId,
+        repositories: repositories,
+        urlCache: urls,
+      ),
+    );
+  }
+
   String? _defaultIdentity(WorkoutAnalyticsSummary summary) {
     if (summary.exerciseFrequency.isEmpty) return null;
     final entries = summary.exerciseFrequency.entries.toList()
@@ -1218,6 +1359,14 @@ class _ProgressPageState extends State<ProgressPage> {
             onRetry: _loadCardio,
             onOpenActivity: _openCardioDetails,
             onOpenHistory: _openCardioHistory,
+          ),
+          ProgressActivityHistorySection(
+            key: const Key('progress_activity_history'),
+            repository: _activityHistoryRepository,
+            range: _range,
+            ownerChanges: _photoRepositories?.authenticatedUserChanges,
+            onOpenActivity: _openProgressActivity,
+            refreshVersion: _activityRefreshVersion,
           ),
           if (ProgressPhotoRepositoryScope.maybeOf(context)
               case final repositories?) ...[

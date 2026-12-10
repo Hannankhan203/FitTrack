@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 12 Prompt 04 — Unified activity history
+
+- **Date:** 2026-12-10
+- **Audit/reuse:** Unified existing owner-scoped history sources for completed workouts, cardio, steps, hydration, meals, weight, and progress-photo metadata. Kept native cursor types and existing feature detail routes; did not add a tab, storage layer, or photo URL exposure.
+- **Changes:** Added a bounded multi-source history coordinator, normalized event projection with deterministic date/timestamp ordering, category filters, partial/unavailable indicators, account-switch rejection, and a responsive timeline section on Progress. Added focused repository and widget regression coverage.
+- **Verification:** `flutter pub get` succeeded with no dependency or lockfile changes; focused activity-history tests passed **9/9**; integrated Progress regressions passed **20/20**; full `flutter test --concurrency=1` passed **563 tests, 1 skipped, 0 failed**; `flutter analyze` found no issues; formatter checked **251 Dart files, 0 changed**; `git diff --check` passed. Details: `docs/reports/phase-12-prompt-04.md`.
+- **Restrictions:** No live Supabase operation or migration, credentials, device verification, or Prompt 05 work.
+
 ## Phase 12 Prompt 03 — Nutrition trends and calorie/macronutrient analytics
 
 - **Date:** 2026-12-10
@@ -44,7 +52,7 @@
 - **Changes:** Added Home daily-goal progress for configured calories/macros, water and steps, plus a completion count based only on configured goals with available current data. Reused nutrition and step progress contracts and introduced a shared hydration goal progress value reused in Hydration. Retained un-clamped actuals/percentages, clamped only bars, and excluded long-term weight from daily completion.
 - **Files created/modified:** See `docs/reports/phase-11-prompt-03.md`.
 - **Verification:** Focused Home/nutrition/hydration/steps/weight/shell regression tests passed 119/119; full serial suite passed 529 with 1 existing configuration-dependent skip; `flutter analyze` found no issues; formatter checked 239 Dart files with no changes; `git diff --check` passed; `flutter pub get` completed with no dependency or lockfile changes.
-- **Scope:** No live Supabase operation or migration. Weekly analytics remain for Prompt 04; Prompt 04 has not started.
+- **Scope:** No live Supabase operation or migration. Weekly analytics were delivered in Phase 11 Prompt 04; later Progress analytics are documented under Phase 12.
 
 ## Phase 11 Prompt 02 — Daily fitness overview and feature summaries
 

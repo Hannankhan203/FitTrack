@@ -240,5 +240,12 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - **Status:** Implemented; verification results are recorded in `docs/reports/phase-12-prompt-03.md`.
 - Progress now aggregates saved nutrient snapshots across the selected calendar range and shows calories/macros totals and recorded-day averages, recorded-day and meal-entry counts, daily calorie and macro charts, meal-type distribution, and configured current target comparisons. Missing dates are omitted; explicit zero-intake records remain distinct from absent dates. No targets are inferred and historical goal configuration is unavailable.
 - Nutrition history uses bounded, ordered, deduplicated, owner-validated cursor pages; later read failures preserve available entries as partial. Goal-day counts are omitted for partial reads. Progress rerange/reactivation refresh, sign-out clearing, and account-switch stale-response protection include nutrition. The five destinations remain unchanged.
-- No Supabase migration or live database operation was performed. Prompt 04 has not started.
+- No Supabase migration or live database operation was performed.
+
+## Phase 12 Prompt 04 — Unified activity history
+
+- **Status:** Complete at source and automated-test level; verification results are recorded in `docs/reports/phase-12-prompt-04.md`.
+- Progress now merges completed strength sessions, cardio, step records, hydration entries, meal entries, weight measurements, and transformation-photo metadata through their existing owner-scoped repositories. Independent native cursors are bounded to five pages of 30 per source, with order/cursor/owner/range validation, deduplication, deterministic newest-first merge, source/category filters, and explicit partial or unavailable states.
+- Date-only records remain date-only; photos never expose private storage paths or signed URLs. Account changes discard stale aggregate results. Timeline selection opens existing feature detail/history routes without adding a navigation destination.
+- No migration, live Supabase operation, device test, or Prompt 05 work was performed.
 - No live Supabase operation, migration execution, credential access, or physical-device verification occurred. Prompt 03 has not started.
