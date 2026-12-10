@@ -1,5 +1,14 @@
 # Development log
 
+## Phase 13 Prompt 01 — Settings architecture and integration audit
+
+- **Date:** 2026-12-10
+- **Audit:** Inspected the existing five-tab shell, Profile and auth/session flows, owner-scoped personal/fitness repositories, Material 3 theme definitions, package manifest/lockfile, platform manifests, shared components, and relevant test coverage.
+- **Findings and architecture:** Settings belongs behind a route from Profile; local appearance/general preferences default to system and must remain installation-scoped. Personal data continues to reuse existing profile repositories/editor. Notification preference state must not be described as delivery; no notification SDK, scheduler, service, or platform permission is present. No schema change is justified by this foundation prompt.
+- **Changes:** Documentation and requirements mapping only. No application code, dependencies, tests, migrations, platform settings, or live Supabase operations changed.
+- **Verification:** Reviewed existing five-destination navigation/theme/profile tests; no tests were added because no executable behavior changed. `git diff --check` passed after documentation updates.
+- **Deferred:** Prompt 02 owns appearance persistence and live theme switching; Prompt 03 personal settings integration; Prompt 04 notification preference behavior and capability limits; Prompt 05 final integration QA. No later prompt was started.
+
 ## Phase 12 Prompt 05 — Goal completion tracking
 
 - **Date:** 2026-12-10
