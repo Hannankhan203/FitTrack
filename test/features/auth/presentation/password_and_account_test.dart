@@ -10,6 +10,7 @@ import 'package:fittrack/features/profile/presentation/profile_page.dart';
 
 import '../../../fakes/fake_auth_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
+import '../../../fakes/fake_appearance_preference_repository.dart';
 
 void main() {
   testWidgets(
@@ -298,6 +299,7 @@ Future<void> _pump(
       profileRepositories: profiles.bundle,
       sessionController: controller,
       recoveryRedirectUri: redirectUri,
+      appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
     ),
   );
   await tester.pumpAndSettle();

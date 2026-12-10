@@ -14,6 +14,8 @@ import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
 
+import '../../../fakes/fake_appearance_preference_repository.dart';
+
 const _nameKey = Key('sign_up_full_name');
 const _emailKey = Key('sign_up_email');
 const _passwordKey = Key('sign_up_password');
@@ -217,7 +219,11 @@ void main() {
   );
 
   testWidgets('login screen opens registration', (tester) async {
-    await tester.pumpWidget(const FitTrackApp());
+    await tester.pumpWidget(
+      FitTrackApp(
+        appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('login_create_account')));
     await tester.tap(find.byKey(const Key('login_create_account')));

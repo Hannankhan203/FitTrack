@@ -275,9 +275,9 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - Verification: focused Phase 12/integration set **412 passed**; full suite **590 passed, 1 skipped, 0 failed**; `flutter analyze` found no issues; repository formatter checked **260 files, 0 changed**; `git diff --check` passed. The single skipped test requires local Supabase compile-time defines.
 - Live Supabase/deployed RLS and physical-device verification remain deferred. No migration, dependency, production code change, or commit was made during sign-off. See `docs/reports/phase-12-prompt-07.md`.
 
-## Phase 13 Prompt 01 — Settings architecture and integration audit
+## Phase 13 Prompts 01–02 — Settings architecture and app appearance
 
-- **Status:** Architecture audit and requirements mapping complete; no Settings feature behavior implemented in this prompt.
-- Settings will be opened from Profile without changing the five-destination shell. Appearance/general device preferences belong in local installation storage, default to System, and stay independent of accounts. Profile and fitness-personal facts continue to use existing owner-scoped models and editing flows.
-- `FitTrackApp` currently follows `ThemeMode.system` and has no persistent theme selector/controller. `shared_preferences` occurs only as a transitive lockfile entry; there is no app-owned persistence implementation. No notification library, delivery service, push infrastructure, scheduler, or platform notification permissions are configured.
-- Notification preferences must be described as saved choices only; delivery and permission status are deferred. No new dependency, schema/migration, Supabase operation, navigation destination, or production code was added. See `docs/reports/phase-13-prompt-01.md`.
+- **Status:** Prompt 01 architecture audit complete; Prompt 02 appearance selection implemented and verified.
+- The typed appearance preference supports System, Light, and Dark. `LocalAppearancePreferenceRepository` uses the direct `shared_preferences` dependency, reads missing/invalid values as unset/System, writes only on explicit selection, and sanitizes storage failures. `AppearanceController` restores before entering auth UI, changes `MaterialApp.themeMode` immediately, serializes writes, and retains the in-memory selection if saving fails.
+- The reusable appearance selector is accessible while signed out on Login and while authenticated on Profile; no sixth navigation destination was added. Theme choice is installation-local and unchanged by sign-out or account switching.
+- Existing emerald/teal Material 3 light/dark `ThemeData`, Profile/auth behavior, and five destinations remain. Notification infrastructure/preferences and full Settings organization remain for later prompts. Exact Prompt 02 verification is recorded in `docs/reports/phase-13-prompt-02.md`; Prompt 01 audit is in `docs/reports/phase-13-prompt-01.md`.

@@ -27,6 +27,10 @@ import '../features/auth/presentation/password_update_page.dart';
 import '../features/profile/presentation/profile_repository_scope.dart';
 import '../features/profile/presentation/profile_completion_gate.dart';
 import '../features/profile/domain/profile_data_repositories.dart';
+import '../features/settings/data/appearance_preference_repository.dart';
+import '../features/settings/domain/appearance_preference_repository.dart';
+import '../features/settings/presentation/appearance_controller.dart';
+import '../features/settings/presentation/appearance_controller_scope.dart';
 import '../features/workouts/data/exercise_repository.dart';
 import '../features/workouts/domain/exercise_repository.dart';
 import '../features/workouts/presentation/exercise_repository_scope.dart';
@@ -52,6 +56,7 @@ class FitTrackApp extends StatefulWidget {
     this.homeDashboardRepository,
     this.sessionController,
     this.recoveryRedirectUri,
+    this.appearancePreferenceRepository,
     super.key,
   });
   final AuthRepository? authRepository;
@@ -70,6 +75,7 @@ class FitTrackApp extends StatefulWidget {
   final HomeDashboardRepository? homeDashboardRepository;
   final AuthSessionController? sessionController;
   final String? recoveryRedirectUri;
+  final AppearancePreferenceRepository? appearancePreferenceRepository;
   @override
   State<FitTrackApp> createState() => _FitTrackAppState();
 }
@@ -79,16 +85,22 @@ class _FitTrackAppState extends State<FitTrackApp> {
       widget.sessionController ?? AuthSessionController(widget.authRepository);
   late final ExerciseRepository _exerciseRepository =
       widget.exerciseRepository ?? const LocalExerciseRepository();
+  late final AppearanceController _appearanceController = AppearanceController(
+    widget.appearancePreferenceRepository ??
+        LocalAppearancePreferenceRepository(SharedPreferencesAppearanceStore()),
+  );
   bool get _ownsController => widget.sessionController == null;
   @override
   void initState() {
     super.initState();
     _controller.start();
+    _appearanceController.load();
   }
 
   @override
   void dispose() {
     widget.homeDashboardRepository?.dispose();
+    _appearanceController.dispose();
     if (_ownsController) _controller.dispose();
     super.dispose();
   }
@@ -122,13 +134,21 @@ class _FitTrackAppState extends State<FitTrackApp> {
                         repository: widget.authRepository,
                         sessionController: _controller,
                         recoveryRedirectUri: widget.recoveryRedirectUri,
-                        child: MaterialApp(
-                          title: AppConfig.appName,
-                          debugShowCheckedModeBanner: false,
-                          theme: AppTheme.light,
-                          darkTheme: AppTheme.dark,
-                          themeMode: ThemeMode.system,
-                          home: const _AuthGate(),
+                        child: AppearanceControllerScope(
+                          controller: _appearanceController,
+                          child: AnimatedBuilder(
+                            animation: _appearanceController,
+                            builder: (context, _) => MaterialApp(
+                              title: AppConfig.appName,
+                              debugShowCheckedModeBanner: false,
+                              theme: AppTheme.light,
+                              darkTheme: AppTheme.dark,
+                              themeMode: _appearanceController.themeMode,
+                              home: _appearanceController.initialized
+                                  ? const _AuthGate()
+                                  : const _AppearanceLoadingPage(),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -138,6 +158,20 @@ class _FitTrackAppState extends State<FitTrackApp> {
             ),
           ),
         ),
+      ),
+    ),
+  );
+}
+
+class _AppearanceLoadingPage extends StatelessWidget {
+  const _AppearanceLoadingPage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: Semantics(
+        label: 'Loading appearance preference',
+        child: const CircularProgressIndicator(),
       ),
     ),
   );

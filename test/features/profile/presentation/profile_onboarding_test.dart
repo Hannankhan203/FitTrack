@@ -9,6 +9,7 @@ import 'package:fittrack/features/profile/presentation/profile_onboarding_page.d
 
 import '../../../fakes/fake_auth_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
+import '../../../fakes/fake_appearance_preference_repository.dart';
 
 void main() {
   test('unit conversions preserve the physical value to display precision', () {
@@ -34,6 +35,7 @@ void main() {
         authRepository: auth,
         profileRepositories: profiles.bundle,
         sessionController: AuthSessionController(auth),
+        appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -56,6 +58,7 @@ void main() {
         authRepository: auth,
         profileRepositories: profiles.bundle,
         sessionController: AuthSessionController(auth),
+        appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
       ),
     );
     await tester.pumpAndSettle();

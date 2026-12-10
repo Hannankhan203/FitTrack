@@ -73,3 +73,5 @@ No tests were added or run because this prompt changed documentation/architectur
 - No live Supabase request, migration deployment, permission prompt, notification delivery, device test, or Git commit occurred.
 
 Prompt 01 is complete as an architecture audit and documented foundation. Prompt 02 has not started.
+
+**Follow-up:** Prompt 02 subsequently implemented persistent appearance selection and runtime theme switching. See `docs/reports/phase-13-prompt-02.md` for the implementation and verification.

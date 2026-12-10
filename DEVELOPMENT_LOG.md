@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 13 Prompt 02 — App preferences and theme management
+
+- **Date:** 2026-12-10
+- **Changes:** Added a strongly typed System/Light/Dark preference, typed repository boundary, sanitized `shared_preferences` adapter, app-scoped observable controller, and reusable accessible selector. App startup restores the choice before showing authentication pages; changes apply immediately. Selector is available on signed-out Login and authenticated Profile with no navigation destination added.
+- **Reliability and ownership:** Appearance is device-local and does not depend on auth or Supabase. Missing/invalid values use System without writing a default. Save operations are serialized; persistence failure leaves the active in-memory choice and displays a sanitized message.
+- **Verification:** Focused settings/shell/auth/profile/onboarding tests passed **69**; full `flutter test --concurrency=1` passed **605 tests, 1 skipped, 0 failed**; `flutter analyze` reported no issues; repository-wide formatter checked **271 files, 0 changed**; `git diff --check` passed. The skipped test requires local Supabase compile-time defines.
+- **Scope:** Added only `shared_preferences` as a direct dependency; no other dependencies were upgraded. No migration, live Supabase call, notification behavior, or Git commit. Prompt 03 has not started.
+
 ## Phase 13 Prompt 01 — Settings architecture and integration audit
 
 - **Date:** 2026-12-10
@@ -7,7 +15,7 @@
 - **Findings and architecture:** Settings belongs behind a route from Profile; local appearance/general preferences default to system and must remain installation-scoped. Personal data continues to reuse existing profile repositories/editor. Notification preference state must not be described as delivery; no notification SDK, scheduler, service, or platform permission is present. No schema change is justified by this foundation prompt.
 - **Changes:** Documentation and requirements mapping only. No application code, dependencies, tests, migrations, platform settings, or live Supabase operations changed.
 - **Verification:** Reviewed existing five-destination navigation/theme/profile tests; no tests were added because no executable behavior changed. `git diff --check` passed after documentation updates.
-- **Deferred:** Prompt 02 owns appearance persistence and live theme switching; Prompt 03 personal settings integration; Prompt 04 notification preference behavior and capability limits; Prompt 05 final integration QA. No later prompt was started.
+- **Deferred at audit time:** Prompt 02 appearance persistence/theme switching (now completed in `docs/reports/phase-13-prompt-02.md`); Prompt 03 personal settings integration; Prompt 04 notification preference behavior and capability limits; Prompt 05 final integration QA.
 
 ## Phase 12 Prompt 05 — Goal completion tracking
 

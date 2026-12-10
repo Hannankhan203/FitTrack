@@ -11,6 +11,7 @@ import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
 
 import '../../../fakes/fake_auth_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
+import '../../../fakes/fake_appearance_preference_repository.dart';
 
 void main() {
   testWidgets('validates required fields and malformed email', (tester) async {
@@ -83,6 +84,7 @@ void main() {
         authRepository: repository,
         profileRepositories: profiles.bundle,
         sessionController: controller,
+        appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -215,6 +217,7 @@ Future<void> _pump(WidgetTester tester, FakeAuthRepository repo) async {
       authRepository: repo,
       profileRepositories: profiles.bundle,
       sessionController: controller,
+      appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
     ),
   );
   await tester.pumpAndSettle();

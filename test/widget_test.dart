@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fittrack/app/fit_track_app.dart';
 
@@ -11,6 +12,7 @@ import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/main.dart' as fittrack_entry;
 
 import 'fakes/fake_auth_repository.dart';
+import 'fakes/fake_appearance_preference_repository.dart';
 
 void main() {
   const destinations = ['Home', 'Workouts', 'Nutrition', 'Progress', 'Profile'];
@@ -18,6 +20,7 @@ void main() {
   testWidgets(
     'startup keeps FitTrack available when Supabase config is absent',
     (tester) async {
+      SharedPreferences.setMockInitialValues({});
       await fittrack_entry.main();
       await tester.pumpAndSettle();
 
@@ -175,6 +178,7 @@ Future<void> _pumpAuthenticated(WidgetTester tester) async {
       authRepository: repository,
       profileRepositories: profiles.bundle,
       sessionController: AuthSessionController(repository),
+      appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
     ),
   );
   await tester.pumpAndSettle();

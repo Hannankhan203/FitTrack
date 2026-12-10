@@ -7,6 +7,7 @@ import '../domain/auth_session.dart';
 import 'auth_repository_scope.dart';
 import 'sign_up_page.dart';
 import 'forgot_password_page.dart';
+import '../../settings/presentation/appearance_preference_panel.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -214,6 +215,8 @@ class _LoginPageState extends State<LoginPage> {
                     icon: const Icon(Icons.person_add_alt_1_rounded),
                     label: const Text('Create account'),
                   ),
+                  const SizedBox(height: AppSpacing.md),
+                  const AppearancePreferencePanel(),
                 ],
               ),
             ),

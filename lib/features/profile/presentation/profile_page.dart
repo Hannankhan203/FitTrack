@@ -14,6 +14,7 @@ import 'fitness_goals_page.dart';
 import 'profile_repository_scope.dart';
 import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
+import '../../settings/presentation/appearance_preference_panel.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -1088,6 +1089,8 @@ class _ProfilePageState extends State<ProfilePage> {
                   ],
                 ),
               ),
+              const SizedBox(height: AppSpacing.md),
+              const AppearancePreferencePanel(),
               if (_success != null)
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.sm),
