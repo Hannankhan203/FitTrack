@@ -28,9 +28,13 @@ import '../features/profile/presentation/profile_repository_scope.dart';
 import '../features/profile/presentation/profile_completion_gate.dart';
 import '../features/profile/domain/profile_data_repositories.dart';
 import '../features/settings/data/appearance_preference_repository.dart';
+import '../features/settings/data/notification_preferences_repository.dart';
 import '../features/settings/domain/appearance_preference_repository.dart';
+import '../features/settings/domain/notification_preferences_repository.dart';
 import '../features/settings/presentation/appearance_controller.dart';
 import '../features/settings/presentation/appearance_controller_scope.dart';
+import '../features/settings/presentation/notification_preferences_controller.dart';
+import '../features/settings/presentation/notification_preferences_controller_scope.dart';
 import '../features/workouts/data/exercise_repository.dart';
 import '../features/workouts/domain/exercise_repository.dart';
 import '../features/workouts/presentation/exercise_repository_scope.dart';
@@ -57,6 +61,7 @@ class FitTrackApp extends StatefulWidget {
     this.sessionController,
     this.recoveryRedirectUri,
     this.appearancePreferenceRepository,
+    this.notificationPreferencesRepository,
     super.key,
   });
   final AuthRepository? authRepository;
@@ -76,6 +81,7 @@ class FitTrackApp extends StatefulWidget {
   final AuthSessionController? sessionController;
   final String? recoveryRedirectUri;
   final AppearancePreferenceRepository? appearancePreferenceRepository;
+  final NotificationPreferencesRepository? notificationPreferencesRepository;
   @override
   State<FitTrackApp> createState() => _FitTrackAppState();
 }
@@ -89,18 +95,27 @@ class _FitTrackAppState extends State<FitTrackApp> {
     widget.appearancePreferenceRepository ??
         LocalAppearancePreferenceRepository(SharedPreferencesAppearanceStore()),
   );
+  late final NotificationPreferencesController
+  _notificationPreferencesController = NotificationPreferencesController(
+    widget.notificationPreferencesRepository ??
+        LocalNotificationPreferencesRepository(
+          SharedPreferencesNotificationPreferencesStore(),
+        ),
+  );
   bool get _ownsController => widget.sessionController == null;
   @override
   void initState() {
     super.initState();
     _controller.start();
     _appearanceController.load();
+    _notificationPreferencesController.load();
   }
 
   @override
   void dispose() {
     widget.homeDashboardRepository?.dispose();
     _appearanceController.dispose();
+    _notificationPreferencesController.dispose();
     if (_ownsController) _controller.dispose();
     super.dispose();
   }
@@ -136,17 +151,20 @@ class _FitTrackAppState extends State<FitTrackApp> {
                         recoveryRedirectUri: widget.recoveryRedirectUri,
                         child: AppearanceControllerScope(
                           controller: _appearanceController,
-                          child: AnimatedBuilder(
-                            animation: _appearanceController,
-                            builder: (context, _) => MaterialApp(
-                              title: AppConfig.appName,
-                              debugShowCheckedModeBanner: false,
-                              theme: AppTheme.light,
-                              darkTheme: AppTheme.dark,
-                              themeMode: _appearanceController.themeMode,
-                              home: _appearanceController.initialized
-                                  ? const _AuthGate()
-                                  : const _AppearanceLoadingPage(),
+                          child: NotificationPreferencesControllerScope(
+                            controller: _notificationPreferencesController,
+                            child: AnimatedBuilder(
+                              animation: _appearanceController,
+                              builder: (context, _) => MaterialApp(
+                                title: AppConfig.appName,
+                                debugShowCheckedModeBanner: false,
+                                theme: AppTheme.light,
+                                darkTheme: AppTheme.dark,
+                                themeMode: _appearanceController.themeMode,
+                                home: _appearanceController.initialized
+                                    ? const _AuthGate()
+                                    : const _AppearanceLoadingPage(),
+                              ),
                             ),
                           ),
                         ),

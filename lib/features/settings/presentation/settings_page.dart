@@ -12,6 +12,7 @@ import '../../profile/presentation/profile_repository_scope.dart';
 import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
 import 'appearance_preference_panel.dart';
+import 'notification_preferences_panel.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({required this.onEditProfile, super.key});
@@ -65,6 +66,13 @@ class SettingsPage extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   const AppearancePreferencePanel(),
+                  const SizedBox(height: AppSpacing.lg),
+                  const SectionHeader(
+                    title: 'Notification preferences',
+                    subtitle: 'Choose reminder preferences for this device.',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  const NotificationPreferencesPanel(),
                   const SizedBox(height: AppSpacing.lg),
                   const SectionHeader(
                     title: 'Personal settings',

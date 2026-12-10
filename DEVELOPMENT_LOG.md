@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 13 Prompt 04 — Notification preferences
+
+- **Date:** 2026-12-10
+- **Architecture:** Added an installation-local repository backed by the existing `shared_preferences` dependency and a dedicated app-scoped controller. No Supabase/account storage was needed; settings remain available regardless of sign-in and do not contain account-specific data.
+- **Behavior:** Added independent workout, nutrition, hydration, steps, and weight reminder preferences. Missing or invalid values default off. Storage read failures default off with a sanitized message; failed writes roll back the switch and show an error. Settings explicitly explains that OS permission is not queried and scheduling/delivery are not implemented.
+- **Verification:** Focused Settings/notification suite passed **33 tests**; full `flutter test --concurrency=1` passed **623 tests, 1 skipped, 0 failed**; `flutter analyze` reported no issues; `dart format --output=none --set-exit-if-changed lib test` checked **282 files, 0 changed**; `git diff --check` passed. The single skipped test requires local Supabase compile-time defines. `flutter pub get` succeeded with no dependency/lockfile changes.
+- **Restrictions:** No notification packages, platform permission changes, live services, migrations, or commits. Prompt 05 has not started.
+
 ## Phase 13 Prompt 03 — Settings screen and personal settings integration
 
 - **Date:** 2026-12-10

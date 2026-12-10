@@ -10,11 +10,13 @@ import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_page.dart';
 import 'package:fittrack/features/settings/domain/appearance_preference.dart';
+import 'package:fittrack/features/settings/domain/notification_preference.dart';
 import 'package:fittrack/features/settings/presentation/settings_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
+import '../../../fakes/fake_notification_preferences_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
 
 void main() {
@@ -113,11 +115,115 @@ void main() {
     expect(harness.appearance.stored, AppearancePreference.dark);
   });
 
+  testWidgets('each reminder preference can be enabled independently', (
+    tester,
+  ) async {
+    final harness = await _openSettings(tester);
+    addTearDown(harness.dispose);
+
+    for (final preference in NotificationPreference.values) {
+      final key = Key('notification_${preference.storageKey}');
+      await tester.ensureVisible(find.byKey(key));
+      await tester.tap(
+        find.descendant(of: find.byKey(key), matching: find.byType(Switch)),
+      );
+      await tester.pumpAndSettle();
+      expect(harness.notifications.enabled, contains(preference));
+      expect(
+        harness.notifications.enabled.length,
+        NotificationPreference.values
+                .takeWhile((value) => value != preference)
+                .length +
+            1,
+      );
+    }
+
+    for (final preference in NotificationPreference.values) {
+      final key = Key('notification_${preference.storageKey}');
+      await tester.ensureVisible(find.byKey(key));
+      await tester.tap(
+        find.descendant(of: find.byKey(key), matching: find.byType(Switch)),
+      );
+      await tester.pumpAndSettle();
+      expect(harness.notifications.enabled, isNot(contains(preference)));
+    }
+
+    expect(
+      find.textContaining(
+        'does not currently check OS notification permission',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('schedule and deliver reminders'),
+      findsOneWidget,
+    );
+    expect(find.text('OS notification permission: granted'), findsNothing);
+  });
+
+  testWidgets('failed save restores switch and displays an error', (
+    tester,
+  ) async {
+    final notifications = FakeNotificationPreferencesRepository(
+      saveError: StateError('sensitive storage details'),
+    );
+    final harness = await _openSettings(tester, notifications: notifications);
+    addTearDown(harness.dispose);
+    final key = const Key('notification_workout');
+    await tester.ensureVisible(find.byKey(key));
+    await tester.tap(
+      find.descendant(of: find.byKey(key), matching: find.byType(Switch)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<SwitchListTile>(find.byKey(key)).value, isFalse);
+    expect(
+      find.byKey(const Key('notification_preferences_error')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('sensitive storage details'), findsNothing);
+  });
+
+  testWidgets('notification controls render in light and dark themes', (
+    tester,
+  ) async {
+    for (final preference in [
+      AppearancePreference.light,
+      AppearancePreference.dark,
+    ]) {
+      final harness = await _openSettings(
+        tester,
+        appearancePreference: preference,
+      );
+      final expectedBrightness = preference == AppearancePreference.dark
+          ? Brightness.dark
+          : Brightness.light;
+      expect(
+        Theme.of(tester.element(find.byType(SettingsPage))).brightness,
+        expectedBrightness,
+      );
+      expect(find.byKey(const Key('notification_workout')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      harness.dispose();
+    }
+  });
+
   testWidgets(
     'signed-out session removes personal settings without stale data',
     (tester) async {
       final harness = await _openSettings(tester);
       addTearDown(harness.dispose);
+
+      final workoutKey = const Key('notification_workout');
+      await tester.ensureVisible(find.byKey(workoutKey));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(workoutKey),
+          matching: find.byType(Switch),
+        ),
+      );
+      await tester.pumpAndSettle();
 
       await harness.auth.signOut();
       await tester.pumpAndSettle();
@@ -136,6 +242,15 @@ void main() {
       );
       expect(find.text('Alex Morgan'), findsNothing);
       expect(find.byKey(const Key('appearance_system')), findsOneWidget);
+      final workoutSwitch = tester.widget<SwitchListTile>(
+        find.byKey(workoutKey),
+      );
+      expect(workoutSwitch.onChanged, isNotNull);
+      expect(workoutSwitch.value, isTrue);
+      expect(
+        harness.notifications.enabled,
+        contains(NotificationPreference.workout),
+      );
     },
   );
 
@@ -197,7 +312,11 @@ void main() {
   });
 }
 
-Future<_SettingsHarness> _openSettings(WidgetTester tester) async {
+Future<_SettingsHarness> _openSettings(
+  WidgetTester tester, {
+  FakeNotificationPreferencesRepository? notifications,
+  AppearancePreference appearancePreference = AppearancePreference.system,
+}) async {
   final auth = FakeAuthRepository(
     initialStatus: AuthSessionStatus.authenticated,
   );
@@ -206,14 +325,24 @@ Future<_SettingsHarness> _openSettings(WidgetTester tester) async {
     existingProfile: existingPersonalProfile(),
     existingFitnessProfile: existingFitnessProfile(),
   );
-  final appearance = FakeAppearancePreferenceRepository();
-  final harness = _SettingsHarness(auth, session, profiles, appearance);
+  final appearance = FakeAppearancePreferenceRepository(
+    stored: appearancePreference,
+  );
+  notifications ??= FakeNotificationPreferencesRepository();
+  final harness = _SettingsHarness(
+    auth,
+    session,
+    profiles,
+    appearance,
+    notifications,
+  );
   await tester.pumpWidget(
     FitTrackApp(
       authRepository: auth,
       profileRepositories: profiles.bundle,
       sessionController: session,
       appearancePreferenceRepository: appearance,
+      notificationPreferencesRepository: notifications,
     ),
   );
   await tester.pumpAndSettle();
@@ -231,12 +360,14 @@ class _SettingsHarness {
     this.session,
     this.profiles,
     this.appearance,
+    this.notifications,
   );
 
   final FakeAuthRepository auth;
   final AuthSessionController session;
   final FakeProfileRepositories profiles;
   final FakeAppearancePreferenceRepository appearance;
+  final FakeNotificationPreferencesRepository notifications;
 
   void dispose() {
     session.dispose();
