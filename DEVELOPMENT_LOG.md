@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 13 Prompt 03 — Settings screen and personal settings integration
+
+- **Date:** 2026-12-10
+- **Changes:** Added a dedicated, scrollable Settings route from Profile. It reuses the existing appearance selector, combined Profile editor, Fitness Goals & Targets, Nutrition Goals, and Weight Management pages. Profile's duplicate appearance panel was replaced by one discoverable Settings entry; Login retains the selector for signed-out access.
+- **Account safety:** Settings stores no private profile summaries and disables personal routes after sign-out. The editor callback checks that the original profile owner is still active; Profile clears private account data during refresh/failure and reloads when Settings returns.
+- **Verification:** Focused Settings/shell/Profile/onboarding/auth regressions passed **59 tests**; full `flutter test --concurrency=1` passed **612 tests, 1 skipped, 0 failed**; `flutter analyze` reported no issues; repository-wide formatter checked **273 files, 0 changed**; `git diff --check` passed. The skipped test requires local Supabase compile-time defines.
+- **Scope:** No new dependencies, migrations, live Supabase operations, notification settings/delivery, platform/device test, or commit. Prompt 04 has not started.
+
 ## Phase 13 Prompt 02 — App preferences and theme management
 
 - **Date:** 2026-12-10

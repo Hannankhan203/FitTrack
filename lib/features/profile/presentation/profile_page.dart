@@ -14,7 +14,7 @@ import 'fitness_goals_page.dart';
 import 'profile_repository_scope.dart';
 import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
-import '../../settings/presentation/appearance_preference_panel.dart';
+import '../../settings/presentation/settings_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -87,6 +87,12 @@ class _ProfilePageState extends State<ProfilePage> {
       _loadFailed = false;
       _error = null;
       _reloadRequired = false;
+      _email = null;
+      _profile = null;
+      _fitness = null;
+      _profileVersion = null;
+      _fitnessVersion = null;
+      _originalAccountName = null;
     });
     try {
       if (repositories == null ||
@@ -162,6 +168,12 @@ class _ProfilePageState extends State<ProfilePage> {
           _loading = false;
           _loadFailed = true;
           _error = failure.message;
+          _email = null;
+          _profile = null;
+          _fitness = null;
+          _profileVersion = null;
+          _fitnessVersion = null;
+          _originalAccountName = null;
         });
       }
     } catch (_) {
@@ -170,6 +182,12 @@ class _ProfilePageState extends State<ProfilePage> {
           _loading = false;
           _loadFailed = true;
           _error = 'We could not load your profile. Check your connection and retry.';
+          _email = null;
+          _profile = null;
+          _fitness = null;
+          _profileVersion = null;
+          _fitnessVersion = null;
+          _originalAccountName = null;
         });
       }
     }
@@ -955,6 +973,33 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  Future<void> _openSettings() async {
+    final repositories = ProfileRepositoryScope.maybeOf(context);
+    final ownerAtOpen = repositories?.profile.currentUserId;
+    final editRequested = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) =>
+            SettingsPage(onEditProfile: () => Navigator.of(context).pop(true)),
+      ),
+    );
+    if (!mounted) return;
+
+    final currentRepositories = ProfileRepositoryScope.maybeOf(context);
+    final currentOwner = currentRepositories?.profile.currentUserId;
+    final ownerStillMatches =
+        ownerAtOpen != null &&
+        currentOwner == ownerAtOpen &&
+        currentRepositories?.fitnessProfile.currentUserId == ownerAtOpen;
+    if (editRequested == true && ownerStillMatches) {
+      _beginEdit();
+      return;
+    }
+
+    // Settings does not cache personal summaries; refresh Profile before
+    // showing values after a nested management route or account change.
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) => DestinationPage(
     title: 'Profile',
@@ -987,6 +1032,21 @@ class _ProfilePageState extends State<ProfilePage> {
                           : 'Email address unavailable.',
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppCard(
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  key: const Key('profile_open_settings'),
+                  enabled: !_editing,
+                  leading: const Icon(Icons.settings_outlined),
+                  title: const Text('Settings'),
+                  subtitle: const Text(
+                    'Appearance, personal details, and fitness goals',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: _editing ? null : _openSettings,
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -1089,8 +1149,6 @@ class _ProfilePageState extends State<ProfilePage> {
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              const AppearancePreferencePanel(),
               if (_success != null)
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.sm),

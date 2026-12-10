@@ -25,7 +25,7 @@ FitTrack now supports persistent System, Light, and Dark appearance choices. The
 
 ## UI and account behavior
 
-`AppearancePreferencePanel` is a small reusable component with labeled System/Light/Dark choice chips and selected semantics. It uses the active theme and wraps at narrow widths. It currently appears on the signed-out Login screen and within Profile; Prompt 03 can reuse this component in the consolidated Settings flow. Existing sign-in, registration, Profile editing, sign-out, Profile completion, and five-tab navigation behavior remain intact. Because the preference repository has no user ID and is never cleared by auth events, sign-out and account switches do not change device appearance.
+`AppearancePreferencePanel` is a small reusable component with labeled System/Light/Dark choice chips and selected semantics. It uses the active theme and wraps at narrow widths. At Prompt 02 completion it appeared on Login and Profile; Prompt 03 has since moved authenticated access into the consolidated Settings flow, while Login retains signed-out access. Existing sign-in, registration, Profile editing, sign-out, Profile completion, and five-tab navigation behavior remain intact. Because the preference repository has no user ID and is never cleared by auth events, sign-out and account switches do not change device appearance.
 
 ## Files created and modified
 
@@ -73,4 +73,4 @@ Modified:
 - Notification preferences, OS notification permission status, and notification delivery remain unimplemented for later prompts. No delivery capability is implied by appearance selection.
 - No platform build/device check, live Supabase operation, database migration, or commit was performed.
 
-Prompt 02 is complete. Prompt 03 has not started.
+Prompt 02 is complete. Prompt 03's Settings integration is documented in `docs/reports/phase-13-prompt-03.md`.

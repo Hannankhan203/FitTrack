@@ -72,6 +72,6 @@ No tests were added or run because this prompt changed documentation/architectur
 - Cross-device notification preferences would require an explicitly justified user-owned database schema and RLS migration. No migration is created or deployed here.
 - No live Supabase request, migration deployment, permission prompt, notification delivery, device test, or Git commit occurred.
 
-Prompt 01 is complete as an architecture audit and documented foundation. Prompt 02 has not started.
+Prompt 01 was complete as an architecture audit and documented foundation. At the time of this report, later prompts had not started.
 
-**Follow-up:** Prompt 02 subsequently implemented persistent appearance selection and runtime theme switching. See `docs/reports/phase-13-prompt-02.md` for the implementation and verification.
+**Follow-up:** Prompts 02 and 03 subsequently implemented persistent appearance selection and the Settings screen/personal navigation. See `docs/reports/phase-13-prompt-02.md` and `docs/reports/phase-13-prompt-03.md` for those changes and verification.

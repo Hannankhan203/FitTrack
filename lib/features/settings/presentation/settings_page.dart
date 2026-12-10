@@ -1,0 +1,185 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
+import '../../auth/domain/auth_session.dart';
+import '../../auth/presentation/auth_repository_scope.dart';
+import '../../nutrition/presentation/food_repository_scope.dart';
+import '../../nutrition/presentation/nutrition_goals_page.dart';
+import '../../profile/presentation/fitness_goals_page.dart';
+import '../../profile/presentation/profile_repository_scope.dart';
+import '../../weight/presentation/weight_management_page.dart';
+import '../../weight/presentation/weight_repository_scope.dart';
+import 'appearance_preference_panel.dart';
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({required this.onEditProfile, super.key});
+
+  /// Returns to the existing Profile editor instead of duplicating its form.
+  final VoidCallback onEditProfile;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = AuthRepositoryScope.maybeControllerOf(context);
+    if (session == null) {
+      return _content(context, personalSettingsAvailable: false);
+    }
+    return AnimatedBuilder(
+      animation: session,
+      builder: (context, _) {
+        final repositories = ProfileRepositoryScope.maybeOf(context);
+        final owner = repositories?.profile.currentUserId;
+        final personalSettingsAvailable =
+            session.status == AuthSessionStatus.authenticated &&
+            owner != null &&
+            repositories?.fitnessProfile.currentUserId == owner;
+        return _content(
+          context,
+          personalSettingsAvailable: personalSettingsAvailable,
+        );
+      },
+    );
+  }
+
+  Widget _content(
+    BuildContext context, {
+    required bool personalSettingsAvailable,
+  }) {
+    final nutritionGoalsRepository = FoodRepositoryScope.goalsOf(context);
+    final weightRepositories = WeightRepositoryScope.maybeOf(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SectionHeader(
+                    title: 'App preferences',
+                    subtitle: 'Choose how FitTrack works on this device.',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  const AppearancePreferencePanel(),
+                  const SizedBox(height: AppSpacing.lg),
+                  const SectionHeader(
+                    title: 'Personal settings',
+                    subtitle:
+                        'Manage your profile, fitness information, and goals.',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        SettingsNavigationTile(
+                          key: const Key('settings_edit_profile'),
+                          icon: Icons.person_outline_rounded,
+                          title: 'Personal and fitness profile',
+                          subtitle: 'Name, measurements, activity, experience, and goal',
+                          onTap: personalSettingsAvailable
+                              ? onEditProfile
+                              : null,
+                        ),
+                        const Divider(height: 1, indent: 72),
+                        SettingsNavigationTile(
+                          key: const Key('settings_fitness_targets'),
+                          icon: Icons.flag_outlined,
+                          title: 'Fitness goals and targets',
+                          subtitle:
+                              'Fitness goal, weight, calories, and macros',
+                          onTap: personalSettingsAvailable
+                              ? () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const FitnessGoalsPage(),
+                                  ),
+                                )
+                              : null,
+                        ),
+                        const Divider(height: 1, indent: 72),
+                        SettingsNavigationTile(
+                          key: const Key('settings_nutrition_goals'),
+                          icon: Icons.restaurant_outlined,
+                          title: 'Daily nutrition targets',
+                          subtitle: 'Calories and macronutrient goals',
+                          onTap: personalSettingsAvailable
+                              ? () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => NutritionGoalsPage(
+                                      repository: nutritionGoalsRepository,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
+                        const Divider(height: 1, indent: 72),
+                        SettingsNavigationTile(
+                          key: const Key('settings_weight_management'),
+                          icon: Icons.monitor_weight_outlined,
+                          title: 'Weight management',
+                          subtitle: 'Weight history, measurements, and goal',
+                          onTap: personalSettingsAvailable
+                              ? () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => WeightManagementPage(
+                                      repositories: weightRepositories,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!personalSettingsAvailable) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Sign in to access personal and fitness settings.',
+                      key: const Key('settings_signed_out_message'),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SettingsNavigationTile extends StatelessWidget {
+  const SettingsNavigationTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: '$title. $subtitle',
+    enabled: onTap != null,
+    child: ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: onTap,
+    ),
+  );
+}

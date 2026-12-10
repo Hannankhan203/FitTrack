@@ -33,6 +33,7 @@ class FakeProfileRepositories {
 class FakeProfileRepository implements ProfileRepository {
   FakeProfileRepository(this.existingProfile);
 
+  String? ownerUserId = fakeProfileUserId;
   PersonalProfile? existingProfile;
   int loadCalls = 0;
   int saveCalls = 0;
@@ -41,7 +42,7 @@ class FakeProfileRepository implements ProfileRepository {
   final saveResults = <ProfileDataResult<PersonalProfile>>[];
 
   @override
-  String? get currentUserId => fakeProfileUserId;
+  String? get currentUserId => ownerUserId;
 
   @override
   Future<ProfileDataResult<PersonalProfile?>> loadCurrentProfile() async {
@@ -64,6 +65,7 @@ class FakeProfileRepository implements ProfileRepository {
 class FakeFitnessProfileRepository implements FitnessProfileRepository {
   FakeFitnessProfileRepository(this.existingProfile);
 
+  String? ownerUserId = fakeProfileUserId;
   FitnessProfile? existingProfile;
   int loadCalls = 0;
   int saveCalls = 0;
@@ -72,7 +74,7 @@ class FakeFitnessProfileRepository implements FitnessProfileRepository {
   final saveResults = <ProfileDataResult<FitnessProfile>>[];
 
   @override
-  String? get currentUserId => fakeProfileUserId;
+  String? get currentUserId => ownerUserId;
 
   @override
   Future<ProfileDataResult<FitnessProfile?>> loadCurrentFitnessProfile() async {
@@ -95,6 +97,7 @@ class FakeFitnessProfileRepository implements FitnessProfileRepository {
 class FakeFitnessTargetsRepository implements FitnessTargetsRepository {
   FakeFitnessTargetsRepository(this.existingTargets);
 
+  String? ownerUserId = fakeProfileUserId;
   FitnessTargets? existingTargets;
   int loadCalls = 0;
   int saveCalls = 0;
@@ -103,7 +106,7 @@ class FakeFitnessTargetsRepository implements FitnessTargetsRepository {
   final saveResults = <ProfileDataResult<FitnessTargets>>[];
 
   @override
-  String? get currentUserId => fakeProfileUserId;
+  String? get currentUserId => ownerUserId;
 
   @override
   Future<ProfileDataResult<FitnessTargets?>> loadCurrentFitnessTargets() async {
