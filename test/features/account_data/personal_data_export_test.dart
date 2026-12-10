@@ -1,0 +1,230 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:archive/archive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/account_data/domain/personal_data_export.dart';
+
+void main() {
+  const owner = '123e4567-e89b-42d3-a456-426614174000';
+
+  test('inventory includes all account-owned categories from migrations', () {
+    final categories = personalDataCategories.map((item) => item.name).toSet();
+    expect(
+      categories,
+      containsAll([
+        'profiles',
+        'fitness_profiles',
+        'fitness_targets',
+        'custom_exercises',
+        'workout_templates',
+        'workout_template_exercises',
+        'workout_sessions',
+        'workout_session_exercises',
+        'workout_sets',
+        'cardio_activities',
+        'daily_step_records',
+        'daily_step_goals',
+        'custom_foods',
+        'meal_entries',
+        'nutrition_daily_goals',
+        'hydration_entries',
+        'hydration_daily_goals',
+        'weight_records',
+        'weight_goals',
+        'progress_photos',
+      ]),
+    );
+    expect(categories.length, 20);
+  });
+
+  test(
+    'preserves IDs, historical meal snapshots, dates, units, and empty status',
+    () async {
+      final gateway = _FakeGateway(owner);
+      gateway.rows['meal_entries'] = [
+        {
+          'id': 'meal-1',
+          'food_id': 'food-1',
+          'calendar_date': '2026-12-10',
+          'quantity_grams': 125.5,
+          'calories_kcal': 222.25,
+          'protein_g': 12.125,
+          'carbohydrates_g': 31.5,
+          'fat_g': 4.0,
+          'food_name_snapshot': 'Saved meal name',
+        },
+      ];
+      gateway.rows['weight_records'] = [
+        {'id': 'weight-1', 'weight_kg': 72.25, 'measured_on': '2026-12-09'},
+      ];
+      gateway.rows['workout_templates'] = [
+        {'id': 'template-1', 'name': 'Strength'},
+      ];
+      gateway.rows['workout_sessions'] = [
+        {
+          'id': 'session-1',
+          'source_template_id': 'template-1',
+          'started_at': '2026-12-10T12:34:56Z',
+        },
+      ];
+      gateway.rows['cardio_activities'] = [
+        {
+          'id': 'cardio-1',
+          'activity_at': '2026-12-10T12:34:56Z',
+          'distance_km': 3.25,
+        },
+      ];
+      final result = await PersonalDataExportService(gateway).export(owner);
+      final archive = ZipDecoder().decodeBytes(result.archiveBytes);
+      final meals =
+          (_readJson(archive, 'meal_entries.json') as List).single as Map;
+      expect(meals['food_id'], 'food-1');
+      expect(meals['food_name_snapshot'], 'Saved meal name');
+      expect(meals['calories_kcal'], 222.25);
+      expect(meals['calendar_date'], '2026-12-10');
+      expect(
+        (_readJson(archive, 'weight_records.json') as List).single['weight_kg'],
+        72.25,
+      );
+      final session =
+          (_readJson(archive, 'workout_sessions.json') as List).single as Map;
+      expect(session['source_template_id'], 'template-1');
+      expect(session['started_at'], '2026-12-10T12:34:56Z');
+      final cardio =
+          (_readJson(archive, 'cardio_activities.json') as List).single as Map;
+      expect(cardio['activity_at'], '2026-12-10T12:34:56Z');
+      expect(cardio['distance_km'], 3.25);
+      final manifest = _readJson(archive, 'manifest.json') as Map;
+      expect(manifest['complete'], isTrue);
+      final empty = (manifest['categories'] as List).cast<Map>().singleWhere(
+        (row) => row['category'] == 'profiles',
+      );
+      expect(empty['status'], 'empty');
+    },
+  );
+
+  test(
+    'marks failed category unavailable rather than empty and omits credentials',
+    () async {
+      final gateway = _FakeGateway(owner)..failedTables.add('profiles');
+      final result = await PersonalDataExportService(gateway).export(owner);
+      final archive = ZipDecoder().decodeBytes(result.archiveBytes);
+      final manifest = _readJson(archive, 'manifest.json') as Map;
+      expect(result.isComplete, isFalse);
+      expect(result.unavailableCategories, contains('profiles'));
+      final status = (manifest['categories'] as List).cast<Map>().singleWhere(
+        (row) => row['category'] == 'profiles',
+      );
+      expect(status['status'], 'unavailable');
+      expect(status.containsKey('record_count'), isFalse);
+      final archiveText = archive.files
+          .where((file) => file.isFile)
+          .map((file) => utf8.decode(file.content as List<int>))
+          .join('\n');
+      expect(archiveText, isNot(contains('access_token')));
+      expect(archiveText, isNot(contains('refresh_token')));
+      expect(archiveText, isNot(contains('password')));
+      expect(archiveText, isNot(contains('service_role')));
+    },
+  );
+
+  test(
+    'private photo export contains bytes but not storage paths or public URLs',
+    () async {
+      final gateway = _FakeGateway(owner)
+        ..rows['progress_photos'] = [
+          {
+            'id': 'photo-1',
+            'owner_user_id': owner,
+            'storage_object_path': '$owner/photo-1.jpg',
+            'capture_date': '2026-12-01',
+            'mime_type': 'image/jpeg',
+            'file_size_bytes': 3,
+          },
+        ];
+      gateway.photoBytes['$owner/photo-1.jpg'] = [1, 2, 3];
+      final result = await PersonalDataExportService(gateway).export(owner);
+      final archive = ZipDecoder().decodeBytes(result.archiveBytes);
+      final metadata =
+          (_readJson(archive, 'progress_photos.json') as List).single as Map;
+      expect(metadata['file'], 'photos/photo-1.jpg');
+      expect(metadata.containsKey('storage_object_path'), isFalse);
+      expect(archive.findFile('photos/photo-1.jpg')?.content, [1, 2, 3]);
+      final allText = archive.files
+          .where((file) => file.isFile && file.name.endsWith('.json'))
+          .map((file) => utf8.decode(file.content as List<int>))
+          .join('\n');
+      expect(allText, isNot(contains('$owner/photo-1.jpg')));
+      expect(allText, isNot(contains('https://')));
+      expect(archive.findFile('README.md'), isNotNull);
+      expect(archive.findFile('manifest.json'), isNotNull);
+    },
+  );
+
+  test('account switch during a pending page invalidates export', () async {
+    final gateway = _FakeGateway(owner);
+    final pending = Completer<List<Map<String, dynamic>>>();
+    gateway.pendingTable = 'profiles';
+    gateway.pending = pending;
+    final future = PersonalDataExportService(gateway).export(owner);
+    gateway.currentUserId = '123e4567-e89b-42d3-a456-426614174001';
+    gateway.identityRevision++;
+    pending.complete([]);
+    await expectLater(future, throwsA(isA<PersonalDataIdentityChanged>()));
+  });
+
+  test('cancellation does not return partial account data', () async {
+    final gateway = _FakeGateway(owner);
+    final cancellation = PersonalDataExportCancellation();
+    gateway.beforeReturn = cancellation.cancel;
+    await expectLater(
+      PersonalDataExportService(gateway)
+          .export(owner, cancellation: cancellation),
+      throwsA(isA<PersonalDataExportCancelled>()),
+    );
+  });
+}
+
+Object? _readJson(Archive archive, String fileName) =>
+    jsonDecode(utf8.decode(archive.findFile(fileName)!.content as List<int>));
+
+class _FakeGateway implements PersonalDataExportGateway {
+  _FakeGateway(this.currentUserId);
+  @override
+  String? currentUserId;
+  @override
+  int identityRevision = 0;
+  @override
+  String? accountEmail = 'person@example.invalid';
+  @override
+  String? accountCreatedAt = '2026-01-01T00:00:00Z';
+  @override
+  String? accountDisplayName = 'Test Person';
+  final Map<String, List<Map<String, dynamic>>> rows = {};
+  final Set<String> failedTables = {};
+  final Map<String, List<int>> photoBytes = {};
+  String? pendingTable;
+  Completer<List<Map<String, dynamic>>>? pending;
+  void Function()? beforeReturn;
+
+  @override
+  Future<List<Map<String, dynamic>>> listOwnedRows({
+    required String table,
+    required String ownerColumn,
+    required String ownerId,
+    required int offset,
+    required int limit,
+  }) async {
+    expect(ownerId, currentUserId);
+    if (failedTables.contains(table)) throw Exception('sanitized by service');
+    final currentPending = pendingTable == table ? pending : null;
+    if (currentPending != null) return currentPending.future;
+    beforeReturn?.call();
+    return (rows[table] ?? []).skip(offset).take(limit).toList();
+  }
+
+  @override
+  Future<List<int>> downloadPrivatePhoto(String storagePath) async =>
+      photoBytes[storagePath] ?? <int>[];
+}

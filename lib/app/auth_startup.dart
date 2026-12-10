@@ -39,6 +39,8 @@ import '../features/progress_photos/data/supabase_progress_photo_repositories.da
 import '../features/progress_photos/domain/progress_photo_repository.dart';
 import '../features/home/domain/home_dashboard_repository.dart';
 import '../features/profile/domain/fitness_targets_repository.dart';
+import '../features/account_data/domain/account_data_repository.dart';
+import '../features/account_data/data/supabase_personal_data_repository.dart';
 
 /// Composes the existing feature repositories for Home's daily data contract.
 /// Null repository configuration is retained as an explicit unavailable state.
@@ -223,5 +225,15 @@ ProgressPhotoRepositories? progressPhotoRepositoriesForStartup(
         .map((event) => event.session?.user.id)
         .distinct(),
   ),
+  SupabaseInitializationUnavailable() => null,
+};
+
+/// Uses the same initialized client so exports retain normal RLS and storage
+/// owner policies; account deletion is routed to a trusted Edge Function.
+PersonalDataRepository? personalDataRepositoryForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) =>
+    SupabasePersonalDataRepository(client),
   SupabaseInitializationUnavailable() => null,
 };

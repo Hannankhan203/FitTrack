@@ -1,0 +1,285 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/account_data/domain/account_data_repository.dart';
+import 'package:fittrack/features/account_data/domain/personal_data_export.dart';
+import 'package:fittrack/features/account_data/presentation/personal_data_page.dart';
+import 'package:fittrack/features/account_data/presentation/personal_data_repository_scope.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_repository.dart';
+import 'package:fittrack/features/auth/domain/registration.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+
+void main() {
+  testWidgets(
+    'deletion requires password and exact confirmation and prevents duplicates',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = _AuthRepository();
+      final session = AuthSessionController(auth);
+      await session.start();
+      final pending = Completer<AccountDeletionResult>();
+      final data = _DataRepository()..pending = pending;
+      await tester.pumpWidget(_app(session, auth, data));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('personal_data_delete_account')));
+      await tester.pumpAndSettle();
+      expect(find.byType(DeleteAccountPage), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('account_deletion_submit')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(find.byType(TextField).at(0), 'current-password');
+      await tester.enterText(find.byType(TextField).at(1), 'DELETE ');
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('account_deletion_submit')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(find.byType(TextField).at(1), 'DELETE');
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('account_deletion_submit')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('account_deletion_submit')),
+      );
+      await tester.tap(find.byKey(const Key('account_deletion_submit')));
+      await tester.pump();
+      expect(data.deleteCalls, 1);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('account_deletion_submit')),
+            )
+            .onPressed,
+        isNull,
+      );
+      pending.complete(
+        const AccountDeletionFailure('Cleanup is incomplete.', retryable: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Cleanup is incomplete.'), findsOneWidget);
+      expect(find.text('Account deletion completed'), findsNothing);
+      expect(data.lastOperationId, isNotEmpty);
+      final firstOperation = data.lastOperationId;
+      data.nextResult = const AccountDeletionProgress(
+        AccountDeletionState.completed,
+        operationId: 'backend-resolved-operation',
+      );
+      await tester.enterText(find.byType(TextField).at(0), 'current-password');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('account_deletion_submit')));
+      await tester.pumpAndSettle();
+      expect(data.deleteCalls, 2);
+      expect(data.operationIds, [firstOperation, firstOperation]);
+      expect(find.text('Account deletion completed'), findsOneWidget);
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
+
+  testWidgets('only trusted completed response shows deletion success', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final auth = _AuthRepository();
+    final session = AuthSessionController(auth);
+    await session.start();
+    final data = _DataRepository()
+      ..nextResult = const AccountDeletionProgress(
+        AccountDeletionState.completed,
+        operationId: 'op',
+      );
+    await tester.pumpWidget(_app(session, auth, data));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('personal_data_delete_account')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'current-password');
+    await tester.enterText(find.byType(TextField).at(1), 'DELETE');
+    await tester.pump();
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('account_deletion_submit')),
+    );
+    await tester.tap(find.byKey(const Key('account_deletion_submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Account deletion completed'), findsOneWidget);
+    expect(
+      find.text(
+        'The trusted deletion service confirmed storage cleanup, database cleanup, and Auth identity deletion. This action is permanent.',
+      ),
+      findsOneWidget,
+    );
+    session.dispose();
+    await auth.changes.close();
+  });
+
+  testWidgets('account switch discards a pending deletion result', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final auth = _AuthRepository();
+    final session = AuthSessionController(auth);
+    await session.start();
+    final pending = Completer<AccountDeletionResult>();
+    final data = _DataRepository()..pending = pending;
+    await tester.pumpWidget(_app(session, auth, data));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('personal_data_delete_account')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'current-password');
+    await tester.enterText(find.byType(TextField).at(1), 'DELETE');
+    await tester.pump();
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('account_deletion_submit')));
+    await tester.pump();
+    auth.emitSession('other-owner');
+    pending.complete(
+      const AccountDeletionProgress(
+        AccountDeletionState.completed,
+        operationId: 'old-account-operation',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Account deletion completed'), findsNothing);
+    session.dispose();
+    await auth.changes.close();
+  });
+}
+
+Widget _app(
+  AuthSessionController controller,
+  _AuthRepository auth,
+  _DataRepository data,
+) => PersonalDataRepositoryScope(
+  repository: data,
+  child: AuthRepositoryScope(
+    repository: auth,
+    sessionController: controller,
+    child: const MaterialApp(home: PersonalDataPage()),
+  ),
+);
+
+class _AuthRepository implements AuthRepository {
+  final changes = StreamController<AuthSession>.broadcast();
+  void emitSession(String userId) =>
+      changes.add(AuthSession(AuthSessionStatus.authenticated, userId: userId));
+  @override
+  Stream<AuthSession> get authStateChanges => changes.stream;
+  @override
+  Future<AuthSession> restoreSession() async =>
+      const AuthSession(AuthSessionStatus.authenticated, userId: 'owner-1');
+  @override
+  Future<AuthOperationResult> signOut() async => const AuthOperationSuccess(
+    session: AuthSession(AuthSessionStatus.unauthenticated),
+  );
+  @override
+  Future<AuthOperationResult> signInWithPassword(
+    String email,
+    String password,
+  ) async => const AuthOperationSuccess();
+  @override
+  Future<AuthOperationResult> sendPasswordRecovery(
+    String email,
+    String redirectTo,
+  ) async => const AuthOperationSuccess();
+  @override
+  Future<AuthOperationResult> updatePassword(String password) async =>
+      const AuthOperationSuccess();
+  @override
+  Future<AuthOperationResult> changeSignedInPassword({
+    required String expectedUserId,
+    required String currentPassword,
+    required String newPassword,
+  }) async => const AuthOperationSuccess();
+  @override
+  Future<AuthAccountResult> getAccountProfile() async =>
+      const AuthAccountLoaded(
+        AuthAccountProfile(email: 'x@example.invalid', fullName: null),
+      );
+  @override
+  Future<AuthOperationResult> updateDisplayName(String fullName) async =>
+      const AuthOperationSuccess();
+  @override
+  Future<RegistrationResult> register(RegistrationRequest request) async =>
+      const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired);
+}
+
+class _DataRepository implements PersonalDataRepository {
+  @override
+  String? currentUserId = 'owner-1';
+  @override
+  int identityRevision = 0;
+  int deleteCalls = 0;
+  String? lastOperationId;
+  final operationIds = <String>[];
+  Completer<AccountDeletionResult>? pending;
+  AccountDeletionResult nextResult = const AccountDeletionFailure(
+    'Unavailable.',
+    retryable: true,
+  );
+  @override
+  Future<PersonalDataExport> exportPersonalData(
+    String expectedUserId, {
+    PersonalDataExportCancellation? cancellation,
+    void Function(int completedCategories, int totalCategories)? onProgress,
+  }) async => const PersonalDataExport(
+    [80, 75, 3, 4],
+    isComplete: true,
+    unavailableCategories: [],
+  );
+  @override
+  Future<AccountDeletionResult> requestAccountDeletion({
+    required String expectedUserId,
+    required String currentPassword,
+    required String operationId,
+  }) {
+    deleteCalls++;
+    lastOperationId = operationId;
+    operationIds.add(operationId);
+    final operation = pending;
+    pending = null;
+    if (operation != null) return operation.future;
+    if (nextResult case AccountDeletionProgress(:final state)) {
+      return Future.value(
+        AccountDeletionProgress(state, operationId: operationId),
+      );
+    }
+    return Future.value(nextResult);
+  }
+
+  @override
+  Future<AccountDeletionResult> getAccountDeletionStatus(
+    String operationId,
+  ) async => nextResult;
+}

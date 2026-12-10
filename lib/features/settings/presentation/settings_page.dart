@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../account_data/presentation/personal_data_page.dart';
+import '../../account_data/presentation/personal_data_repository_scope.dart';
+
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
@@ -57,6 +60,7 @@ class SettingsPage extends StatelessWidget {
   }) {
     final nutritionGoalsRepository = FoodRepositoryScope.goalsOf(context);
     final weightRepositories = WeightRepositoryScope.maybeOf(context);
+    final personalDataRepository = PersonalDataRepositoryScope.maybeOf(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
@@ -101,6 +105,30 @@ class SettingsPage extends StatelessWidget {
                             builder: (_) => const ChangePasswordPage(),
                           ),
                         ),
+                      ),
+                    ),
+                  ],
+                  if (accountSecurityAvailable) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    const SectionHeader(
+                      title: 'Personal data',
+                      subtitle: 'Export your data or permanently delete your account.',
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppCard(
+                      padding: EdgeInsets.zero,
+                      child: SettingsNavigationTile(
+                        key: const Key('settings_personal_data'),
+                        icon: Icons.privacy_tip_outlined,
+                        title: 'Data export and account deletion',
+                        subtitle: 'Download a copy or permanently remove your account',
+                        onTap: personalDataRepository == null
+                            ? null
+                            : () => Navigator.of(context).push<void>(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const PersonalDataPage(),
+                                ),
+                              ),
                       ),
                     ),
                   ],

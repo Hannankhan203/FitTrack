@@ -1,0 +1,558 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../auth/domain/auth_session.dart';
+import '../../auth/presentation/auth_repository_scope.dart';
+import '../data/supabase_personal_data_repository.dart';
+import '../domain/account_data_repository.dart';
+import '../domain/personal_data_export.dart';
+import 'personal_data_repository_scope.dart';
+
+class PersonalDataPage extends StatelessWidget {
+  const PersonalDataPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final repository = PersonalDataRepositoryScope.maybeOf(context);
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Personal data')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            const Text(
+              'Your data belongs to you. Export a copy or permanently delete your account and its data.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Export your data',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  const Text(
+                    'Creates a portable ZIP with a manifest, separate structured JSON data files, documentation, and private progress-photo files when available. Empty and unavailable categories are identified separately.',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  if (repository == null ||
+                      controller?.status != AuthSessionStatus.authenticated)
+                    const Text('Sign in to access your personal data.')
+                  else
+                    _ExportPanel(
+                      repository: repository,
+                      ownerId: controller!.userId!,
+                      generation: controller.generation,
+                      currentOwner: () => controller.userId,
+                      currentGeneration: () => controller.generation,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Delete your account',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  const Text(
+                    'Deletion is permanent. It includes your account email, profile and goals, custom exercises and foods, workouts, cardio, steps, meals, hydration, weight history, and private progress photos.',
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  const Text(
+                    'Deletion requires your current password and confirmation. The app reports completion only after the trusted deletion service confirms it. Device-local appearance and reminder preferences remain on this installation.',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  OutlinedButton.icon(
+                    key: const Key('personal_data_delete_account'),
+                    icon: const Icon(Icons.delete_forever_outlined),
+                    label: const Text('Continue to account deletion'),
+                    onPressed:
+                        repository == null ||
+                            controller?.status !=
+                                AuthSessionStatus.authenticated
+                        ? null
+                        : () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const DeleteAccountPage(),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ExportPanel extends StatefulWidget {
+  const _ExportPanel({
+    required this.repository,
+    required this.ownerId,
+    required this.generation,
+    required this.currentOwner,
+    required this.currentGeneration,
+  });
+  final PersonalDataRepository repository;
+  final String ownerId;
+  final int generation;
+  final String? Function() currentOwner;
+  final int Function() currentGeneration;
+  @override
+  State<_ExportPanel> createState() => _ExportPanelState();
+}
+
+class _ExportPanelState extends State<_ExportPanel> {
+  bool _loading = false;
+  bool _sharing = false;
+  String? _status;
+  String? _error;
+  PersonalDataExportCancellation? _cancellation;
+  File? _temporaryArchive;
+
+  @override
+  void dispose() {
+    _cancellation?.cancel();
+    final temporary = _temporaryArchive;
+    if (temporary != null) {
+      unawaited(temporary.delete().then<void>((_) {}, onError: (Object _) {}));
+    }
+    super.dispose();
+  }
+
+  Future<void> _export() async {
+    if (_loading) return;
+    final cancellation = PersonalDataExportCancellation();
+    setState(() {
+      _loading = true;
+      _error = null;
+      _status = null;
+    });
+    _cancellation = cancellation;
+    try {
+      final result = await widget.repository.exportPersonalData(
+        widget.ownerId,
+        cancellation: cancellation,
+        onProgress: (completed, total) {
+          if (mounted &&
+              widget.currentOwner() == widget.ownerId &&
+              widget.currentGeneration() == widget.generation) {
+            setState(
+              () => _status = 'Exporting category $completed of $total…',
+            );
+          }
+        },
+      );
+      if (!mounted ||
+          widget.currentOwner() != widget.ownerId ||
+          widget.currentGeneration() != widget.generation) {
+        return;
+      }
+      if (cancellation.isCancelled) throw const PersonalDataExportCancelled();
+      final file = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}fittrack_${SupabasePersonalDataRepository.createOperationId()}.zip',
+      );
+      _temporaryArchive = file;
+      try {
+        await file.writeAsBytes(result.archiveBytes, flush: true);
+      } finally {
+        result.archiveBytes.fillRange(0, result.archiveBytes.length, 0);
+      }
+      if (!mounted ||
+          widget.currentOwner() != widget.ownerId ||
+          widget.currentGeneration() != widget.generation) {
+        return;
+      }
+      setState(() {
+        _sharing = true;
+        _status = result.isComplete
+            ? 'Opening the share sheet for your ZIP archive…'
+            : 'This ZIP is partial. Unavailable categories are listed in its manifest: ${result.unavailableCategories.join(', ')}';
+      });
+      final shareResult = await SharePlus.instance.share(
+        ShareParams(
+          title: 'FitTrack personal data export',
+          files: [
+            XFile(
+              file.path,
+              mimeType: 'application/zip',
+              name: 'fittrack-personal-data.zip',
+            ),
+          ],
+        ),
+      );
+      if (!mounted ||
+          widget.currentOwner() != widget.ownerId ||
+          widget.currentGeneration() != widget.generation) {
+        return;
+      }
+      setState(
+        () => _status = [
+          if (!result.isComplete)
+            'Partial export. Unavailable categories: ${result.unavailableCategories.join(', ')}.',
+          shareResult.status == ShareResultStatus.dismissed
+              ? 'Sharing was canceled. The temporary archive has been removed.'
+              : 'The share sheet closed. Check the destination you selected.',
+        ].join(' '),
+      );
+    } on PersonalDataExportCancelled {
+      if (mounted &&
+          widget.currentOwner() == widget.ownerId &&
+          widget.currentGeneration() == widget.generation) {
+        setState(() => _status = 'Export canceled; partial data was cleared.');
+      }
+    } on PersonalDataIdentityChanged {
+      if (mounted && widget.currentOwner() == widget.ownerId) {
+        setState(
+          () =>
+              _error = 'The signed-in account changed. Start the export again.',
+        );
+      }
+    } on Exception {
+      if (mounted &&
+          widget.currentOwner() == widget.ownerId &&
+          widget.currentGeneration() == widget.generation) {
+        setState(
+          () => _error = 'We could not prepare your export. Please retry.',
+        );
+      }
+    } finally {
+      final temporary = _temporaryArchive;
+      _temporaryArchive = null;
+      if (temporary != null) {
+        await temporary.delete().then<void>((_) {}, onError: (Object _) {});
+      }
+      _sharing = false;
+      if (mounted &&
+          widget.currentOwner() == widget.ownerId &&
+          widget.currentGeneration() == widget.generation) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      FilledButton.icon(
+        key: const Key('personal_data_export'),
+        onPressed: _loading ? null : _export,
+        icon: _loading
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.download_outlined),
+        label: Text(
+          _loading
+              ? (_sharing ? 'Sharing export…' : 'Preparing export…')
+              : 'Prepare and share ZIP export',
+        ),
+      ),
+      if (_loading && !_sharing)
+        TextButton(
+          onPressed: () => _cancellation?.cancel(),
+          child: const Text('Cancel export'),
+        ),
+      if (_error != null)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.sm),
+          child: Text(_error!, key: const Key('personal_data_export_error')),
+        ),
+      if (_status != null)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.sm),
+          child: Text(_status!, key: const Key('personal_data_export_status')),
+        ),
+    ],
+  );
+}
+
+class DeleteAccountPage extends StatefulWidget {
+  const DeleteAccountPage({super.key});
+  @override
+  State<DeleteAccountPage> createState() => _DeleteAccountPageState();
+}
+
+class _DeleteAccountPageState extends State<DeleteAccountPage> {
+  final _password = TextEditingController();
+  bool _busy = false;
+  String _confirmation = '';
+  String? _message;
+  String? _operationId;
+  AccountDeletionState? _state;
+  AccountDeletionResult? _failure;
+  bool get _complete => _state == AccountDeletionState.completed;
+
+  @override
+  void dispose() {
+    _password.clear();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy || _confirmation != 'DELETE') return;
+    final repository = PersonalDataRepositoryScope.maybeOf(context);
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
+    final userId = controller?.userId;
+    final generation = controller?.generation;
+    if (repository == null ||
+        controller == null ||
+        userId == null ||
+        controller.status != AuthSessionStatus.authenticated) {
+      setState(() => _message = 'Sign in again before requesting deletion.');
+      return;
+    }
+    final operation =
+        _operationId ?? SupabasePersonalDataRepository.createOperationId();
+    setState(() {
+      _busy = true;
+      _message = null;
+      _failure = null;
+      _operationId = operation;
+    });
+    final password = _password.text;
+    _password.clear();
+    try {
+      final result = await repository.requestAccountDeletion(
+        expectedUserId: userId,
+        currentPassword: password,
+        operationId: operation,
+      );
+      if (!mounted ||
+          controller.userId != userId ||
+          controller.generation != generation) {
+        return;
+      }
+      if (result case AccountDeletionProgress(
+        :final state,
+        :final operationId,
+      )) {
+        setState(() {
+          _state = state;
+          _operationId = operationId;
+          _failure = null;
+        });
+      } else {
+        setState(() {
+          _failure = result;
+        });
+      }
+    } on Exception {
+      if (mounted &&
+          controller.userId == userId &&
+          controller.generation == generation) {
+        setState(
+          () => _failure = const AccountDeletionFailure(
+            'Deletion status could not be confirmed. Check status or retry with the same operation.',
+            retryable: true,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _checkStatus() async {
+    final repository = PersonalDataRepositoryScope.maybeOf(context);
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
+    final operation = _operationId;
+    if (repository == null || operation == null || _busy) return;
+    final owner = controller?.userId;
+    final generation = controller?.generation;
+    setState(() => _busy = true);
+    try {
+      final result = await repository.getAccountDeletionStatus(operation);
+      if (!mounted ||
+          (controller != null &&
+              (controller.userId != owner ||
+                  controller.generation != generation))) {
+        return;
+      }
+      if (result case AccountDeletionProgress(
+        :final state,
+        :final operationId,
+      )) {
+        setState(() {
+          _state = state;
+          _operationId = operationId;
+          _failure = null;
+        });
+      } else {
+        setState(() => _failure = result);
+      }
+    } on Exception {
+      if (mounted &&
+          (controller == null ||
+              (controller.userId == owner &&
+                  controller.generation == generation))) {
+        setState(
+          () => _failure = const AccountDeletionFailure(
+            'Deletion status is not available yet. Check again later.',
+            retryable: true,
+          ),
+        );
+      }
+    } finally {
+      if (mounted &&
+          (controller == null ||
+              (controller.userId == owner &&
+                  controller.generation == generation))) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _finish() async {
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
+    if (controller == null) return;
+    setState(() => _busy = true);
+    final result = await controller.signOut();
+    if (!mounted) return;
+    if (result is AuthOperationSuccess) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } else {
+      setState(() {
+        _busy = false;
+        _message = 'Deletion is complete. Sign out locally when possible; your deleted account data cannot be restored.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_complete) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Account deletion')),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.check_circle_outline, size: 52),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Account deletion completed',
+                  style: Theme.of(context).textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const Text(
+                  'The trusted deletion service confirmed storage cleanup, database cleanup, and Auth identity deletion. This action is permanent.',
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: _busy ? null : _finish,
+                  child: Text(_busy ? 'Signing out…' : 'Return to sign in'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Delete account')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            Text(
+              'Permanent account deletion',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            const Text(
+              'This permanently deletes your Auth identity, email, profile, goals, custom exercises and foods, workout plans and history, cardio, steps, meals and saved nutrient snapshots, hydration, weight history, photo metadata, and private progress-photo files.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            const Text(
+              'Cleanup runs in a trusted backend. Private photo objects are removed before database records, and the Auth identity is deleted last. Once accepted, account data access is paused until cleanup finishes. If cleanup partially fails, sign in again and retry. Local appearance and reminder preferences remain on this device. A minimal operation status may remain without the account ID after completion. Provider backups may follow separate retention periods; FitTrack cannot promise immediate purge from those copies.',
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            TextField(
+              controller: _password,
+              onChanged: (_) => setState(() {}),
+              obscureText: true,
+              enabled: !_busy,
+              autofillHints: const [AutofillHints.password],
+              decoration: const InputDecoration(
+                labelText: 'Current password',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              enabled: !_busy,
+              onChanged: (value) => setState(() => _confirmation = value),
+              decoration: const InputDecoration(
+                labelText: 'Type DELETE to confirm',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (_failure != null)
+              Text(
+                _failure is AccountDeletionFailure
+                    ? (_failure as AccountDeletionFailure).message
+                    : 'Deletion is still in progress.',
+                key: const Key('account_deletion_error'),
+              ),
+            if (_state != null &&
+                _state != AccountDeletionState.retryableFailure)
+              Text(
+                'Deletion status: ${_state!.name}',
+                key: const Key('account_deletion_status'),
+              ),
+            if (_message != null) Text(_message!),
+            const SizedBox(height: AppSpacing.md),
+            FilledButton.icon(
+              key: const Key('account_deletion_submit'),
+              onPressed:
+                  _busy || _confirmation != 'DELETE' || _password.text.isEmpty
+                  ? null
+                  : _submit,
+              icon: _busy
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.delete_forever),
+              label: Text(
+                _busy
+                    ? 'Processing deletion…'
+                    : _operationId == null
+                    ? 'Permanently delete my account'
+                    : 'Retry deletion',
+              ),
+            ),
+            if (_operationId != null)
+              TextButton(
+                onPressed: _busy ? null : _checkStatus,
+                child: const Text('Check deletion status'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

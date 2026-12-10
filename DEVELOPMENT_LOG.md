@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 14 Prompt 04 — Personal data export and account deletion
+
+- **Date:** 2026-12-11
+- **Audit:** Reviewed all 13 existing migration sources and mapped 20 account-owned table categories, owner columns, RLS/Storage policies, grants, Auth cascades, and the workout session-to-template `ON DELETE RESTRICT` edge. Built-in catalogs and device-local preferences are distinguished from user data; Auth secrets and derived analytics are excluded.
+- **Changes:** Added a cancellable authenticated ZIP export with per-category JSON, manifest (empty/exported/unavailable), documentation, saved meal snapshots and owner-checked private progress-photo files. The OS share sheet receives a temporary archive, which is deleted when sharing ends or the screen leaves. Settings now links to explicit, typed DELETE confirmation with current-password reauthentication. Added source-only migration 014 with non-user-identifying deletion progress and restrictive policies that freeze ordinary authenticated account reads/writes while deletion is active. Added `delete-account` Edge Function source that verifies caller identity/recent auth, uses only server environment secrets, removes private Storage objects first, deletes database records in dependency order, and removes Auth last; repeat requests resume the active operation. Local preferences are preserved.
+- **Verification:** Focused account-data/Settings tests passed **25 tests**; weight repository regression passed **11 tests**; full serial suite passed **654 tests, 1 skipped, 0 failed** (skip requires local Supabase compile-time defines). `flutter analyze` reported no issues; formatter checked **293 files, 0 changed**; `git diff --check` passed. Backend TypeScript was source-reviewed and source-tested; Deno/Supabase CLIs were unavailable. Exact commands and limits are in `docs/reports/phase-14-prompt-04.md`.
+- **Restrictions:** No Supabase project, dashboard, live account, remote export/deletion, migration execution, or Edge Function deployment was accessed. No commit was created. Prompt 05 has not started.
+
 ## Phase 14 Prompt 01 — Security and privacy architecture audit
 
 - **Date:** 2026-12-10

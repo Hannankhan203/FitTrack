@@ -32,6 +32,7 @@ void main() {
     expect(find.text('Personal settings'), findsOneWidget);
     expect(find.byKey(const Key('settings_edit_profile')), findsOneWidget);
     expect(find.byKey(const Key('settings_change_password')), findsOneWidget);
+    expect(find.byKey(const Key('settings_personal_data')), findsOneWidget);
     expect(find.byKey(const Key('settings_fitness_targets')), findsOneWidget);
     expect(find.byKey(const Key('settings_nutrition_goals')), findsOneWidget);
     expect(find.byKey(const Key('settings_weight_management')), findsOneWidget);

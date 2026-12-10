@@ -206,7 +206,10 @@ void main() {
         final page = await records.listHistory(limit: 2);
         expect(page, isA<WeightSuccess<List<WeightRecord>>>());
         final values = (page as WeightSuccess<List<WeightRecord>>).value;
-        expect(values.map((e) => e.measuredOn.day), [8, 7]);
+        expect(values.map((e) => e.measuredOn.day), [
+          _date(-2).day,
+          _date(-3).day,
+        ]);
         expect(values.first.weightKg, 71.25);
         final next = await records.listHistory(
           beforeDate: values.last.measuredOn,
@@ -219,7 +222,7 @@ void main() {
               .single
               .measuredOn
               .day,
-          6,
+          _date(-4).day,
         );
         expect(
           (await records.get(values.first.id)),

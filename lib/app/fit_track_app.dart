@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../features/cardio/domain/cardio_activity_repository.dart';
@@ -26,6 +28,8 @@ import '../features/auth/presentation/login_page.dart';
 import '../features/auth/presentation/password_update_page.dart';
 import '../features/profile/presentation/profile_repository_scope.dart';
 import '../features/profile/presentation/profile_completion_gate.dart';
+import '../features/account_data/domain/account_data_repository.dart';
+import '../features/account_data/presentation/personal_data_repository_scope.dart';
 import '../features/profile/domain/profile_data_repositories.dart';
 import '../features/settings/data/appearance_preference_repository.dart';
 import '../features/settings/data/notification_preferences_repository.dart';
@@ -62,6 +66,7 @@ class FitTrackApp extends StatefulWidget {
     this.recoveryRedirectUri,
     this.appearancePreferenceRepository,
     this.notificationPreferencesRepository,
+    this.personalDataRepository,
     super.key,
   });
   final AuthRepository? authRepository;
@@ -82,6 +87,7 @@ class FitTrackApp extends StatefulWidget {
   final String? recoveryRedirectUri;
   final AppearancePreferenceRepository? appearancePreferenceRepository;
   final NotificationPreferencesRepository? notificationPreferencesRepository;
+  final PersonalDataRepository? personalDataRepository;
   @override
   State<FitTrackApp> createState() => _FitTrackAppState();
 }
@@ -114,6 +120,10 @@ class _FitTrackAppState extends State<FitTrackApp> {
   @override
   void dispose() {
     widget.homeDashboardRepository?.dispose();
+    final personalData = widget.personalDataRepository;
+    if (personalData is DisposablePersonalDataRepository) {
+      unawaited(personalData.dispose());
+    }
     _appearanceController.dispose();
     _notificationPreferencesController.dispose();
     if (_ownsController) _controller.dispose();
@@ -145,28 +155,31 @@ class _FitTrackAppState extends State<FitTrackApp> {
                     repository: _exerciseRepository,
                     child: ProfileRepositoryScope(
                       repositories: widget.profileRepositories,
-                      child: AuthRepositoryScope(
-                        repository: widget.authRepository,
-                        sessionController: _controller,
-                        recoveryRedirectUri: widget.recoveryRedirectUri,
-                        child: AppearanceControllerScope(
-                          controller: _appearanceController,
-                          child: NotificationPreferencesControllerScope(
-                            controller: _notificationPreferencesController,
-                            child: AnimatedBuilder(
-                              animation: _appearanceController,
-                              builder: (context, _) => AnimatedBuilder(
-                                animation: _controller,
-                                builder: (context, _) => MaterialApp(
-                                  key: ValueKey(_controller.generation),
-                                  title: AppConfig.appName,
-                                  debugShowCheckedModeBanner: false,
-                                  theme: AppTheme.light,
-                                  darkTheme: AppTheme.dark,
-                                  themeMode: _appearanceController.themeMode,
-                                  home: _appearanceController.initialized
-                                      ? const _AuthGate()
-                                      : const _AppearanceLoadingPage(),
+                      child: PersonalDataRepositoryScope(
+                        repository: widget.personalDataRepository,
+                        child: AuthRepositoryScope(
+                          repository: widget.authRepository,
+                          sessionController: _controller,
+                          recoveryRedirectUri: widget.recoveryRedirectUri,
+                          child: AppearanceControllerScope(
+                            controller: _appearanceController,
+                            child: NotificationPreferencesControllerScope(
+                              controller: _notificationPreferencesController,
+                              child: AnimatedBuilder(
+                                animation: _appearanceController,
+                                builder: (context, _) => AnimatedBuilder(
+                                  animation: _controller,
+                                  builder: (context, _) => MaterialApp(
+                                    key: ValueKey(_controller.generation),
+                                    title: AppConfig.appName,
+                                    debugShowCheckedModeBanner: false,
+                                    theme: AppTheme.light,
+                                    darkTheme: AppTheme.dark,
+                                    themeMode: _appearanceController.themeMode,
+                                    home: _appearanceController.initialized
+                                        ? const _AuthGate()
+                                        : const _AppearanceLoadingPage(),
+                                  ),
                                 ),
                               ),
                             ),

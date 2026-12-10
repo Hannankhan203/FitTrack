@@ -33,6 +33,7 @@ Future<void> main() async {
   final progressPhotoRepositories = progressPhotoRepositoriesForStartup(
     startup,
   );
+  final personalDataRepository = personalDataRepositoryForStartup(startup);
   final homeDashboardRepository = homeDashboardRepositoryForStartup(
     startup,
     workouts: workoutRepositories,
@@ -64,6 +65,7 @@ Future<void> main() async {
       hydrationGoalRepository: hydrationGoalRepository,
       weightRepositories: weightRepositories,
       progressPhotoRepositories: progressPhotoRepositories,
+      personalDataRepository: personalDataRepository,
       homeDashboardRepository: homeDashboardRepository,
       recoveryRedirectUri: config.authRedirectUri,
     ),
