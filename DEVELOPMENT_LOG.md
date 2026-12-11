@@ -1,5 +1,12 @@
 # Development log
 
+## Phase 16 Prompt 05 — authentication, authorization and data security
+
+- **Date:** 2026-12-11
+- **Audit/fix:** Reviewed Auth initialization/gating, registration/login/logout/restore/recovery/password changes, identity generation, secure session/PKCE migration, owner-scoped repositories, photo privacy, export/deletion, and SQL/RLS source contracts. Added guards against stale sign-in and display-name completions after newer identity events, with deterministic tests. Corrected the signed-out Settings widget expectation to reflect account-scoped navigation remounting for a real authenticated identity.
+- **Verification:** Focused Auth/session 61 passed; focused authorization/security suite 181 passed; full serial suite 701 passed / 1 config-dependent skip; Flutter analyzer clean; formatter checked 301 files with 0 changes. Final diff-check recorded in the report.
+- **Boundary:** Strictly local; no Supabase config read, remote calls, accounts, emails, Storage, migrations, or deployment. Deployed RLS/Auth/Storage/function behavior remains unverified. Prompt 06 not started.
+
 ## Phase 16 Prompt 04 — Live Supabase staging integration gate
 
 - **Date:** 2026-12-11

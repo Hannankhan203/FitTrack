@@ -339,13 +339,20 @@ class SupabaseAuthRepository implements AuthRepository {
 
   @override
   Future<AuthOperationResult> updateDisplayName(String fullName) async {
-    if (_readUser() == null) {
+    final user = _readUser();
+    if (user == null) {
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.accountUnavailable),
       );
     }
+    final identityRevision = _identityRevision;
     try {
       await _metadataUpdate({'full_name': fullName.trim()});
+      if (_identityRevision != identityRevision || _readUser()?.id != user.id) {
+        return const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.accountChanged),
+        );
+      }
       return const AuthOperationSuccess();
     } on AuthException catch (error) {
       return AuthOperationFailed(_mapAccountError(error));

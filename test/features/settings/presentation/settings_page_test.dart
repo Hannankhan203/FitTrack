@@ -4,6 +4,7 @@ import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/change_password_page.dart';
+import 'package:fittrack/features/auth/presentation/login_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
@@ -372,25 +373,9 @@ void main() {
       await harness.auth.signOut();
       await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const Key('settings_signed_out_message')),
-        findsOneWidget,
-      );
-      expect(
-        tester
-            .widget<SettingsNavigationTile>(
-              find.byKey(const Key('settings_edit_profile')),
-            )
-            .onTap,
-        isNull,
-      );
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.byType(SettingsPage), findsNothing);
       expect(find.text('Alex Morgan'), findsNothing);
-      expect(find.byKey(const Key('appearance_system')), findsOneWidget);
-      final workoutSwitch = tester.widget<SwitchListTile>(
-        find.byKey(workoutKey),
-      );
-      expect(workoutSwitch.onChanged, isNotNull);
-      expect(workoutSwitch.value, isTrue);
       expect(
         harness.notifications.enabled,
         contains(NotificationPreference.workout),

@@ -1,5 +1,9 @@
 # Architecture
 
+## Phase 16 Prompt 05 — Auth identity guards
+
+The app-owned Auth controller rejects a late sign-in result that conflicts with a newer Auth event and checks display-name updates against identity and generation after completion. The Supabase Auth repository also checks its observed identity revision around metadata updates. No navigation structure changed; account identity still remounts account-scoped app state. Results and the source-only verification boundary are in `docs/reports/phase-16-prompt-05.md`.
+
 ## Phase 16 Prompt 04 — staging verification boundary
 
 No runtime architecture changed. The configured project cannot be treated as staging until an authoritative environment/billing check confirms its isolation. Supabase CLI and Deno are absent, so no remote migrations, schema checks, Auth/Storage tests, or function deployment occurred. The explicit stop decision and required prerequisites are in `docs/reports/phase-16-prompt-04.md`.

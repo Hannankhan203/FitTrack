@@ -239,6 +239,49 @@ void main() {
   });
 
   test(
+    'profile metadata update rejects a completion after account switch',
+    () async {
+      final events = StreamController<AuthSessionStatus>.broadcast();
+      final completion = Completer<void>();
+      var currentUser = _testUser();
+      final repository = SupabaseAuthRepository.withOperations(
+        signUp: ({required email, required password, data}) async =>
+            AuthResponse(),
+        signIn: ({required email, required password}) async => AuthResponse(),
+        signOut: () async {},
+        restore: () async => AuthSessionStatus.authenticated,
+        authChanges: events.stream,
+        readUser: () => currentUser,
+        metadataUpdate: (_) => completion.future,
+      );
+      final subscription = repository.authStateChanges.listen((_) {});
+
+      final pending = repository.updateDisplayName('Updated name');
+      currentUser = User(
+        id: 'user-b',
+        appMetadata: const {},
+        userMetadata: const {},
+        aud: 'authenticated',
+        createdAt: '2026-12-07T00:00:00Z',
+        email: 'other@example.invalid',
+      );
+      events.add(AuthSessionStatus.authenticated);
+      await Future<void>.delayed(Duration.zero);
+      completion.complete();
+
+      final result = await pending;
+      expect(result, isA<AuthOperationFailed>());
+      expect(
+        (result as AuthOperationFailed).failure.kind,
+        AuthFailureKind.accountChanged,
+      );
+
+      await subscription.cancel();
+      await events.close();
+    },
+  );
+
+  test(
     'signed-in password change verifies the same identity before updating',
     () async {
       const user = User(

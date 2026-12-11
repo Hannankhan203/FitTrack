@@ -36,8 +36,16 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Stream<AuthSession> get authStateChanges => changes.stream;
   @override
-  Future<AuthSession> restoreSession() async =>
-      AuthSession(initialStatus, userId: currentUserId ?? initialUserId);
+  Future<AuthSession> restoreSession() async {
+    currentUserId ??=
+        initialUserId ??
+        (initialStatus == AuthSessionStatus.authenticated ||
+                initialStatus == AuthSessionStatus.passwordRecovery
+            ? 'test-user'
+            : null);
+    return AuthSession(initialStatus, userId: currentUserId);
+  }
+
   void emitSession(AuthSessionStatus status, {String? userId}) {
     currentUserId = userId;
     changes.add(AuthSession(status, userId: userId));
@@ -50,7 +58,11 @@ class FakeAuthRepository implements AuthRepository {
   ) async {
     loginCalls++;
     if (loginResult is AuthOperationSuccess) {
-      emitSession(AuthSessionStatus.authenticated, userId: currentUserId);
+      final userId = currentUserId ?? initialUserId ?? 'test-user';
+      emitSession(AuthSessionStatus.authenticated, userId: userId);
+      return AuthOperationSuccess(
+        session: AuthSession(AuthSessionStatus.authenticated, userId: userId),
+      );
     }
     return loginResult;
   }

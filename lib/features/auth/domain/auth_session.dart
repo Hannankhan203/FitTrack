@@ -51,8 +51,7 @@ class AuthFailure {
     AuthFailureKind.weakPassword => 'Choose a stronger password and try again.',
     AuthFailureKind.invalidCurrentPassword =>
       'The current password is incorrect. Check it and try again.',
-    AuthFailureKind.accountChanged =>
-      'Your signed-in account changed. Reopen password settings and try again.',
+    AuthFailureKind.accountChanged => 'Your signed-in account changed. Review the current screen and try again.',
     AuthFailureKind.passwordUnchanged =>
       'Choose a new password that differs from your current password.',
   };

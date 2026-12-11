@@ -203,6 +203,36 @@ void main() {
     },
   );
 
+  test(
+    'display-name result is rejected if identity changes in flight',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final completion = Completer<AuthOperationResult>();
+      final repo = _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+      )..profileUpdate = completion.future;
+      final controller = AuthSessionController(repo);
+      await controller.start();
+
+      final pending = controller.updateDisplayName('Updated name');
+      events.add(
+        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-b'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      completion.complete(const AuthOperationSuccess());
+
+      final result = await pending;
+      expect(
+        (result as AuthOperationFailed).failure.kind,
+        AuthFailureKind.accountChanged,
+      );
+      expect(controller.userId, 'user-b');
+      controller.dispose();
+      await events.close();
+    },
+  );
+
   test('login and logout operations update centralized state', () async {
     final events = StreamController<AuthSession>.broadcast();
     final controller = AuthSessionController(
@@ -222,6 +252,41 @@ void main() {
     controller.dispose();
     await events.close();
   });
+
+  test(
+    'late sign-in result cannot override a newer signed-out event',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final completion = Completer<AuthOperationResult>();
+      final repo = _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.unauthenticated),
+      )..signInResult = completion.future;
+      final controller = AuthSessionController(repo);
+      await controller.start();
+
+      final pending = controller.signIn('person@example.com', 'password');
+      events.add(const AuthSession(AuthSessionStatus.unauthenticated));
+      await Future<void>.delayed(Duration.zero);
+      completion.complete(
+        const AuthOperationSuccess(
+          session: AuthSession(
+            AuthSessionStatus.authenticated,
+            userId: 'stale-user',
+          ),
+        ),
+      );
+
+      final result = await pending;
+      final failure = (result as AuthOperationFailed).failure;
+      expect(failure.kind, AuthFailureKind.accountChanged);
+      expect(failure.userMessage, isNot(contains('password settings')));
+      expect(controller.status, AuthSessionStatus.unauthenticated);
+      expect(controller.userId, isNull);
+      controller.dispose();
+      await events.close();
+    },
+  );
 
   test(
     'recovery event gates password update and stale links are rejected',
@@ -264,7 +329,9 @@ class _Repo implements AuthRepository {
   final AuthSession initial;
   final Future<AuthSession>? restoration;
   Future<AuthOperationResult>? signOutResult;
+  Future<AuthOperationResult>? signInResult;
   Future<AuthOperationResult>? passwordChange;
+  Future<AuthOperationResult>? profileUpdate;
   @override
   Stream<AuthSession> get authStateChanges => events;
   @override
@@ -273,7 +340,16 @@ class _Repo implements AuthRepository {
   Future<AuthOperationResult> signInWithPassword(
     String email,
     String password,
-  ) async => const AuthOperationSuccess();
+  ) =>
+      signInResult ??
+      Future.value(
+        const AuthOperationSuccess(
+          session: AuthSession(
+            AuthSessionStatus.authenticated,
+            userId: 'user-a',
+          ),
+        ),
+      );
   @override
   Future<AuthOperationResult> signOut() =>
       signOutResult ?? Future.value(const AuthOperationSuccess());
@@ -298,6 +374,6 @@ class _Repo implements AuthRepository {
   Future<AuthAccountResult> getAccountProfile() async =>
       const AuthAccountLoaded(AuthAccountProfile(email: null, fullName: null));
   @override
-  Future<AuthOperationResult> updateDisplayName(String fullName) async =>
-      const AuthOperationSuccess();
+  Future<AuthOperationResult> updateDisplayName(String fullName) =>
+      profileUpdate ?? Future.value(const AuthOperationSuccess());
 }
