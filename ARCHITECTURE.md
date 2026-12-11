@@ -1,5 +1,9 @@
 # Architecture
 
+## Phase 16 Prompt 08 — final acceptance boundary
+
+The app source retains the five-destination `IndexedStack` shell and the completed feature modules remain behind their current domain/repository/presentation boundaries. Final implementation acceptance is conditional at source/test level only: the latest completed full suite is Prompt 05's 701 passed / 1 skipped, while Prompt 08 test/analyzer invocations stalled. Migration/RLS/Storage/function contracts remain source-only. Android build/install and production signing are unverified. Live backend integration remains blocked by the Phase 16 Prompt 04 safety gate. See `docs/reports/phase-16-prompt-08.md`.
+
 ## Phase 16 Prompt 07 — Android release boundary
 
 The main Android manifest includes INTERNET for normal-build Supabase/API access. Android namespace/application ID and the deep-link callback remain aligned development values; release signing still selects the debug configuration and must be replaced after the owner chooses the final package/callback identity and signing process. Build/install state is unverified because Flutter CLI stalled, Gradle native services failed, Android SDK API 36 is absent, and ADB could not start. No identifiers or release secrets were changed. See `docs/reports/phase-16-prompt-07.md`.

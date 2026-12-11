@@ -30,6 +30,10 @@ Local source review and security tests added stale Auth-result guards. The full 
 
 The Android source uses Flutter 3.47.6 defaults (compile/target SDK 36, minimum SDK 24) and retains the development package/callback identity `com.example.fittrack`. The release build currently uses debug signing and is not production-ready. The main manifest declares INTERNET for normal network access. No APK/device verification was possible: Flutter CLI stalled, Gradle failed loading a Windows native library, SDK platform 36 is missing, and ADB could not start. See `docs/reports/phase-16-prompt-07.md`.
 
+## Final acceptance (Phase 16 Prompt 08)
+
+Implementation is conditionally accepted at source/test level: all planned feature modules are present and the persistent shell retains Home, Workouts, Nutrition, Progress, and Profile. The most recent completed full suite is historical Prompt 05 evidence (701 passed, 1 configuration-dependent skip); the final Prompt 08 test and analyzer attempts stalled before output. Production release is not accepted: live Supabase staging/deployment, Android build/device verification, and production signing/release identity remain open. The matrix and required release actions are in `docs/reports/phase-16-prompt-08.md`.
+
 ## Performance audit (Phase 16 Prompt 06)
 
 The local source audit found existing concurrent dashboard aggregation, bounded/cursor-based history reads, small bundled exercise/food catalogs, and explicit cleanup for photo URL caches and temporary export archives. No runtime/device profiling was available, and the Flutter CLI did not return output for test/analyze invocations; no timing or memory figures are claimed. No speculative performance code change was made. The formatter checked 301 Dart files with zero changes and `git diff --check` passed. See `docs/reports/phase-16-prompt-06.md` for the inspected surfaces, command outcomes, and limitations.
