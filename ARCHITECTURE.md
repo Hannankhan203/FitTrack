@@ -1,5 +1,9 @@
 # Architecture
 
+## Phase 16 Prompt 07 — Android release boundary
+
+The main Android manifest includes INTERNET for normal-build Supabase/API access. Android namespace/application ID and the deep-link callback remain aligned development values; release signing still selects the debug configuration and must be replaced after the owner chooses the final package/callback identity and signing process. Build/install state is unverified because Flutter CLI stalled, Gradle native services failed, Android SDK API 36 is absent, and ADB could not start. No identifiers or release secrets were changed. See `docs/reports/phase-16-prompt-07.md`.
+
 ## Phase 16 Prompt 06 — performance boundaries
 
 No runtime architecture changed. The reviewed design already uses concurrent independent dashboard reads, local-first bundled catalogs, bounded pagination for histories, per-owner in-memory signed-photo URL caching with generation invalidation, and temporary export-file cleanup. Because the Flutter CLI hung before test/analyzer output and no profiling device was available, no runtime or frame/memory performance measurements are claimed and no speculative cache/framework change was introduced. The source-only findings and verification limits are in `docs/reports/phase-16-prompt-06.md`.

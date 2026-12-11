@@ -1,5 +1,12 @@
 # Development log
 
+## Phase 16 Prompt 07 — Android build and release verification
+
+- **Date:** 2026-12-11
+- **Audit/correction:** Reviewed Android Gradle, wrapper, SDK, manifests, plugins, resources, callback, package/version identity, and signing. Added `INTERNET` to the main manifest after confirming only debug/profile manifests declared it and no resolved plugin manifest supplied it. Permanent identifiers and signing remain unchanged.
+- **Environment/results:** Flutter 3.47.6 / Dart 3.13.5 metadata; Java 17.0.21.1; AGP 9.1.0; KGP 2.4.0; Gradle wrapper 9.3.1; local Android platform API 36 missing. Debug APK command stalled about 40 seconds with no output. Direct Gradle version command failed on `native-platform.dll`; ADB daemon failed, with no device listed. Release build was not attempted because it is configured with debug signing and no debug keystore exists.
+- **Verification:** Manifest XML and callback/permission consistency passed; Dart formatter checked 301 files with 0 changes; `git diff --check` passed. No APK, installation, runtime smoke test, or release readiness is claimed. No keystore, backend operation, or commit occurred. See `docs/reports/phase-16-prompt-07.md`. Prompt 08 not started.
+
 ## Phase 16 Prompt 06 — Performance testing and optimization
 
 - **Date:** 2026-12-11

@@ -26,6 +26,10 @@ Live backend verification is blocked: the configured remote project reference is
 
 Local source review and security tests added stale Auth-result guards. The full serial suite passed 701 tests with 1 configuration-dependent skip; analyzer and formatting checks passed. Migration/RLS/Storage/Edge Function results remain source-only and staging remains unverified. See `docs/reports/phase-16-prompt-05.md`.
 
+## Android build and release verification (Phase 16 Prompt 07)
+
+The Android source uses Flutter 3.47.6 defaults (compile/target SDK 36, minimum SDK 24) and retains the development package/callback identity `com.example.fittrack`. The release build currently uses debug signing and is not production-ready. The main manifest declares INTERNET for normal network access. No APK/device verification was possible: Flutter CLI stalled, Gradle failed loading a Windows native library, SDK platform 36 is missing, and ADB could not start. See `docs/reports/phase-16-prompt-07.md`.
+
 ## Performance audit (Phase 16 Prompt 06)
 
 The local source audit found existing concurrent dashboard aggregation, bounded/cursor-based history reads, small bundled exercise/food catalogs, and explicit cleanup for photo URL caches and temporary export archives. No runtime/device profiling was available, and the Flutter CLI did not return output for test/analyze invocations; no timing or memory figures are claimed. No speculative performance code change was made. The formatter checked 301 Dart files with zero changes and `git diff --check` passed. See `docs/reports/phase-16-prompt-06.md` for the inspected surfaces, command outcomes, and limitations.
