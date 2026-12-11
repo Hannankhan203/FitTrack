@@ -1,5 +1,9 @@
 # Architecture
 
+## Phase 16 Prompt 04 — staging verification boundary
+
+No runtime architecture changed. The configured project cannot be treated as staging until an authoritative environment/billing check confirms its isolation. Supabase CLI and Deno are absent, so no remote migrations, schema checks, Auth/Storage tests, or function deployment occurred. The explicit stop decision and required prerequisites are in `docs/reports/phase-16-prompt-04.md`.
+
 ## Phase 16 Prompt 03 — UI/accessibility regression coverage
 
 No runtime architecture or navigation structure changed. Focused widget coverage now checks keyboard/focus behavior, enlarged-text scrolling, semantics for password visibility, and cancellation of the destructive deletion route. The five-destination shell and existing route contracts remain covered by their existing tests. Results and native-device limitations are in `docs/reports/phase-16-prompt-03.md`.

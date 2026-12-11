@@ -2,6 +2,7 @@
 
 ## Phase 16 — Release QA and regression audit
 
+- **Prompt 04:** Live Supabase integration is **blocked before remote access** because configured project staging identity, free-tier billing, and production-data isolation cannot be established. Supabase CLI and Deno are unavailable; migrations, Auth, RLS, Storage, Edge Function, export/deletion, and Flutter-to-staging flows were not run. The local report records the configured reference and prerequisites: `docs/reports/phase-16-prompt-04.md`. No remote state or application code changed.
 - **Prompt 03:** UI, accessibility, and navigation regression additions are complete at widget-test level. Added four focused checks for keyboard/focus and IME insets, large text, semantics, and canceling destructive navigation. Full serial suite: 698 passed, 1 configuration-dependent skip; analyzer and repository-wide formatter passed. Final diff check is recorded in `docs/reports/phase-16-prompt-03.md`. Native-device behavior remains pending; no production code changed.
 - **Prompt 02:** Complete at source and automated-test level. Corrected Home daily-goal progress so absent meal/hydration records remain awaiting data instead of being counted as zero intake; explicit logged zero values remain distinguishable. Full serial suite: 693 passed, 1 skipped; focused Home suite: 30 passed; analyzer, formatting, and diff checks passed. See `docs/reports/phase-16-prompt-02.md`. Live backend and device behavior remain unverified.
 

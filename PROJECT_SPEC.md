@@ -18,6 +18,10 @@ Source and deterministic test audit is recorded in `docs/reports/phase-16-prompt
 
 Widget regression coverage includes keyboard-inset reachability and focus order, enlarged text on narrow layouts, accessible password-control semantics, and canceling account deletion through system back. The full suite passed 698 tests with 1 configuration-dependent skip; analyzer and formatting checks passed. Native-device accessibility and navigation remain pending. See `docs/reports/phase-16-prompt-03.md`.
 
+## Staging integration gate (Phase 16 Prompt 04)
+
+Live backend verification is blocked: the configured remote project reference is known locally, but its staging isolation and billing tier are not established. Supabase CLI and Deno are unavailable, and no remote operation was performed. See `docs/reports/phase-16-prompt-04.md` before any staging connection.
+
 ## Design direction
 
 Use emerald as the primary brand color, supported by teal and neutral surfaces. The interface should feel polished, calm, readable, and accessible in both light and dark appearances.
