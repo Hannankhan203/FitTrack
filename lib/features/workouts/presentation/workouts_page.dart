@@ -17,10 +17,15 @@ import 'workout_templates_page.dart';
 
 /// Offline-first browser for the app's bundled exercise catalog.
 class WorkoutsPage extends StatefulWidget {
-  const WorkoutsPage({this.onExerciseSelected, super.key});
+  const WorkoutsPage({
+    this.refreshVersion = 0,
+    this.onExerciseSelected,
+    super.key,
+  });
 
   /// Opens the selected exercise in the details route.
   final Future<void> Function(Exercise)? onExerciseSelected;
+  final int refreshVersion;
 
   @override
   State<WorkoutsPage> createState() => _WorkoutsPageState();
@@ -39,6 +44,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   bool _loading = true;
   bool _started = false;
   bool _showTemplates = false;
+  int _customRequest = 0;
 
   @override
   void didChangeDependencies() {
@@ -51,7 +57,17 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   }
 
   @override
+  void didUpdateWidget(covariant WorkoutsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion) {
+      if (_showTemplates) return;
+      _loadCustomExercises();
+    }
+  }
+
+  @override
   void dispose() {
+    _customRequest++;
     _searchController.dispose();
     super.dispose();
   }
@@ -96,12 +112,13 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   Future<void> _loadCustomExercises() async {
     final repository = _repository;
     if (repository == null) return;
+    final request = ++_customRequest;
     setState(() {
       _customLoading = true;
       _customError = null;
     });
     final result = await repository.getCustomExercises();
-    if (!mounted) return;
+    if (!mounted || request != _customRequest) return;
     switch (result) {
       case ExerciseRepositorySuccess<List<Exercise>>(:final value):
         setState(() {
@@ -110,7 +127,11 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
         });
       case ExerciseRepositoryFailure<List<Exercise>>(:final kind):
         setState(() {
-          _customExercises = const [];
+          if (kind == ExerciseRepositoryFailureKind.unauthenticated ||
+              kind == ExerciseRepositoryFailureKind.permissionDenied ||
+              kind == ExerciseRepositoryFailureKind.ownershipMismatch) {
+            _customExercises = const [];
+          }
           _customLoading = false;
           _customError = switch (kind) {
             ExerciseRepositoryFailureKind.unauthenticated =>
@@ -210,6 +231,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   Widget build(BuildContext context) {
     if (_showTemplates) {
       return WorkoutTemplatesPage(
+        refreshVersion: widget.refreshVersion,
         onLibraryPressed: () => setState(() => _showTemplates = false),
       );
     }

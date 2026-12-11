@@ -17,10 +17,35 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _selectedIndex = 0;
-  int _homeRefreshVersion = 0;
-  int _progressRefreshVersion = 0;
+  final List<int> _refreshVersions = List<int>.filled(5, 0);
+  bool _wasBackgrounded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _wasBackgrounded = true;
+      return;
+    }
+    if (state == AppLifecycleState.resumed && _wasBackgrounded && mounted) {
+      _wasBackgrounded = false;
+      setState(() => _refreshVersions[_selectedIndex]++);
+    }
+  }
 
   Future<void> _openExerciseDetails(
     BuildContext context,
@@ -37,18 +62,19 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final pages = [
       HomePage(
-        refreshVersion: _homeRefreshVersion,
+        refreshVersion: _refreshVersions[0],
         dashboardRepository: HomeDashboardRepositoryScope.maybeOf(context),
         onOpenWorkouts: () => _selectDestination(1),
         onOpenNutrition: () => _selectDestination(2),
       ),
       WorkoutsPage(
+        refreshVersion: _refreshVersions[1],
         onExerciseSelected: (exercise) =>
             _openExerciseDetails(context, exercise),
       ),
-      const NutritionPage(),
-      ProgressPage(refreshVersion: _progressRefreshVersion),
-      const ProfilePage(),
+      NutritionPage(refreshVersion: _refreshVersions[2]),
+      ProgressPage(refreshVersion: _refreshVersions[3]),
+      ProfilePage(refreshVersion: _refreshVersions[4]),
     ];
     return Scaffold(
       appBar: AppBar(title: const Text('FitTrack')),
@@ -91,9 +117,11 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  void _selectDestination(int index) => setState(() {
-    if (index == 0 && _selectedIndex != 0) _homeRefreshVersion++;
-    if (index == 3 && _selectedIndex != 3) _progressRefreshVersion++;
-    _selectedIndex = index;
-  });
+  void _selectDestination(int index) {
+    if (index == _selectedIndex) return;
+    setState(() {
+      _selectedIndex = index;
+      _refreshVersions[index]++;
+    });
+  }
 }

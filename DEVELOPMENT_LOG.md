@@ -1,5 +1,12 @@
 # Development log
 
+## Phase 15 Prompt 04 — Data synchronization, consistency, and resilience
+
+- **Date:** 2026-12-11
+- **Audit and changes:** Reviewed online/offline data boundaries, owner-scoped reads/writes, identity and stale-request guards, optimistic concurrency, bounded histories, partial-result handling, retries, and app lifecycle refresh. Added per-tab refresh signals for tab reactivation and app resume. Profile and food-library refresh failures retain same-owner last-good values with an explicit error state; Workouts discards stale custom-exercise responses and retains safe same-owner results on transient failure.
+- **Verification:** Focused regression tests passed (55). Full serial Flutter suite passed (690 passed, 1 skipped). Final `flutter analyze`, repository-wide Dart formatting verification, and `git diff --check` results are in `docs/reports/phase-15-prompt-04.md`.
+- **Limitations:** No durable offline user-data cache, queued offline writes, background sync worker, or automatic retry scheduler was added. No live Supabase, migrations, accounts, or credentials were used. Prompt 05 was not started.
+
 ## Phase 15 Prompt 02 — Database schema contract and mapper verification
 
 - **Date:** 2026-12-11

@@ -15,6 +15,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
     required this.mealRepository,
     required this.goalsRepository,
     required this.onViewMeals,
+    this.refreshVersion = 0,
     super.key,
   });
   final DateTime date;
@@ -22,6 +23,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
   final MealRepository? mealRepository;
   final NutritionGoalsRepository? goalsRepository;
   final VoidCallback onViewMeals;
+  final int refreshVersion;
 
   @override
   State<DailyNutritionDashboardPage> createState() =>
@@ -57,6 +59,8 @@ class _DailyNutritionDashboardPageState
     if (oldWidget.date != widget.date) {
       _date = stepsCalendarDate(widget.date);
       _data = _load(_date);
+    } else if (oldWidget.refreshVersion != widget.refreshVersion) {
+      _refresh();
     }
   }
 

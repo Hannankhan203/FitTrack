@@ -2,10 +2,46 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/nutrition/data/pakistani_food_catalog.dart';
+import 'package:fittrack/features/nutrition/domain/food_category.dart';
+import 'package:fittrack/features/nutrition/domain/food_item.dart';
+import 'package:fittrack/features/nutrition/domain/food_page.dart';
+import 'package:fittrack/features/nutrition/domain/food_repository.dart';
 import 'package:fittrack/features/nutrition/presentation/food_detail_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
 
 void main() {
+  testWidgets('failed lifecycle refresh keeps the last food results visible', (
+    tester,
+  ) async {
+    final repository = _RefreshableFoodRepository();
+    final refreshVersion = ValueNotifier(0);
+    addTearDown(refreshVersion.dispose);
+    await tester.pumpWidget(
+      ValueListenableBuilder<int>(
+        valueListenable: refreshVersion,
+        builder: (context, version, _) => MaterialApp(
+          theme: AppTheme.light,
+          home: NutritionPage(repository: repository, refreshVersion: version),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Foods'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'biryani');
+    await tester.pumpAndSettle();
+    expect(find.text('Chicken biryani'), findsOneWidget);
+
+    repository.failBrowse = true;
+    refreshVersion.value++;
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chicken biryani'), findsOneWidget);
+    expect(find.text('Could not refresh foods'), findsOneWidget);
+    expect(find.textContaining('previously loaded list'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'search, category filtering, details and serving calculation work offline',
     (tester) async {
@@ -80,4 +116,28 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+}
+
+class _RefreshableFoodRepository implements FoodRepository {
+  final BuiltInFoodRepository _builtIn = const BuiltInFoodRepository();
+  bool failBrowse = false;
+
+  @override
+  Future<FoodPage> browse({
+    String query = '',
+    FoodCategory? category,
+    int offset = 0,
+    int limit = 30,
+  }) {
+    if (failBrowse) throw StateError('network unavailable');
+    return _builtIn.browse(
+      query: query,
+      category: category,
+      offset: offset,
+      limit: limit,
+    );
+  }
+
+  @override
+  Future<FoodItem?> getById(String id) => _builtIn.getById(id);
 }

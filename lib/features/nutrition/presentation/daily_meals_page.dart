@@ -9,11 +9,13 @@ import 'meal_entry_form_page.dart';
 class DailyMealsPage extends StatefulWidget {
   const DailyMealsPage({
     super.key,
+    this.refreshVersion = 0,
     this.repository,
     this.foodRepository,
     this.date,
     this.onDateChanged,
   });
+  final int refreshVersion;
   final MealRepository? repository;
   final FoodRepository? foodRepository;
   final DateTime? date;
@@ -44,6 +46,8 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.date != widget.date && widget.date != null) {
       _entries = _loadFor(widget.date!);
+    } else if (oldWidget.refreshVersion != widget.refreshVersion) {
+      _refresh();
     }
   }
 

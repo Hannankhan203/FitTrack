@@ -1,5 +1,13 @@
 # Architecture
 
+## Synchronization and resilience contract (Phase 15 Prompt 04)
+
+Account data is online-first through feature repositories and owner-scoped Supabase gateways. UI state is not a durable offline store. Built-in exercise and food catalogs are bundled locally; device appearance and reminder preferences are installation-local. There is no general offline mutation queue, background sync worker, connectivity monitor, or automatic retry scheduler.
+
+`AppShell` keeps the five destinations mounted in an `IndexedStack`. A per-destination refresh version advances on tab reactivation, and the selected destination's version advances when the app returns from a background lifecycle state. Pages opt into that signal and guard refresh results against account or request changes. Pushed feature routes retain their own route-return refresh behavior where implemented; the shell signal refreshes the selected tab's page, not every arbitrary route in the navigation stack.
+
+Repositories preserve typed/sanitized failure states. Several edit paths compare `updated_at` to reject stale writes; conflicts require user-driven reload or retry. History and dashboard reads are bounded and cursor-checked where applicable, with partial/unavailable states retained instead of representing incomplete results as complete. Retry is explicit and feature-specific. A failed refresh should not erase same-owner last-good data where the page presents it; an account identity change clears account-scoped data before showing the new identity. The detailed feature matrix and limitations are in `docs/reports/phase-15-prompt-04.md`.
+
 ## Database contract verification
 
 Supabase schema remains defined by the ordered SQL migrations under `supabase/migrations/`; Flutter does not carry generated database types. `test/contracts/supabase_schema_contract_test.dart` pins the source-derived relation/column/type/nullability, key and ownership constraints, RLS/grant/index assumptions, RPC signatures/security, and private Storage contract used by feature gateways. There are 15 source migrations defining 20 account-data relations plus the service-only deletion-operation relation. Migration 015 explicitly revokes table grants from `PUBLIC` and `anon` on all 20 account-data relations without changing authenticated/service-role grants. These tests detect source drift but do not prove deployed schema state. See `docs/reports/phase-15-prompt-03.md` for scope and live-verification limits.

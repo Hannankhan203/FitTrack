@@ -10,8 +10,13 @@ import 'workout_session_navigation.dart';
 import 'workout_repository_scope.dart';
 
 class WorkoutTemplatesPage extends StatefulWidget {
-  const WorkoutTemplatesPage({required this.onLibraryPressed, super.key});
+  const WorkoutTemplatesPage({
+    required this.onLibraryPressed,
+    this.refreshVersion = 0,
+    super.key,
+  });
   final VoidCallback onLibraryPressed;
+  final int refreshVersion;
 
   @override
   State<WorkoutTemplatesPage> createState() => _WorkoutTemplatesPageState();
@@ -25,6 +30,7 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
   bool _loading = true;
   String? _error;
   bool _started = false;
+  int _requestGeneration = 0;
 
   @override
   void didChangeDependencies() {
@@ -36,7 +42,14 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant WorkoutTemplatesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion) _load();
+  }
+
   Future<void> _load() async {
+    final request = ++_requestGeneration;
     final repository = _repository;
     if (repository == null) {
       setState(() {
@@ -50,7 +63,7 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
       _error = null;
     });
     final result = await repository.listTemplates();
-    if (!mounted) return;
+    if (!mounted || request != _requestGeneration) return;
     switch (result) {
       case WorkoutSuccess<List<WorkoutTemplate>>(:final value):
         final names = {
@@ -62,7 +75,7 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
               template.exercises.any((item) => item.exercise.isCustom),
         )) {
           final custom = await _exercises!.getCustomExercises();
-          if (!mounted) return;
+          if (!mounted || request != _requestGeneration) return;
           if (custom case ExerciseRepositorySuccess<List<Exercise>>(
             :final value,
           )) {

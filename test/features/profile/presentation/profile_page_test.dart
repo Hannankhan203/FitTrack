@@ -34,6 +34,32 @@ void main() {
     expect(data.fitness.loadCalls, 1);
   });
 
+  testWidgets(
+    'failed lifecycle refresh retains same-owner saved profile data',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final refreshVersion = ValueNotifier(0);
+      addTearDown(refreshVersion.dispose);
+      await _openProfile(tester, auth, data, refreshVersion: refreshVersion);
+      expect(find.text('Alex Morgan'), findsWidgets);
+      data.profile.loadOverride = const ProfileDataFailure(
+        ProfileFailureKind.unavailable,
+      );
+      refreshVersion.value++;
+      await tester.pumpAndSettle();
+
+      expect(find.text('Alex Morgan'), findsWidgets);
+      expect(find.text('alex@example.com'), findsOneWidget);
+      expect(find.byKey(const Key('profile_error')), findsOneWidget);
+    },
+  );
+
   testWidgets('Profile tab opens the dedicated Fitness goals screen', (
     tester,
   ) async {
@@ -377,8 +403,9 @@ void main() {
 Future<void> _openProfile(
   WidgetTester tester,
   FakeAuthRepository auth,
-  FakeProfileRepositories data,
-) async {
+  FakeProfileRepositories data, {
+  ValueNotifier<int>? refreshVersion,
+}) async {
   tester.view.physicalSize = const Size(420, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -392,7 +419,15 @@ Future<void> _openProfile(
         sessionController: controller,
         child: ProfileRepositoryScope(
           repositories: data.bundle,
-          child: const Scaffold(body: ProfilePage()),
+          child: Scaffold(
+            body: refreshVersion == null
+                ? const ProfilePage()
+                : ValueListenableBuilder<int>(
+                    valueListenable: refreshVersion,
+                    builder: (context, version, _) =>
+                        ProfilePage(refreshVersion: version),
+                  ),
+          ),
         ),
       ),
     ),

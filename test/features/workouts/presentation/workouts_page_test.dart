@@ -252,6 +252,53 @@ void main() {
     expect(find.text('Kneeling Cable Curl'), findsNothing);
   });
 
+  testWidgets(
+    'destination refresh preserves library filters and last good data',
+    (tester) async {
+      final gateway = _LibraryGateway();
+      final repository = LocalExerciseRepository(customGateway: gateway);
+      final refreshVersion = ValueNotifier(0);
+      addTearDown(refreshVersion.dispose);
+      await tester.pumpWidget(
+        ValueListenableBuilder<int>(
+          valueListenable: refreshVersion,
+          builder: (context, version, _) => ExerciseRepositoryScope(
+            repository: repository,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(body: WorkoutsPage(refreshVersion: version)),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final search = find.byKey(const Key('exercise_search_field'));
+      await tester.enterText(search, 'harbor pulley');
+      await tester.pumpAndSettle();
+      final biceps = find.byKey(const Key('exercise_category_biceps'));
+      await tester.ensureVisible(biceps);
+      await tester.tap(biceps);
+      await tester.pumpAndSettle();
+      expect(find.text('Kneeling Cable Curl'), findsOneWidget);
+
+      gateway.failReads = true;
+      refreshVersion.value++;
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kneeling Cable Curl'), findsOneWidget);
+      expect(find.text('1 exercise'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(search).controller!.text,
+        'harbor pulley',
+      );
+      expect(tester.widget<FilterChip>(biceps).selected, isTrue);
+      expect(
+        find.textContaining('require an available Supabase connection'),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('returning from Add exercise retains the library filters', (
     tester,
   ) async {
@@ -327,24 +374,31 @@ class _LibraryGateway implements CustomExerciseGateway {
   @override
   String? get authenticatedUserId => _owner;
 
+  bool failReads = false;
+  int selectCalls = 0;
+
   @override
-  Future<List<ExerciseDataRow>> selectOwned(String userId) async => [
-    {
-      'id': '223e4567-e89b-42d3-a456-426614174001',
-      'user_id': userId,
-      'name': 'Kneeling Cable Curl',
-      'category_id': 'biceps',
-      'description': 'Harbor pulley variation for controlled curls.',
-      'instructions': ['Set up at a harbor pulley.', 'Curl slowly.'],
-      'primary_muscles': ['Biceps'],
-      'secondary_muscles': ['Forearms'],
-      'equipment': ['cable_machine'],
-      'difficulty': 'beginner',
-      'exercise_type': 'strength',
-      'created_at': '2026-12-08T00:00:00.000Z',
-      'updated_at': '2026-12-08T00:00:00.000Z',
-    },
-  ];
+  Future<List<ExerciseDataRow>> selectOwned(String userId) async {
+    selectCalls++;
+    if (failReads) throw Exception('network unavailable');
+    return [
+      {
+        'id': '223e4567-e89b-42d3-a456-426614174001',
+        'user_id': userId,
+        'name': 'Kneeling Cable Curl',
+        'category_id': 'biceps',
+        'description': 'Harbor pulley variation for controlled curls.',
+        'instructions': ['Set up at a harbor pulley.', 'Curl slowly.'],
+        'primary_muscles': ['Biceps'],
+        'secondary_muscles': ['Forearms'],
+        'equipment': ['cable_machine'],
+        'difficulty': 'beginner',
+        'exercise_type': 'strength',
+        'created_at': '2026-12-08T00:00:00.000Z',
+        'updated_at': '2026-12-08T00:00:00.000Z',
+      },
+    ];
+  }
 
   @override
   Future<ExerciseDataRow> insertOwned(

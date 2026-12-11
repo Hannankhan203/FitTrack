@@ -15,10 +15,12 @@ import 'food_repository_scope.dart';
 class NutritionPage extends StatefulWidget {
   const NutritionPage({
     super.key,
+    this.refreshVersion = 0,
     this.repository,
     this.mealRepository,
     this.nutritionGoalsRepository,
   });
+  final int refreshVersion;
   final FoodRepository? repository;
   final MealRepository? mealRepository;
   final NutritionGoalsRepository? nutritionGoalsRepository;
@@ -79,6 +81,7 @@ class _NutritionPageState extends State<NutritionPage> {
               index: _section,
               children: [
                 DailyNutritionDashboardPage(
+                  refreshVersion: widget.refreshVersion,
                   date: _selectedDate,
                   onDateChanged: (date) {
                     setState(() => _selectedDate = date);
@@ -87,8 +90,12 @@ class _NutritionPageState extends State<NutritionPage> {
                   goalsRepository: _goalsRepository,
                   onViewMeals: () => setState(() => _section = 2),
                 ),
-                _FoodLibraryView(repository: _repository),
+                _FoodLibraryView(
+                  repository: _repository,
+                  refreshVersion: widget.refreshVersion,
+                ),
                 DailyMealsPage(
+                  refreshVersion: widget.refreshVersion,
                   date: _selectedDate,
                   onDateChanged: (date) {
                     setState(() => _selectedDate = date);
@@ -106,8 +113,9 @@ class _NutritionPageState extends State<NutritionPage> {
 }
 
 class _FoodLibraryView extends StatefulWidget {
-  const _FoodLibraryView({required this.repository});
+  const _FoodLibraryView({required this.repository, this.refreshVersion = 0});
   final FoodRepository repository;
+  final int refreshVersion;
   @override
   State<_FoodLibraryView> createState() => _FoodLibraryViewState();
 }
@@ -133,19 +141,29 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
   }
 
   @override
+  void didUpdateWidget(covariant _FoodLibraryView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion) {
+      _refresh(preserveResults: true);
+    }
+  }
+
+  @override
   void dispose() {
     _search.dispose();
     super.dispose();
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({bool preserveResults = false}) async {
     if (!mounted) return;
     final generation = ++_requestGeneration;
     setState(() {
       _loading = true;
       _loadError = null;
-      _foods = [];
-      _totalCount = 0;
+      if (!preserveResults) {
+        _foods = [];
+        _totalCount = 0;
+      }
     });
     try {
       final page = await widget.repository.browse(
@@ -342,12 +360,12 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
         ),
       ),
       const SizedBox(height: 8),
-      if (_loading)
+      if (_loading && _foods.isEmpty)
         const Padding(
           padding: EdgeInsets.all(40),
           child: Center(child: CircularProgressIndicator()),
         )
-      else if (_loadError != null)
+      else if (_loadError != null && _foods.isEmpty)
         _message(
           context,
           'Foods could not be loaded',
@@ -363,6 +381,17 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_loading) const LinearProgressIndicator(),
+            if (_loadError != null)
+              _message(
+                context,
+                'Could not refresh foods',
+                'Showing the previously loaded list. Check your connection and retry.',
+                FilledButton.tonal(
+                  onPressed: () => _refresh(preserveResults: true),
+                  child: const Text('Retry'),
+                ),
+              ),
             Text(
               '$_totalCount foods',
               style: Theme.of(context).textTheme.labelLarge,

@@ -126,6 +126,49 @@ void main() {
     expect(AppTheme.dark.useMaterial3, isTrue);
   });
 
+  testWidgets('app resume refreshes the active destination once', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final profiles = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await tester.pumpWidget(
+      FitTrackApp(
+        authRepository: auth,
+        profileRepositories: profiles.bundle,
+        sessionController: AuthSessionController(auth),
+        appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile').last);
+    await tester.pumpAndSettle();
+    final callsAfterFirstVisit = profiles.profile.loadCalls;
+    await tester.tap(find.text('Workouts').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile').last);
+    await tester.pumpAndSettle();
+    expect(profiles.profile.loadCalls, greaterThan(callsAfterFirstVisit));
+    final callsBeforeResume = profiles.profile.loadCalls;
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(profiles.profile.loadCalls, greaterThan(callsBeforeResume));
+
+    final callsAfterResume = profiles.profile.loadCalls;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(profiles.profile.loadCalls, callsAfterResume);
+  });
+
   testWidgets('narrow layout has no overflow and retains scroll position', (
     tester,
   ) async {

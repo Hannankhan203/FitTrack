@@ -17,7 +17,9 @@ import '../../weight/presentation/weight_repository_scope.dart';
 import '../../settings/presentation/settings_page.dart';
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key});
+  const ProfilePage({super.key, this.refreshVersion = 0});
+
+  final int refreshVersion;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -68,6 +70,17 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   @override
+  void didUpdateWidget(covariant ProfilePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion &&
+        !_editing &&
+        !_saving &&
+        !_reloadRequired) {
+      _load(preserveCurrent: true);
+    }
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     _gender.dispose();
@@ -78,21 +91,28 @@ class _ProfilePageState extends State<ProfilePage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool preserveCurrent = false}) async {
     final revision = ++_loadRevision;
     final repositories = ProfileRepositoryScope.maybeOf(context);
     final auth = AuthRepositoryScope.controllerOf(context);
+    final previousOwner = _profile?.userId;
+    final keepCurrent =
+        preserveCurrent &&
+        previousOwner != null &&
+        previousOwner == repositories?.profile.currentUserId;
     setState(() {
       _loading = true;
       _loadFailed = false;
       _error = null;
       _reloadRequired = false;
-      _email = null;
-      _profile = null;
-      _fitness = null;
-      _profileVersion = null;
-      _fitnessVersion = null;
-      _originalAccountName = null;
+      if (!keepCurrent) {
+        _email = null;
+        _profile = null;
+        _fitness = null;
+        _profileVersion = null;
+        _fitnessVersion = null;
+        _originalAccountName = null;
+      }
     });
     try {
       if (repositories == null ||
@@ -168,12 +188,15 @@ class _ProfilePageState extends State<ProfilePage> {
           _loading = false;
           _loadFailed = true;
           _error = failure.message;
-          _email = null;
-          _profile = null;
-          _fitness = null;
-          _profileVersion = null;
-          _fitnessVersion = null;
-          _originalAccountName = null;
+          if (!keepCurrent ||
+              repositories?.profile.currentUserId != previousOwner) {
+            _email = null;
+            _profile = null;
+            _fitness = null;
+            _profileVersion = null;
+            _fitnessVersion = null;
+            _originalAccountName = null;
+          }
         });
       }
     } catch (_) {
@@ -182,12 +205,15 @@ class _ProfilePageState extends State<ProfilePage> {
           _loading = false;
           _loadFailed = true;
           _error = 'We could not load your profile. Check your connection and retry.';
-          _email = null;
-          _profile = null;
-          _fitness = null;
-          _profileVersion = null;
-          _fitnessVersion = null;
-          _originalAccountName = null;
+          if (!keepCurrent ||
+              repositories?.profile.currentUserId != previousOwner) {
+            _email = null;
+            _profile = null;
+            _fitness = null;
+            _profileVersion = null;
+            _fitnessVersion = null;
+            _originalAccountName = null;
+          }
         });
       }
     }
