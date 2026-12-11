@@ -10,6 +10,10 @@ FitTrack is a personal fitness, workout, and nutrition tracking application. Its
 - Material 3
 - Supabase Flutter SDK for the approved client/authentication foundation
 
+## Release QA baseline (Phase 16 Prompt 01)
+
+Source and deterministic test audit is recorded in `docs/reports/phase-16-prompt-01.md`. The serialized suite passed 692 tests with 1 configuration-dependent skip. Android release signing still selects the debug signing config, and native identifiers remain `com.example.fittrack`; both need resolution before public release. Live Supabase, native release builds, and device behavior remain unverified.
+
 ## Design direction
 
 Use emerald as the primary brand color, supported by teal and neutral surfaces. The interface should feel polished, calm, readable, and accessible in both light and dark appearances.

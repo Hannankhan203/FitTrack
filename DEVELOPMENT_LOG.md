@@ -1,5 +1,12 @@
 # Development log
 
+## Phase 16 Prompt 01 — Release QA baseline and test strategy audit
+
+- **Date:** 2026-12-11
+- **Audit:** Reviewed startup, architecture, repository/test layout, feature coverage, migration contracts, and Android/iOS project settings. Created the release QA matrix, backend/device strategy, risk register, and recommended Prompt 02–08 work allocation in `docs/reports/phase-16-prompt-01.md`.
+- **Verification:** `flutter test --concurrency=1`: 692 passed, 1 skipped (requires local Supabase compile-time defines); final `git diff --check` passed (exit 0). Analyzer, format, and standalone Dart version sessions remained without output and were stopped with Ctrl+C (exit 1); these checks remain unverified.
+- **Findings:** Android release uses debug signing; native IDs/callback retain `com.example.fittrack`; backend staging and native builds remain unverified. No project code, tests, dependency, local credentials, live backend, or platform build was changed/run. Prompt 02 not started.
+
 ## Phase 15 Prompt 06 — Final backend integration audit and sign-off
 
 - **Date:** 2026-12-11

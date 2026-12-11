@@ -1,5 +1,9 @@
 # Architecture
 
+## Release QA baseline (Phase 16 Prompt 01)
+
+No runtime architecture changed in the release baseline audit. The source-level backend contract remains distinct from deployed state: migration contract tests do not prove live RLS, Auth, Storage, RPC, or Edge Function behavior. The test result, release blockers, and validation boundary are documented in `docs/reports/phase-16-prompt-01.md`.
+
 ## Staging deployment boundary (Phase 15 Prompt 05)
 
 `supabase/migrations/` is the source of the versioned database contract and is not applied by Flutter. `supabase/config.toml` does not link a remote project by itself. `delete-account` has gateway JWT validation disabled to allow post-Auth-deletion status reads, while its POST path verifies the bearer token and recent authentication in function code. The `progress-photos` bucket and owner/freeze policies are source-defined by migrations 013/014. Edge Function server variables, including service role, are never client configuration. Auth callback allowlisting and all migration/Storage/function deployment remain manual staging steps. The exact runbook and unresolved dependency-lock issue are documented in `docs/reports/phase-15-prompt-05.md`.

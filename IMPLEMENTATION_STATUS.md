@@ -1,5 +1,9 @@
 # Implementation status
 
+## Phase 16 — Release QA Baseline
+
+- **Prompt 01:** Source/test and native project-file audit recorded in `docs/reports/phase-16-prompt-01.md`. Fresh serialized full suite: 692 passed, 1 skipped. `git diff --check` passed before report edits. Analyzer and formatter sessions did not return status and remain unverified. Confirmed release blockers include Android debug signing configuration and development application identifiers. No build, device, live Supabase, migration, or release operation occurred.
+
 ## Phase 15 — Backend Integration Readiness
 
 - **Final sign-off (Prompt 06):** Phase 15 is complete at source and automated-test level. Final full suite: 692 passed, 1 skipped; analyzer, format, migration inventory and diff check passed. Staging is conditional because the Edge Function dependency remains unpinned; no live backend or physical-device validation occurred. See `docs/reports/phase-15-prompt-06.md`.
