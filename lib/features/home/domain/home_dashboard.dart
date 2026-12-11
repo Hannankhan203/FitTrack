@@ -176,7 +176,7 @@ final class HomeDashboardDailySummary {
                 target: target,
               );
               addGoal(
-                actualAvailable: !partial,
+                actualAvailable: !partial && value.intake.entryCount > 0,
                 isAchieved: progress.consumed >= target,
               );
             }
@@ -197,7 +197,12 @@ final class HomeDashboardDailySummary {
               consumedMl: value.consumedMl,
               targetMl: goal.targetMl,
             );
-            addGoal(actualAvailable: true, isAchieved: progress.isAchieved);
+            // Hydration entries must have a positive amount, so a total of
+            // zero means the user has not logged today's intake yet.
+            addGoal(
+              actualAvailable: value.consumedMl > 0,
+              isAchieved: progress.isAchieved,
+            );
           case HomeDashboardAvailable<HydrationGoal?>(value: null):
             break;
         }

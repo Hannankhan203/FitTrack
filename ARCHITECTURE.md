@@ -1,5 +1,9 @@
 # Architecture
 
+## Phase 16 Prompt 02 — Dashboard data semantics
+
+Home's goal completion uses recorded observations rather than interpreting a successful empty query as measured zero. Nutrition requires at least one saved meal and hydration requires a positive logged total; saved zero-step records remain explicit observations. No repository or navigation boundary changed. Details and regression coverage are recorded in `docs/reports/phase-16-prompt-02.md`.
+
 ## Release QA baseline (Phase 16 Prompt 01)
 
 No runtime architecture changed in the release baseline audit. The source-level backend contract remains distinct from deployed state: migration contract tests do not prove live RLS, Auth, Storage, RPC, or Edge Function behavior. The test result, release blockers, and validation boundary are documented in `docs/reports/phase-16-prompt-01.md`.

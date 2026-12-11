@@ -243,17 +243,18 @@ void main() {
   });
 
   testWidgets(
-    'configured zero intake counts as progress; unset targets do not',
+    'logged zero intake is distinct from missing intake; unset targets do not',
     (tester) async {
       await _pumpContent(
         tester,
         _populatedSummary(
+          mealCount: 1,
           calories: 0,
           protein: 0,
           carbohydrates: 0,
           fat: 0,
           nutritionGoal: _nutritionGoal(calories: 1000),
-          hydrationMl: 0,
+          hydrationMl: 500,
           hydrationGoal: _hydrationGoal(2000),
           stepRecord: _stepRecord(0),
           stepGoal: _stepGoal(10000),
@@ -264,7 +265,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('0 kcal of 1,000 kcal'), findsOneWidget);
-      expect(find.text('0 ml of 2 L'), findsOneWidget);
+      expect(find.text('500 ml of 2 L'), findsOneWidget);
       expect(find.text('0 steps of 10,000 steps'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -282,6 +283,47 @@ void main() {
       expect(find.text('Weight goal'), findsOneWidget);
       expect(find.text('65.00 kg'), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'missing meal and hydration records await data while saved zero steps count',
+    (tester) async {
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 0,
+          nutritionGoal: _nutritionGoal(calories: 1000),
+          hydrationMl: 0,
+          hydrationGoal: _hydrationGoal(2000),
+          stepRecord: _stepRecord(0),
+          stepGoal: _stepGoal(10000),
+        ),
+      );
+
+      expect(
+        find.text(
+          '0 of 1 evaluable daily goals achieved · 2 awaiting today’s data',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Not recorded of 1,000 kcal'), findsOneWidget);
+      expect(find.text('No meals logged today'), findsWidgets);
+      expect(find.text('Not recorded of 2 L'), findsOneWidget);
+      expect(find.text('No water logged today'), findsWidgets);
+      expect(find.text('0 steps of 10,000 steps'), findsOneWidget);
+      expect(
+        find.byKey(const Key('home_daily_goal_progress_calories')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('home_daily_goal_progress_water')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('home_daily_goal_progress_steps')),
+        findsOneWidget,
+      );
     },
   );
 

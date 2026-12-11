@@ -1,5 +1,12 @@
 # Development log
 
+## Phase 16 Prompt 02 — Feature regression audit and targeted correction
+
+- **Date:** 2026-12-11
+- **Audit/fix:** Reviewed startup, authentication/identity, profile, exercise/workout, cardio, steps, food/meals/nutrition, hydration, weight/BMI, progress photos, Home/Progress, settings/privacy/account data, repositories, and all migration-source contracts. Corrected Home goal completion to treat missing meal/water logs as awaiting observations; added UI regression coverage while retaining explicit logged-zero and saved-zero behavior.
+- **Verification:** Focused Home tests 30 passed; full serial suite 693 passed / 1 expected config-dependent skip; Dart 3.13.5; Flutter analysis clean; formatter checked 301 files with 0 changed; final diff check passed. Exact commands/results are in `docs/reports/phase-16-prompt-02.md`.
+- **Boundary:** No Supabase connection/config access, migrations, accounts, emails, Edge Function calls, credentials, signing, device build, or commit occurred. Prompt 03 not started.
+
 ## Phase 16 Prompt 01 — Release QA baseline and test strategy audit
 
 - **Date:** 2026-12-11

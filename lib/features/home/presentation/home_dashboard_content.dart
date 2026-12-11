@@ -228,16 +228,26 @@ class HomeDashboardContent extends StatelessWidget {
                 consumed: actual,
                 target: target,
               );
+              final recorded = value.intake.entryCount > 0;
               rows.add(
                 _GoalProgressRow(
                   key: Key('home_daily_goal_$key'),
                   label: label,
-                  actualText: '${_number(actual)} $unit',
+                  actualText: recorded
+                      ? '${_number(actual)} $unit'
+                      : 'Not recorded',
                   targetText: '${_number(target)} $unit',
-                  achievedPercent: partial ? null : progress.percentage,
+                  achievedPercent: partial || !recorded
+                      ? null
+                      : progress.percentage,
                   visualProgress: progress.visualProgress,
-                  progressAvailable: !partial,
-                  status: !partial
+                  progressAvailable: !partial && recorded,
+                  unavailableMessage: recorded
+                      ? 'Progress unavailable: intake data is incomplete.'
+                      : 'Progress unavailable: no meals logged today.',
+                  status: !recorded
+                      ? 'No meals logged today'
+                      : !partial
                       ? progress.isOverTarget
                             ? '${_number(actual - target)} $unit over goal'
                             : progress.remaining == 0
@@ -309,11 +319,20 @@ class HomeDashboardContent extends StatelessWidget {
               _GoalProgressRow(
                 key: const Key('home_daily_goal_hydration'),
                 label: 'Water',
-                actualText: _water(value.consumedMl),
+                actualText: value.consumedMl == 0
+                    ? 'Not recorded'
+                    : _water(value.consumedMl),
                 targetText: _water(targetMl),
-                achievedPercent: progress.achievedPercent!,
+                achievedPercent: value.consumedMl == 0
+                    ? null
+                    : progress.achievedPercent!,
                 visualProgress: progress.visualProgress,
-                status: status,
+                progressAvailable: value.consumedMl > 0,
+                unavailableMessage:
+                    'Progress unavailable: no water logged today.',
+                status: value.consumedMl == 0
+                    ? 'No water logged today'
+                    : status,
               ),
             ];
         }
@@ -710,6 +729,8 @@ class _GoalProgressRow extends StatelessWidget {
     required this.visualProgress,
     required this.status,
     this.progressAvailable = true,
+    this.unavailableMessage =
+        'Progress unavailable: intake data is incomplete.',
     super.key,
   });
 
@@ -720,6 +741,7 @@ class _GoalProgressRow extends StatelessWidget {
   final double visualProgress;
   final String status;
   final bool progressAvailable;
+  final String unavailableMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -765,7 +787,7 @@ class _GoalProgressRow extends StatelessWidget {
                 semanticsValue: _percentage(visualProgress * 100),
               )
             else
-              const Text('Progress unavailable: intake data is incomplete.'),
+              Text(unavailableMessage),
             const SizedBox(height: AppSpacing.xs),
             Text(status),
           ],
