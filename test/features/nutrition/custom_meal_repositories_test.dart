@@ -45,6 +45,25 @@ void main() {
     expect(food.provenance.quality.name, 'userProvided');
     expect(gateway.rows.single['owner_user_id'], owner);
     expect(gateway.rows.single['data_quality'], 'userProvided');
+    final persisted = gateway.rows.single;
+    expect(persisted['food_id'], food.id);
+    expect(persisted, containsPair('category', 'ingredients'));
+    expect(persisted, isNot(contains('id')));
+    expect(persisted, isNot(contains('food_category')));
+    expect(persisted['aliases'], ['homemade']);
+    expect(persisted['servings'], [
+      {'id': 'cup', 'label': '1 cup', 'weight_grams': 120.0},
+    ]);
+    expect(persisted['calories_kcal'], 100.0);
+    expect(persisted['protein_g'], 5.0);
+    expect(persisted['fiber_g'], isNull);
+    final reloaded = await repository.searchCustom();
+    final decoded =
+        (reloaded as CustomFoodSuccess<List<FoodItem>>).value.single;
+    expect(decoded.id, food.id);
+    expect(decoded.aliases, ['homemade']);
+    expect(decoded.servings.single.weightGrams, 120);
+    expect(decoded.nutrition?.caloriesKcal, 100);
   });
 
   test('custom foods can be edited and deleted only by their owner', () async {

@@ -1,5 +1,12 @@
 # Development log
 
+## Phase 15 Prompt 02 — Database schema contract and mapper verification
+
+- **Date:** 2026-12-11
+- **Changes:** Added a source-derived Flutter contract test for all 14 ordered migrations and 21 relations, including column types/nullability, selected constraints and deletion dependencies, owner RLS/grants/indexes, RPC signatures/security and private progress-photo Storage rules. Expanded the custom-food repository mapper test to assert its actual `food_items` row shape and round-trip aliases, JSONB servings, nullable nutrients, and numeric values. Existing tests already cover meal snapshots, date-only/time serialization, and workout RPC decoding; they were reused.
+- **Verification:** Focused contract/nutrition/workout tests passed (**24 tests**), and the strengthened schema-contract test passed independently (**5 tests**). Full serial suite passed (**680 passed, 1 skipped, 0 failed**); final analyzer, repository-wide format check, and diff-check results are recorded in the report. One compile-time config test is skipped without local Supabase defines.
+- **Limits:** No production behavior or migration source changed. No live Supabase connection, migration, credential, account, or Storage operation occurred. Migration source contracts do not establish deployed schema state.
+
 ## Phase 15 Prompt 01 — Backend architecture and integration-readiness audit
 
 - **Date:** 2026-12-11

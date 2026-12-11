@@ -1,5 +1,9 @@
 # Implementation status
 
+## Phase 15 — Backend Integration Readiness
+
+- **Prompt 02 status:** Complete at source and automated-test level; see `docs/reports/phase-15-prompt-02.md`. The source-derived contract tracks 14 migrations, 21 relations, and schema/security/Storage/RPC assumptions without generated database types. Focused tests passed (24; schema-only 5); full suite passed (680 passed, 1 skipped); Flutter analysis, repository-wide formatting, and diff check passed. No live-schema assertion or migration deployment occurred.
+
 ## Phase 14 — Security & Privacy
 
 - **Final status:** Source implementation and automated verification complete for Prompts 01–06. Prompt 06 found and fixed the deletion-time Storage write-freeze gap, secure-storage migration retry behavior, export buffer cleanup, archive cleanup error reporting, and SDK debug logging exposure. Migration/function source remains undeployed. Full suite: 675 passed, 1 skipped; analyzer and diff-check passed. Final format check result is recorded in `docs/reports/phase-14-prompt-06.md`.

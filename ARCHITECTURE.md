@@ -1,5 +1,9 @@
 # Architecture
 
+## Database contract verification
+
+Supabase schema remains defined by the ordered SQL migrations under `supabase/migrations/`; Flutter does not carry generated database types. `test/contracts/supabase_schema_contract_test.dart` pins the source-derived relation/column/type/nullability, key and ownership constraints, RLS/grant/index assumptions, RPC signatures/security, and private Storage contract used by feature gateways. These tests detect source drift but do not prove deployed schema state. See `docs/reports/phase-15-prompt-02.md` for scope and live-verification limits.
+
 ## Folder structure
 
 ```text
