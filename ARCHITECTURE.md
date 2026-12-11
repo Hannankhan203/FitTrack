@@ -1,5 +1,9 @@
 # Architecture
 
+## Phase 16 Prompt 06 — performance boundaries
+
+No runtime architecture changed. The reviewed design already uses concurrent independent dashboard reads, local-first bundled catalogs, bounded pagination for histories, per-owner in-memory signed-photo URL caching with generation invalidation, and temporary export-file cleanup. Because the Flutter CLI hung before test/analyzer output and no profiling device was available, no runtime or frame/memory performance measurements are claimed and no speculative cache/framework change was introduced. The source-only findings and verification limits are in `docs/reports/phase-16-prompt-06.md`.
+
 ## Phase 16 Prompt 05 — Auth identity guards
 
 The app-owned Auth controller rejects a late sign-in result that conflicts with a newer Auth event and checks display-name updates against identity and generation after completion. The Supabase Auth repository also checks its observed identity revision around metadata updates. No navigation structure changed; account identity still remounts account-scoped app state. Results and the source-only verification boundary are in `docs/reports/phase-16-prompt-05.md`.

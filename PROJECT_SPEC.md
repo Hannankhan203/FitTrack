@@ -26,6 +26,10 @@ Live backend verification is blocked: the configured remote project reference is
 
 Local source review and security tests added stale Auth-result guards. The full serial suite passed 701 tests with 1 configuration-dependent skip; analyzer and formatting checks passed. Migration/RLS/Storage/Edge Function results remain source-only and staging remains unverified. See `docs/reports/phase-16-prompt-05.md`.
 
+## Performance audit (Phase 16 Prompt 06)
+
+The local source audit found existing concurrent dashboard aggregation, bounded/cursor-based history reads, small bundled exercise/food catalogs, and explicit cleanup for photo URL caches and temporary export archives. No runtime/device profiling was available, and the Flutter CLI did not return output for test/analyze invocations; no timing or memory figures are claimed. No speculative performance code change was made. The formatter checked 301 Dart files with zero changes and `git diff --check` passed. See `docs/reports/phase-16-prompt-06.md` for the inspected surfaces, command outcomes, and limitations.
+
 ## Design direction
 
 Use emerald as the primary brand color, supported by teal and neutral surfaces. The interface should feel polished, calm, readable, and accessible in both light and dark appearances.

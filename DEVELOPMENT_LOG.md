@@ -1,5 +1,13 @@
 # Development log
 
+## Phase 16 Prompt 06 — Performance testing and optimization
+
+- **Date:** 2026-12-11
+- **Audit:** Reviewed startup/auth wiring, five-tab retention/refresh, Home/Progress aggregation, offline exercise and food search, paginated workout/cardio/steps/nutrition/hydration/weight/photo histories, photo URL cache lifecycle, export archive cleanup, and controller disposal. Existing code uses concurrent independent dashboard reads, bounded page sizes/caps, local catalogs (54 built-in exercises), per-owner short-lived signed URL caching, and disposable controllers/archive cleanup.
+- **Decision:** No measured bottleneck or reproducible source-level defect justified a production optimization; no code/dependency change or benchmark artifact was added. No Supabase/config access or device profiling occurred.
+- **Verification:** Focused tests and `flutter test --concurrency=1` each produced no output and were interrupted after the Flutter CLI remained stalled; `flutter analyze` likewise remained without output and was interrupted. These results are unverified, not passing. Flutter device discovery and `flutter --version` also stalled. Direct Dart formatter check: 301 files, 0 changed. `git diff --check`: passed.
+- **Limitations:** No frame timing, startup timing, heap/memory, or physical-device results are available. Full test/analyzer verification remains outstanding. See `docs/reports/phase-16-prompt-06.md`. Prompt 07 not started.
+
 ## Phase 16 Prompt 05 — authentication, authorization and data security
 
 - **Date:** 2026-12-11
