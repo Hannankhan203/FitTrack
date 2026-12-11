@@ -1,5 +1,9 @@
 # Architecture
 
+## Phase 16 Prompt 03 — UI/accessibility regression coverage
+
+No runtime architecture or navigation structure changed. Focused widget coverage now checks keyboard/focus behavior, enlarged-text scrolling, semantics for password visibility, and cancellation of the destructive deletion route. The five-destination shell and existing route contracts remain covered by their existing tests. Results and native-device limitations are in `docs/reports/phase-16-prompt-03.md`.
+
 ## Phase 16 Prompt 02 — Dashboard data semantics
 
 Home's goal completion uses recorded observations rather than interpreting a successful empty query as measured zero. Nutrition requires at least one saved meal and hydration requires a positive logged total; saved zero-step records remain explicit observations. No repository or navigation boundary changed. Details and regression coverage are recorded in `docs/reports/phase-16-prompt-02.md`.

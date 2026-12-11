@@ -140,6 +140,36 @@ void main() {
     await auth.changes.close();
   });
 
+  testWidgets('canceling the deletion route leaves the account untouched', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final auth = _AuthRepository();
+    final session = AuthSessionController(auth);
+    await session.start();
+    final data = _DataRepository();
+    await tester.pumpWidget(_app(session, auth, data));
+    await tester.pumpAndSettle();
+
+    final deleteAction = find.byKey(const Key('personal_data_delete_account'));
+    await tester.ensureVisible(deleteAction);
+    await tester.tap(deleteAction);
+    await tester.pumpAndSettle();
+    expect(find.byType(DeleteAccountPage), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DeleteAccountPage), findsNothing);
+    expect(data.deleteCalls, 0);
+    expect(find.byType(PersonalDataPage), findsOneWidget);
+    session.dispose();
+    await auth.changes.close();
+  });
+
   testWidgets('account switch discards a pending deletion result', (
     tester,
   ) async {

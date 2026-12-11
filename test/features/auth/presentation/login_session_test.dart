@@ -200,6 +200,64 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'login keeps keyboard focus order and submit reachable above IME',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.light, home: const LoginPage()),
+      );
+      await tester.ensureVisible(find.byKey(const Key('login_email')));
+      await tester.tap(find.byKey(const Key('login_email')));
+      final emailFocus = tester.binding.focusManager.primaryFocus;
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pump();
+      final passwordFocus = tester.binding.focusManager.primaryFocus;
+      expect(passwordFocus, isNot(same(emailFocus)));
+      expect(passwordFocus?.hasPrimaryFocus, isTrue);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await tester.pumpAndSettle();
+      final submit = find.byKey(const Key('login_submit'));
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+
+      expect(tester.getRect(submit).bottom, lessThanOrEqualTo(360));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('password visibility icon exposes its changing semantic label', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.light, home: const LoginPage()),
+      );
+
+      final showPassword = find.byTooltip('Show password');
+      expect(tester.getSemantics(showPassword).tooltip, 'Show password');
+      expect(
+        tester.getSemantics(showPassword).flagsCollection.isButton,
+        isTrue,
+      );
+      await tester.tap(showPassword);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(find.byTooltip('Hide password')).tooltip,
+        'Hide password',
+      );
+    } finally {
+      semantics.dispose();
+    }
+  });
 }
 
 Future<void> _pump(WidgetTester tester, FakeAuthRepository repo) async {

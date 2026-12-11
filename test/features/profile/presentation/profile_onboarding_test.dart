@@ -160,4 +160,38 @@ void main() {
     expect(profiles.profile.saveCalls, 2);
     expect(profiles.fitness.saveCalls, 2);
   });
+
+  testWidgets(
+    'onboarding remains scrollable with large text and keyboard inset',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: child!,
+          ),
+          home: ProfileOnboardingPage(
+            repositories: FakeProfileRepositories().bundle,
+            onCompleted: () {},
+          ),
+        ),
+      );
+      await tester.showKeyboard(find.byKey(const ValueKey('full-name')));
+      await tester.pumpAndSettle();
+
+      final continueButton = find.text('Continue');
+      await tester.ensureVisible(continueButton);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(continueButton).bottom, lessThanOrEqualTo(360));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
