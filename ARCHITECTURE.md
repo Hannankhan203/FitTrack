@@ -1,5 +1,9 @@
 # Architecture
 
+## Staging deployment boundary (Phase 15 Prompt 05)
+
+`supabase/migrations/` is the source of the versioned database contract and is not applied by Flutter. `supabase/config.toml` does not link a remote project by itself. `delete-account` has gateway JWT validation disabled to allow post-Auth-deletion status reads, while its POST path verifies the bearer token and recent authentication in function code. The `progress-photos` bucket and owner/freeze policies are source-defined by migrations 013/014. Edge Function server variables, including service role, are never client configuration. Auth callback allowlisting and all migration/Storage/function deployment remain manual staging steps. The exact runbook and unresolved dependency-lock issue are documented in `docs/reports/phase-15-prompt-05.md`.
+
 ## Synchronization and resilience contract (Phase 15 Prompt 04)
 
 Account data is online-first through feature repositories and owner-scoped Supabase gateways. UI state is not a durable offline store. Built-in exercise and food catalogs are bundled locally; device appearance and reminder preferences are installation-local. There is no general offline mutation queue, background sync worker, connectivity monitor, or automatic retry scheduler.

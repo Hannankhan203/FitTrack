@@ -1,5 +1,12 @@
 # Development log
 
+## Phase 15 Prompt 05 — Staging deployment readiness and backend integration preparation
+
+- **Date:** 2026-12-11
+- **Audit and corrections:** Audited migrations 001–015, Flutter schema contracts, Auth callbacks/secure session storage, Storage policies, account-deletion Edge Function, CLI artifacts, and secret handling. Added `supabase/config.toml` with function gateway JWT verification disabled to support the function's self-verified POST and post-deletion status GET. Replaced project-shaped values in the tracked example config with explicit placeholders; the ignored local config was not opened or changed. Added source contract tests and the staged integration runbook in `docs/reports/phase-15-prompt-05.md`.
+- **Readiness:** Source-prepared only. The Edge Function's remote `@supabase/supabase-js@2` import is not locked, and no Deno/Supabase CLI or database validation was performed. No live project, migration, deployment, account, email, object, or secret-setting action occurred.
+- **Verification:** Exact focused/full test, analyzer, format, and diff results are recorded in the report.
+
 ## Phase 15 Prompt 04 — Data synchronization, consistency, and resilience
 
 - **Date:** 2026-12-11

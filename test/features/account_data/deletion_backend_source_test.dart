@@ -8,6 +8,7 @@ void main() {
   final migration = File(
     'supabase/migrations/202612100014_account_deletion_operations.sql',
   ).readAsStringSync();
+  final supabaseCliConfig = File('supabase/config.toml').readAsStringSync();
 
   test(
     'caller identity is verified and client target/table input is rejected',
@@ -137,4 +138,26 @@ void main() {
     }
     expect(function, contains("Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')"));
   });
+
+  test(
+    'function gateway JWT setting matches its verified request contract',
+    () {
+      expect(supabaseCliConfig, contains('[functions.delete-account]'));
+      expect(supabaseCliConfig, contains('verify_jwt = false'));
+      expect(function, contains('verifier.auth.getUser(token)'));
+      expect(function, contains('recentAuthentication(token)'));
+      expect(function, contains("if (request.method === 'GET')"));
+      expect(function, contains("if (request.method !== 'POST')"));
+    },
+  );
+
+  test(
+    'tracked example configuration contains placeholders, not project keys',
+    () {
+      final example = File('config/supabase.example.json').readAsStringSync();
+      expect(example, contains('replace_with_project_ref'));
+      expect(example, contains('sb_publishable_replace_with_your_key'));
+      expect(example, contains('SUPABASE_AUTH_REDIRECT_URI'));
+    },
+  );
 }

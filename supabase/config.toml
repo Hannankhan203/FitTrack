@@ -1,0 +1,9 @@
+# Supabase CLI project configuration. Link this source checkout to a staging
+# project explicitly before running any database or function deployment command.
+project_id = "fittrack"
+
+# This endpoint also exposes an operation-ID status GET after Auth deletion.
+# POST requests are independently authenticated by getUser(token) in the
+# function and require recent authentication before any destructive action.
+[functions.delete-account]
+verify_jwt = false
