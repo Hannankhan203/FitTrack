@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/data/workout_template_gateway.dart';
 import 'package:fittrack/features/workouts/data/supabase_workout_template_repository.dart';
@@ -179,6 +180,39 @@ WorkoutTemplateDraft _draft({
 );
 
 void main() {
+  test(
+    'Supabase workout-template gateway rejects a non-session owner on reads',
+    () async {
+      final client = SupabaseClient(
+        'https://fittrack-test.supabase.co',
+        'test-publishable-key',
+      );
+      addTearDown(client.dispose);
+      final gateway = SupabaseWorkoutTemplateGateway(client);
+      final reads = <Future<Object?> Function()>[
+        () => gateway.selectTemplates(other),
+        () => gateway.selectTemplate(other, templateId),
+        () => gateway.selectExercises(other, templateId),
+        () => gateway.selectExercisesForTemplates(other, [templateId]),
+        () => gateway.customExerciseExists(other, customId),
+        () => gateway.deleteTemplate(other, templateId),
+      ];
+
+      for (final read in reads) {
+        await expectLater(
+          read(),
+          throwsA(
+            isA<WorkoutGatewayException>().having(
+              (error) => error.kind,
+              'failure kind',
+              WorkoutGatewayFailureKind.permissionDenied,
+            ),
+          ),
+        );
+      }
+    },
+  );
+
   late _MemoryGateway gateway;
   late SupabaseWorkoutTemplateRepository repository;
   late Exercise builtin;

@@ -32,8 +32,17 @@ class SupabaseNutritionGoalsGateway implements NutritionGoalsGateway {
   @override
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
+  void _requireOwner(String userId) {
+    if (authenticatedUserId != userId) {
+      throw const NutritionGoalsGatewayException(
+        NutritionGoalsGatewayFailure.permissionDenied,
+      );
+    }
+  }
+
   @override
   Future<NutritionGoalRow?> selectOwned(String userId) async {
+    _requireOwner(userId);
     try {
       return await _client
           .from('nutrition_daily_goals')
@@ -54,6 +63,7 @@ class SupabaseNutritionGoalsGateway implements NutritionGoalsGateway {
     String userId,
     NutritionGoalRow values,
   ) async {
+    _requireOwner(userId);
     try {
       return await _client
           .from('nutrition_daily_goals')
@@ -75,6 +85,7 @@ class SupabaseNutritionGoalsGateway implements NutritionGoalsGateway {
     NutritionGoalRow values, {
     required DateTime expectedUpdatedAt,
   }) async {
+    _requireOwner(userId);
     try {
       return await _client
           .from('nutrition_daily_goals')

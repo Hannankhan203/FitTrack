@@ -35,8 +35,17 @@ class SupabaseCustomExerciseGateway implements CustomExerciseGateway {
   @override
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
+  void _requireOwner(String userId) {
+    if (authenticatedUserId != userId) {
+      throw const CustomExerciseGatewayException(
+        ExerciseRepositoryFailureKind.permissionDenied,
+      );
+    }
+  }
+
   @override
   Future<List<ExerciseDataRow>> selectOwned(String userId) async {
+    _requireOwner(userId);
     try {
       return await _client
           .from('custom_exercises')
@@ -70,6 +79,7 @@ class SupabaseCustomExerciseGateway implements CustomExerciseGateway {
     String userId,
     ExerciseDataRow row,
   ) async {
+    _requireOwner(userId);
     try {
       return await _client
           .from('custom_exercises')
@@ -91,6 +101,7 @@ class SupabaseCustomExerciseGateway implements CustomExerciseGateway {
     String exerciseId,
     ExerciseDataRow row,
   ) async {
+    _requireOwner(userId);
     try {
       final rows = await _client
           .from('custom_exercises')
@@ -110,6 +121,7 @@ class SupabaseCustomExerciseGateway implements CustomExerciseGateway {
 
   @override
   Future<bool> deleteOwned(String userId, String exerciseId) async {
+    _requireOwner(userId);
     try {
       final rows = await _client
           .from('custom_exercises')

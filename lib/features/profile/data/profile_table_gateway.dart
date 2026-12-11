@@ -37,8 +37,17 @@ class SupabaseProfileTableGateway implements ProfileTableGateway {
   @override
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
+  void _requireOwner(String userId) {
+    if (authenticatedUserId != userId) {
+      throw const ProfileGatewayException(
+        ProfileGatewayFailureKind.permissionDenied,
+      );
+    }
+  }
+
   @override
   Future<ProfileDataRow?> selectOwned(String table, String userId) async {
+    _requireOwner(userId);
     try {
       return await _client
           .from(table)
@@ -63,6 +72,7 @@ class SupabaseProfileTableGateway implements ProfileTableGateway {
     ProfileDataRow values, {
     DateTime? expectedUpdatedAt,
   }) async {
+    _requireOwner(userId);
     try {
       final updatedAt = expectedUpdatedAt?.toUtc().toIso8601String();
       if (updatedAt != null) {

@@ -114,27 +114,30 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
   });
 
   @override
-  Future<WorkoutDataRow?> selectActiveSession(String userId) async => _guard(
-    () async => await _client
-        .from('workout_sessions')
-        .select()
-        .eq('owner_user_id', userId)
-        .eq('status', 'unfinished')
-        .maybeSingle(),
-  );
+  Future<WorkoutDataRow?> selectActiveSession(String userId) async =>
+      _guard(() async {
+        _requireUser(userId);
+        return await _client
+            .from('workout_sessions')
+            .select()
+            .eq('owner_user_id', userId)
+            .eq('status', 'unfinished')
+            .maybeSingle();
+      });
 
   @override
   Future<WorkoutDataRow?> selectSession(
     String userId,
     String sessionId,
-  ) async => _guard(
-    () async => await _client
+  ) async => _guard(() async {
+    _requireUser(userId);
+    return await _client
         .from('workout_sessions')
         .select()
         .eq('owner_user_id', userId)
         .eq('id', sessionId)
-        .maybeSingle(),
-  );
+        .maybeSingle();
+  });
 
   @override
   Future<WorkoutDataRow> updateActiveSession(
@@ -208,14 +211,15 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
   Future<List<WorkoutDataRow>> selectSessionExercises(
     String userId,
     String sessionId,
-  ) async => _guard(
-    () async => await _client
+  ) async => _guard(() async {
+    _requireUser(userId);
+    return await _client
         .from('workout_session_exercises')
         .select()
         .eq('owner_user_id', userId)
         .eq('session_id', sessionId)
-        .order('exercise_order'),
-  );
+        .order('exercise_order');
+  });
 
   @override
   Future<List<WorkoutDataRow>> selectExercisesForSessions(
@@ -345,14 +349,15 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
   Future<List<WorkoutDataRow>> selectSets(
     String userId,
     String sessionExerciseId,
-  ) async => _guard(
-    () async => await _client
+  ) async => _guard(() async {
+    _requireUser(userId);
+    return await _client
         .from('workout_sets')
         .select()
         .eq('owner_user_id', userId)
         .eq('session_exercise_id', sessionExerciseId)
-        .order('set_number'),
-  );
+        .order('set_number');
+  });
 
   @override
   Future<WorkoutDataRow> saveSet(

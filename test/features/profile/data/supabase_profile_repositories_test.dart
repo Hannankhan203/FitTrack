@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:fittrack/features/profile/data/profile_table_gateway.dart';
 import 'package:fittrack/features/profile/data/supabase_profile_repositories.dart';
@@ -14,6 +15,39 @@ const _userId = '123e4567-e89b-42d3-a456-426614174000';
 const _otherUserId = '123e4567-e89b-42d3-a456-426614174001';
 
 void main() {
+  test(
+    'Supabase profile gateway rejects a non-session owner before access',
+    () async {
+      final client = SupabaseClient(
+        'https://fittrack-test.supabase.co',
+        'test-publishable-key',
+      );
+      addTearDown(client.dispose);
+      final gateway = SupabaseProfileTableGateway(client);
+
+      await expectLater(
+        gateway.selectOwned('profiles', _userId),
+        throwsA(
+          isA<ProfileGatewayException>().having(
+            (error) => error.kind,
+            'failure kind',
+            ProfileGatewayFailureKind.permissionDenied,
+          ),
+        ),
+      );
+      await expectLater(
+        gateway.saveOwned('profiles', _userId, {'full_name': 'Unauthorized'}),
+        throwsA(
+          isA<ProfileGatewayException>().having(
+            (error) => error.kind,
+            'failure kind',
+            ProfileGatewayFailureKind.permissionDenied,
+          ),
+        ),
+      );
+    },
+  );
+
   test(
     'loads and saves a profile using only the authenticated user ID',
     () async {

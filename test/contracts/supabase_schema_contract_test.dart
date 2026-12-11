@@ -536,7 +536,7 @@ void main() {
   test(
     'ordered source migrations and all application tables stay inventoried',
     () {
-      expect(migrationFiles, hasLength(14));
+      expect(migrationFiles, hasLength(15));
       expect(_tableColumns, hasLength(21));
       for (final table in _tableColumns.keys) {
         expect(
@@ -698,6 +698,124 @@ void main() {
     expect(source, contains("name ~ ('^' || (select auth.uid())::text"));
   });
 
+  test('owner policies, deletion freeze, and grant exceptions cover every relation', () {
+    final ownerPolicies = <String>[
+      'profiles_owner_access',
+      'fitness_profiles_owner_access',
+      'fitness_targets_owner_access',
+      'custom_exercises_owner_access',
+      'workout_templates_owner_access',
+      'workout_template_exercises_owner_access',
+      'workout_sessions_owner_read',
+      'workout_sessions_owner_insert',
+      'workout_sessions_owner_update',
+      'workout_session_exercises_owner_read',
+      'workout_session_exercises_active_insert',
+      'workout_session_exercises_active_update',
+      'workout_session_exercises_active_delete',
+      'workout_sets_owner_read',
+      'workout_sets_active_insert',
+      'workout_sets_active_update',
+      'workout_sets_active_delete',
+      'cardio_activities_owner_access',
+      'daily_step_records_owner_access',
+      'daily_step_goals_owner_access',
+      'food_items_read_visible',
+      'food_items_insert_owned_custom',
+      'food_items_update_owned_custom',
+      'food_items_delete_owned_custom',
+      'meal_entries_owner_access',
+      'nutrition_daily_goals_owner_access',
+      'hydration_entries_owner_access',
+      'hydration_daily_goals_owner_access',
+      'weight_records_owner_access',
+      'weight_goals_owner_access',
+      'progress_photos_owner_access',
+    ];
+    for (final policyName in ownerPolicies) {
+      final policy = _policyDefinition(migrationSql, policyName);
+      expect(policy, isNotEmpty, reason: policyName);
+      expect(policy, contains('to authenticated'), reason: policyName);
+      expect(policy, contains('auth.uid()'), reason: policyName);
+    }
+
+    final accountTables = _tableColumns.keys.where(
+      (table) => table != 'account_deletion_operations',
+    );
+    for (final table in accountTables) {
+      expect(
+        migrationSql,
+        contains('create policy ${table}_deletion_freeze'),
+        reason: '$table deletion freeze',
+      );
+      expect(
+        migrationByName['202612110015_account_table_public_grant_hardening.sql'],
+        contains('revoke all on table public.$table from public, anon'),
+        reason: '$table is unavailable to PUBLIC and anon by table grant',
+      );
+    }
+    expect(
+      migrationSql,
+      contains('security definer set search_path = pg_catalog, public'),
+    );
+    expect(
+      migrationSql,
+      contains('operation.owner_user_id = (select auth.uid())'),
+    );
+
+    expect(
+      migrationSql,
+      contains(
+        'grant select, insert, update on table public.nutrition_daily_goals to authenticated',
+      ),
+    );
+    expect(
+      migrationSql,
+      contains(
+        'grant select, insert, update on table public.hydration_daily_goals',
+      ),
+    );
+    expect(
+      migrationSql,
+      contains(
+        'grant select, insert, update on table public.weight_goals to authenticated',
+      ),
+    );
+    expect(
+      migrationSql,
+      contains(
+        'grant select, insert, update, delete on table public.daily_step_goals',
+      ),
+    );
+    expect(
+      migrationSql,
+      contains(
+        'revoke all on table public.account_deletion_operations from public, anon, authenticated',
+      ),
+    );
+    expect(
+      migrationSql,
+      contains(
+        'grant all on table public.account_deletion_operations to service_role',
+      ),
+    );
+
+    for (final policy in [
+      'workout_session_exercises_active_insert',
+      'workout_session_exercises_active_update',
+      'workout_session_exercises_active_delete',
+      'workout_sets_active_insert',
+      'workout_sets_active_update',
+      'workout_sets_active_delete',
+    ]) {
+      expect(
+        _policyDefinition(migrationSql, policy),
+        contains("s.status = 'unfinished'"),
+        reason: '$policy only permits edits to an active parent session',
+      );
+    }
+  });
+
   test('application RPC signatures, return structures, security, and grants are pinned', () {
     for (final signature in _rpcSignatures.entries) {
       final functionStart = migrationSql.indexOf(
@@ -772,6 +890,12 @@ String _normalizeSql(String sql) => sql
     .toLowerCase()
     .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
+
+String _policyDefinition(String sql, String name) {
+  final match = RegExp('create policy ${RegExp.escape(name)}\\b.*?;')
+      .firstMatch(sql);
+  return match?.group(0) ?? '';
+}
 
 Map<String, String> _columnDefinitions(String sql, String table) {
   final tableStart = RegExp(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:fittrack/features/nutrition/data/nutrition_goals_gateway.dart';
 import 'package:fittrack/features/nutrition/data/supabase_nutrition_goals_repository.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
@@ -10,6 +11,26 @@ const _owner = '123e4567-e89b-42d3-a456-426614174000';
 const _other = '123e4567-e89b-42d3-a456-426614174001';
 
 void main() {
+  test('Supabase nutrition-goal gateway rejects a non-session owner', () async {
+    final client = SupabaseClient(
+      'https://fittrack-test.supabase.co',
+      'test-publishable-key',
+    );
+    addTearDown(client.dispose);
+    final gateway = SupabaseNutritionGoalsGateway(client);
+
+    await expectLater(
+      gateway.selectOwned(_owner),
+      throwsA(
+        isA<NutritionGoalsGatewayException>().having(
+          (error) => error.kind,
+          'failure kind',
+          NutritionGoalsGatewayFailure.permissionDenied,
+        ),
+      ),
+    );
+  });
+
   testWidgets('nutrition validation does not expose raw model errors', (
     tester,
   ) async {

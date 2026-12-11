@@ -49,27 +49,38 @@ class SupabaseWorkoutTemplateGateway implements WorkoutTemplateGateway {
   @override
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
+  void _requireUser(String userId) {
+    if (authenticatedUserId != userId) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
+  }
+
   @override
-  Future<List<WorkoutDataRow>> selectTemplates(String userId) async => _guard(
-    () async => await _client
-        .from('workout_templates')
-        .select()
-        .eq('owner_user_id', userId)
-        .order('updated_at', ascending: false),
-  );
+  Future<List<WorkoutDataRow>> selectTemplates(String userId) async =>
+      _guard(() async {
+        _requireUser(userId);
+        return await _client
+            .from('workout_templates')
+            .select()
+            .eq('owner_user_id', userId)
+            .order('updated_at', ascending: false);
+      });
 
   @override
   Future<WorkoutDataRow?> selectTemplate(
     String userId,
     String templateId,
-  ) async => _guard(
-    () async => await _client
+  ) async => _guard(() async {
+    _requireUser(userId);
+    return await _client
         .from('workout_templates')
         .select()
         .eq('owner_user_id', userId)
         .eq('id', templateId)
-        .maybeSingle(),
-  );
+        .maybeSingle();
+  });
 
   @override
   Future<WorkoutDataRow> insertTemplateWithExercises(
@@ -77,11 +88,7 @@ class SupabaseWorkoutTemplateGateway implements WorkoutTemplateGateway {
     WorkoutDataRow values,
     List<WorkoutDataRow> rows,
   ) async => _guard(() async {
-    if (authenticatedUserId != userId) {
-      throw const WorkoutGatewayException(
-        WorkoutGatewayFailureKind.permissionDenied,
-      );
-    }
+    _requireUser(userId);
     final result = await _client.rpc(
       'fittrack_create_workout_template',
       params: {
@@ -100,11 +107,7 @@ class SupabaseWorkoutTemplateGateway implements WorkoutTemplateGateway {
     WorkoutDataRow values,
     List<WorkoutDataRow> rows,
   ) async => _guard(() async {
-    if (authenticatedUserId != userId) {
-      throw const WorkoutGatewayException(
-        WorkoutGatewayFailureKind.permissionDenied,
-      );
-    }
+    _requireUser(userId);
     final result = await _client.rpc(
       'fittrack_update_workout_template',
       params: {
@@ -118,40 +121,38 @@ class SupabaseWorkoutTemplateGateway implements WorkoutTemplateGateway {
   });
 
   @override
-  Future<bool> deleteTemplate(String userId, String templateId) async => _guard(
-    () async =>
-        (await _client
+  Future<bool> deleteTemplate(String userId, String templateId) async =>
+      _guard(() async {
+        _requireUser(userId);
+        return (await _client
                 .from('workout_templates')
                 .delete()
                 .eq('owner_user_id', userId)
                 .eq('id', templateId)
                 .select('id'))
-            .isNotEmpty,
-  );
+            .isNotEmpty;
+      });
 
   @override
   Future<List<WorkoutDataRow>> selectExercises(
     String userId,
     String templateId,
-  ) async => _guard(
-    () async => await _client
+  ) async => _guard(() async {
+    _requireUser(userId);
+    return await _client
         .from('workout_template_exercises')
         .select()
         .eq('owner_user_id', userId)
         .eq('template_id', templateId)
-        .order('exercise_order'),
-  );
+        .order('exercise_order');
+  });
 
   @override
   Future<List<WorkoutDataRow>> selectExercisesForTemplates(
     String userId,
     List<String> templateIds,
   ) async => _guard(() async {
-    if (authenticatedUserId != userId) {
-      throw const WorkoutGatewayException(
-        WorkoutGatewayFailureKind.permissionDenied,
-      );
-    }
+    _requireUser(userId);
     if (templateIds.isEmpty) return <WorkoutDataRow>[];
     return await _client
         .from('workout_template_exercises')
@@ -164,16 +165,16 @@ class SupabaseWorkoutTemplateGateway implements WorkoutTemplateGateway {
 
   @override
   Future<bool> customExerciseExists(String userId, String exerciseId) async =>
-      _guard(
-        () async =>
-            await _client
+      _guard(() async {
+        _requireUser(userId);
+        return await _client
                 .from('custom_exercises')
                 .select('id')
                 .eq('user_id', userId)
                 .eq('id', exerciseId)
                 .maybeSingle() !=
-            null,
-      );
+            null;
+      });
 
   Future<T> _guard<T>(Future<T> Function() operation) async {
     try {

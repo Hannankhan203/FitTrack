@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:fittrack/features/workouts/data/custom_exercise_gateway.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/data/exercise_catalog.dart';
@@ -8,6 +9,29 @@ import 'package:fittrack/features/workouts/domain/exercise_repository.dart';
 const _userId = '123e4567-e89b-42d3-a456-426614174000';
 
 void main() {
+  test(
+    'Supabase custom-exercise gateway rejects a non-session owner',
+    () async {
+      final client = SupabaseClient(
+        'https://fittrack-test.supabase.co',
+        'test-publishable-key',
+      );
+      addTearDown(client.dispose);
+      final gateway = SupabaseCustomExerciseGateway(client);
+
+      await expectLater(
+        gateway.selectOwned(_userId),
+        throwsA(
+          isA<CustomExerciseGatewayException>().having(
+            (error) => error.kind,
+            'failure kind',
+            ExerciseRepositoryFailureKind.permissionDenied,
+          ),
+        ),
+      );
+    },
+  );
+
   test(
     'built-in catalog is available offline without authentication',
     () async {
