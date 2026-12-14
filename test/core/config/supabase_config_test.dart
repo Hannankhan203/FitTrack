@@ -112,6 +112,7 @@ void main() {
   test('environment config uses the registered app callback by default', () {
     final config = SupabaseConfig.fromEnvironment();
     expect(config.authRedirectUri, SupabaseConfig.authCallbackRedirectUri);
+    expect(config.configuredAuthRedirectUri, isNull);
   });
 
   test('rejects insecure remote URLs and example placeholders', () {

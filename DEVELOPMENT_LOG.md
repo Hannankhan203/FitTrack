@@ -701,3 +701,168 @@
 - **Changes:** Audited Phases 14 Prompts 01–05 and related auth, Settings, Profile, Home, Progress, export, deletion, and photo flows. Added authenticated Storage write-freeze policy for `progress-photos` during deletion. Moved image sanitation enforcement into the upload lifecycle and concrete Supabase storage boundary, added PNG CRC/WebP validation and 16MP decode bounds, made secure-storage migration retry after failed writes, wiped transient export and share buffers, surfaced archive-file deletion failures for retry, and disabled Supabase SDK debug logging. Existing five destinations and local preferences remain unchanged.
 - **Verification:** Focused Phase 14 regression set passed **69 tests**; broader auth/Settings/Profile/account/Home/Progress integration set passed **325 tests**; full `flutter test --concurrency=1 --reporter compact` passed **675 tests, 1 skipped, 0 failed**; `flutter analyze` reported no issues; `git diff --check` passed. The required repository format command was attempted; its result is documented in `docs/reports/phase-14-prompt-06.md`.
 - **Scope and limits:** No Supabase connection, migration execution, Edge Function deployment, account deletion, real email/image, device test, or commit. Deno/Supabase CLI are unavailable locally. Live policy and platform behavior remain unverified.
+
+## Supabase configuration and integration readiness audit
+
+- **Date:** 2026-12-14
+- **Changes:** Audited the existing compile-time Supabase configuration, startup/auth/session path, feature gateways/repositories, all 15 source migrations, Storage policies, and the trusted deletion function. No application source change was necessary. Recorded the valid local configuration state, missing Dart defines in the default IntelliJ run configuration, read-only Auth check results, unverified database/Storage deployment, and Android SDK blocker in `docs/reports/SUPABASE_CONFIGURATION_INTEGRATION_READINESS.md`. Added a follow-up to the earlier diagnosis report to distinguish its historical placeholder finding from the current local config.
+- **Verification:** Offline lock-enforced dependency resolution passed without upgrades; 47 focused tests passed with one compile-time-config test skipped in the no-defines run; the same config test passed separately with the ignored local file; all **703 tests passed with one skipped**; `flutter analyze` reported no issues; Dart formatting checked **302 files with zero changes**; configured Web debug build passed; Android debug build was blocked because no Android SDK is installed. Read-only Auth health/settings GETs returned 200. No sign-in/sign-out, database/storage mutation, or migration was performed.
+- **Limits:** PostgREST schema GET returned 401 and Storage bucket metadata GET returned 400, so deployed database/Storage state remains unverified. Await explicit approval before applying migrations. No commit was created.
+
+## Supabase database and Storage deployment preparation
+
+- **Date:** 2026-12-14
+- **Audit:** Reviewed all 15 source migrations in order, the Flutter schema contract and gateways, Storage upload/download/delete behavior, RLS/grants, and deployment tooling. The source contract test passed **6 tests**; no source-to-migration mismatch was identified.
+- **Deployment gate:** Supabase CLI is not installed, local config contains only an unverified project alias, and there is no linked project metadata. CLI authentication, remote project identity, migration history, deployed schema, and bucket state could not be verified. Migration 013 can update an existing bucket's privacy/limits/MIME configuration; migration 014's deletion freeze requires coordination with the trusted Edge Function.
+- **Changes and limits:** Added `docs/reports/SUPABASE_DATABASE_STORAGE_DEPLOYMENT_PREPARATION.md`. No source SQL, app code, secrets, remote database, Storage bucket, Edge Function, or user data was changed. No deploy was attempted; recommendation is **BLOCKED** pending read-only target/history/schema/Storage preflight and subsequent explicit approval. No commit created.
+
+## Supabase read-only remote inspection plan
+
+- **Date:** 2026-12-14
+- **Changes:** Prepared `docs/reports/SUPABASE_READ_ONLY_REMOTE_INSPECTION_PLAN.md` with the 15-migration inventory, 21-table contract, catalog SQL, CLI v3.6.0 read-only commands, migration 003/013/014/015 risk checks, and safe authenticated-PowerShell instructions.
+- **Verification and scope:** Inspected local gateways, migrations, schema contract tests, Edge Function source, and v3.6.0 CLI help only. No remote command, SQL, login, link, migration, database/Storage change, function deployment, credential access, or test run occurred. Report commands are for the user to execute in their already-authenticated PowerShell session.
+- **Audit correction:** Expanded direct schema ACL output, made function-name filters literal-prefix checks, and documented CLI authentication/read-only behavior plus stopping if a read-only command proposes remote network-ban removal. No remote operation was run.
+
+## Supabase final deployment readiness audit
+
+- **Date:** 2026-12-14
+- **Audit:** Reviewed the ordered 15-migration source, 21-table contract, Flutter schema integration, progress-photo Storage behavior, and account-deletion migration/function coordination. Remote state is labeled as user-supplied evidence and was not independently queried.
+- **Result:** Added `docs/reports/SUPABASE_FINAL_DEPLOYMENT_READINESS_AUDIT.md`. Recommendation is **BLOCKED** pending explicit confirmation of the production target, conclusive Storage visibility/configuration and schema ACL results, staging rehearsal, and coordinated account-deletion function readiness.
+- **Scope:** No remote CLI/SQL, credentials, app/migration/config changes, database/Storage/function changes, or account operations. `git diff --check` was run after writing the report.
+
+## Supabase final deployment plan update
+
+- **Date:** 2026-12-14
+- **Evidence update:** Recorded the user's supplied Storage inventory (zero buckets/objects, corroborated by empty CLI listings) and exact public-schema ACLs (USAGE for PUBLIC/anon/authenticated/postgres/service_role; CREATE+USAGE for pg_database_owner; no grantable privileges). These were not independently queried.
+- **Plan:** Expanded the final audit with staged sequential migration execution and checkpoints for 001–015, special gates for 003/013/014/015, prerequisites for enabling account deletion, an Android manual-testing milestone checklist, and remaining user approvals. Readiness remains **BLOCKED**.
+- **Scope:** Updated only the final audit and this log. No remote operation, application/migration change, Storage/function change, account operation, or commit occurred.
+
+## Supabase deployment audit correction
+
+- **Date:** 2026-12-14
+- **Correction:** Consolidated the audit to one final readiness decision and clarified that the prior Codex environment could not detect Android SDK, while the user's Windows environment previously reported SDK 37 and a physical device; fresh local build/install confirmation remains outstanding.
+- **Result and scope:** The authoritative decision remains **BLOCKED** and reflects supplied zero-bucket/zero-object and exact schema ACL evidence. Documentation only; no remote operations, tests, deployments, source changes, or commits.
+
+## Supabase staging project feasibility
+
+- **Date:** 2026-12-14
+- **Research:** Reviewed local Supabase config/readiness docs and current official Supabase billing, pricing, pausing, compute, and database-size documentation. Published policy allows two active Free projects across eligible organizations; FitTrack account-specific quota/payment-flow eligibility remains unverified.
+- **Result and scope:** Added `docs/reports/SUPABASE_STAGING_PROJECT_FEASIBILITY_REPORT.md` with source links, Free limits, uncertainties, and a safe staging recommendation. No project, billing, remote resource, app code, migration, or config was changed.
+
+## Staging migration rehearsal preparation 01
+
+- **Date:** 2026-12-14
+- **Audit:** Inspected all 15 migration SQL files, relevant Supabase gateways/schema contract, local config, account-deletion function references, and local Supabase CLI 3.6.0 help. Staging baseline is recorded as user-supplied evidence.
+- **CLI finding:** `db push --dry-run` is supported and explicit `--remote=<ref>` targets staging; help confirms `--skip-vault` avoids Vault synchronization. Neither `db push` nor `migration up` supports a verified version-range selector, so A–F are post-run audits unless a separate reviewed runner is approved.
+- **Result and scope:** Added `docs/reports/SUPABASE_STAGING_MIGRATION_REHEARSAL_PREPARATION_01.md` with schema inventory, read-only verification SQL, checkpoints, and the staging-only proposal. No remote operation, migration, source/config change, credential access, or commit occurred.
+
+## Staging migration dry-run verification 02
+
+- **Date:** 2026-12-14
+- **Preflight:** Project root, local CLI 3.6.0, and exact ordered 15 migration filenames passed. The explicit staging `migration list` attempt exited 1 with `DbConfigIpv6Error` because IPv6 is unsupported on the current network; no history was returned.
+- **Result and scope:** Required dry-run was not run because migration history could not be verified. Added `docs/reports/SUPABASE_STAGING_MIGRATION_DRY_RUN_REPORT_02.md`. No migration or remote modification occurred; no credentials were inspected or changed.
+
+## Staging CLI IPv6 connection investigation 02-Retry
+
+- **Date:** 2026-12-14
+- **Finding:** Local Supabase CLI 3.6.0 help confirms custom database URLs are supported through `--remote=<url>` but `--password` and `SUPABASE_DB_PASSWORD` do not provide a documented safe password channel for that URL. Official CLI v3 docs state `SUPABASE_DB_PASSWORD` is not sent when the checkout targets a project other than its linked project; the prior staging output said it was not the linked project.
+- **Result and scope:** Added `docs/reports/SUPABASE_STAGING_IPV4_CONNECTION_INVESTIGATION_REPORT_02_RETRY.md`. No database connection/retry, SQL, migration, dry-run, linking, config/network change, secret access, or remote modification occurred. Safe next step is review IPv6 connectivity or separately approve a staging-only credential route.
+
+## Staging migration dry-run retry results (Prompt 02)
+
+- **Date:** 2026-12-14
+- **Supplied results:** User reports successful IPv4 Session Pooler connectivity to staging, secure process-scoped password handling, empty remote migration history before/after, and successful `db push --dry-run --skip-vault --remote=vqoefwrwvifocvmeahku` listing all 15 versions without pushing. These outcomes were not independently rerun in this documentation update.
+- **Result and scope:** Updated `docs/reports/SUPABASE_STAGING_MIGRATION_DRY_RUN_REPORT_02.md` and added `docs/reports/SUPABASE_STAGING_MIGRATION_DRY_RUN_CORRECTION_REPORT_02_RETRY.md`. All migrations remain pending; no schema change occurred. Actual staging deployment still needs separate explicit authorization.
+
+## Supabase staging SQL migration safety audit (Prompt 03/07)
+
+- **Date:** 2026-12-14
+- **Audit:** Statically reviewed all 15 ordered migrations, relevant Flutter/Dart schema contracts, and the local account-deletion Edge Function; no SQL or remote operation was run.
+- **Findings:** Deployment is blocked by migration 007's non-immutable `now()` CHECK constraint. Migration 005's unbounded positive `bigint` duration also exceeds the Dart Web-safe range. Migration 003 duplicate-name and migration 013 bucket-upsert preflights remain necessary; keep account deletion gated on the Edge Function.
+- **Result:** Added `docs/reports/SUPABASE_STAGING_SQL_MIGRATION_SAFETY_AUDIT_03.md` and the standalone Prompt 03 execution report. No application/migration/config changes or production access occurred.
+
+## Prompt 03 targeted SQL corrections
+
+- **Date:** 2026-12-14
+- **Corrections:** Replaced migration 007's volatile date `CHECK` with an execution-time trigger retaining its UTC tomorrow tolerance; constrained migration 005 cardio duration to the existing Dart Web-safe integer maximum.
+- **Verification:** Added assertions to the existing schema contract test. Source findings are corrected, but remote deployment remains unapproved until isolated PostgreSQL execution validates them. No Supabase connection or SQL execution occurred.
+- **Reports:** Updated `docs/reports/SUPABASE_STAGING_SQL_MIGRATION_SAFETY_AUDIT_03.md`; added `docs/reports/SUPABASE_STAGING_SQL_MIGRATION_SAFETY_FIX_REPORT_03.md`.
+
+## Prompt 03 final validation
+
+- **Date:** 2026-12-14
+- **SQL review:** Confirmed migration 007's `BEFORE INSERT OR UPDATE OF record_date` trigger evaluates the UTC-tomorrow boundary with `statement_timestamp()`; migration 005's seconds bound is `1..9007199254740991`, matching the Dart Web-safe model.
+- **Checks:** Six static source assertions, direct Dart format verification, and `git diff --check` passed (exit 0). Focused Flutter test and analysis could not open `C:\flutter\bin\cache\lockfile` (exit 1) and remain unverified; no local PostgreSQL runtime was available. No remote SQL or Supabase operation occurred.
+- **Report:** Added `docs/reports/SUPABASE_STAGING_SQL_MIGRATION_FINAL_VALIDATION_REPORT_03.md`. Prompt 03 remains unverified for deployment pending Flutter and PostgreSQL runtime checks.
+
+## Prompt 03 documentation update — local Windows verification
+
+- **Date:** 2026-12-14
+- **Supplied results:** Focused schema contract test 7/7 passed; `flutter analyze` passed with no issues; Dart formatting, six static SQL assertions, and `git diff --check` passed. These local Windows results were user-supplied and not rerun in this documentation-only update.
+- **Remaining validation:** PostgreSQL runtime is unavailable locally and Docker Desktop is not installed. Isolated Supabase Staging (`vqoefwrwvifocvmeahku`) is the intended runtime validation target; Production (`ugbvuvjrzxqyjvyrhcxr`) remains excluded. No remote operations occurred.
+- **Report:** Added `docs/reports/SUPABASE_STAGING_SQL_MIGRATION_DOCUMENTATION_UPDATE_REPORT_03.md`.
+
+## Supabase staging runtime validation preflight (Prompt 04/07)
+
+- **Date:** 2026-12-14
+- **Review:** Inspected the 15 migration sources, Supabase CLI v3.6.0 local help, Prompt 03 audit reports, configuration label, and local account-deletion function source. CLI has no version-bounded apply option; with all versions pending, a push applies all 15 in order in one invocation. `db push` requires `--skip-vault` to avoid Vault synchronization.
+- **Risks/gates:** Corrected 005/007 source findings remain untested by PostgreSQL. Recheck staging migration history, duplicate custom-exercise names, and Storage bucket state before any write. Migration 014 does not deploy/enable account deletion; keep it gated on the separate Edge Function.
+- **Result:** Added the Prompt 04 preflight and execution reports; corrected stale migration 005/007 wording in the Prompt 03 audit. No remote access, SQL, migration application, or production access occurred.
+
+## Supabase staging migration application (Prompt 05/07) — blocked
+
+- **Date:** 2026-12-14
+- **Preflight:** Project-local Supabase CLI v3.6.0 and all 15 expected ordered migration files were confirmed. `whoami` succeeds as `Hannankhan203` using the default Windows CLI home without overriding `SUPABASE_HOME`.
+- **Blocker/outcome:** No secure database-password context is available to this process. Stopped before any remote database request, history/schema/bucket checks, fresh dry-run, or migration write. Production was not accessed; no Edge Function deployment or account-deletion test occurred.
+- **Reports:** Updated the Prompt 05 application and standalone execution reports. Resume when secure database connectivity is available and all read-only preflight checks pass.
+
+## Supabase staging migration application — user-reported completion
+
+- **Date:** 2026-12-14
+- **Evidence supplied:** User reports Staging-only `supabase db push --skip-vault --remote=vqoefwrwvifocvmeahku` completed, all 15 ordered migrations applied, and a subsequent `migration list` showed exact local/remote version match with none pending. Pre-application inspection and the fresh 15-version dry-run were also reported as passing. These results were not independently rerun in this documentation-only update.
+- **Status:** Updated Prompt 05 application reports and Prompt 04/03 status documents to reflect the supplied success. Structural verification of relations, RLS/policies, grants, RPCs, triggers, indexes, constraints, and Storage remains pending. Production was not targeted; Edge Function/account-deletion work remains out of scope.
+- **Report:** Added `docs/reports/SUPABASE_STAGING_MIGRATION_APPLICATION_EXECUTION_REPORT_05_FINAL.md`.
+
+## Supabase Staging post-migration structural audit (Prompt 06/07)
+
+- **Date:** 2026-12-14.
+- **Target:** Read-only inspection of FitTrack-Staging (`vqoefwrwvifocvmeahku`) only; Production was not accessed.
+- **Outcome:** Migration history matched all 15 local versions; 21 expected relations exist with RLS enabled; inspected columns, policies, key indexes/constraints, triggers, RPC metadata and progress-photo bucket largely matched the source contracts. `delete-account` is not deployed and remains disabled/out of scope.
+- **Finding:** Effective authenticated grants include TRUNCATE, TRIGGER, and REFERENCES on all 20 user-facing tables, in addition to CRUD. Broad PostgreSQL default ACLs appear to be the cause. No grants were changed; a separately reviewed forward hardening correction is required before full structural sign-off. Runtime owner-isolation/RPC/trigger/Storage behavior remains untested.
+- **Reports:** `docs/reports/SUPABASE_STAGING_POST_MIGRATION_STRUCTURAL_AUDIT_06.md` and `docs/reports/SUPABASE_STAGING_POST_MIGRATION_STRUCTURAL_AUDIT_EXECUTION_REPORT_06.md`.
+
+## Prompt 06-Fix — least-privilege grant hardening prepared
+
+- **Date:** 2026-12-14
+- **Finding:** Prompt 06's Staging audit recorded excessive `authenticated` table privileges and broad defaults associated with `postgres` and `supabase_admin`. The prior effective privilege query did not test `MAINTAIN` per table; its presence was noted in raw/default ACL evidence.
+- **Preparation:** Added forward-only migration `202612140016_authenticated_table_privilege_hardening.sql` and assertions in the existing schema contract test. The candidate restores the established CRUD grant contract, removes non-CRUD authenticated privileges on the 20 user-facing tables, and fail-closes on unverified PostgreSQL version, role, ownership, or default-ACL conditions. Default ACL corrections affect all future public tables created by the two named roles (PostgreSQL cannot scope them by future table name); this requires explicit review.
+- **Verification/status:** Updated the Prompt 06 audit and added `docs/reports/SUPABASE_PRIVILEGE_HARDENING_PREPARATION_06_FIX_REPORT.md`. No remote connection, SQL execution, migration application, Production access, or account-deletion operation occurred. `git diff --check` passed. Dart formatting and the focused Flutter test stalled without output and were interrupted; no passing exit codes were obtained. The candidate remains **PREPARED FOR REVIEW, NOT APPLIED**; Prompt 06 remains blocked pending SQL/runtime and ACL verification.
+
+## Prompt 06-Fix-2 — effective privilege postconditions
+
+- **Date:** 2026-12-14
+- **Changes:** Extended migration 016 with fail-closed `has_table_privilege` postconditions for exact authenticated CRUD on all 20 relations (including three no-DELETE cases), absence of authenticated TRUNCATE/TRIGGER/REFERENCES/MAINTAIN, and absence of every table privilege for anon. Preflight now detects inherited group ACLs, direct grant options, and target-table child/partition relations; table inventory includes ordinary and partitioned roots. Existing public-schema default ACL scope for `postgres` and `supabase_admin` is retained and explicitly documented as covering all their future public tables.
+- **Verification:** Eight read-only migration-source assertions passed. `git diff --check` passed (exit 0, line-ending notices only). Dart format, focused schema contract test, and `flutter analyze` each stalled without output for 20 seconds and were interrupted (exit 1); all three remain unverified. The last two contract assertions were added after those stalled commands, so the final test-file state has not been formatted or executed successfully. No PostgreSQL execution or remote catalog check occurred.
+- **Status:** Updated the Prompt 06 audit and standalone preparation report. Candidate remains **PREPARED FOR REVIEW — NOT APPLIED**; role ownership/membership, default ACL scope, inherited grants, partition inventory, PostgreSQL runtime behavior, and all remote postconditions remain outstanding. Production and account-deletion operations remain excluded.
+
+## Final Prompt 06 verification and Staging preflight
+
+- **Date:** 2026-12-14
+- **Source review:** Rechecked candidate migration 016, its existing contract assertions, all 15 previously applied migrations, and the latest audit. Kept exactly 20 user-facing tables, the three no-DELETE exceptions, service-role behavior, service-only deletion operations, and the documented schema-wide defaults. Added CASE-guarded PUBLIC pseudo-role membership checks to avoid passing the PUBLIC OID into role-membership inspection. The existing contract test was inspected but not changed in this final verification task.
+- **Preflight:** Added `supabase/verification/016_staging_privilege_preflight.sql` with nine SELECT/catalog queries covering server/roles, target ownership and partitioning, direct/effective grants, inherited membership paths, all custom table default ACL scopes/creators, runner authority, service_role, and account-deletion ACLs. Eight static read-only source checks passed; the artifact was not executed.
+- **Verification:** `.dart_tool/package_config.json` was valid with 121 packages, `pubspec.lock` existed, no repository `.dart_tool` lockfile or visible Dart/Flutter process was found, and SDK commands resolved to `C:\flutter\bin\*.bat`. `dart --version`, requested formatting, focused test, `flutter analyze`, and full test suite each produced no output for 20 seconds and were interrupted with exit code 1; exact cause remains undetermined. `git diff --check` passed (exit 0; line-ending notices only).
+- **Status:** Updated the Prompt 06 audit and preparation report; added `docs/reports/SUPABASE_PRIVILEGE_HARDENING_FINAL_VERIFICATION_REPORT_06.md`. Final status is **NOT READY — CONCRETE BLOCKERS REMAIN**. Migration 016 is unapplied; the Staging preflight and PostgreSQL runtime validation remain outstanding. No remote operation or Production access occurred; Prompt 07 has not begun.
+
+## Prompt 06 — Migration 016 narrowly revised (Prompt 1/2)
+
+- **Date:** 2026-12-14
+- **Change:** Narrowed migration 016 to direct ACL corrections on the 20 existing user-facing tables; removed all default-ACL changes and catalog dependencies. Preserved the existing authenticated CRUD contract, service-role ACLs, and service-only account-deletion table. Added explicit DELETE revokes for the three goal tables whose contract excludes DELETE.
+- **Verification:** Nine static source assertions passed and `git diff --check` passed (exit 0). Dart format, focused schema-contract test, and `flutter analyze` each stalled without output; no Dart/Flutter process was visible, and each was interrupted with exit 1. PostgreSQL runtime validation was not performed.
+- **Status:** Updated the structural audit and prior preparation/final reports to identify the superseded broad-default approach. Added `docs/reports/2026-12-14-prompt-06-migration-016-revision-report.md`. Migration 016 remains unapplied; no Supabase connection or remote change occurred. Ready for a separate preflight-review prompt only, not deployment.
+
+## Prompt 06 — Independent migration 016 preflight review (Prompt 2/2)
+
+- **Date:** 2026-12-14
+- **Review:** Independently checked migration 016, the Staging preflight, contract tests, migrations 001–015, and the Prompt 1 report. Corrected stale default-ACL blocker classifications, required-role scope, public-schema inheritance root filtering, and direct ACL PASS/FAIL/WARNING logic. Fixed a missing `FROM acl_entries` and a duplicate namespace alias; added explicit RLS and service-role postconditions for the service-only operation table. Strengthened the existing contract test to pin permitted privilege statements and read-only preflight queries.
+- **Verification:** Static source checks and `git diff --check` passed. Dart formatting and the focused contract test stalled without output for 30 seconds; no Dart/Flutter process was visible and both were interrupted (exit 1). No PostgreSQL runtime check or remote operation occurred.
+- **Status:** Added `docs/reports/2026-12-14-prompt-06-preflight-review-report.md`. Migration 016 remains unapplied; conclusion is **READY FOR MANUAL STAGING PREFLIGHT**, not deployment approval. Production was not accessed.

@@ -68,6 +68,7 @@ Future<void> main() async {
       personalDataRepository: personalDataRepository,
       homeDashboardRepository: homeDashboardRepository,
       recoveryRedirectUri: config.authRedirectUri,
+      signupRedirectUri: config.configuredAuthRedirectUri,
     ),
   );
 }

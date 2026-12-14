@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
@@ -10,7 +11,9 @@ import 'login_page.dart';
 
 /// Responsive email-and-password registration screen.
 class SignUpPage extends StatefulWidget {
-  const SignUpPage({super.key});
+  const SignUpPage({this.returnToExistingLogin = false, super.key});
+
+  final bool returnToExistingLogin;
 
   @override
   State<SignUpPage> createState() => _SignUpPageState();
@@ -59,6 +62,9 @@ class _SignUpPageState extends State<SignUpPage> {
       fullName: _nameController.text.trim(),
       email: _emailController.text.trim(),
       password: _passwordController.text,
+      emailRedirectTo: SupabaseConfig.validAuthRedirectUriOrNull(
+        AuthRepositoryScope.maybeSignupRedirectUriOf(context),
+      ),
     );
 
     setState(() {
@@ -311,7 +317,11 @@ class _SignUpPageState extends State<SignUpPage> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    const Center(child: _FutureSignInAction()),
+                    Center(
+                      child: _FutureSignInAction(
+                        returnToExistingLogin: widget.returnToExistingLogin,
+                      ),
+                    ),
                   ] else
                     _RegistrationSuccess(status: _successStatus!),
                 ],
@@ -362,7 +372,9 @@ class _StatusCard extends StatelessWidget {
 }
 
 class _FutureSignInAction extends StatelessWidget {
-  const _FutureSignInAction();
+  const _FutureSignInAction({required this.returnToExistingLogin});
+
+  final bool returnToExistingLogin;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -371,9 +383,16 @@ class _FutureSignInAction extends StatelessWidget {
     children: [
       const Text('Already have an account?'),
       TextButton(
-        onPressed: () => Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(builder: (_) => const LoginPage()),
-        ),
+        onPressed: () {
+          final navigator = Navigator.of(context);
+          if (returnToExistingLogin && navigator.canPop()) {
+            navigator.pop();
+            return;
+          }
+          navigator.push<void>(
+            MaterialPageRoute<void>(builder: (_) => const LoginPage()),
+          );
+        },
         child: const Text('Sign in'),
       ),
     ],

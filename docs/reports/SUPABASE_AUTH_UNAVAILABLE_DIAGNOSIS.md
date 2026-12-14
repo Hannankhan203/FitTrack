@@ -42,3 +42,11 @@ Replace the placeholder value in the ignored `config/supabase.local.json` with t
 Supabase documents the current key shape in its [self-hosted auth key reference](https://supabase.com/docs/guides/self-hosting/self-hosted-auth-keys) and distinguishes publishable keys from privileged secret keys in its [API key guide](https://supabase.com/docs/guides/getting-started/api-keys).
 
 No commit was created.
+
+## Follow-up verification — 2026-12-14
+
+The diagnosis above records the local configuration state checked on 2026-12-07. On 2026-12-14, the ignored local JSON was rechecked without revealing values: it parses, contains all expected application keys, and its URL and publishable key pass the current validators. The compile-time environment test passed with that file. Therefore the earlier placeholder-key finding is historical and does not describe the current local file.
+
+The checked IntelliJ `main.dart` run configuration contains no `--dart-define-from-file` argument. Launching with that configuration or plain `flutter run` omits the compile-time settings and recreates the unavailable-auth state. The exact command is `flutter run --dart-define-from-file=config/supabase.local.json`. No Flutter or Chrome process was visible from the diagnostic shell, so the arguments used by a particular running instance could not be confirmed.
+
+Read-only GET checks to the project Auth health and public settings endpoints returned HTTP 200; the settings indicated email auth and new sign-ups are enabled. No account action was performed. PostgREST schema and Storage bucket checks did not establish deployed state (HTTP 401 and 400). The user reports that the Table Editor and Storage list are empty. No migration or bucket operation was performed. Full details and verification results are in `docs/reports/SUPABASE_CONFIGURATION_INTEGRATION_READINESS.md`.

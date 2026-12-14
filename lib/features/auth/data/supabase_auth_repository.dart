@@ -9,6 +9,7 @@ typedef SupabaseSignUp = Future<AuthResponse> Function({
   required String email,
   required String password,
   Map<String, dynamic>? data,
+  String? emailRedirectTo,
 });
 typedef SupabasePasswordSignIn = Future<AuthResponse> Function({
   required String email,
@@ -436,9 +437,10 @@ class SupabaseAuthRepository implements AuthRepository {
         error.code == 'over_email_send_rate_limit') {
       return const AuthFailure(AuthFailureKind.rateLimited);
     }
-    if (error.code == 'invalid_credentials' ||
-        error.code == 'user_not_found' ||
-        error.code == 'email_not_confirmed') {
+    if (error.code == 'email_not_confirmed') {
+      return const AuthFailure(AuthFailureKind.emailNotConfirmed);
+    }
+    if (error.code == 'invalid_credentials' || error.code == 'user_not_found') {
       return const AuthFailure(AuthFailureKind.invalidCredentials);
     }
     return const AuthFailure(AuthFailureKind.unexpected);
@@ -449,7 +451,13 @@ class SupabaseAuthRepository implements AuthRepository {
         required String email,
         required String password,
         Map<String, dynamic>? data,
-      }) => client.auth.signUp(email: email, password: password, data: data);
+        String? emailRedirectTo,
+      }) => client.auth.signUp(
+        email: email,
+        password: password,
+        data: data,
+        emailRedirectTo: emailRedirectTo,
+      );
 
   static SupabasePasswordSignIn _createSdkSignIn(SupabaseClient client) =>
       ({required email, required password}) =>
@@ -524,6 +532,9 @@ class SupabaseAuthRepository implements AuthRepository {
         email: request.email.trim(),
         password: request.password,
         data: {'full_name': request.fullName.trim()},
+        emailRedirectTo: SupabaseConfig.validAuthRedirectUriOrNull(
+          request.emailRedirectTo,
+        ),
       );
 
       return RegistrationSuccess(

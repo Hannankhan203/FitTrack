@@ -22,6 +22,7 @@ class AuthSession {
 
 enum AuthFailureKind {
   invalidCredentials,
+  emailNotConfirmed,
   connectionUnavailable,
   rateLimited,
   unexpected,
@@ -40,6 +41,7 @@ class AuthFailure {
   String get userMessage => switch (kind) {
     AuthFailureKind.invalidCredentials =>
       'Email or password is incorrect. Check your details and try again.',
+    AuthFailureKind.emailNotConfirmed => 'If you recently registered, check your email for a verification link. Otherwise, check your sign-in details and try again.',
     AuthFailureKind.connectionUnavailable => 'We could not reach the authentication service. Check your connection and try again.',
     AuthFailureKind.rateLimited =>
       'Too many attempts were made. Please wait a little and try again.',

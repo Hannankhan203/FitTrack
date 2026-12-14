@@ -174,7 +174,11 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                           if (_error != null) ...[
                             const SizedBox(height: AppSpacing.md),
-                            _Notice(message: _error!, isError: true),
+                            Semantics(
+                              key: const Key('login_error_notice'),
+                              liveRegion: true,
+                              child: _Notice(message: _error!, isError: true),
+                            ),
                           ],
                           const SizedBox(height: AppSpacing.lg),
                           FilledButton(
@@ -209,7 +213,8 @@ class _LoginPageState extends State<LoginPage> {
                     key: const Key('login_create_account'),
                     onPressed: () => Navigator.of(context).push<void>(
                       MaterialPageRoute<void>(
-                        builder: (_) => const SignUpPage(),
+                        builder: (_) =>
+                            const SignUpPage(returnToExistingLogin: true),
                       ),
                     ),
                     icon: const Icon(Icons.person_add_alt_1_rounded),

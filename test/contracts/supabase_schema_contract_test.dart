@@ -536,7 +536,7 @@ void main() {
   test(
     'ordered source migrations and all application tables stay inventoried',
     () {
-      expect(migrationFiles, hasLength(15));
+      expect(migrationFiles, hasLength(16));
       expect(_tableColumns, hasLength(21));
       for (final table in _tableColumns.keys) {
         expect(
@@ -642,6 +642,41 @@ void main() {
       reason: 'Historical meal nutrient/name snapshots do not cascade with food rows',
     );
   });
+
+  test(
+    'daily step date and cardio duration bounds match application contracts',
+    () {
+      final steps = migrationByName['202612080007_daily_steps.sql']!;
+      expect(
+        steps,
+        isNot(contains('record_date date not null check')),
+        reason: 'A moving date boundary must not be encoded as a CHECK.',
+      );
+      expect(steps, contains('fittrack_validate_daily_step_record_date()'));
+      expect(
+        steps,
+        contains(
+          "new.record_date > (statement_timestamp() at time zone "
+          "'utc')::date + 1",
+        ),
+        reason:
+            'The existing UTC tomorrow tolerance is enforced at write time.',
+      );
+      expect(
+        steps,
+        contains(
+          'before insert or update of record_date on public.daily_step_records',
+        ),
+      );
+
+      final cardio = migrationByName['202612080005_cardio_activities.sql']!;
+      expect(
+        cardio,
+        contains('duration_seconds between 1 and 9007199254740991'),
+        reason: 'Database storage must match the Dart Web-safe integer bound.',
+      );
+    },
+  );
 
   test('owner RLS, grants, indexes, and private Storage stay aligned', () {
     for (final table in _tableColumns.keys.where(
@@ -814,6 +849,231 @@ void main() {
         reason: '$policy only permits edits to an active parent session',
       );
     }
+  });
+
+  test('forward privilege hardening preserves only intended grants', () {
+    const migrationName =
+        '202612140016_authenticated_table_privilege_hardening.sql';
+    final hardening = migrationByName[migrationName];
+    expect(hardening, isNotNull);
+
+    final userTables = _tableColumns.keys.where(
+      (table) => table != 'account_deletion_operations',
+    );
+    final privilegeTargets = RegExp(
+      r'(?:revoke all privileges|revoke truncate, trigger, references, maintain|grant select, insert, update(?:, delete)?|revoke delete) on table public\.([a-z_]+)',
+    ).allMatches(hardening!).map((match) => match.group(1)).toSet();
+    expect(privilegeTargets, userTables.toSet());
+
+    final noDeleteTables = {
+      'nutrition_daily_goals',
+      'hydration_daily_goals',
+      'weight_goals',
+    };
+    for (final table in userTables) {
+      expect(
+        hardening,
+        contains(
+          'revoke all privileges on table public.$table from public, anon',
+        ),
+        reason: '$table remains unavailable to PUBLIC and anon',
+      );
+      expect(
+        hardening,
+        contains(
+          'revoke truncate, trigger, references, maintain on table public.$table from authenticated',
+        ),
+        reason: '$table removes privileges beyond row-scoped CRUD',
+      );
+      final deleteClause = noDeleteTables.contains(table) ? '' : ', delete';
+      expect(
+        hardening,
+        contains(
+          'grant select, insert, update$deleteClause on table public.$table to authenticated',
+        ),
+        reason: '$table preserves its declared authenticated CRUD contract',
+      );
+    }
+
+    for (final table in noDeleteTables) {
+      expect(
+        hardening,
+        contains('revoke delete on table public.$table from authenticated'),
+        reason: '$table must not retain a previous DELETE grant',
+      );
+    }
+
+    expect(
+      hardening,
+      isNot(contains('alter default privileges')),
+      reason: 'Future-table grants belong to each table migration.',
+    );
+    expect(
+      hardening,
+      isNot(contains('pg_default_acl')),
+      reason: 'This migration only corrects existing application tables.',
+    );
+    final aclStatements = hardening
+        .split(';')
+        .map((statement) => statement.trim())
+        .where((statement) => RegExp(r'^(grant|revoke)\b').hasMatch(statement));
+    final allowedAclStatements = <RegExp>[
+      RegExp(
+        r'^revoke all privileges on table public\.[a-z_]+ from public, anon$',
+      ),
+      RegExp(
+        r'^revoke truncate, trigger, references, maintain on table public\.[a-z_]+ from authenticated$',
+      ),
+      RegExp(
+        r'^revoke delete on table public\.(nutrition_daily_goals|hydration_daily_goals|weight_goals) from authenticated$',
+      ),
+      RegExp(
+        r'^grant select, insert, update(, delete)? on table public\.[a-z_]+ to authenticated$',
+      ),
+    ];
+    expect(aclStatements, hasLength(63));
+    for (final statement in aclStatements) {
+      expect(
+        allowedAclStatements.any((pattern) => pattern.hasMatch(statement)),
+        isTrue,
+        reason: 'Unexpected table ACL statement: $statement',
+      );
+    }
+    expect(hardening, contains('current_setting(\'server_version_num\')'));
+    expect(hardening, contains("rolname = 'authenticated'"));
+    expect(hardening, contains('a.is_grantable'));
+    expect(hardening, contains("pg_has_role('anon', a.grantee, 'member')"));
+    expect(
+      hardening,
+      contains("pg_has_role('authenticated', a.grantee, 'member')"),
+    );
+    expect(hardening, contains("c.relkind in ('r', 'p')"));
+    expect(hardening, contains('from pg_inherits i'));
+    expect(
+      hardening,
+      contains(
+        'target table acls grant an inherited group role to anon/authenticated',
+      ),
+    );
+
+    final postconditionStart = hardening.indexOf(r'do $postcondition$');
+    expect(postconditionStart, greaterThanOrEqualTo(0));
+    final postconditions = hardening.substring(postconditionStart);
+    for (final table in userTables) {
+      expect(
+        postconditions,
+        contains("'$table'"),
+        reason: '$table postcondition',
+      );
+    }
+    expect(
+      postconditions,
+      contains(
+        "has_table_privilege( 'authenticated', table_oid, privilege_name )",
+      ),
+    );
+    expect(
+      postconditions,
+      contains("has_table_privilege('anon', table_oid, privilege_name)"),
+    );
+    expect(
+      postconditions,
+      contains('authenticated % privilege mismatch on public.%'),
+    );
+    expect(
+      postconditions,
+      contains('effective anon % privilege remains on public.%'),
+    );
+    expect(postconditions, contains('foreach privilege_name in array'));
+    expect(
+      postconditions,
+      contains("array['select', 'insert', 'update', 'delete']"),
+    );
+    expect(
+      postconditions,
+      contains(
+        "array[ 'select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger', 'maintain' ]",
+      ),
+    );
+    expect(postconditions, contains("'maintain'"));
+    expect(
+      postconditions,
+      contains(
+        "expected_delete := table_name not in ( 'nutrition_daily_goals', 'hydration_daily_goals', 'weight_goals' )",
+      ),
+    );
+
+    expect(hardening, isNot(contains('service_role')));
+    expect(hardening, isNot(contains('public.account_deletion_operations')));
+    for (final forbidden in [
+      'alter table ',
+      'create policy ',
+      'drop policy ',
+      'create trigger ',
+      'create or replace function ',
+      'insert into ',
+      'delete from ',
+      'update public.',
+      'storage.objects',
+    ]) {
+      expect(hardening, isNot(contains(forbidden)), reason: forbidden);
+    }
+  });
+
+  test('migration 016 Staging preflight contains read-only catalog queries', () {
+    final preflight = File(
+      'supabase/verification/016_staging_privilege_preflight.sql',
+    ).readAsStringSync();
+    final statements = preflight
+        .replaceAll(RegExp(r'--[^\r\n]*'), ' ')
+        .replaceAll(RegExp(r"'(?:''|[^'])*'"), "''")
+        .split(';')
+        .map((statement) => statement.trim())
+        .where((statement) => statement.isNotEmpty)
+        .toList();
+
+    expect(statements, hasLength(9));
+    for (final statement in statements) {
+      expect(
+        RegExp(r'^(with|select)\b', caseSensitive: false).hasMatch(statement),
+        isTrue,
+        reason: 'Preflight statements must be read-only SELECT queries.',
+      );
+      final sqlWithoutStrings = statement.replaceAll(
+        RegExp(r"'(?:''|[^'])*'"),
+        "''",
+      );
+      expect(
+        RegExp(
+          r'\b(insert|update|delete|truncate|alter|drop|grant|revoke|call|do)\b',
+          caseSensitive: false,
+        ).hasMatch(sqlWithoutStrings),
+        isFalse,
+        reason: 'Preflight SQL cannot contain mutation statements.',
+      );
+    }
+    for (final table in _tableColumns.keys) {
+      expect(preflight, contains("'$table'"), reason: table);
+    }
+    expect(preflight, contains('has_table_privilege'));
+    expect(preflight, contains('aclexplode'));
+    expect(preflight, contains('pg_auth_members'));
+    expect(preflight, contains('pg_default_acl'));
+    expect(preflight, contains('from acl_entries'));
+    expect(preflight, contains('candidate_expected_privilege'));
+    expect(preflight, contains('account_deletion_operations'));
+    expect(
+      preflight,
+      contains("when not coalesce(t.relrowsecurity, false) then 'FAIL'"),
+      reason: 'The service-only relation must remain RLS-enabled.',
+    );
+    expect(
+      preflight,
+      contains("when r.role_name = 'service_role' then 'FAIL'"),
+      reason: 'Missing service-role privileges on the protected relation fail.',
+    );
+    expect(preflight, contains("'NOT VERIFIED'"));
+    expect(preflight, contains("'WARNING'"));
   });
 
   test('application RPC signatures, return structures, security, and grants are pinned', () {

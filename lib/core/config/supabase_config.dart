@@ -8,6 +8,7 @@ class SupabaseConfig {
     required this.url,
     required this.publishableKey,
     this.authRedirectUri = '',
+    this.configuredAuthRedirectUri,
   });
 
   factory SupabaseConfig.fromEnvironment() {
@@ -20,6 +21,9 @@ class SupabaseConfig {
       authRedirectUri: configuredRedirect.trim().isEmpty
           ? authCallbackRedirectUri
           : configuredRedirect,
+      configuredAuthRedirectUri: configuredRedirect.trim().isEmpty
+          ? null
+          : configuredRedirect,
     );
   }
 
@@ -28,6 +32,11 @@ class SupabaseConfig {
 
   /// Optional application callback URI; set only after choosing a real app link.
   final String authRedirectUri;
+
+  /// Redirect explicitly supplied through SUPABASE_AUTH_REDIRECT_URI.
+  /// Signup keeps the SDK default when this is absent, while recovery retains
+  /// the existing application callback fallback in [authRedirectUri].
+  final String? configuredAuthRedirectUri;
 
   /// Returns safe field names explaining which values need attention.
   List<String> get validationIssues {
@@ -87,6 +96,17 @@ class SupabaseConfig {
       'tel',
     };
     return uri.host.isNotEmpty && !reservedSchemes.contains(scheme);
+  }
+
+  /// Returns a safe configured redirect URI, or null to retain SDK defaults.
+  static String? validAuthRedirectUriOrNull(String? value) {
+    final redirect = value?.trim() ?? '';
+    if (redirect.isEmpty ||
+        _isPlaceholder(redirect) ||
+        !isSupportedAuthRedirectUri(redirect)) {
+      return null;
+    }
+    return redirect;
   }
 
   /// Matches only this app's configured callback endpoint with Auth callback

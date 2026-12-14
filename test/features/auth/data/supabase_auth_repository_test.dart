@@ -13,16 +13,19 @@ void main() {
     () async {
       String? submittedEmail;
       String? submittedPassword;
+      String? submittedRedirect;
       Map<String, dynamic>? submittedMetadata;
       final user = _testUser();
       final repository = SupabaseAuthRepository.withSignUp(({
         required email,
         required password,
         data,
+        emailRedirectTo,
       }) async {
         submittedEmail = email;
         submittedPassword = password;
         submittedMetadata = data;
+        submittedRedirect = emailRedirectTo;
         return AuthResponse(user: user);
       });
       const request = RegistrationRequest(
@@ -35,6 +38,7 @@ void main() {
 
       expect(submittedEmail, 'alex@example.com');
       expect(submittedPassword, 'strongpass1');
+      expect(submittedRedirect, isNull);
       expect(submittedMetadata, {'full_name': 'Alex Morgan'});
       expect(result, isA<RegistrationSuccess>());
       expect(
@@ -55,7 +59,7 @@ void main() {
         user: user,
       );
       final repository = SupabaseAuthRepository.withSignUp(
-        ({required email, required password, data}) async =>
+        ({required email, required password, data, emailRedirectTo}) async =>
             AuthResponse(session: session),
       );
 
@@ -69,6 +73,37 @@ void main() {
     },
   );
 
+  test('passes only a valid configured redirect to Supabase signup', () async {
+    final submittedRedirects = <String?>[];
+    final repository = SupabaseAuthRepository.withSignUp(({
+      required email,
+      required password,
+      data,
+      emailRedirectTo,
+    }) async {
+      submittedRedirects.add(emailRedirectTo);
+      return AuthResponse();
+    });
+    const configured = RegistrationRequest(
+      fullName: 'Alex Morgan',
+      email: 'alex@example.com',
+      password: 'strongpass1',
+      emailRedirectTo: '  test-app://callback/confirm  ',
+    );
+    const invalid = RegistrationRequest(
+      fullName: 'Alex Morgan',
+      email: 'alex@example.com',
+      password: 'strongpass1',
+      emailRedirectTo: 'javascript://callback.invalid',
+    );
+
+    await repository.register(configured);
+    await repository.register(_testRequest());
+    await repository.register(invalid);
+
+    expect(submittedRedirects, ['test-app://callback/confirm', null, null]);
+  });
+
   test(
     'maps an already-registered response without revealing the email',
     () async {
@@ -76,6 +111,7 @@ void main() {
         required email,
         required password,
         data,
+        emailRedirectTo,
       }) async {
         throw const AuthApiException(
           'User already registered: alex@example.com',
@@ -95,7 +131,7 @@ void main() {
 
   test('maps network and rate-limit errors to safe typed failures', () async {
     final rateLimited = SupabaseAuthRepository.withSignUp(
-      ({required email, required password, data}) async =>
+      ({required email, required password, data, emailRedirectTo}) async =>
           throw const AuthApiException(
             'private provider response',
             code: 'over_email_send_rate_limit',
@@ -111,7 +147,7 @@ void main() {
     );
 
     final unavailable = SupabaseAuthRepository.withSignUp(
-      ({required email, required password, data}) async =>
+      ({required email, required password, data, emailRedirectTo}) async =>
           throw AuthRetryableFetchException(message: 'private network detail'),
     );
     final networkResult = await unavailable.register(_testRequest());
@@ -134,8 +170,12 @@ void main() {
         user: user,
       );
       final success = SupabaseAuthRepository.withOperations(
-        signUp: ({required email, required password, data}) async =>
-            AuthResponse(),
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => AuthResponse(),
         signIn: ({required email, required password}) async {
           submittedEmail = email;
           return AuthResponse(session: session, user: user);
@@ -151,8 +191,12 @@ void main() {
       expect(submittedEmail, 'alex@example.com');
 
       final invalid = SupabaseAuthRepository.withOperations(
-        signUp: ({required email, required password, data}) async =>
-            AuthResponse(),
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => AuthResponse(),
         signIn: ({required email, required password}) async =>
             throw const AuthApiException(
               'private provider detail alex@example.com',
@@ -175,6 +219,40 @@ void main() {
     },
   );
 
+  test(
+    'maps unconfirmed email separately with non-enumerating guidance',
+    () async {
+      final repository = SupabaseAuthRepository.withOperations(
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => AuthResponse(),
+        signIn: ({required email, required password}) async =>
+            throw const AuthApiException(
+              'Email alex@example.com is not confirmed',
+              code: 'email_not_confirmed',
+            ),
+        signOut: () async {},
+        restore: () async => AuthSessionStatus.unauthenticated,
+        authChanges: const Stream.empty(),
+      );
+
+      final result = await repository.signInWithPassword(
+        'alex@example.com',
+        'password',
+      );
+
+      expect(result, isA<AuthOperationFailed>());
+      final failure = (result as AuthOperationFailed).failure;
+      expect(failure.kind, AuthFailureKind.emailNotConfirmed);
+      expect(failure.userMessage, contains('check your email'));
+      expect(failure.userMessage, isNot(contains('alex@example.com')));
+      expect(failure.userMessage, isNot(contains('not confirmed')));
+    },
+  );
+
   test('requires a recovery session for password updates and saves account metadata', () async {
     final events = StreamController<AuthSessionStatus>.broadcast();
     String? recoveryEmail, redirect, newPassword;
@@ -188,8 +266,12 @@ void main() {
       email: 'taylor@example.com',
     );
     final repository = SupabaseAuthRepository.withOperations(
-      signUp: ({required email, required password, data}) async =>
-          AuthResponse(),
+      signUp: ({
+        required email,
+        required password,
+        data,
+        emailRedirectTo,
+      }) async => AuthResponse(),
       signIn: ({required email, required password}) async => AuthResponse(),
       signOut: () async {},
       restore: () async => AuthSessionStatus.authenticated,
@@ -245,8 +327,12 @@ void main() {
       final completion = Completer<void>();
       var currentUser = _testUser();
       final repository = SupabaseAuthRepository.withOperations(
-        signUp: ({required email, required password, data}) async =>
-            AuthResponse(),
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => AuthResponse(),
         signIn: ({required email, required password}) async => AuthResponse(),
         signOut: () async {},
         restore: () async => AuthSessionStatus.authenticated,
@@ -301,8 +387,12 @@ void main() {
       String? checkedEmail, checkedPassword, updatedPassword, checkedCurrent;
       var updateCalls = 0;
       final repository = SupabaseAuthRepository.withOperations(
-        signUp: ({required email, required password, data}) async =>
-            AuthResponse(),
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => AuthResponse(),
         signIn: ({required email, required password}) async {
           checkedEmail = email;
           checkedPassword = password;
@@ -353,8 +443,12 @@ void main() {
       var updateCalls = 0;
       var activeUser = user;
       final invalid = SupabaseAuthRepository.withOperations(
-        signUp: ({required email, required password, data}) async =>
-            AuthResponse(),
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => AuthResponse(),
         signIn: ({required email, required password}) async =>
             throw const AuthApiException(
               'private auth response',
@@ -398,8 +492,12 @@ void main() {
         user: replacement,
       );
       final switched = SupabaseAuthRepository.withOperations(
-        signUp: ({required email, required password, data}) async =>
-            AuthResponse(),
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => AuthResponse(),
         signIn: ({required email, required password}) async {
           activeUser = replacement;
           return AuthResponse(user: replacement, session: replacementSession);
@@ -459,8 +557,12 @@ void main() {
       User? activeUser = user;
       var updateCalls = 0;
       final repository = SupabaseAuthRepository.withOperations(
-        signUp: ({required email, required password, data}) async =>
-            AuthResponse(),
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => AuthResponse(),
         signIn: ({required email, required password}) =>
             reauthentication.future,
         signOut: () async {},
@@ -505,8 +607,12 @@ void main() {
     'recovery failures are safe and missing redirect prevents an operation',
     () async {
       final limited = SupabaseAuthRepository.withOperations(
-        signUp: ({required email, required password, data}) async =>
-            AuthResponse(),
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => AuthResponse(),
         signIn: ({required email, required password}) async => AuthResponse(),
         signOut: () async {},
         restore: () async => AuthSessionStatus.unauthenticated,
@@ -544,8 +650,12 @@ void main() {
         AuthFailureKind.recoveryRedirectUnavailable,
       );
       final offline = SupabaseAuthRepository.withOperations(
-        signUp: ({required email, required password, data}) async =>
-            AuthResponse(),
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => AuthResponse(),
         signIn: ({required email, required password}) async => AuthResponse(),
         signOut: () async {},
         restore: () async => AuthSessionStatus.unauthenticated,

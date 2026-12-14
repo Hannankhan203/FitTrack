@@ -16,7 +16,11 @@ create table if not exists public.cardio_activities (
     )
   ),
   activity_at timestamptz not null,
-  duration_seconds bigint not null check (duration_seconds > 0),
+  -- Seconds are transported as Dart Web/JSON integers; keep the persisted
+  -- domain bound at JavaScript's exact-integer maximum (2^53 - 1).
+  duration_seconds bigint not null
+    constraint cardio_activities_duration_seconds_safe_range
+    check (duration_seconds between 1 and 9007199254740991),
   distance_km double precision check (
     distance_km is null or (
       distance_km >= 0 and

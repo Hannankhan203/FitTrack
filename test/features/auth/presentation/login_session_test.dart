@@ -63,8 +63,12 @@ void main() {
       user: user,
     );
     final repository = SupabaseAuthRepository.withOperations(
-      signUp: ({required email, required password, data}) async =>
-          AuthResponse(),
+      signUp: ({
+        required email,
+        required password,
+        data,
+        emailRedirectTo,
+      }) async => AuthResponse(),
       signIn: ({required email, required password}) async {
         signInCalled = true;
         return AuthResponse(session: session, user: user);
@@ -254,6 +258,34 @@ void main() {
         tester.getSemantics(find.byTooltip('Hide password')).tooltip,
         'Hide password',
       );
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('login authentication errors are announced as a live region', (
+    tester,
+  ) async {
+    final repo = FakeAuthRepository(
+      loginResult: const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.emailNotConfirmed),
+      ),
+    );
+    final semantics = tester.ensureSemantics();
+    try {
+      await _pump(tester, repo);
+      await tester.enterText(
+        find.byKey(const Key('login_email')),
+        'alex@example.com',
+      );
+      await tester.enterText(find.byKey(const Key('login_password')), 'secret');
+      await tester.tap(find.byKey(const Key('login_submit')));
+      await tester.pumpAndSettle();
+
+      final notice = find.byKey(const Key('login_error_notice'));
+      expect(notice, findsOneWidget);
+      expect(tester.getSemantics(notice).flagsCollection.isLiveRegion, isTrue);
+      expect(find.textContaining('check your email'), findsOneWidget);
     } finally {
       semantics.dispose();
     }

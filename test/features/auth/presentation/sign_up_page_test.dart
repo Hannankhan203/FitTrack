@@ -12,6 +12,7 @@ import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/domain/registration.dart';
 import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/features/auth/presentation/login_page.dart';
 import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
@@ -123,6 +124,20 @@ void main() {
     expect(find.text('Alex@Example.com'), findsNothing);
   });
 
+  testWidgets('passes the configured callback into registration', (
+    tester,
+  ) async {
+    const redirectUri = 'test-app://callback/confirm';
+    final repository = FakeAuthRepository();
+    await _pumpSignUp(tester, repository, redirectUri: redirectUri);
+    await _fillForm(tester);
+    await _submit(tester);
+    await tester.pumpAndSettle();
+
+    expect(repository.lastRequest?.emailRedirectTo, redirectUri);
+    expect(find.text('Check your email'), findsOneWidget);
+  });
+
   testWidgets('shows success when registration returns an active session', (
     tester,
   ) async {
@@ -232,6 +247,57 @@ void main() {
     expect(find.byKey(_nameKey), findsOneWidget);
   });
 
+  testWidgets('Sign in returns to the existing Login route', (tester) async {
+    final repository = FakeAuthRepository();
+    final controller = AuthSessionController(repository);
+    final observer = _CountingNavigatorObserver();
+    addTearDown(() {
+      controller.dispose();
+    });
+
+    await tester.pumpWidget(
+      AuthRepositoryScope(
+        repository: repository,
+        sessionController: controller,
+        child: MaterialApp(
+          navigatorObservers: [observer],
+          home: const LoginPage(),
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.byKey(const Key('login_create_account')));
+    await tester.tap(find.byKey(const Key('login_create_account')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SignUpPage), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(observer.pushes, 2);
+    expect(observer.pops, 1);
+    expect(find.byType(SignUpPage), findsNothing);
+    expect(find.byType(LoginPage), findsOneWidget);
+  });
+
+  testWidgets('direct signup entry safely pushes Login as a fallback', (
+    tester,
+  ) async {
+    await _pumpSignUp(tester, FakeAuthRepository());
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(SignUpPage), findsNothing);
+
+    Navigator.of(tester.element(find.byType(LoginPage))).pop();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SignUpPage), findsOneWidget);
+    expect(find.byType(LoginPage), findsNothing);
+  });
+
   testWidgets('registration screen honors light and dark themes', (
     tester,
   ) async {
@@ -291,6 +357,7 @@ void main() {
         required email,
         required password,
         data,
+        emailRedirectTo,
       }) async {
         signUpCalled = true;
         return AuthResponse();
@@ -310,17 +377,34 @@ Future<void> _pumpSignUp(
   WidgetTester tester,
   AuthRepository? repository, {
   ThemeData? theme,
+  String? redirectUri,
 }) async {
   await tester.pumpWidget(
     AuthRepositoryScope(
       repository: repository,
       sessionController: AuthSessionController(repository),
+      signupRedirectUri: redirectUri,
       child: MaterialApp(
         theme: theme ?? AppTheme.light,
         home: const SignUpPage(),
       ),
     ),
   );
+}
+
+class _CountingNavigatorObserver extends NavigatorObserver {
+  int pushes = 0;
+  int pops = 0;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushes++;
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pops++;
+  }
 }
 
 Future<void> _fillForm(

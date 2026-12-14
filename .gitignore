@@ -50,3 +50,9 @@ app.*.map.json
 
 .env
 config/supabase.local.json
+/tools/supabase/.supabase-home/
+
+# Local Supabase CLI binaries and temporary project metadata
+/tools/supabase/supabase.exe
+/tools/supabase/supabase_3.6.0_windows_amd64.tar.gz
+/supabase/.temp/

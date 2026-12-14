@@ -4,11 +4,13 @@ class RegistrationRequest {
     required this.fullName,
     required this.email,
     required this.password,
+    this.emailRedirectTo,
   });
 
   final String fullName;
   final String email;
   final String password;
+  final String? emailRedirectTo;
 
   @override
   String toString() => 'RegistrationRequest(<redacted>)';
