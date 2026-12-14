@@ -1,6 +1,7 @@
+import 'package:fittrack/core/constants/safe_integer.dart';
+import 'package:fittrack/features/hydration/domain/hydration_analytics.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
-import 'package:fittrack/features/hydration/domain/hydration_analytics.dart';
 import 'package:fittrack/features/hydration/domain/hydration_values.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -179,14 +180,30 @@ void main() {
   });
 
   test(
-    'aggregate integer millilitres reject totals beyond signed integer bounds',
+    'aggregate integer millilitres reject totals beyond safe integer bounds',
     () {
+      expect(maxHydrationTotalMl, maxSafeJavaScriptInteger);
       expect(
         addHydrationTotal(maxHydrationTotalMl - 5000, 5000),
         maxHydrationTotalMl,
       );
       expect(
         () => addHydrationTotal(maxHydrationTotalMl, 1),
+        throwsA(isA<HydrationValidationException>()),
+      );
+      expect(
+        () => addHydrationTotal(maxHydrationTotalMl + 1, 0),
+        throwsA(isA<HydrationValidationException>()),
+      );
+      expect(
+        () => addHydrationTotal(0, maxHydrationTotalMl + 1),
+        throwsA(isA<HydrationValidationException>()),
+      );
+      expect(
+        () => HydrationGoalProgress.calculate(
+          consumedMl: maxHydrationTotalMl + 1,
+          targetMl: 1000,
+        ),
         throwsA(isA<HydrationValidationException>()),
       );
     },

@@ -1,10 +1,11 @@
+import '../../../core/constants/safe_integer.dart';
 import '../../steps/domain/daily_steps_values.dart' as steps;
 
 /// Individual drink records are capped at 5 L; a manually chosen daily goal
 /// is capped at 15 L. These are storage safety limits, not recommendations.
 const int maxHydrationEntryMl = 5000;
 const int maxHydrationGoalMl = 15000;
-const int maxHydrationTotalMl = 0x7fffffffffffffff;
+const int maxHydrationTotalMl = maxSafeJavaScriptInteger;
 
 final class HydrationValidationException implements Exception {
   const HydrationValidationException(this.field);
@@ -35,7 +36,11 @@ int validateHydrationGoal(int value) {
 
 /// Adds canonical ml totals without allowing signed integer overflow.
 int addHydrationTotal(int totalMl, int amountMl) {
-  if (totalMl < 0 || amountMl < 0 || totalMl > maxHydrationTotalMl - amountMl) {
+  if (totalMl < 0 ||
+      totalMl > maxHydrationTotalMl ||
+      amountMl < 0 ||
+      amountMl > maxHydrationTotalMl ||
+      totalMl > maxHydrationTotalMl - amountMl) {
     throw const HydrationValidationException('total_ml');
   }
   return totalMl + amountMl;
@@ -48,7 +53,9 @@ final class HydrationGoalProgress {
     required this.consumedMl,
     required this.targetMl,
   }) {
-    if (consumedMl < 0 || (targetMl != null && targetMl! <= 0)) {
+    if (consumedMl < 0 ||
+        consumedMl > maxHydrationTotalMl ||
+        (targetMl != null && targetMl! <= 0)) {
       throw const HydrationValidationException('progress');
     }
   }

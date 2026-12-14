@@ -1,3 +1,4 @@
+import 'package:fittrack/core/constants/safe_integer.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -85,6 +86,54 @@ void main() {
         activityType: CardioActivityType.walking,
         activityAt: activityAt,
         durationSeconds: -1,
+      ),
+      throwsA(isA<CardioValidationException>()),
+    );
+  });
+
+  test('duration serialization preserves only safe JavaScript integers', () {
+    final maximumDraft = CardioActivityDraft(
+      activityType: CardioActivityType.walking,
+      activityAt: activityAt,
+      durationSeconds: maxSafeJavaScriptInteger,
+    );
+    expect(
+      maximumDraft.toDatabaseJson()['duration_seconds'],
+      maxSafeJavaScriptInteger,
+    );
+
+    final maximumActivity = CardioActivity(
+      id: activityId,
+      ownerUserId: ownerId,
+      activityType: CardioActivityType.walking,
+      activityAt: activityAt,
+      durationSeconds: maxSafeJavaScriptInteger,
+      createdAt: createdAt,
+      updatedAt: createdAt,
+    );
+    expect(
+      CardioActivity.fromJson(maximumActivity.toJson()).durationSeconds,
+      maxSafeJavaScriptInteger,
+    );
+
+    final unsafeInteger = maxSafeJavaScriptInteger + 1;
+    expect(
+      () => CardioActivityDraft(
+        activityType: CardioActivityType.walking,
+        activityAt: activityAt,
+        durationSeconds: unsafeInteger,
+      ),
+      throwsA(isA<CardioValidationException>()),
+    );
+    expect(
+      () => CardioActivity(
+        id: activityId,
+        ownerUserId: ownerId,
+        activityType: CardioActivityType.walking,
+        activityAt: activityAt,
+        durationSeconds: unsafeInteger,
+        createdAt: createdAt,
+        updatedAt: createdAt,
       ),
       throwsA(isA<CardioValidationException>()),
     );

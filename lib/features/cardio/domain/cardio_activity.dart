@@ -1,6 +1,8 @@
 /// Cardio activity records use UTC timestamps, seconds, kilometers, and kcal.
 library;
 
+import '../../../core/constants/safe_integer.dart';
+
 final RegExp _uuid = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
 );
@@ -107,7 +109,7 @@ final class CardioActivityDraft {
        caloriesBurnedKcal = _calories(caloriesBurnedKcal),
        title = _optionalText(title, 'title', maxLength: 100),
        notes = _optionalText(notes, 'notes', maxLength: 1000) {
-    if (durationSeconds <= 0 || durationSeconds > 9223372036854775807) {
+    if (durationSeconds <= 0 || durationSeconds > maxSafeJavaScriptInteger) {
       throw const CardioValidationException('duration_seconds');
     }
   }
@@ -157,7 +159,7 @@ final class CardioActivity {
        notes = _optionalText(notes, 'notes', maxLength: 1000),
        createdAt = createdAt.toUtc(),
        updatedAt = updatedAt.toUtc() {
-    if (durationSeconds <= 0 || durationSeconds > 9223372036854775807) {
+    if (durationSeconds <= 0 || durationSeconds > maxSafeJavaScriptInteger) {
       throw const CardioValidationException('duration_seconds');
     }
     if (this.updatedAt.isBefore(this.createdAt)) {

@@ -1,14 +1,14 @@
 import 'dart:async';
 
+import 'package:fittrack/core/constants/safe_integer.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_activity_form_page.dart';
-
-import '../support/fake_cardio_activity_repository.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_cardio_activity_repository.dart';
 
 void main() {
   final now = DateTime(2026, 12, 8, 12);
@@ -110,6 +110,22 @@ void main() {
           .length,
       1000,
     );
+  });
+
+  testWidgets('hours above the safe duration limit block save', (tester) async {
+    final repository = FakeCardioActivityRepository(clock: () => now);
+    await _open(tester, repository);
+    await _enter(
+      tester,
+      'cardio_duration_hours',
+      '${maxSafeJavaScriptInteger ~/ 3600 + 1}',
+    );
+    await _visible(tester, 'save_cardio_activity');
+    await tester.tap(find.byKey(const Key('save_cardio_activity')));
+    await tester.pumpAndSettle();
+
+    expect(repository.createCalls, 0);
+    expect(find.text('Hours value is too large.'), findsOneWidget);
   });
 
   testWidgets('failed save retains entered values and allows retry', (

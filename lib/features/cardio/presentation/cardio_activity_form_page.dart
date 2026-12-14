@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/constants/safe_integer.dart';
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
 import 'cardio_repository_scope.dart';
@@ -23,7 +24,6 @@ class CardioActivityFormPage extends StatefulWidget {
 }
 
 class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
-  static const _maxBigint = 9223372036854775807;
   static const _maxCalories = 2147483647;
 
   final _formKey = GlobalKey<FormState>();
@@ -136,7 +136,7 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
     final parsed = int.tryParse(value.trim());
     if (parsed == null) return 'Enter whole-number $label.';
     if (parsed < 0 || (max != null && parsed > max)) {
-      return '$label must be between 0 and ${max ?? _maxBigint}.';
+      return '$label must be between 0 and ${max ?? maxSafeJavaScriptInteger}.';
     }
     return null;
   }
@@ -161,7 +161,9 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
         hours < 0) {
       return null;
     }
-    if (hours > (_maxBigint - minutes * 60 - seconds) ~/ 3600) return null;
+    if (hours > (maxSafeJavaScriptInteger - minutes * 60 - seconds) ~/ 3600) {
+      return null;
+    }
     return hours * 3600 + minutes * 60 + seconds;
   }
 
@@ -173,7 +175,7 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
     if (parsed < 0) return '$field cannot be negative.';
     if (field == 'minutes' && parsed > 59) return 'Use 0 to 59 minutes.';
     if (field == 'seconds' && parsed > 59) return 'Use 0 to 59 seconds.';
-    if (field == 'hours' && parsed > _maxBigint ~/ 3600) {
+    if (field == 'hours' && parsed > maxSafeJavaScriptInteger ~/ 3600) {
       return 'Hours value is too large.';
     }
     return null;
