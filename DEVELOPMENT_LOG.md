@@ -888,3 +888,10 @@
 - **Change:** Added opt-in debug-only scroll metric and loading lifecycle diagnostics, Ctrl+Alt+Shift+F8/F9 reproduction markers, and a launcher switch. Diagnostics are disabled by default and do not record dashboard or profile data. No scrolling behavior or layout was changed.
 - **Verification:** Focused Home Dashboard tests passed (19); Flutter analyzer passed with no issues; formatting and `git diff --check` passed. A real Chrome thumb-drag reproduction remains to be performed locally.
 - **Report:** `docs/reports/FITTRACK_CHROME_SCROLLBAR_INSTRUMENTATION_REPORT.md`.
+
+## Home Dashboard refinement and scrollbar diagnostics retirement
+
+- **Date:** 2026-12-15
+- **Change:** Refined daily and weekly section hierarchy, overview metric tiles, goal progress bars, feature-card icons, weekly metric surfaces, chart weekday labels/tooltips, and retry affordances using the existing Material 3 theme. Removed the temporary scrollbar logging, keyboard markers, compile-time flag, helper, test, and launcher switch. The box-backed `SingleChildScrollView` and its state-owned controller remain in place.
+- **Verification:** Dashboard/Home tests, Flutter analysis, formatting, launcher parsing, diagnostic-reference search, and `git diff --check` are recorded in `docs/reports/FITTRACK_DASHBOARD_UI_UX_REFINEMENT_REPORT.md`. Historical diagnostic reports remain as records of the investigation.
+- **Status:** No repository/data aggregation, navigation, authentication, Supabase configuration, schema, or migration behavior changed. No Chrome visual verification or remote operation was performed.

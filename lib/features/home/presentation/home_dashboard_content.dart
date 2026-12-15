@@ -46,7 +46,26 @@ class HomeDashboardContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Daily overview', style: theme.textTheme.titleLarge),
+        Row(
+          children: [
+            _SectionIcon(icon: Icons.insights_outlined),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Daily overview', style: theme.textTheme.titleLarge),
+                  Text(
+                    'Today at a glance',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: AppSpacing.sm),
         AppCard(
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -151,7 +170,18 @@ class HomeDashboardContent extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Daily goals', style: Theme.of(context).textTheme.titleLarge),
+          Row(
+            children: [
+              _SectionIcon(icon: Icons.track_changes_outlined),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Daily goals',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: AppSpacing.xs),
           Text(
             _completionLabel(completion),
@@ -854,9 +884,30 @@ class _GoalProgressRow extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
-                Text(
-                  percent == null ? '—' : '${_percentage(percent)}%',
-                  style: Theme.of(context).textTheme.titleSmall,
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: percent == null
+                        ? Theme.of(context).colorScheme.surfaceContainerHighest
+                        : Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: Text(
+                      percent == null
+                          ? 'Not available'
+                          : '${_percentage(percent)}%',
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: percent == null
+                            ? Theme.of(context).colorScheme.onSurfaceVariant
+                            : Theme.of(context).colorScheme.onPrimaryContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -869,6 +920,11 @@ class _GoalProgressRow extends StatelessWidget {
                   'home_daily_goal_progress_${label.toLowerCase().replaceAll(' ', '_')}',
                 ),
                 value: visualProgress,
+                minHeight: 8,
+                borderRadius: BorderRadius.circular(999),
+                backgroundColor: Theme.of(context)
+                    .colorScheme
+                    .surfaceContainerHighest,
                 semanticsLabel: '$label progress',
                 // Flutter's progress semantics value is numeric and bounded
                 // to the indicator range; the unclamped percentage and actual
@@ -909,23 +965,33 @@ class _OverviewMetric extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: colors.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: 0.55),
+            ),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(icon, color: colors.primary),
-                const SizedBox(height: AppSpacing.xs),
-                Text(label, style: Theme.of(context).textTheme.labelLarge),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ],
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 104),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _SectionIcon(icon: icon, compact: true),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(color: colors.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -969,7 +1035,7 @@ class _FeatureCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, color: colors.primary),
+              _SectionIcon(icon: icon),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
@@ -990,7 +1056,7 @@ class _FeatureCard extends StatelessWidget {
             child: OutlinedButton.icon(
               key: actionKey,
               onPressed: onOpen,
-              icon: const Icon(Icons.open_in_new_outlined),
+              icon: const Icon(Icons.arrow_forward_rounded),
               label: Text(actionLabel),
             ),
           ),
@@ -1007,6 +1073,33 @@ class _FeatureCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _SectionIcon extends StatelessWidget {
+  const _SectionIcon({required this.icon, this.compact = false});
+
+  final IconData icon;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final size = compact ? 32.0 : 40.0;
+    return SizedBox.square(
+      dimension: size,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.primaryContainer,
+          borderRadius: BorderRadius.circular(compact ? 10 : 12),
+        ),
+        child: Icon(
+          icon,
+          size: compact ? 18 : 22,
+          color: colors.onPrimaryContainer,
+        ),
       ),
     );
   }

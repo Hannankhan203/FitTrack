@@ -255,6 +255,14 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - **Verification:** Focused Home/shell/feature integration tests: **120 passed**. Full serial Flutter suite: **535 passed, 1 skipped, 0 failed**. Analyzer: no issues. Formatter: 240 files checked, 0 changed. `git diff --check`: passed. See `docs/reports/phase-11-prompt-05.md` for commands and scope.
 - No live Supabase operations, migrations, or physical-device checks were performed.
 
+## Home Dashboard UI refinement and diagnostics retirement
+
+- **Status:** Presentation refinement implemented; focused Home tests pass. The outer scroll layout remains the single box-backed `SingleChildScrollView` with its state-owned controller and pull-to-refresh.
+- Updated daily/weekly section hierarchy, goal progress styling, overview and weekly metric surfaces, chart weekday labels/tooltips, internal-navigation iconography, and weekly retry affordance using the existing Material 3 theme. Existing real-data states, route callbacks, loading, partial/unavailable behavior, and five-tab navigation remain in place.
+- Removed temporary scroll metrics logging, keyboard drag markers, its compile-time flag/helper/test, and the Staging launcher option. Historical audit reports remain historical.
+- **Verification:** Focused Home suite passed (19 tests); formatting, PowerShell launcher parsing, active-source diagnostic search, and `git diff --check` passed. `flutter analyze --no-pub` stalled after `Analyzing fittrack...` and was interrupted, so analyzer status is unverified. Chrome visual inspection was not performed.
+- Report: `docs/reports/FITTRACK_DASHBOARD_UI_UX_REFINEMENT_REPORT.md`.
+
 ## Phase 12 Prompt 01 — Progress analytics architecture and integration audit
 
 - **Status:** Complete at source and automated-test level. The existing Progress destination continues to reuse workout performance/personal-best/estimated-1RM, cardio, steps, hydration, weight/BMI, and Home weekly domain calculations; no duplicate tracker or navigation destination was introduced.

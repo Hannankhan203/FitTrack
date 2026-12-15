@@ -3,6 +3,8 @@
 **Date:** 2026-12-15  
 **Status:** Implemented locally; focused Home widget tests pass; analyzer and Chrome thumb-drag verification remain pending.
 
+**Maintenance note:** The temporary scrollbar diagnostics described in the original experiment procedure were retired during the Home Dashboard UI/UX refinement. The historical commands and markers below are superseded; the current app and Staging launcher no longer provide them.
+
 ## Summary
 
 The Home page's outer `ListView(children: ...)` has been replaced by a single `SingleChildScrollView` containing one `Column` with the same ordered content. This removes the outer variable-height `SliverList` and its average-extent estimate over a small, heterogeneous set of children. It is a focused experiment for the leading layout-churn hypothesis from the prior audit, not proof that Chrome's thumb jump is fixed.
@@ -11,9 +13,9 @@ The supplied Chrome trace showed large `maxScrollExtent` corrections during a ma
 
 ## Implementation
 
-In `lib/features/home/presentation/home_page.dart`, the existing outer `ListView` is now a keyed `SingleChildScrollView` containing a stretching `Column`. Existing header, refresh indicator, spacing, loading/error/content branches, inline error, and footer remain in their original visual order. The scroll view uses the same state-owned `_scrollController`, `AlwaysScrollableScrollPhysics`, and padding. The surrounding `RefreshIndicator` and read-only diagnostic notification listeners remain in place. No nested scroll view or custom pointer handling was added.
+In `lib/features/home/presentation/home_page.dart`, the existing outer `ListView` is now a keyed `SingleChildScrollView` containing a stretching `Column`. Existing header, refresh indicator, spacing, loading/error/content branches, inline error, and footer remain in their original visual order. The scroll view uses the same state-owned `_scrollController`, `AlwaysScrollableScrollPhysics`, and padding. The surrounding `RefreshIndicator` remains in place. No nested scroll view or custom pointer handling was added.
 
-The state still owns and disposes the controller. The Material app's default desktop scrollbar remains responsible for the visible scrollbar. Existing diagnostic opt-in behavior is unchanged and remains disabled by default; the existing test `Home scroll diagnostics are disabled by default` remains in the Home test file.
+The state still owns and disposes the controller. The Material app's default desktop scrollbar remains responsible for the visible scrollbar. Temporary diagnostics were later removed; see the maintenance note above and `FITTRACK_DASHBOARD_UI_UX_REFINEMENT_REPORT.md`.
 
 ## Regression coverage
 
@@ -49,14 +51,7 @@ The conversion lays out the Dashboard as one box-backed child and may have diffe
 
 ## Manual Chrome verification required
 
-1. From the project root, launch the existing local Staging launcher with diagnostics enabled: `.\tool\run_staging.ps1 -HomeScrollDiagnostics`.
-2. Keep Chrome window size and browser zoom fixed. Wait for Home to finish loading.
-3. Focus the app and press **Ctrl+Alt+Shift+F8** immediately before dragging the visible vertical thumb. Drag through the middle in both directions, release, then press **Ctrl+Alt+Shift+F9**.
-4. Repeat once during initial daily/weekly loading and once after the Dashboard is populated. Avoid resizing during a marked drag.
-5. Compare `maxScrollExtent`, `viewportDimension`, controller/position IDs, and event timestamps in the marked interval. Record whether the visual jump occurred.
-6. Also verify wheel/touchpad scrolling, pull-to-refresh, and a narrow Chrome viewport.
-
-Only a marked Chrome reproduction that no longer shows the user-observed jump will validate the runtime symptom. A remaining jump with stable IDs and stable extent would weaken the SliverList-estimator hypothesis and redirect investigation to Flutter Web/Chrome scrollbar drag mapping.
+The earlier marker-based procedure is retired with the diagnostics. Launch Chrome using the normal Staging command `.\tool\run_staging.ps1`, keep browser zoom and viewport fixed, and manually verify the visible scrollbar thumb in both directions, mouse-wheel/touchpad scrolling, pull-to-refresh, and a narrow viewport. No current application metric log is available, so record the observed visual behavior directly. Only a successful manual thumb-drag reproduction confirms the reported browser symptom is resolved.
 
 ## Follow-up — pull-to-refresh regression test
 

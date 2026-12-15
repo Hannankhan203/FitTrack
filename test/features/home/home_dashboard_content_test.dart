@@ -10,7 +10,6 @@ import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_content.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_weekly_section.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
-import 'package:fittrack/features/home/presentation/home_scroll_diagnostics.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/nutrition/domain/daily_nutrition_summary.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
@@ -33,10 +32,6 @@ final _now = DateTime.now().toUtc();
 final _today = DateTime.now();
 
 void main() {
-  test('Home scroll diagnostics are disabled by default', () {
-    expect(HomeScrollDiagnostics.enabled, isFalse);
-  });
-
   testWidgets('weekly charts preserve missing days and show saved zero', (
     tester,
   ) async {
@@ -66,6 +61,8 @@ void main() {
     expect(find.text('Weekly activity'), findsOneWidget);
     expect(find.text('Steps by day'), findsOneWidget);
     expect(find.text('—'), findsWidgets);
+    expect(find.text('Mo'), findsWidgets);
+    expect(find.text('Tu'), findsWidgets);
     final bars = tester.widgetList<Semantics>(find.byType(Semantics));
     expect(
       bars.any(
@@ -127,6 +124,37 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
+  });
+
+  testWidgets('weekly unavailable state exposes a working retry action', (
+    tester,
+  ) async {
+    var retried = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HomeDashboardWeeklySection(
+              summary: null,
+              loading: false,
+              onRetry: () => retried = true,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      find.text('Weekly activity is unavailable right now.'),
+      findsOneWidget,
+    );
+    final retryButton = find.byKey(const Key('home_weekly_retry'));
+    expect(retryButton, findsOneWidget);
+    await tester.tap(retryButton);
+    expect(retried, isTrue);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('populated overview displays real feature summaries', (

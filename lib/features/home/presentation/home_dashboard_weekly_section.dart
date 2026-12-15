@@ -26,8 +26,40 @@ class HomeDashboardWeeklySection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Weekly activity', style: theme.textTheme.titleLarge),
-          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              SizedBox.square(
+                dimension: 40,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.calendar_view_week_outlined,
+                    color: theme.colorScheme.onPrimaryContainer,
+                    size: 22,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Weekly activity', style: theme.textTheme.titleLarge),
+                    Text(
+                      'Week-to-date overview',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
           if (data == null && loading) ...[
             const LinearProgressIndicator(
               semanticsLabel: 'Loading weekly activity',
@@ -68,7 +100,12 @@ class HomeDashboardWeeklySection extends StatelessWidget {
                 const Expanded(
                   child: Text('Weekly activity is unavailable right now.'),
                 ),
-                TextButton(onPressed: onRetry, child: const Text('Retry')),
+                TextButton.icon(
+                  key: const Key('home_weekly_retry'),
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Retry'),
+                ),
               ],
             )
           else ...[
@@ -301,12 +338,31 @@ class _Metric extends StatelessWidget {
     label: '$label: $value',
     child: SizedBox(
       width: 145,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelMedium),
-          Text(value, style: Theme.of(context).textTheme.bodyMedium),
-        ],
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+        ),
       ),
     ),
   );
@@ -319,10 +375,12 @@ class _WeekBars extends StatelessWidget {
     required this.missingLabel,
     required this.startDate,
   });
+
   final String title;
   final List<num?> values;
   final String missingLabel;
   final DateTime startDate;
+
   @override
   Widget build(BuildContext context) {
     final maxValue = values.whereType<num>().fold<num>(
@@ -348,32 +406,38 @@ class _WeekBars extends StatelessWidget {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.bottomCenter,
-                              child: values[i] == null
-                                  ? const Text('—')
-                                  : Container(
-                                      height: maxValue == 0
-                                          ? 2
-                                          : (values[i]! / maxValue * 52)
-                                                .clamp(2, 52)
-                                                .toDouble(),
-                                      decoration: BoxDecoration(
-                                        color: colors.primary,
-                                        borderRadius: BorderRadius.circular(4),
+                      child: Tooltip(
+                        message:
+                            '${_fullWeekday(i)} · ${values[i] ?? missingLabel}',
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.bottomCenter,
+                                child: values[i] == null
+                                    ? const Text('—')
+                                    : Container(
+                                        height: maxValue == 0
+                                            ? 2
+                                            : (values[i]! / maxValue * 52)
+                                                  .clamp(2, 52)
+                                                  .toDouble(),
+                                        decoration: BoxDecoration(
+                                          color: colors.primary,
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                              ),
                             ),
-                          ),
-                          Text(
-                            _weekday(i),
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                        ],
+                            Text(
+                              _weekday(i),
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -387,7 +451,17 @@ class _WeekBars extends StatelessWidget {
 }
 
 String _date(DateTime value) => '${value.month}/${value.day}/${value.year}';
-String _weekday(int index) => const ['M', 'T', 'W', 'T', 'F', 'S', 'S'][index];
+String _weekday(int index) =>
+    const ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'][index];
+String _fullWeekday(int index) => const [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+][index];
 String _count(int? value, String unit) =>
     value == null ? 'Unavailable' : '$value $unit';
 String _grams(double? value) =>

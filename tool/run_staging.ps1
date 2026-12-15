@@ -1,8 +1,3 @@
-[CmdletBinding()]
-param(
-    [switch]$HomeScrollDiagnostics
-)
-
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $configPath = Join-Path $projectRoot 'config/supabase.local.json'
@@ -135,14 +130,7 @@ if ($null -ne $authRedirectUri) {
     # Bridge canonical REDIRECT_URL into FitTrack's existing Dart define name.
     $flutterArgs += "--dart-define=SUPABASE_AUTH_REDIRECT_URI=$authRedirectUri"
 }
-if ($HomeScrollDiagnostics) {
-    $flutterArgs += '--dart-define=FITTRACK_HOME_SCROLL_DIAGNOSTICS=true'
-}
-
 Write-Host 'Validated the canonical FitTrack-Staging configuration. Starting FitTrack in Chrome.'
-if ($HomeScrollDiagnostics) {
-    Write-Host 'Home scrollbar diagnostics are enabled for this debug session.'
-}
 Push-Location $projectRoot
 try {
     $ErrorActionPreference = 'Continue'
