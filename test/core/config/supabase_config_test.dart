@@ -77,6 +77,21 @@ void main() {
     expect(config.isValid, isTrue);
   });
 
+  test('validates SITE_URL when it is required by the environment loader', () {
+    const config = SupabaseConfig(
+      url: 'https://fittrack-example.supabase.co',
+      publishableKey: _validPublishableKey,
+      siteUrl: 'http://not-local.example',
+      requireSiteUrl: true,
+    );
+
+    expect(config.isValid, isFalse);
+    expect(
+      config.validationIssues.single,
+      contains('SITE_URL must be an absolute'),
+    );
+  });
+
   test('recognizes only auth callback parameters on the configured URI', () {
     const redirect = SupabaseConfig.authCallbackRedirectUri;
     expect(
@@ -107,12 +122,6 @@ void main() {
       ),
       isFalse,
     );
-  });
-
-  test('environment config uses the registered app callback by default', () {
-    final config = SupabaseConfig.fromEnvironment();
-    expect(config.authRedirectUri, SupabaseConfig.authCallbackRedirectUri);
-    expect(config.configuredAuthRedirectUri, isNull);
   });
 
   test('rejects insecure remote URLs and example placeholders', () {

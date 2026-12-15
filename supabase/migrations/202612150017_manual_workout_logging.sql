@@ -1,16 +1,17 @@
 -- Manual workout logging stores one completed exercise and its entered sets
--- atomically. The estimate is explicit; historical live-session timestamps
--- are not used as a proxy for exercise duration.
+-- atomically. Duration is optional and user-recorded; historical timestamps
+-- remain unchanged and are not treated as exercise duration.
 
 alter table public.workout_sessions
-  add column if not exists estimated_duration_seconds bigint;
+  add column if not exists recorded_duration_seconds bigint,
+  add column if not exists is_manual_log boolean not null default false;
 
 do $$ begin
   alter table public.workout_sessions
-    add constraint workout_sessions_estimated_duration_check
-    check (estimated_duration_seconds is null or (
+    add constraint workout_sessions_recorded_duration_check
+    check (recorded_duration_seconds is null or (
       status = 'completed' and
-      estimated_duration_seconds between 1 and 9007199254740991));
+      recorded_duration_seconds between 1 and 9007199254740991));
 exception when duplicate_object then null; end $$;
 
 create or replace function public.fittrack_protect_workout_session()
@@ -26,8 +27,9 @@ begin
     if new.id <> old.id or new.owner_user_id <> old.owner_user_id
        or new.started_at <> old.started_at
        or new.source_template_id is distinct from old.source_template_id
-       or new.estimated_duration_seconds is distinct from old.estimated_duration_seconds then
-      raise check_violation using message = 'Workout identity and estimate are immutable.';
+       or new.recorded_duration_seconds is distinct from old.recorded_duration_seconds
+       or new.is_manual_log is distinct from old.is_manual_log then
+      raise check_violation using message = 'Workout identity and recorded duration are immutable.';
     end if;
     if new.status = 'completed' then
       new.completed_at := now();
@@ -49,7 +51,7 @@ create or replace function public.fittrack_log_manual_strength_exercise(
   p_exercise_source text,
   p_exercise_owner_id uuid,
   p_exercise_name text,
-  p_estimated_duration_seconds bigint,
+  p_recorded_duration_seconds bigint,
   p_sets jsonb
 )
 returns public.workout_sessions
@@ -62,14 +64,14 @@ declare
   created_session public.workout_sessions;
   created_exercise public.workout_session_exercises;
   set_count integer;
-  expected_estimate numeric;
 begin
   if current_owner is null then
     raise insufficient_privilege using message = 'Authentication required.';
   end if;
   if p_exercise_name is null or p_exercise_name <> btrim(p_exercise_name)
      or char_length(p_exercise_name) not between 1 and 100
-     or p_estimated_duration_seconds not between 1 and 9007199254740991
+     or (p_recorded_duration_seconds is not null and
+         p_recorded_duration_seconds not between 1 and 9007199254740991)
      or p_exercise_id is null
      or p_sets is null
      or jsonb_typeof(p_sets) <> 'array' then
@@ -118,23 +120,12 @@ begin
     raise check_violation using message = 'Invalid manual exercise sets.';
   end if;
 
-  select 3 * sum(s.repetitions)::numeric
-         + 60 * (set_count - 1)
-         + ceil(sum(s.weight_kg * s.repetitions) / 20)
-    into expected_estimate
-    from jsonb_to_recordset(p_sets) as s(
-      repetitions integer, weight_kg numeric
-    );
-  if expected_estimate is distinct from p_estimated_duration_seconds::numeric then
-    raise check_violation using message = 'Manual duration estimate does not match entered sets.';
-  end if;
-
   insert into public.workout_sessions (
     owner_user_id, workout_name, started_at, completed_at, status,
-    estimated_duration_seconds
+    recorded_duration_seconds, is_manual_log
   ) values (
     current_owner, p_exercise_name, now(), now(), 'completed',
-    p_estimated_duration_seconds
+    p_recorded_duration_seconds, true
   ) returning * into created_session;
 
   insert into public.workout_session_exercises (
@@ -186,7 +177,7 @@ begin
    where id = p_session_id
      and owner_user_id = current_owner
      and status = 'completed'
-     and estimated_duration_seconds is not null;
+     and is_manual_log;
   get diagnostics deleted_count = row_count;
   if deleted_count <> 1 then
     raise insufficient_privilege using message = 'Manual exercise unavailable.';

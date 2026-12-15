@@ -1,11 +1,17 @@
 # Implementation status
 
+## Supabase client configuration — 2026-12-15
+
+- The Flutter app loads the root `.env` asset before Supabase/Auth initialization. The parser accepts only `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SITE_URL`, and `REDIRECT_URL`; unknown keys fail closed.
+- `SUPABASE_URL` and the public `SUPABASE_PUBLISHABLE_KEY` configure Supabase. `REDIRECT_URL` configures signup/recovery redirects and callback matching. `SITE_URL` is validated and accepted as a configured site-origin callback; the Supabase Flutter SDK has no separate `siteUrl` initializer option.
+- `.env` is Git-ignored and bundled as an asset, so it must contain public client/Auth configuration only. Never place service-role keys, Secret keys, database passwords, or other privileged values there. The old JSON-based launcher/configuration is obsolete and no longer used.
+
 ## Manual workout logging — 2026-12-15
 
 - Workouts now has Library, Log Workout, and Templates sections inside the existing five-tab shell. Manual strength logging stores one completed exercise and its individually entered sets through a single owner-scoped RPC transaction. The UI does not expose starting or resuming live workouts; retained historical active-session data and history remain supported.
-- The duration is explicitly an estimate using `3 × total repetitions + 60 × (set count − 1) + ceil(total entered kg-reps ÷ 20)` seconds. This is a deterministic product heuristic, not measured duration or a personalized recommendation. Weight is canonicalized to kg for persistence; users can enter kg or lb.
-- The Log section reuses existing cardio entry/history, Home daily/weekly aggregates, and workout history. Home and Progress prefer the saved estimate for these manual records while preserving elapsed-time behavior for legacy sessions.
-- Migration source `202612150017_manual_workout_logging.sql` adds the estimate field and atomic manual log/delete RPCs. It has not been applied or runtime-validated; do not use the new persistence flow against a database until the full ordered migration chain and RPC have been separately reviewed and deployed.
+- Strength duration is optional and explicitly user-entered in minutes; blank means unknown. No duration is inferred from sets or session timestamps. Set weight is canonicalized to kg for persistence; users can enter kg or lb.
+- The Log section reuses existing cardio entry/history, Home daily/weekly aggregates, and workout history. Home and Progress combine only explicitly recorded strength duration with actual cardio duration; legacy elapsed timestamps remain history metadata and do not become exercise duration.
+- Migration source `202612150017_manual_workout_logging.sql` adds nullable recorded duration, a manual-log marker, and atomic manual log/delete RPCs. Migration 018 adds optional batch duration. These files have not been applied or runtime-validated; do not use the new persistence flow against a database until the ordered chain and RPCs have been separately reviewed and deployed.
 - Verification: offline `flutter pub get` passed; focused regression command passed **107 tests**; `flutter analyze` passed with no issues; Dart format verification checked 21 changed Dart files with zero changes; `git diff --check` passed. No live Supabase request, migration execution, device build, or Chrome visual verification occurred.
 - Report: `docs/reports/FITTRACK_WORKOUTS_MANUAL_LOGGING_IMPLEMENTATION_REPORT.md`.
 

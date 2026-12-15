@@ -109,7 +109,8 @@ class _ManualSessionRepository
       name: 'Chest and Biceps',
       startedAt: now,
       completedAt: now,
-      estimatedDurationSeconds: draft.estimatedDurationSeconds,
+      recordedDurationSeconds: draft.recordedDurationSeconds,
+      isManualLog: true,
       status: WorkoutSessionStatus.completed,
     );
     saved.add(session);
@@ -713,6 +714,12 @@ void main() {
       await tester.ensureVisible(secondWeight);
       await tester.pumpAndSettle();
       await tester.enterText(secondWeight, '11');
+      final duration = find.byKey(
+        const Key('template_actual_duration_minutes'),
+      );
+      await tester.ensureVisible(duration);
+      await tester.pumpAndSettle();
+      await tester.enterText(duration, '24');
 
       final save = find.byKey(const Key('save_template_workout'));
       await tester.ensureVisible(save);
@@ -746,6 +753,7 @@ void main() {
             .text,
         '5',
       );
+      expect(tester.widget<TextFormField>(duration).controller!.text, '24');
 
       sessions.failBatch = false;
       await tester.ensureVisible(save);
@@ -761,7 +769,7 @@ void main() {
       expect(sessions.lastBatch!.exercises[0].sets[1].weightKg, 25);
       expect(sessions.lastBatch!.exercises[1].sets.single.repetitions, 12);
       expect(sessions.lastBatch!.exercises[1].sets.single.weightKg, 11);
-      expect(sessions.lastBatch!.estimatedDurationSeconds, greaterThan(0));
+      expect(sessions.lastBatch!.recordedDurationSeconds, 24 * 60);
     },
   );
 }

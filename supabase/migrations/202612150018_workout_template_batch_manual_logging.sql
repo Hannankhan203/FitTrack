@@ -5,7 +5,7 @@
 create or replace function public.fittrack_log_manual_strength_template(
   p_template_id uuid,
   p_exercises jsonb,
-  p_estimated_duration_seconds bigint
+  p_recorded_duration_seconds bigint
 )
 returns public.workout_sessions
 language plpgsql
@@ -18,8 +18,6 @@ declare
   template_exercise_count integer;
   exercise_input record;
   set_count integer;
-  exercise_estimate numeric;
-  total_estimate numeric := 0;
   created_session public.workout_sessions;
   created_exercise public.workout_session_exercises;
 begin
@@ -28,7 +26,8 @@ begin
   end if;
   if p_template_id is null or p_exercises is null
      or jsonb_typeof(p_exercises) <> 'array'
-     or p_estimated_duration_seconds not between 1 and 9007199254740991 then
+     or (p_recorded_duration_seconds is not null and
+         p_recorded_duration_seconds not between 1 and 9007199254740991) then
     raise check_violation using message = 'Invalid manual template values.';
   end if;
 
@@ -123,30 +122,14 @@ begin
       raise check_violation using message = 'Invalid completed exercise sets.';
     end if;
 
-    select 3 * sum(s.repetitions)::numeric
-           + 60 * (set_count - 1)
-           + ceil(sum(s.weight_kg * s.repetitions) / 20)
-      into exercise_estimate
-      from jsonb_to_recordset(exercise_input.sets) as s(
-        repetitions integer,
-        weight_kg numeric
-      );
-    total_estimate := total_estimate + exercise_estimate;
-    if total_estimate > 9007199254740991 then
-      raise check_violation using message = 'Estimated duration is out of range.';
-    end if;
   end loop;
-
-  if total_estimate is distinct from p_estimated_duration_seconds::numeric then
-    raise check_violation using message = 'Manual duration estimate does not match entered sets.';
-  end if;
 
   insert into public.workout_sessions (
     owner_user_id, source_template_id, workout_name, started_at, completed_at,
-    status, estimated_duration_seconds
+    status, recorded_duration_seconds, is_manual_log
   ) values (
     current_owner, p_template_id, template_name, now(), now(), 'completed',
-    p_estimated_duration_seconds
+    p_recorded_duration_seconds, true
   ) returning * into created_session;
 
   for exercise_input in

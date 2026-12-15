@@ -357,7 +357,7 @@ class SupabaseWorkoutSessionRepository
         {
           ...draft.exercise.toJson(),
           'exercise_name': draft.exerciseName,
-          'estimated_duration_seconds': draft.estimatedDurationSeconds,
+          'recorded_duration_seconds': draft.recordedDurationSeconds,
         },
         [
           for (var index = 0; index < draft.sets.length; index++)
@@ -376,7 +376,8 @@ class SupabaseWorkoutSessionRepository
       final session = _parseSession(row, userId);
       if (session == null ||
           session.status != WorkoutSessionStatus.completed ||
-          session.estimatedDurationSeconds != draft.estimatedDurationSeconds ||
+          !session.isManualLog ||
+          session.recordedDurationSeconds != draft.recordedDurationSeconds ||
           session.name != draft.exerciseName) {
         return _failure(WorkoutFailureKind.invalidData);
       }
@@ -490,7 +491,7 @@ class SupabaseWorkoutSessionRepository
                     },
                 ],
               },
-          ], draft.estimatedDurationSeconds);
+          ], draft.recordedDurationSeconds);
           if (!_sameUser(userId)) {
             return _failure(WorkoutFailureKind.ownershipMismatch);
           }
@@ -498,8 +499,9 @@ class SupabaseWorkoutSessionRepository
           if (session == null ||
               session.status != WorkoutSessionStatus.completed ||
               session.sourceTemplateId != template.id ||
-              session.estimatedDurationSeconds !=
-                  draft.estimatedDurationSeconds ||
+              !session.isManualLog ||
+              session.recordedDurationSeconds !=
+                  draft.recordedDurationSeconds ||
               session.name != template.name) {
             return _failure(WorkoutFailureKind.invalidData);
           }

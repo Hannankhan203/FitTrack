@@ -1,51 +1,61 @@
-/// Compile-time Supabase connection settings.
-///
-/// Values are supplied with `--dart-define-from-file`; no credential is
-/// stored in the application source.
+/// Supabase client settings parsed from the root `.env` asset.
 class SupabaseConfig {
   static const authCallbackRedirectUri = 'com.example.fittrack://auth-callback';
   const SupabaseConfig({
     required this.url,
     required this.publishableKey,
+    this.siteUrl = '',
+    this.requireSiteUrl = false,
     this.authRedirectUri = '',
     this.configuredAuthRedirectUri,
+    this.environmentLoadFailed = false,
   });
-
-  factory SupabaseConfig.fromEnvironment() {
-    const configuredRedirect = String.fromEnvironment(
-      'SUPABASE_AUTH_REDIRECT_URI',
-    );
-    return SupabaseConfig(
-      url: const String.fromEnvironment('SUPABASE_URL'),
-      publishableKey: const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
-      authRedirectUri: configuredRedirect.trim().isEmpty
-          ? authCallbackRedirectUri
-          : configuredRedirect,
-      configuredAuthRedirectUri: configuredRedirect.trim().isEmpty
-          ? null
-          : configuredRedirect,
-    );
-  }
 
   final String url;
   final String publishableKey;
 
+  /// Supabase Auth's configured site origin, retained and validated locally.
+  /// The Flutter client SDK has no `siteUrl` initialization parameter.
+  final String siteUrl;
+  final bool requireSiteUrl;
+
   /// Optional application callback URI; set only after choosing a real app link.
   final String authRedirectUri;
 
-  /// Redirect explicitly supplied through SUPABASE_AUTH_REDIRECT_URI.
+  /// Redirect explicitly supplied through the root `.env` REDIRECT_URL.
   /// Signup keeps the SDK default when this is absent, while recovery retains
   /// the existing application callback fallback in [authRedirectUri].
   final String? configuredAuthRedirectUri;
 
+  /// True when the `.env` asset could not be read or safely parsed.
+  final bool environmentLoadFailed;
+
+  /// Uses one explicit app callback as the redirect destination, while also
+  /// accepting Auth callbacks returned to the configured site origin.
+  bool recognizesAuthCallback(Uri incoming) =>
+      isAuthCallbackUri(incoming, authRedirectUri) ||
+      isAuthCallbackUri(incoming, siteUrl);
+
   /// Returns safe field names explaining which values need attention.
   List<String> get validationIssues {
     final issues = <String>[];
+    if (environmentLoadFailed) {
+      issues.add('The root .env configuration could not be loaded safely.');
+    }
     if (url.trim().isEmpty) {
       issues.add('SUPABASE_URL is missing.');
     } else if (_isPlaceholder(url) || !_isSupportedProjectUrl(url)) {
       issues.add(
         'SUPABASE_URL must be a real https project URL or a localhost http URL.',
+      );
+    }
+
+    if (requireSiteUrl && siteUrl.trim().isEmpty) {
+      issues.add('SITE_URL is missing.');
+    } else if (siteUrl.trim().isNotEmpty &&
+        (_isPlaceholder(siteUrl) || !_isSupportedProjectUrl(siteUrl))) {
+      issues.add(
+        'SITE_URL must be an absolute https URL or a localhost http URL.',
       );
     }
 
@@ -109,14 +119,20 @@ class SupabaseConfig {
     return redirect;
   }
 
-  /// Matches only this app's configured callback endpoint with Auth callback
-  /// parameters. This keeps unrelated app links out of Supabase's exchange.
+  /// Matches a configured callback endpoint with Auth callback parameters.
+  /// This keeps unrelated links out of Supabase's callback exchange.
   static bool isAuthCallbackUri(Uri incoming, String redirectUri) {
     final expected = Uri.tryParse(redirectUri.trim());
+    final expectedPath = expected == null
+        ? ''
+        : expected.path.isEmpty &&
+              (expected.scheme == 'http' || expected.scheme == 'https')
+        ? '/'
+        : expected.path;
     if (expected == null ||
         incoming.scheme.toLowerCase() != expected.scheme.toLowerCase() ||
         incoming.host.toLowerCase() != expected.host.toLowerCase() ||
-        incoming.path != expected.path ||
+        incoming.path != expectedPath ||
         incoming.port != expected.port ||
         incoming.userInfo.isNotEmpty) {
       return false;

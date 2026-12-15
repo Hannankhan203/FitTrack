@@ -236,18 +236,17 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('open_cardio_logging')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('open_cardio_logging')));
       await tester.pumpAndSettle();
       expect(find.text('Cardio history'), findsOneWidget);
       expect(find.byKey(const Key('log_cardio_activity')), findsOneWidget);
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
-      await tester.drag(
-        find.byKey(const Key('workout_logging_scroll')),
-        const Offset(0, 800),
-      );
+      final library = find.byKey(const Key('logging_back_to_library'));
+      await tester.ensureVisible(library);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Library'));
+      await tester.tap(library);
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(search).controller!.text, 'curl');
       expect(tester.widget<FilterChip>(biceps).selected, isTrue);

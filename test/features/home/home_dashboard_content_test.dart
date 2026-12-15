@@ -223,7 +223,7 @@ void main() {
       'Cardio:',
       'Active days:',
       'Consistency:',
-      'Duration:',
+      'Recorded strength + cardio:',
       'Calories total:',
       'Nutrition days:',
       'Protein total:',

@@ -13,7 +13,7 @@ abstract interface class WorkoutSessionGateway {
     String userId,
     String templateId,
     List<WorkoutDataRow> exercises,
-    int estimatedDurationSeconds,
+    int? recordedDurationSeconds,
   );
   Future<void> deleteManualExercise(String userId, String sessionId);
   Future<WorkoutDataRow> startSession(
@@ -125,7 +125,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
         'p_exercise_source': values['exercise_source'],
         'p_exercise_owner_id': values['exercise_owner_id'],
         'p_exercise_name': values['exercise_name'],
-        'p_estimated_duration_seconds': values['estimated_duration_seconds'],
+        'p_recorded_duration_seconds': values['recorded_duration_seconds'],
         'p_sets': sets,
       },
     );
@@ -137,7 +137,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
     String userId,
     String templateId,
     List<WorkoutDataRow> exercises,
-    int estimatedDurationSeconds,
+    int? recordedDurationSeconds,
   ) async => _guard(() async {
     _requireUser(userId);
     final result = await _client.rpc(
@@ -145,7 +145,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
       params: {
         'p_template_id': templateId,
         'p_exercises': exercises,
-        'p_estimated_duration_seconds': estimatedDurationSeconds,
+        'p_recorded_duration_seconds': recordedDurationSeconds,
       },
     );
     return Map<String, dynamic>.from(result as Map);

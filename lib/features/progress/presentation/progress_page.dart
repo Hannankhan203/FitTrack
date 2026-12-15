@@ -2896,9 +2896,14 @@ class _MetricGrid extends StatelessWidget {
       final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
       final items = [
         ('Completed workouts', '${summary.completedWorkouts}'),
-        ('Recorded / estimated duration', _durationTotal(summary.duration)),
         (
-          'Average recorded / estimated duration',
+          'Recorded duration',
+          summary.durationRecords == 0
+              ? 'Not recorded'
+              : _durationTotal(summary.duration),
+        ),
+        (
+          'Average recorded duration',
           summary.averageDuration == null
               ? 'Unavailable'
               : _durationTotal(summary.averageDuration!),
@@ -3331,12 +3336,10 @@ String _failure(WorkoutFailureKind kind) => switch (kind) {
 String _date(DateTime d) =>
     '${d.toLocal().year}-${d.toLocal().month.toString().padLeft(2, '0')}-${d.toLocal().day.toString().padLeft(2, '0')}';
 String _duration(WorkoutSession session) {
-  final end = session.completedAt;
-  if (end == null || end.isBefore(session.startedAt)) {
-    return 'Duration unavailable';
-  }
-  final m = end.difference(session.startedAt).inMinutes;
-  return '${m ~/ 60}h ${m % 60}m';
+  final seconds = session.recordedDurationSeconds;
+  if (seconds == null) return 'Duration not recorded';
+  final minutes = seconds ~/ 60;
+  return 'Recorded ${minutes ~/ 60}h ${minutes % 60}m';
 }
 
 String _durationTotal(Duration d) =>

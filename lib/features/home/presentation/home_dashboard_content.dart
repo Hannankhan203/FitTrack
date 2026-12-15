@@ -466,14 +466,11 @@ class HomeDashboardContent extends StatelessWidget {
     final workout =
         (section as HomeDashboardAvailable<HomeDashboardWorkoutSummary>).value;
     final strength = _sectionValue(workout.completedStrengthSessions);
-    final strengthDuration = _sectionValue(
-      workout.completedStrengthDurationSeconds,
-    );
     final cardio = _sectionValue(workout.cardio);
     return _FeatureCard(
       icon: Icons.fitness_center_outlined,
       title: 'Workout activity',
-      subtitle: 'Strength duration and separately recorded cardio for today.',
+      subtitle: 'User-recorded strength duration and logged cardio for today.',
       onOpen: onOpenWorkouts,
       actionLabel: 'Open Workouts',
       children: [
@@ -487,11 +484,10 @@ class HomeDashboardContent extends StatelessWidget {
         ),
         _DataLine(
           label: 'Strength duration',
-          value: strength == 0
-              ? 'None recorded'
-              : strengthDuration == null
-              ? _sectionUnavailable(workout.completedStrengthDurationSeconds)
-              : _durationLabel(strengthDuration),
+          value: _strengthDurationText(
+            workout.completedStrengthDurationSeconds,
+            strength,
+          ),
         ),
         _DataLine(
           label: 'Recent workout',
@@ -1166,6 +1162,17 @@ String _sectionUnavailable<T>(HomeDashboardSection<T> section) =>
       HomeDashboardUnavailable<T>(:final reason) => _unavailableLabel(reason),
       HomeDashboardAvailable<T>() => 'Unavailable',
     };
+
+String _strengthDurationText(
+  HomeDashboardSection<int?> section,
+  int? completedWorkouts,
+) => switch (section) {
+  HomeDashboardUnavailable<int?>(:final reason) => _unavailableLabel(reason),
+  HomeDashboardAvailable<int?>(value: null) =>
+    completedWorkouts == 0 ? 'None today' : 'Not recorded',
+  HomeDashboardAvailable<int?>(value: final seconds) =>
+    seconds == null ? 'Not recorded' : _durationLabel(seconds),
+};
 
 String _unavailableLabel(
   HomeDashboardUnavailableReason reason,

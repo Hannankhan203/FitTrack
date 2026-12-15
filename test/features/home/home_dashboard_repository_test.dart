@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/home/domain/home_dashboard.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
+import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
@@ -13,14 +14,124 @@ import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.da
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
+import 'package:fittrack/features/workouts/domain/workout_models.dart';
+import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
 
 import '../cardio/support/fake_cardio_activity_repository.dart';
 
 const _ownerA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _ownerB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const _recordId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const _workoutId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const _manualWorkoutId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 
 void main() {
+  test(
+    'Home includes only explicitly recorded strength duration plus cardio',
+    () async {
+      final now = DateTime.now();
+      final date = DateTime(now.year, now.month, now.day);
+      final started = DateTime(now.year, now.month, now.day, 10).toUtc();
+      final legacy = WorkoutSession(
+        id: _workoutId,
+        ownerId: _ownerA,
+        name: 'Historical workout',
+        startedAt: started,
+        completedAt: started.add(const Duration(minutes: 45)),
+        status: WorkoutSessionStatus.completed,
+      );
+      final manual = WorkoutSession(
+        id: _manualWorkoutId,
+        ownerId: _ownerA,
+        name: 'Manual workout',
+        startedAt: started.add(const Duration(hours: 1)),
+        completedAt: started.add(const Duration(hours: 1)),
+        recordedDurationSeconds: 600,
+        isManualLog: true,
+        status: WorkoutSessionStatus.completed,
+      );
+      final cardio = CardioActivity(
+        id: _recordId,
+        ownerUserId: _ownerA,
+        activityType: CardioActivityType.running,
+        activityAt: started,
+        durationSeconds: 900,
+        createdAt: started,
+        updatedAt: started,
+      );
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _ownerA,
+        workouts: _WorkoutHistory([legacy, manual]),
+        cardio: FakeCardioActivityRepository(
+          ownerId: _ownerA,
+          initial: [cardio],
+        ),
+      );
+
+      final dailyResult = await repository.loadDaily(date);
+      final daily = (dailyResult as HomeDashboardLoaded).summary;
+      final workoutSummary =
+          (daily.workouts
+                  as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+              .value;
+      expect(
+        (workoutSummary.completedStrengthDurationSeconds
+                as HomeDashboardAvailable<int?>)
+            .value,
+        600,
+      );
+      expect(
+        (workoutSummary.cardio as HomeDashboardAvailable<CardioAnalytics>)
+            .value
+            .durationSeconds,
+        900,
+      );
+
+      final weeklyResult = await repository.loadWeekly(date);
+      final weekly = (weeklyResult as HomeDashboardWeeklyLoaded).summary;
+      final day = weekly.days.singleWhere(
+        (item) => item.date == DateTime.utc(date.year, date.month, date.day),
+      );
+      expect(day.completedStrengthWorkouts, 2, reason: 'day=${day.date}');
+      expect(day.strengthDurationSeconds, 600);
+      expect(day.cardioDurationSeconds, 900);
+      expect(day.workoutDurationSeconds, 1500);
+      expect(day.completedStrengthWorkouts, 2);
+    },
+  );
+
+  test(
+    'Home leaves strength duration unknown when a completed record omits it',
+    () async {
+      final now = DateTime.now();
+      final date = DateTime(now.year, now.month, now.day);
+      final started = DateTime(now.year, now.month, now.day, 10).toUtc();
+      final legacy = WorkoutSession(
+        id: _workoutId,
+        ownerId: _ownerA,
+        name: 'Historical workout',
+        startedAt: started,
+        completedAt: started.add(const Duration(minutes: 45)),
+        status: WorkoutSessionStatus.completed,
+      );
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _ownerA,
+        workouts: _WorkoutHistory([legacy]),
+        cardio: FakeCardioActivityRepository(),
+      );
+
+      final result = await repository.loadWeekly(date);
+      final weekly = (result as HomeDashboardWeeklyLoaded).summary;
+      final day = weekly.days.singleWhere(
+        (item) => item.date == DateTime.utc(date.year, date.month, date.day),
+      );
+      expect(day.completedStrengthWorkouts, 1);
+      expect(day.strengthDurationSeconds, isNull);
+      expect(day.cardioDurationSeconds, isNull);
+      expect(day.workoutDurationSeconds, isNull);
+    },
+  );
+
   test(
     'daily aggregation preserves zero, empty meals, and unset goals',
     () async {
@@ -262,6 +373,36 @@ DailyStepRecord _stepsAt(DateTime date, int count, {String owner = _ownerA}) =>
       createdAt: date,
       updatedAt: date,
     );
+
+class _WorkoutHistory implements WorkoutHistoryRepository {
+  _WorkoutHistory(this.sessions);
+
+  final List<WorkoutSession> sessions;
+
+  @override
+  Future<WorkoutResult<List<WorkoutSession>>> history({
+    WorkoutSessionStatus? status,
+    DateTime? from,
+    DateTime? through,
+    WorkoutSession? before,
+    int limit = 20,
+  }) async => WorkoutSuccess(
+    (sessions
+            .where(
+              (session) =>
+                  (status == null || session.status == status) &&
+                  (from == null || !session.startedAt.isBefore(from)) &&
+                  (through == null || !session.startedAt.isAfter(through)),
+            )
+            .toList()
+          ..sort((left, right) => right.startedAt.compareTo(left.startedAt)))
+        .take(limit)
+        .toList(),
+  );
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _Meals implements MealRepository {
   _Meals({this.failure = false, this.onDate});

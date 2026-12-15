@@ -944,3 +944,31 @@
 - **Migration:** Added source-only migration `202612150018_workout_template_batch_manual_logging.sql`. It is unapplied and has not been runtime-validated. No remote Supabase operation or SQL execution occurred; migration 016 and the ordered deployment plan remain prerequisites.
 - **Verification:** Focused Workouts/Home/Progress/schema suite passed **112 tests**; `flutter analyze` passed with no issues; Dart format verification checked 22 changed Dart files with 0 changes. `git diff --check` is run after this documentation update.
 - **Report:** `docs/reports/FITTRACK_WORKOUTS_TEMPLATE_BATCH_LOGGING_REPORT.md`.
+
+## Final workout integration correction — 2026-12-15
+
+- **Change:** Superseded the earlier set-derived duration heuristic. Strength duration is optional and only stored when explicitly entered; blank remains unknown. No set-based estimate or legacy elapsed timestamp is presented as exercise duration. Home, Progress, analytics, history, and daily/weekly summaries use only recorded strength duration plus actual cardio duration. Template batches retain exercise order and source-template identity and save only user-entered actual sets. Migrations 017/018 and their contract/tests now use nullable recorded duration and the manual-log marker.
+- **Verification:** The final focused Workouts/Home/Progress/schema run and analyzer remained silent with no Flutter/Dart process visible and were interrupted; results are unverified. Repository-wide format reported 304 files and zero changes but exited 1 because Dart telemetry could not update its session file outside the workspace. `git diff --check` passed. See `docs/reports/FITTRACK_WORKOUTS_FINAL_INTEGRATION_AUDIT_REPORT.md` for exact outcomes and remaining checks.
+
+## Full-suite widget regression test updates — 2026-12-15
+
+- **Change:** Updated the app-shell navigation smoke test to assert the current Progress analytics screen, while moving the missing workout-service fallback check into Progress-specific coverage. Updated the narrow Home scroll test to target the existing keyed `SingleChildScrollView` and its `Scrollable`, preserving the offset assertion.
+- **Verification:** Both individual widget tests, the requested full Flutter test suite, and `flutter analyze` were attempted but produced no output while no Flutter/Dart process was visible; each session was interrupted and remains unverified. Dart formatter reported both changed test files already formatted (0 changes), but exited 1 when telemetry could not update its user-profile session file. `git diff --check` passed.
+- **Report:** `docs/reports/FITTRACK_FULL_SUITE_WIDGET_REGRESSION_FIX_REPORT.md`.
+
+## Progress navigation widget assertion correction — 2026-12-15
+
+- **Change:** Replaced the nonexistent “Workout analysis” navigation assertion with the actual stable “Long-term progress” heading rendered by `ProgressPage`. The dedicated Progress test for the missing-service message and retry remains unchanged. The Home narrow-layout test continues to use its keyed scroll view and checks the same retained offset.
+- **Verification:** Navigation, narrow-layout, and Progress-page test commands were attempted but stalled without output and with no Flutter/Dart process visible; sessions were interrupted and results remain unverified. Dart formatting reported one file, zero changes, but exited 1 on telemetry-session file access outside the workspace. `git diff --check` exited 0.
+- **Report:** `docs/reports/FITTRACK_PROGRESS_NAVIGATION_WIDGET_TEST_FIX_REPORT.md`.
+
+## Root `.env` Supabase integration — 2026-12-15
+
+- **Change:** Replaced compile-time Supabase configuration with a Flutter asset loader for the ignored root `.env`. Startup awaits the four allowed values before SDK initialization; unsupported keys, missing/invalid fields, and asset errors fail closed. `REDIRECT_URL` now feeds signup, recovery, and the configured auth callback; `SITE_URL` is retained, validated, and accepted as a site-origin callback. The legacy JSON examples and PowerShell launcher were removed; the ignored local JSON file was left intact and is no longer read. No dependency was added.
+- **Verification:** Safe `.env` structure inspection found exactly the four expected non-empty entries; values were not emitted. `.gitignore` ignores `.env` and the legacy local JSON. Configuration, redirect, ordering, failure, and startup tests were added/updated. Flutter test/analyzer/build outcomes are recorded in `docs/reports/FITTRACK_COMPLETE_SUPABASE_ENV_INTEGRATION_REPORT.md`; no live Supabase operation was performed.
+
+## Supabase configuration and Web runtime correction — 2026-12-15
+
+- **Change:** Corrected only the ignored local `.env` `SUPABASE_URL` value to match the project-root URL already present in the ignored local JSON; verified all four approved fields match without printing values. Existing `.env` asset declaration and awaited startup loader were retained. A fresh Web debug build now includes the `.env` asset and its manifest entry. No Dart source, dependency, migration, or remote Supabase setting changed.
+- **Verification:** `flutter pub get` passed without changing `pubspec.lock`; focused config/startup tests passed **23**, auth plus secure-storage tests passed **74**, `flutter analyze` passed, full suite passed **764**, and `flutter build web --debug` passed. The build emitted the existing `image` package Wasm dry-run warnings; normal JavaScript Web build completed. Built asset presence, four allowed non-empty key names, in-memory equality with local `.env`, and decoded Web manifest inclusion were confirmed without displaying values. `git diff --check` passed. Ordinary `flutter run -d chrome` and post-build visual/auth runtime behavior were not run.
+- **Report:** `docs/reports/FITTRACK_COMPLETE_SUPABASE_CONFIGURATION_RUNTIME_FIX_REPORT.md`.

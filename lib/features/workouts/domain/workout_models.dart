@@ -252,7 +252,8 @@ class WorkoutSession {
     required DateTime startedAt,
     DateTime? completedAt,
     DateTime? abandonedAt,
-    this.estimatedDurationSeconds,
+    this.recordedDurationSeconds,
+    this.isManualLog = false,
     required this.status,
     String? notes,
   }) : name = name.trim(),
@@ -269,10 +270,11 @@ class WorkoutSession {
             (this.completedAt != null) ||
         (this.completedAt != null &&
             this.completedAt!.isBefore(this.startedAt)) ||
-        (estimatedDurationSeconds != null &&
+        (isManualLog && status != WorkoutSessionStatus.completed) ||
+        (recordedDurationSeconds != null &&
             (status != WorkoutSessionStatus.completed ||
-                estimatedDurationSeconds! <= 0 ||
-                estimatedDurationSeconds! > maxSafeJavaScriptInteger)) ||
+                recordedDurationSeconds! <= 0 ||
+                recordedDurationSeconds! > maxSafeJavaScriptInteger)) ||
         (this.abandonedAt != null &&
             (status != WorkoutSessionStatus.abandoned ||
                 this.abandonedAt!.isBefore(this.startedAt)))) {
@@ -285,9 +287,10 @@ class WorkoutSession {
   final DateTime? completedAt;
   final DateTime? abandonedAt;
 
-  /// Explicit estimate for a manually logged strength exercise. Legacy live
-  /// sessions leave this null; their elapsed timestamps are not an estimate.
-  final int? estimatedDurationSeconds;
+  /// User-entered duration for completed strength work. Null means it was not
+  /// recorded; elapsed timestamps remain historical metadata only.
+  final int? recordedDurationSeconds;
+  final bool isManualLog;
   final WorkoutSessionStatus status;
   Map<String, Object?> toJson() => {
     'id': id,
@@ -297,7 +300,8 @@ class WorkoutSession {
     'started_at': startedAt.toIso8601String(),
     'completed_at': completedAt?.toIso8601String(),
     'abandoned_at': abandonedAt?.toIso8601String(),
-    'estimated_duration_seconds': estimatedDurationSeconds,
+    'recorded_duration_seconds': recordedDurationSeconds,
+    'is_manual_log': isManualLog,
     'status': status.name,
     'notes': notes,
   };
@@ -313,7 +317,8 @@ class WorkoutSession {
     abandonedAt: j['abandoned_at'] == null
         ? null
         : _date(j['abandoned_at'], 'abandoned_at'),
-    estimatedDurationSeconds: j['estimated_duration_seconds'] as int?,
+    recordedDurationSeconds: j['recorded_duration_seconds'] as int?,
+    isManualLog: j['is_manual_log'] as bool? ?? false,
     status: WorkoutSessionStatus.values.byName(j['status'] as String),
     notes: j['notes'] as String?,
   );
@@ -341,27 +346,31 @@ class WorkoutSetDraft {
   final String? notes;
 }
 
-/// A completed one-exercise strength log. Set rows contain actual entered
-/// performance, and duration is a transparent estimate derived from those
-/// sets rather than a timer or device measurement.
+/// A completed one-exercise strength log. Set rows and optional duration are
+/// actual values entered by the user; omitted duration remains unknown.
 final class WorkoutManualExerciseDraft {
   WorkoutManualExerciseDraft({
     required this.exercise,
     required String exerciseName,
     required List<WorkoutSetDraft> sets,
+    this.recordedDurationSeconds,
   }) : exerciseName = exerciseName.trim(),
-       sets = List.unmodifiable(sets),
-       estimatedDurationSeconds = WorkoutDurationEstimator.estimate(sets) {
+       sets = List.unmodifiable(sets) {
     if (this.exerciseName.isEmpty || this.exerciseName.length > 100) {
       throw const WorkoutValidationException('exercise_name');
     }
-    if (this.sets.any(
-      (set) =>
-          set.id != null ||
-          !set.isCompleted ||
-          set.repetitions > 2147483647 ||
-          set.weightKg > 999999.999,
-    )) {
+    if (this.sets.isEmpty ||
+        this.sets.length > maxManualWorkoutSetCount ||
+        this.sets.any(
+          (set) =>
+              set.id != null ||
+              !set.isCompleted ||
+              set.repetitions > 2147483647 ||
+              set.weightKg > 999999.999,
+        ) ||
+        (recordedDurationSeconds != null &&
+            (recordedDurationSeconds! <= 0 ||
+                recordedDurationSeconds! > maxSafeJavaScriptInteger))) {
       throw const WorkoutValidationException('manual_exercise_sets');
     }
   }
@@ -369,7 +378,7 @@ final class WorkoutManualExerciseDraft {
   final WorkoutExerciseReference exercise;
   final String exerciseName;
   final List<WorkoutSetDraft> sets;
-  final int estimatedDurationSeconds;
+  final int? recordedDurationSeconds;
 }
 
 /// A group of completed exercises logged against the selected template.
@@ -379,10 +388,13 @@ final class WorkoutManualTemplateDraft {
   WorkoutManualTemplateDraft({
     required this.templateId,
     required List<WorkoutManualExerciseDraft> exercises,
-  }) : exercises = List.unmodifiable(exercises),
-       estimatedDurationSeconds = _estimateTotal(exercises) {
+    this.recordedDurationSeconds,
+  }) : exercises = List.unmodifiable(exercises) {
     _id(templateId, 'template_id');
-    if (this.exercises.isEmpty) {
+    if (this.exercises.isEmpty ||
+        (recordedDurationSeconds != null &&
+            (recordedDurationSeconds! <= 0 ||
+                recordedDurationSeconds! > maxSafeJavaScriptInteger))) {
       throw const WorkoutValidationException('manual_template_exercises');
     }
     final references = <String>{};
@@ -397,62 +409,12 @@ final class WorkoutManualTemplateDraft {
 
   final String templateId;
   final List<WorkoutManualExerciseDraft> exercises;
-  final int estimatedDurationSeconds;
 
-  static int _estimateTotal(List<WorkoutManualExerciseDraft> exercises) {
-    var total = 0;
-    for (final exercise in exercises) {
-      total += exercise.estimatedDurationSeconds;
-      if (total > maxSafeJavaScriptInteger) {
-        throw const WorkoutValidationException('estimated_duration_seconds');
-      }
-    }
-    return total;
-  }
+  /// Optional user-entered duration for the complete multi-exercise log.
+  final int? recordedDurationSeconds;
 }
 
-/// Deterministic planning estimate, not a measured duration or physiological
-/// prediction. The rule is: 3 s per repetition, 60 s between sets, plus 1 s
-/// for each 20 kg-repetitions of total entered load volume (rounded up).
-abstract final class WorkoutDurationEstimator {
-  static const secondsPerRepetition = 3;
-  static const secondsBetweenSets = 60;
-  static const kgRepetitionsPerLoadSecond = 20;
-  static const maxSets = 100;
-
-  static int estimate(List<WorkoutSetDraft> sets) {
-    if (sets.isEmpty || sets.length > maxSets) {
-      throw const WorkoutValidationException('manual_exercise_sets');
-    }
-    var seconds = secondsBetweenSets * (sets.length - 1);
-    var totalVolume = 0.0;
-    for (final set in sets) {
-      if (!set.isCompleted || set.id != null) {
-        throw const WorkoutValidationException('manual_exercise_sets');
-      }
-      final volume = set.weightKg * set.repetitions;
-      if (!volume.isFinite || volume > maxSafeJavaScriptInteger) {
-        throw const WorkoutValidationException('estimated_duration_seconds');
-      }
-      seconds += secondsPerRepetition * set.repetitions;
-      totalVolume += volume;
-      if (seconds > maxSafeJavaScriptInteger) {
-        throw const WorkoutValidationException('estimated_duration_seconds');
-      }
-    }
-    if (!totalVolume.isFinite) {
-      throw const WorkoutValidationException('estimated_duration_seconds');
-    }
-    seconds += (totalVolume / kgRepetitionsPerLoadSecond).ceil();
-    if (seconds > maxSafeJavaScriptInteger) {
-      throw const WorkoutValidationException('estimated_duration_seconds');
-    }
-    if (seconds < 1) {
-      throw const WorkoutValidationException('estimated_duration_seconds');
-    }
-    return seconds;
-  }
-}
+const maxManualWorkoutSetCount = 100;
 
 class WorkoutSet {
   WorkoutSet({

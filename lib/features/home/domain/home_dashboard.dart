@@ -59,7 +59,7 @@ final class HomeDashboardWorkoutSummary {
   });
 
   final HomeDashboardSection<int> completedStrengthSessions;
-  final HomeDashboardSection<int> completedStrengthDurationSeconds;
+  final HomeDashboardSection<int?> completedStrengthDurationSeconds;
   final HomeDashboardSection<String?> recentStrengthWorkoutName;
   final HomeDashboardSection<CardioAnalytics> cardio;
 }

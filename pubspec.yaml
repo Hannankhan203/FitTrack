@@ -63,6 +63,11 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Only the four public Supabase client/Auth settings belong in this asset.
+  # Never add a service-role key, database password, or other privileged value.
+  assets:
+    - .env
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

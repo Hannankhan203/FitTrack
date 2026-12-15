@@ -106,3 +106,7 @@ No full repository test suite was run. No physical-device or Chrome visual verif
 ## Scope confirmation
 
 No Supabase credentials, remote project settings, database state, Storage, Edge Functions, or accounts were accessed or changed. No migrations were applied. No commit or push was created. The existing five-tab navigation and unrelated working-tree changes were preserved.
+
+## Prompt 4 correction — duration semantics superseded (2026-12-15)
+
+The estimate behavior described earlier in this report is historical and has been superseded. The set-derived duration formula and `estimated_duration_seconds` field were removed from the current implementation. Individual strength entries may include an explicitly user-entered duration; leaving it blank persists an unknown duration. Neither sets nor legacy started/completed timestamps are used to derive strength duration. Downstream summaries count only explicitly recorded strength duration together with actual cardio duration. Migration 017 now uses nullable `recorded_duration_seconds` and an `is_manual_log` marker so deletion/history selection does not depend on duration being present. Migration 017 remains unapplied; SQL has not been runtime validated. See the final integration audit report for current verification status.

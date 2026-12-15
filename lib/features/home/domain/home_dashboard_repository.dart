@@ -474,6 +474,17 @@ final class HomeDashboardRepository {
           ? null
           : ([...weightForDay]
               ..sort((a, b) => a.createdAt.compareTo(b.createdAt)));
+      final recordedStrengthDurations = sessionsForDay
+          ?.where((session) => session.recordedDurationSeconds != null)
+          .map((session) => session.recordedDurationSeconds!)
+          .toList(growable: false);
+      final recordedCardioDurations = cardioForDay
+          ?.map((activity) => activity.durationSeconds)
+          .toList(growable: false);
+      final knownDurations = [
+        ...?recordedStrengthDurations,
+        ...?recordedCardioDurations,
+      ];
       days.add(
         HomeDashboardWeeklyDay(
           date: day,
@@ -481,28 +492,24 @@ final class HomeDashboardRepository {
           cardioActivities: distinctCardio,
           workoutDurationSeconds: sessionsForDay == null || cardioForDay == null
               ? null
-              : sessionsForDay.fold<int>(
-                      0,
-                      (sum, r) =>
-                          sum +
-                          (r.estimatedDurationSeconds ??
-                              r.completedAt!.difference(r.startedAt).inSeconds),
-                    ) +
-                    cardioForDay.fold<int>(
-                      0,
-                      (sum, r) => sum + r.durationSeconds,
-                    ),
-          strengthDurationSeconds: sessionsForDay?.fold<int>(
-            0,
-            (sum, record) =>
-                sum +
-                (record.estimatedDurationSeconds ??
-                    record.completedAt!.difference(record.startedAt).inSeconds),
-          ),
-          cardioDurationSeconds: cardioForDay?.fold<int>(
-            0,
-            (sum, activity) => sum + activity.durationSeconds,
-          ),
+              : knownDurations.isEmpty
+              ? null
+              : knownDurations.fold<int>(0, (sum, seconds) => sum + seconds),
+          strengthDurationSeconds:
+              recordedStrengthDurations == null ||
+                  recordedStrengthDurations.isEmpty
+              ? null
+              : recordedStrengthDurations.fold<int>(
+                  0,
+                  (sum, seconds) => sum + seconds,
+                ),
+          cardioDurationSeconds:
+              recordedCardioDurations == null || recordedCardioDurations.isEmpty
+              ? null
+              : recordedCardioDurations.fold<int>(
+                  0,
+                  (sum, seconds) => sum + seconds,
+                ),
           cardioDistanceKm: distanceRecords == null || distanceRecords.isEmpty
               ? null
               : distanceRecords.fold<double>(
@@ -633,7 +640,7 @@ final class HomeDashboardRepository {
       final sessionResult = results[0] as WorkoutResult<List<WorkoutSession>>?;
       final cardioResult = results[1] as CardioResult<CardioAnalytics>?;
       HomeDashboardSection<int> strength;
-      HomeDashboardSection<int> strengthDuration;
+      HomeDashboardSection<int?> strengthDuration;
       HomeDashboardSection<String?> recentStrengthWorkout;
       if (sessionsRepository == null) {
         strength = const HomeDashboardUnavailable(
@@ -680,17 +687,16 @@ final class HomeDashboardRepository {
             sessions.length,
             partial: partial,
           );
-          strengthDuration = HomeDashboardAvailable<int>(
-            sessions.fold<int>(
-              0,
-              (sum, session) =>
-                  sum +
-                  (session.estimatedDurationSeconds ??
-                      session.completedAt!
-                          .difference(session.startedAt)
-                          .inSeconds),
-            ),
-            partial: partial,
+          final durationSessions = sessions
+              .where((session) => session.recordedDurationSeconds != null)
+              .toList(growable: false);
+          strengthDuration = HomeDashboardAvailable<int?>(
+            durationSessions.isEmpty
+                ? null
+                : durationSessions.fold<int>(
+                    0,
+                    (sum, session) => sum + session.recordedDurationSeconds!,
+                  ),
           );
           recentStrengthWorkout = HomeDashboardAvailable<String?>(
             latest?.name,

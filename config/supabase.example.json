@@ -1,5 +1,0 @@
-{
-  "SUPABASE_URL": "https://replace_with_project_ref.supabase.co",
-  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_replace_with_your_key",
-  "SUPABASE_AUTH_REDIRECT_URI": ""
-}

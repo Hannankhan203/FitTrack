@@ -1,5 +1,7 @@
 # FitTrack Staging Configuration and Launcher Report
 
+> **Superseded on 2026-12-15:** The JSON configuration and `tool/run_staging.ps1` documented below have been removed from the active application workflow. FitTrack now loads the ignored root `.env` asset directly before Supabase initialization. Use the current setup documented in `README.md` and the standalone report `FITTRACK_COMPLETE_SUPABASE_ENV_INTEGRATION_REPORT.md`; do not follow the historical JSON-copy/launcher instructions below.
+
 **Date:** 2026-12-15
 
 ## Scope and inspection

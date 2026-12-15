@@ -631,15 +631,11 @@ String _time(DateTime value) {
 }
 
 String _duration(WorkoutSession session) {
-  final seconds =
-      session.estimatedDurationSeconds ??
-      (session.completedAt ?? session.abandonedAt)
-          ?.difference(session.startedAt)
-          .inSeconds;
-  if (seconds == null || seconds < 0) return 'Duration unavailable';
+  final seconds = session.recordedDurationSeconds;
+  if (seconds == null) return 'Duration not recorded';
   final minutes = seconds ~/ 60;
   final value = '${minutes ~/ 60}h ${minutes % 60}m';
-  return session.estimatedDurationSeconds == null ? value : 'Estimated $value';
+  return 'Recorded $value';
 }
 
 String _endTime(WorkoutSession session) {
@@ -649,10 +645,9 @@ String _endTime(WorkoutSession session) {
       : '${session.status == WorkoutSessionStatus.completed ? 'Completed' : 'Abandoned'} ${_time(end)}';
 }
 
-String _historyTiming(WorkoutSession session) =>
-    session.estimatedDurationSeconds == null
-    ? 'Started ${_time(session.startedAt)} · ${_endTime(session)}'
-    : 'Manually logged';
+String _historyTiming(WorkoutSession session) => session.isManualLog
+    ? 'Manually logged'
+    : 'Started ${_time(session.startedAt)} · ${_endTime(session)}';
 
 String _kg(double value) =>
     value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');

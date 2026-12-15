@@ -52,6 +52,8 @@ class SupabaseInitializer {
   SupabaseSetupError _configurationError(SupabaseConfig config) {
     final issues = config.validationIssues;
     final kind = switch (true) {
+      _ when config.environmentLoadFailed =>
+        SupabaseSetupErrorKind.invalidConfiguration,
       _ when config.url.trim().isEmpty => SupabaseSetupErrorKind.missingUrl,
       _ when issues.any((issue) => issue.startsWith('SUPABASE_URL')) =>
         SupabaseSetupErrorKind.invalidUrl,
@@ -86,7 +88,7 @@ class SupabaseInitializer {
         localStorage: secureAuthStorage,
         pkceAsyncStorage: secureAuthStorage,
         detectSessionInUriPredicate: (uri) =>
-            SupabaseConfig.isAuthCallbackUri(uri, config.authRedirectUri),
+            config.recognizesAuthCallback(uri),
       ),
     );
     return Supabase.instance.client;

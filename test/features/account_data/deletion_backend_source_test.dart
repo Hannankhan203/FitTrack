@@ -152,12 +152,17 @@ void main() {
   );
 
   test(
-    'tracked example configuration contains placeholders, not project keys',
+    'Flutter configuration loads only public client settings from dotenv',
     () {
-      final example = File('config/supabase.example.json').readAsStringSync();
-      expect(example, contains('replace_with_project_ref'));
-      expect(example, contains('sb_publishable_replace_with_your_key'));
-      expect(example, contains('SUPABASE_AUTH_REDIRECT_URI'));
+      final loader = File('lib/core/config/supabase_environment_loader.dart')
+          .readAsStringSync();
+      expect(loader, contains("static const assetPath = '.env'"));
+      expect(loader, contains("'SUPABASE_URL'"));
+      expect(loader, contains("'SUPABASE_PUBLISHABLE_KEY'"));
+      expect(loader, contains("'SITE_URL'"));
+      expect(loader, contains("'REDIRECT_URL'"));
+      expect(loader, contains('Unsupported dotenv key'));
+      expect(loader, isNot(contains('SUPABASE_SERVICE_ROLE_KEY')));
     },
   );
 }

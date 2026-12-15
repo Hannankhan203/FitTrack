@@ -50,7 +50,8 @@ class _Gateway implements WorkoutSessionGateway {
     String? completedAt,
     String? abandonedAt,
     String? notes,
-    int? estimatedDurationSeconds,
+    int? recordedDurationSeconds,
+    bool isManualLog = false,
   }) => {
     'id': id,
     'owner_user_id': owner,
@@ -61,7 +62,8 @@ class _Gateway implements WorkoutSessionGateway {
     'abandoned_at': abandonedAt,
     'status': status,
     'notes': notes,
-    'estimated_duration_seconds': estimatedDurationSeconds,
+    'recorded_duration_seconds': recordedDurationSeconds,
+    'is_manual_log': isManualLog,
   };
 
   @override
@@ -82,7 +84,8 @@ class _Gateway implements WorkoutSessionGateway {
       name: values['exercise_name']! as String,
       status: 'completed',
       completedAt: now.toIso8601String(),
-      estimatedDurationSeconds: values['estimated_duration_seconds']! as int,
+      recordedDurationSeconds: values['recorded_duration_seconds'] as int?,
+      isManualLog: true,
     );
     final childId = _id(nextExercise++);
     final exercise = {
@@ -118,7 +121,7 @@ class _Gateway implements WorkoutSessionGateway {
     String userId,
     String selectedTemplateId,
     List<WorkoutDataRow> exerciseRows,
-    int estimatedDurationSeconds,
+    int? recordedDurationSeconds,
   ) async {
     batchCalls++;
     if (failWrites || authenticatedUserId != userId) {
@@ -142,7 +145,8 @@ class _Gateway implements WorkoutSessionGateway {
       sourceTemplateId: source.id,
       status: 'completed',
       completedAt: now.toIso8601String(),
-      estimatedDurationSeconds: estimatedDurationSeconds,
+      recordedDurationSeconds: recordedDurationSeconds,
+      isManualLog: true,
     );
     final pendingExercises = <String, WorkoutDataRow>{};
     final pendingSets = <String, WorkoutDataRow>{};
@@ -187,7 +191,7 @@ class _Gateway implements WorkoutSessionGateway {
   Future<void> deleteManualExercise(String userId, String id) async {
     final row = sessions[id];
     if (row?['owner_user_id'] != userId ||
-        row?['estimated_duration_seconds'] == null ||
+        row?['is_manual_log'] != true ||
         row?['status'] != 'completed') {
       throw const WorkoutGatewayException(
         WorkoutGatewayFailureKind.permissionDenied,
@@ -717,6 +721,7 @@ void main() {
             isCustom: false,
           ),
           exerciseName: exercise.name,
+          recordedDurationSeconds: 420,
           sets: [
             WorkoutSetDraft(repetitions: 8, weightKg: 20, isCompleted: true),
             WorkoutSetDraft(repetitions: 6, weightKg: 25, isCompleted: true),
@@ -726,7 +731,8 @@ void main() {
       expect(result, isA<WorkoutSuccess<WorkoutSession>>());
       final session = (result as WorkoutSuccess<WorkoutSession>).value;
       expect(session.status, WorkoutSessionStatus.completed);
-      expect(session.estimatedDurationSeconds, greaterThan(0));
+      expect(session.recordedDurationSeconds, 420);
+      expect(session.isManualLog, isTrue);
       expect(gateway.sessions, hasLength(1));
       expect(gateway.exercises, hasLength(1));
       expect(gateway.sets, hasLength(2));

@@ -260,7 +260,7 @@ void main() {
     );
   });
 
-  test('trend has one chronological Epley point per workout; summary exposes duration coverage', () {
+  test('legacy elapsed timestamps do not become exercise duration', () {
     final otherDay = _session(
       '123e4567-e89b-42d3-a456-426614174016',
       dayOne.add(const Duration(days: 2)),
@@ -304,8 +304,9 @@ void main() {
     final summary = result.performanceByIdentity.values.single;
     expect(result.completedWorkouts, 2);
     expect(result.activeWorkoutDays, 2);
-    expect(result.durationRecords, 2);
-    expect(result.averageDuration, const Duration(minutes: 40));
+    expect(result.duration, Duration.zero);
+    expect(result.durationRecords, 0);
+    expect(result.averageDuration, isNull);
     expect(result.isPartial, isTrue);
     expect(summary.trend, hasLength(2));
     expect(summary.trend.first.date, current.startedAt);
@@ -355,23 +356,27 @@ void main() {
     expect(result.frequency, hasLength(2));
   });
 
-  test('manual estimate overrides zero-length completion timestamps', () {
-    final manual = WorkoutSession(
-      id: sessionA,
-      ownerId: owner,
-      name: 'Squat',
-      startedAt: dayOne,
-      completedAt: dayOne,
-      estimatedDurationSeconds: 118,
-      status: WorkoutSessionStatus.completed,
-    );
-    final summary = calculator.calculate(
-      [_record(session: manual, exerciseId: 'squat')],
-      periodStart: dayOne.subtract(const Duration(days: 1)),
-      periodEndExclusive: dayOne.add(const Duration(days: 1)),
-      allHistory: false,
-    );
-    expect(summary.duration, const Duration(seconds: 118));
-    expect(summary.durationRecords, 1);
-  });
+  test(
+    'explicit recorded duration is summarized without timestamp inference',
+    () {
+      final manual = WorkoutSession(
+        id: sessionA,
+        ownerId: owner,
+        name: 'Squat',
+        startedAt: dayOne,
+        completedAt: dayOne,
+        recordedDurationSeconds: 118,
+        isManualLog: true,
+        status: WorkoutSessionStatus.completed,
+      );
+      final summary = calculator.calculate(
+        [_record(session: manual, exerciseId: 'squat')],
+        periodStart: dayOne.subtract(const Duration(days: 1)),
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
+      expect(summary.duration, const Duration(seconds: 118));
+      expect(summary.durationRecords, 1);
+    },
+  );
 }

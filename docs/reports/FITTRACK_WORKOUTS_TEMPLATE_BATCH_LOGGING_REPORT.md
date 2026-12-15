@@ -100,3 +100,7 @@ All commands ran locally; no Supabase or PostgreSQL connection was made.
 ## Conclusion
 
 Prompt 3's application changes are implemented and the focused automated suite and analyzer pass. The code is ready for review, not for database use: migration 018 remains unapplied, PostgreSQL runtime validation is outstanding, and no deployment is authorized by this report.
+
+## Prompt 4 correction — duration semantics superseded (2026-12-15)
+
+The aggregate estimate behavior described earlier is historical and superseded. Template batches no longer estimate duration from planned or entered sets. Users may enter an optional actual whole-session duration; blank remains unknown. Only actual sets entered for each template exercise are persisted, in the current template order, while the source template remains unchanged. Migration 018 accepts nullable `p_recorded_duration_seconds`; it remains source-only and has not been runtime validated. See the final integration audit report for current verification status.

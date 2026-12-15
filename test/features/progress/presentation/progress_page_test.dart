@@ -145,6 +145,24 @@ WorkoutAnalyticsRecord _record(Exercise exercise, {DateTime? date}) {
 }
 
 void main() {
+  testWidgets('missing workout service shows its safe unavailable state', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: ProgressPage())),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Workout analytics require an available signed-in workout service.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('retry_workout_analytics')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('sign-out clears retained analytics and sign-in reloads them', (
     tester,
   ) async {
@@ -300,10 +318,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Progress'), findsOneWidget);
       expect(find.text('Completed workouts'), findsOneWidget);
-      expect(
-        find.text('Average recorded / estimated duration'),
-        findsOneWidget,
-      );
+      expect(find.text('Average recorded duration'), findsOneWidget);
       expect(find.text('Active workout days'), findsOneWidget);
       for (
         var i = 0;

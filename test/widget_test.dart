@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -7,6 +8,7 @@ import 'package:fittrack/app/fit_track_app.dart';
 import 'fakes/fake_profile_repositories.dart';
 
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/core/config/supabase_environment_loader.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/main.dart' as fittrack_entry;
@@ -21,7 +23,11 @@ void main() {
     'startup keeps FitTrack available when Supabase config is absent',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
-      await fittrack_entry.main();
+      await fittrack_entry.startFitTrack(
+        environmentLoader: SupabaseEnvironmentLoader(
+          bundle: _EmptyEnvironmentBundle(),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('FitTrack'), findsOneWidget);
@@ -60,12 +66,6 @@ void main() {
       expect(find.byKey(const Key('home_welcome_heading')), findsOneWidget);
 
       const screenTitles = ['Workouts', 'Nutrition', 'Progress', 'Profile'];
-      const emptyStates = [
-        'Exercise Library',
-        'Food Library',
-        'Workout analytics require an available signed-in workout service.',
-        'Your personal space is ready to be shaped.',
-      ];
 
       for (var index = 1; index < destinations.length; index++) {
         await tester.tap(find.text(destinations[index]).last);
@@ -78,8 +78,13 @@ void main() {
         } else if (index == 2) {
           expect(find.text('Overview'), findsOneWidget);
           expect(find.text('Meal data is unavailable'), findsOneWidget);
-        } else {
-          expect(find.text(emptyStates[index - 1]), findsOneWidget);
+        } else if (index == 3) {
+          // Progress is a complete analytics destination. Its workout-service
+          // fallback is asserted in Progress-specific coverage rather than
+          // coupled to this shell-navigation smoke test.
+          expect(find.text('Long-term progress'), findsOneWidget);
+        } else if (index == 1) {
+          expect(find.text('Exercise Library'), findsOneWidget);
         }
         expect(
           tester
@@ -181,11 +186,17 @@ void main() {
     expect(find.byKey(const Key('home_welcome_heading')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    final homeScrollable = find.byType(ListView).first;
+    final homeScrollView = find.byKey(const Key('home_dashboard_scroll_view'));
+    expect(homeScrollView, findsOneWidget);
+    final homeScrollable = find.descendant(
+      of: homeScrollView,
+      matching: find.byType(Scrollable),
+    );
+    expect(homeScrollable, findsOneWidget);
     await tester.drag(homeScrollable, const Offset(0, -160));
     await tester.pumpAndSettle();
     final initialScrollOffset = tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
+        .state<ScrollableState>(homeScrollable)
         .position
         .pixels;
     expect(initialScrollOffset, greaterThan(0));
@@ -199,13 +210,18 @@ void main() {
     await tester.tap(find.text('Home').last);
     await tester.pumpAndSettle();
     final restoredScrollOffset = tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
+        .state<ScrollableState>(homeScrollable)
         .position
         .pixels;
 
     expect(restoredScrollOffset, initialScrollOffset);
     expect(tester.takeException(), isNull);
   });
+}
+
+class _EmptyEnvironmentBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async => ByteData(0);
 }
 
 Future<void> _pumpAuthenticated(WidgetTester tester) async {

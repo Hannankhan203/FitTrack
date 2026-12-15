@@ -145,7 +145,7 @@ class HomeDashboardWeeklySection extends StatelessWidget {
                           : '${data.activeDays}/${data.days.length} active days',
                     ),
                     _Metric(
-                      label: 'Strength duration* + cardio',
+                      label: 'Recorded strength + cardio',
                       value: data.workoutDurationSeconds == null
                           ? 'Unavailable'
                           : _duration(data.workoutDurationSeconds!),

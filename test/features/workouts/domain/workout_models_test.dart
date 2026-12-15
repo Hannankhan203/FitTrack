@@ -141,35 +141,51 @@ void main() {
     );
   });
 
-  test('manual strength estimate is deterministic and round-trips', () {
+  test('manual strength duration is optional, recorded and round-trips', () {
     final sets = [
       WorkoutSetDraft(repetitions: 8, weightKg: 20, isCompleted: true),
       WorkoutSetDraft(repetitions: 6, weightKg: 25, isCompleted: true),
     ];
-    final estimate = WorkoutDurationEstimator.estimate(sets);
-    expect(estimate, 118);
     final session = WorkoutSession(
       id: owner,
       ownerId: owner,
       name: 'Squat',
       startedAt: time,
       completedAt: time,
-      estimatedDurationSeconds: estimate,
+      recordedDurationSeconds: 300,
+      isManualLog: true,
       status: WorkoutSessionStatus.completed,
     );
     expect(
-      WorkoutSession.fromJson(session.toJson()).estimatedDurationSeconds,
-      estimate,
+      WorkoutSession.fromJson(session.toJson()).recordedDurationSeconds,
+      300,
     );
+    expect(WorkoutSession.fromJson(session.toJson()).isManualLog, isTrue);
+    final unknownDuration = WorkoutSession(
+      id: id2,
+      ownerId: owner,
+      name: 'Historic workout',
+      startedAt: time,
+      completedAt: time.add(const Duration(minutes: 40)),
+      status: WorkoutSessionStatus.completed,
+    );
+    expect(unknownDuration.recordedDurationSeconds, isNull);
+    expect(unknownDuration.toJson()['recorded_duration_seconds'], isNull);
     expect(
-      () => WorkoutDurationEstimator.estimate([
-        WorkoutSetDraft(repetitions: 2, weightKg: 1),
-      ]),
+      () => WorkoutManualExerciseDraft(
+        exercise: WorkoutExerciseReference(
+          exerciseId: 'squat',
+          isCustom: false,
+        ),
+        exerciseName: 'Squat',
+        sets: sets,
+        recordedDurationSeconds: 0,
+      ),
       throwsA(isA<WorkoutValidationException>()),
     );
   });
 
-  test('template batch estimates use only actual entered sets', () {
+  test('template batch duration stays optional and validates actual sets', () {
     final firstReference = WorkoutExerciseReference(
       exerciseId: 'bench_press',
       isCustom: false,
@@ -180,6 +196,7 @@ void main() {
     );
     final batch = WorkoutManualTemplateDraft(
       templateId: owner,
+      recordedDurationSeconds: 420,
       exercises: [
         WorkoutManualExerciseDraft(
           exercise: firstReference,
@@ -198,7 +215,7 @@ void main() {
       ],
     );
     expect(batch.exercises, hasLength(2));
-    expect(batch.estimatedDurationSeconds, 73);
+    expect(batch.recordedDurationSeconds, 420);
     expect(
       () => WorkoutManualTemplateDraft(templateId: owner, exercises: const []),
       throwsA(isA<WorkoutValidationException>()),
@@ -227,19 +244,34 @@ void main() {
     );
   });
 
-  test('estimated duration is allowed only on completed sessions', () {
-    expect(
-      () => WorkoutSession(
-        id: owner,
-        ownerId: owner,
-        name: 'Squat',
-        startedAt: time,
-        estimatedDurationSeconds: 60,
-        status: WorkoutSessionStatus.unfinished,
-      ),
-      throwsA(isA<WorkoutValidationException>()),
-    );
-  });
+  test(
+    'manual flag and recorded duration are valid only for completed logs',
+    () {
+      expect(
+        () => WorkoutSession(
+          id: owner,
+          ownerId: owner,
+          name: 'Squat',
+          startedAt: time,
+          isManualLog: true,
+          status: WorkoutSessionStatus.unfinished,
+        ),
+        throwsA(isA<WorkoutValidationException>()),
+      );
+      expect(
+        () => WorkoutSession(
+          id: owner,
+          ownerId: owner,
+          name: 'Squat',
+          startedAt: time,
+          completedAt: time,
+          recordedDurationSeconds: -1,
+          status: WorkoutSessionStatus.completed,
+        ),
+        throwsA(isA<WorkoutValidationException>()),
+      );
+    },
+  );
 
   test('set serialization uses canonical kg and rejects invalid values', () {
     final set = WorkoutSet(

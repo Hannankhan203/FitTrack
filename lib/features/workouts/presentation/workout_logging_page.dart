@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/constants/safe_integer.dart';
 import '../../cardio/domain/cardio_activity_repository.dart';
 import '../../cardio/domain/cardio_analytics.dart';
 import '../../cardio/presentation/cardio_section_page.dart';
@@ -47,6 +48,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     _SetControllers(),
     _SetControllers(),
   ];
+  final _durationMinutes = TextEditingController();
   final List<_TemplateLogEntry> _templateEntries = [];
   List<Exercise> _availableExercises = const [];
   List<WorkoutSession> _recent = const [];
@@ -80,6 +82,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
 
   @override
   void dispose() {
+    _durationMinutes.dispose();
     for (final set in _sets) {
       set.dispose();
     }
@@ -253,9 +256,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     switch (result) {
       case WorkoutSuccess<List<WorkoutSession>>(:final value):
         setState(() {
-          _recent = value
-              .where((session) => session.estimatedDurationSeconds != null)
-              .toList();
+          _recent = value.where((session) => session.isManualLog).toList();
           _loadingHistory = false;
         });
       case WorkoutFailure<List<WorkoutSession>>():
@@ -302,6 +303,27 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     });
   }
 
+  Widget _durationField({required Key key, required String helper}) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.sm),
+    child: TextFormField(
+      key: key,
+      controller: _durationMinutes,
+      keyboardType: TextInputType.number,
+      decoration: InputDecoration(
+        labelText: 'Completed duration (minutes, optional)',
+        helperText: helper,
+        suffixText: 'min',
+      ),
+      validator: _optionalDurationMinutes,
+    ),
+  );
+
+  int? _durationSecondsFromMinutes(String value) {
+    final minutes = int.tryParse(value.trim());
+    if (minutes == null) return null;
+    return minutes * 60;
+  }
+
   Future<void> _save() async {
     final repository = widget.sessions;
     if (_saving || repository == null) return;
@@ -323,6 +345,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         ownerUserId: _exercise!.ownerUserId,
       ),
       exerciseName: _exercise!.name,
+      recordedDurationSeconds: _durationSecondsFromMinutes(
+        _durationMinutes.text,
+      ),
       sets: [
         for (final set in _sets)
           WorkoutSetDraft(
@@ -340,17 +365,15 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     setState(() => _saving = false);
     switch (result) {
       case WorkoutSuccess<WorkoutSession>(:final value):
+        final durationLabel = _recordedDurationLabel(value);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Exercise logged · estimated ${_duration(value.estimatedDurationSeconds!)}',
-            ),
-          ),
+          SnackBar(content: Text('Exercise logged · $durationLabel')),
         );
         _formKey.currentState!.reset();
         setState(() {
           _exercise = null;
           _categoryId = null;
+          _durationMinutes.clear();
           for (final set in _sets) {
             set.repetitions.clear();
             set.weight.clear();
@@ -390,6 +413,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     try {
       draft = WorkoutManualTemplateDraft(
         templateId: widget.template!.id,
+        recordedDurationSeconds: _durationSecondsFromMinutes(
+          _durationMinutes.text,
+        ),
         exercises: [
           for (final entry in _templateEntries)
             WorkoutManualExerciseDraft(
@@ -423,14 +449,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     setState(() => _saving = false);
     switch (result) {
       case WorkoutSuccess<WorkoutSession>(:final value):
+        final durationLabel = _recordedDurationLabel(value);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Workout logged · estimated ${_duration(value.estimatedDurationSeconds!)}',
-            ),
-          ),
+          SnackBar(content: Text('Workout logged · $durationLabel')),
         );
         setState(() {
+          _durationMinutes.clear();
           for (final entry in _templateEntries) {
             entry.clearSets();
           }
@@ -492,6 +516,10 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 children: [
                   for (var index = 0; index < _templateEntries.length; index++)
                     _templateExerciseCard(index, theme),
+                  _durationField(
+                    key: const Key('template_actual_duration_minutes'),
+                    helper: 'Optional total recorded duration for this completed template workout. Leave blank if unknown.',
+                  ),
                 ],
               ),
             ),
@@ -624,7 +652,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
                 key: Key('template_add_actual_set_$index'),
-                onPressed: entry.sets.length >= WorkoutDurationEstimator.maxSets
+                onPressed: entry.sets.length >= maxManualWorkoutSetCount
                     ? null
                     : () => setState(entry.addSet),
                 icon: const Icon(Icons.add),
@@ -716,7 +744,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'Record completed exercise sets manually. Manual strength duration is estimated; older session and cardio durations retain their recorded values.',
+                      'Record completed exercise sets manually. You may enter the actual completed strength duration; leave it blank when unknown.',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -928,11 +956,11 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                                   ),
                                 ),
                                 const SizedBox(height: AppSpacing.xs),
-                                Text(
-                                  'Estimated duration: 3 seconds per rep + 60 seconds between sets + 1 second per 20 kg-reps of entered load, rounded up. This is not a measured time.',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                _durationField(
+                                  key: const Key(
+                                    'manual_actual_duration_minutes',
                                   ),
+                                  helper: 'Optional actual duration of this completed exercise. Leave blank if unknown.',
                                 ),
                                 const SizedBox(height: AppSpacing.md),
                                 FilledButton.icon(
@@ -1010,7 +1038,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                           child: ListTile(
                             title: Text(session.name),
                             subtitle: Text(
-                              '${_date(session.startedAt)} · Estimated ${_duration(session.estimatedDurationSeconds!)}',
+                              '${_date(session.startedAt)} · ${_recordedDurationLabel(session)}',
                             ),
                             trailing: IconButton(
                               tooltip: 'Delete ${session.name} log',
@@ -1051,19 +1079,28 @@ class _ActivitySummary extends StatelessWidget {
     final workout = daily?.workouts;
     int? strengthSeconds;
     int? cardioSeconds;
+    var durationUnavailable = workout == null;
     if (workout is HomeDashboardAvailable<HomeDashboardWorkoutSummary>) {
       final strength = workout.value.completedStrengthDurationSeconds;
-      if (strength is HomeDashboardAvailable<int>) {
+      if (strength is HomeDashboardAvailable<int?>) {
         strengthSeconds = strength.value;
+      } else {
+        durationUnavailable = true;
       }
       final cardio = workout.value.cardio;
       if (cardio is HomeDashboardAvailable<CardioAnalytics>) {
-        cardioSeconds = cardio.value.durationSeconds;
+        cardioSeconds = cardio.value.activityCount == 0
+            ? null
+            : cardio.value.durationSeconds;
+      } else {
+        durationUnavailable = true;
       }
+    } else {
+      durationUnavailable = true;
     }
-    final dailyTotal = strengthSeconds == null || cardioSeconds == null
+    final dailyTotal = strengthSeconds == null && cardioSeconds == null
         ? null
-        : strengthSeconds + cardioSeconds;
+        : (strengthSeconds ?? 0) + (cardioSeconds ?? 0);
     return Card(
       color: theme.colorScheme.surfaceContainerLow,
       child: Padding(
@@ -1094,21 +1131,21 @@ class _ActivitySummary extends StatelessWidget {
                 runSpacing: AppSpacing.sm,
                 children: [
                   _SummaryValue(
-                    label: 'Strength duration*',
+                    label: 'Recorded strength',
                     value: strengthSeconds == null
-                        ? 'Unavailable'
+                        ? (durationUnavailable ? 'Unavailable' : 'Not recorded')
                         : _duration(strengthSeconds),
                   ),
                   _SummaryValue(
                     label: 'Recorded cardio',
                     value: cardioSeconds == null
-                        ? 'Unavailable'
+                        ? 'No activity'
                         : _duration(cardioSeconds),
                   ),
                   _SummaryValue(
-                    label: 'Combined duration',
+                    label: 'Combined recorded duration',
                     value: dailyTotal == null
-                        ? 'Unavailable'
+                        ? (durationUnavailable ? 'Unavailable' : 'Not recorded')
                         : _duration(dailyTotal),
                   ),
                 ],
@@ -1122,7 +1159,10 @@ class _ActivitySummary extends StatelessWidget {
             Wrap(
               spacing: AppSpacing.md,
               children: [
-                _Legend(color: theme.colorScheme.primary, label: 'Strength*'),
+                _Legend(
+                  color: theme.colorScheme.primary,
+                  label: 'Recorded strength',
+                ),
                 _Legend(
                   color: theme.colorScheme.tertiary,
                   label: 'Recorded cardio',
@@ -1132,7 +1172,7 @@ class _ActivitySummary extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             _DailyBars(strength: strengthSeconds, cardio: cardioSeconds),
             Text(
-              '*New manual strength logs use an estimate; existing session history retains elapsed duration.',
+              'Only user-entered strength duration and logged cardio duration are included. Unknown strength duration is not inferred from timestamps.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -1366,6 +1406,25 @@ String _duration(int seconds) {
   final minutes = seconds ~/ 60;
   if (minutes == 0) return '$seconds sec';
   return '${minutes ~/ 60}h ${minutes % 60}m';
+}
+
+String _recordedDurationLabel(WorkoutSession session) {
+  final seconds = session.recordedDurationSeconds;
+  return seconds == null
+      ? 'Duration not recorded'
+      : 'Recorded ${_duration(seconds)}';
+}
+
+String? _optionalDurationMinutes(String? value) {
+  final text = value?.trim() ?? '';
+  if (text.isEmpty) return null;
+  final minutes = int.tryParse(text);
+  if (minutes == null ||
+      minutes < 1 ||
+      minutes > maxSafeJavaScriptInteger ~/ 60) {
+    return 'Enter a positive whole number of minutes.';
+  }
+  return null;
 }
 
 String _compactDuration(int seconds) {
