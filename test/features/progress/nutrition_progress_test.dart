@@ -70,6 +70,11 @@ void main() {
     meals.currentUserId = _ownerB;
     meals.pending!.complete(MealRepositorySuccess([_entry(20, _today, 900)]));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('progress_nutrition_section')),
+      400,
+      scrollable: _progressScrollable(),
+    );
 
     expect(find.text('900 kcal'), findsNothing);
     expect(
@@ -84,6 +89,11 @@ void main() {
     final meals = _Meals(_ownerA, []);
     await tester.pumpWidget(_app(meals, _Goals(_ownerA, null)));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('progress_nutrition_section')),
+      400,
+      scrollable: _progressScrollable(),
+    );
     expect(find.byKey(const Key('progress_nutrition_empty')), findsOneWidget);
     expect(
       find.text(

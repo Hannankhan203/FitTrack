@@ -182,6 +182,102 @@ void main() {
     expect(nextCount, 0);
     await tester.binding.setSurfaceSize(null);
   });
+
+  testWidgets(
+    'all weekly measures are grouped and adapt to narrow enlarged layouts',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final start = DateTime.utc(2025, 1, 6);
+      final summary = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        days: [
+          for (var index = 0; index < 7; index++)
+            HomeDashboardWeeklyDay(
+              date: start.add(Duration(days: index)),
+              completedStrengthWorkouts: 1,
+              cardioActivities: 1,
+              strengthDurationSeconds: 1800,
+              cardioDurationSeconds: 1200,
+              cardioDistanceKm: 2.5,
+              consumedCaloriesKcal: 1800,
+              proteinG: 100,
+              carbohydratesG: 200,
+              fatG: 60,
+              hydrationMl: 1500,
+              steps: 8000,
+              weightMeasurements: 1,
+              firstWeightKg: 70,
+              latestWeightKg: 69.5,
+            ),
+        ],
+      );
+      final analytics = WeeklyProgressAnalytics(
+        current: summary,
+        previous: null,
+        comparisonDayCount: 7,
+      );
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              colorSchemeSeed: Colors.teal,
+              brightness: brightness,
+            ),
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.5)),
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    child: WeeklyProgressSection(
+                      analytics: analytics,
+                      selectedDate: DateTime(2025, 1, 8),
+                      currentWeekStart: DateTime(2025, 1, 6),
+                      loading: false,
+                      error: null,
+                      onPrevious: () {},
+                      onNext: () {},
+                      onRetry: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        for (final heading in [
+          'Training',
+          'Nutrition',
+          'Daily activity',
+          'Weight',
+        ]) {
+          expect(find.text(heading), findsOneWidget);
+        }
+        for (final metric in [
+          'Strength workouts',
+          'Cardio sessions',
+          'Strength duration',
+          'Cardio duration',
+          'Recorded cardio distance',
+          'Calories',
+          'Protein',
+          'Carbohydrates',
+          'Fat',
+          'Hydration',
+          'Steps',
+          'Weight measurements',
+        ]) {
+          expect(find.text(metric), findsOneWidget);
+        }
+        expect(find.textContaining('69.5 kg latest'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }
 
 HomeDashboardWeeklySummary _summary(

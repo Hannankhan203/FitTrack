@@ -39,6 +39,7 @@ class _Analytics implements WorkoutAnalyticsRepository {
   _Analytics(this.records);
   List<WorkoutAnalyticsRecord> records;
   bool fail = false;
+  bool throwOnAnalytics = false;
   DateTime? from, through;
   int calls = 0;
   bool isPartial = false;
@@ -50,6 +51,7 @@ class _Analytics implements WorkoutAnalyticsRepository {
     calls++;
     this.from = from;
     this.through = through;
+    if (throwOnAnalytics) throw Exception('test repository failure');
     return fail
         ? const WorkoutFailure(WorkoutFailureKind.unavailable)
         : WorkoutSuccess(
@@ -296,7 +298,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Workout progress'), findsOneWidget);
+      expect(find.text('Progress'), findsOneWidget);
       expect(find.text('Completed workouts'), findsOneWidget);
       expect(find.text('Average recorded duration'), findsOneWidget);
       expect(find.text('Active workout days'), findsOneWidget);
@@ -323,6 +325,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(exercise.name), findsWidgets);
       expect(find.textContaining('Estimated 1RM · Epley:'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Trend chart with')), findsWidgets);
+      final pointLabels = tester
+          .widgetList<Semantics>(find.byType(Semantics))
+          .map((semantics) => semantics.properties.label)
+          .whereType<String>()
+          .toList();
+      expect(
+        pointLabels.any(
+          (label) =>
+              label.contains('December 1, 2026') && label.contains('kg × reps'),
+        ),
+        isTrue,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -365,6 +380,10 @@ void main() {
   );
 
   testWidgets('empty and sanitized error states allow retry', (tester) async {
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final repository = _Analytics(const [])..fail = true;
     await tester.pumpWidget(
       MaterialApp(
@@ -376,9 +395,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('temporarily unavailable'), findsOneWidget);
     repository.fail = false;
+    await tester.drag(
+      find.byKey(const Key('progress_analytics_list')),
+      const Offset(0, -350),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('retry_workout_analytics')),
+    );
     await tester.tap(find.byKey(const Key('retry_workout_analytics')));
     await tester.pumpAndSettle();
     expect(find.text('No completed workouts in this range'), findsOneWidget);
+  });
+
+  testWidgets('unexpected workout repository exception exits loading safely', (
+    tester,
+  ) async {
+    final repository = _Analytics(const [])..throwOnAnalytics = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProgressPage(repository: repository, exercises: exercises),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('analytics_loading')), findsNothing);
+    expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+    expect(find.byKey(const Key('retry_workout_analytics')), findsOneWidget);
   });
 
   testWidgets(
@@ -412,6 +456,56 @@ void main() {
       }
     },
   );
+
+  testWidgets('complete Progress page tolerates 320 px width and 1.5x text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _Analytics([_record(exercise)]);
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            useMaterial3: true,
+            colorSchemeSeed: Colors.teal,
+            brightness: brightness,
+          ),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: Scaffold(
+                body: ProgressPage(
+                  repository: repository,
+                  exercises: exercises,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('progress_analytics_list')), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('progress_nutrition_section')),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('progress_analytics_list')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(
+        find.byKey(const Key('progress_nutrition_section')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
 
   testWidgets(
     'shows cardio aggregates without mixing strength metrics and preserves missing versus zero',

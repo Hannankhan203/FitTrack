@@ -24,7 +24,6 @@ import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_repository.dart';
 import '../../hydration/domain/hydration_values.dart';
 import '../../hydration/presentation/hydration_page.dart';
-import '../../hydration/presentation/hydration_history_page.dart';
 import '../../hydration/presentation/hydration_repository_scope.dart';
 import '../../weight/domain/weight_history_analytics.dart';
 import '../../weight/domain/weight_goal.dart';
@@ -369,6 +368,19 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   Future<void> _load() async {
+    final expectedRequest = _workoutRequest + 1;
+    try {
+      await _loadSafely();
+    } on Object {
+      if (!mounted || _workoutRequest != expectedRequest) return;
+      setState(() {
+        _loading = false;
+        _error = 'Workout analytics are temporarily unavailable. Please retry.';
+      });
+    }
+  }
+
+  Future<void> _loadSafely() async {
     final request = ++_workoutRequest;
     final repository = _repository;
     if (repository == null) {
@@ -433,6 +445,23 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   Future<void> _loadCardio() async {
+    final expectedRequest = _cardioRequest + 1;
+    try {
+      await _loadCardioSafely();
+    } on Object {
+      if (!mounted || _cardioRequest != expectedRequest) return;
+      setState(() {
+        _cardioLoading = false;
+        _cardioError =
+            'Cardio progress is temporarily unavailable. Please retry.';
+        _cardioSummary = null;
+        _recentCardio = const [];
+        _cardioTrends = null;
+      });
+    }
+  }
+
+  Future<void> _loadCardioSafely() async {
     final request = ++_cardioRequest;
     final repository = _cardioRepository;
     if (repository == null) {
@@ -557,6 +586,20 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   Future<void> _loadWeeklyProgress() async {
+    final expectedRequest = _weeklyRequest + 1;
+    try {
+      await _loadWeeklyProgressSafely();
+    } on Object {
+      if (!mounted || _weeklyRequest != expectedRequest) return;
+      setState(() {
+        _weeklyAnalytics = null;
+        _weeklyLoading = false;
+        _weeklyError = 'Weekly history is temporarily unavailable. Retry to load it again.';
+      });
+    }
+  }
+
+  Future<void> _loadWeeklyProgressSafely() async {
     final repository = _weeklyRepository;
     final request = ++_weeklyRequest;
     if (repository == null) {
@@ -685,6 +728,21 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   Future<void> _loadNutrition() async {
+    final expectedRequest = _nutritionRequest + 1;
+    try {
+      await _loadNutritionSafely();
+    } on Object {
+      if (!mounted || _nutritionRequest != expectedRequest) return;
+      setState(() {
+        _nutritionLoading = false;
+        _nutritionError =
+            'Nutrition history is temporarily unavailable. Please retry.';
+        _nutritionGoalsUnavailable = true;
+      });
+    }
+  }
+
+  Future<void> _loadNutritionSafely() async {
     final request = ++_nutritionRequest;
     final repository = _mealRepository;
     if (repository == null) {
@@ -913,6 +971,20 @@ class _ProgressPageState extends State<ProgressPage> {
   };
 
   Future<void> _loadWeight() async {
+    final expectedRequest = _weightRequest + 1;
+    try {
+      await _loadWeightSafely();
+    } on Object {
+      if (!mounted || _weightRequest != expectedRequest) return;
+      setState(() {
+        _weightLoading = false;
+        _weightError =
+            'Weight history is temporarily unavailable. Please retry.';
+      });
+    }
+  }
+
+  Future<void> _loadWeightSafely() async {
     final repositories = _weightRepositories;
     if (repositories == null) {
       setState(() {
@@ -1172,6 +1244,20 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   Future<void> _loadHydration() async {
+    final expectedRequest = _hydrationRequest + 1;
+    try {
+      await _loadHydrationSafely();
+    } on Object {
+      if (!mounted || _hydrationRequest != expectedRequest) return;
+      setState(() {
+        _hydrationLoading = false;
+        _hydrationError =
+            'Hydration progress is temporarily unavailable. Please retry.';
+      });
+    }
+  }
+
+  Future<void> _loadHydrationSafely() async {
     final request = ++_hydrationRequest;
     final owner = _currentActivityOwner();
     final repo = _hydrationRepository;
@@ -1329,6 +1415,20 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   Future<void> _loadSteps() async {
+    final expectedRequest = _stepsRequest + 1;
+    try {
+      await _loadStepsSafely();
+    } on Object {
+      if (!mounted || _stepsRequest != expectedRequest) return;
+      setState(() {
+        _stepsLoading = false;
+        _stepsError =
+            'Daily step progress is temporarily unavailable. Please retry.';
+      });
+    }
+  }
+
+  Future<void> _loadStepsSafely() async {
     final request = ++_stepsRequest;
     final owner = _currentActivityOwner();
     final repository = _stepsRepository;
@@ -1552,7 +1652,7 @@ class _ProgressPageState extends State<ProgressPage> {
     final route = switch (activity.category) {
       ProgressActivityCategory.workouts => _workoutActivityRoute(activity),
       ProgressActivityCategory.cardio => _cardioActivityRoute(activity),
-      ProgressActivityCategory.steps => _stepsActivityRoute(),
+      ProgressActivityCategory.steps => _stepsActivityRoute(activity),
       ProgressActivityCategory.hydration => _hydrationActivityRoute(activity),
       ProgressActivityCategory.nutrition => _nutritionActivityRoute(activity),
       ProgressActivityCategory.weight => _weightActivityRoute(),
@@ -1608,20 +1708,24 @@ class _ProgressPageState extends State<ProgressPage> {
     );
   }
 
-  Route<void>? _stepsActivityRoute() {
+  Route<void>? _stepsActivityRoute(ProgressActivity activity) {
     final repository = _stepsRepository;
     if (repository == null) return null;
     return MaterialPageRoute<void>(
-      builder: (_) => DailyStepsHistoryPage(repository: repository),
+      builder: (_) => DailyStepsHistoryPage(
+        repository: repository,
+        initialDate: activity.calendarDate,
+      ),
     );
   }
 
   Route<void>? _hydrationActivityRoute(ProgressActivity activity) {
     if (_hydrationRepository == null) return null;
     return MaterialPageRoute<void>(
-      builder: (_) => HydrationHistoryPage(
-        repository: _hydrationRepository,
+      builder: (_) => HydrationPage(
+        entryRepository: _hydrationRepository,
         goalRepository: _hydrationGoalRepository,
+        initialDate: activity.calendarDate,
       ),
     );
   }
@@ -1795,12 +1899,19 @@ class _ProgressPageState extends State<ProgressPage> {
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
           Text(
-            'Workout progress',
+            'Progress',
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Review this week’s activity and explore how your fitness trends change over time.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
           WeeklyProgressSection(
             key: const Key('progress_weekly_overview'),
             analytics: _weeklyAnalytics,
@@ -1886,6 +1997,8 @@ class _ProgressPageState extends State<ProgressPage> {
             ),
             const SizedBox(height: AppSpacing.md),
           ],
+          Text('Workout analysis', style: theme.textTheme.headlineSmall),
+          const SizedBox(height: AppSpacing.sm),
           if (_loading)
             const Center(
               child: Padding(
@@ -2890,35 +3003,75 @@ class _TrendChart extends StatelessWidget {
         child: Center(child: Text('No data for this range.')),
       );
     }
-    final label = points
-        .map(
-          (p) =>
-              '${_date(p.date)}: ${integer ? p.value.toInt() : p.value.toStringAsFixed(1)} $unit',
-        )
-        .join(', ');
-    return Semantics(
-      label: label,
-      child: SizedBox(
-        height: 210,
-        width: double.infinity,
-        child: CustomPaint(
-          painter: _TrendPainter(
-            points,
-            color,
-            Theme.of(context).colorScheme.onSurfaceVariant,
-            integer,
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label:
+              'Trend chart with ${points.length} recorded data ${points.length == 1 ? 'point' : 'points'}. Individual dates and values follow.',
+          child: SizedBox(
+            height: 210,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _TrendPainter(
+                points,
+                color,
+                Theme.of(context).colorScheme.onSurfaceVariant,
+                integer,
+                textScale,
+              ),
+            ),
           ),
         ),
-      ),
+        const SizedBox(height: AppSpacing.xs),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final point in points)
+                Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.xs),
+                  child: Semantics(
+                    container: true,
+                    label:
+                        '${MaterialLocalizations.of(context).formatFullDate(point.date.toLocal())}, ${integer ? point.value.toInt() : point.value.toStringAsFixed(1)} $unit',
+                    child: ExcludeSemantics(
+                      child: Tooltip(
+                        message:
+                            '${MaterialLocalizations.of(context).formatFullDate(point.date.toLocal())}: ${integer ? point.value.toInt() : point.value.toStringAsFixed(1)} $unit',
+                        child: Chip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(
+                            '${point.date.toLocal().month}/${point.date.toLocal().day} · ${integer ? point.value.toInt() : point.value.toStringAsFixed(1)} $unit',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
 
 class _TrendPainter extends CustomPainter {
-  _TrendPainter(this.points, this.color, this.labelColor, this.integer);
+  _TrendPainter(
+    this.points,
+    this.color,
+    this.labelColor,
+    this.integer,
+    this.textScale,
+  );
   final List<WorkoutMetricPoint> points;
   final Color color, labelColor;
   final bool integer;
+  final double textScale;
   @override
   void paint(Canvas canvas, Size size) {
     const left = 42.0, right = 8.0, top = 12.0, bottom = 28.0;
@@ -2930,7 +3083,7 @@ class _TrendPainter extends CustomPainter {
     final grid = Paint()
       ..color = labelColor.withValues(alpha: .2)
       ..strokeWidth = 1;
-    final textStyle = TextStyle(color: labelColor, fontSize: 10);
+    final textStyle = TextStyle(color: labelColor, fontSize: 10 * textScale);
     for (var i = 0; i <= 3; i++) {
       final y = top + h * i / 3;
       canvas.drawLine(Offset(left, y), Offset(left + w, y), grid);
@@ -3003,7 +3156,8 @@ class _TrendPainter extends CustomPainter {
   bool shouldRepaint(covariant _TrendPainter old) =>
       old.points != points ||
       old.color != color ||
-      old.labelColor != labelColor;
+      old.labelColor != labelColor ||
+      old.textScale != textScale;
 }
 
 class _CategoryChart extends StatelessWidget {
@@ -3129,7 +3283,10 @@ class _AnalyticsError extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          Text(message, textAlign: TextAlign.center),
+          Semantics(
+            liveRegion: true,
+            child: Text(message, textAlign: TextAlign.center),
+          ),
           TextButton.icon(
             key: const Key('retry_workout_analytics'),
             onPressed: onRetry,

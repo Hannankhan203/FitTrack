@@ -50,6 +50,25 @@ Future<void> _pumpProgress(
 }
 
 void main() {
+  testWidgets('step activity date opens history focused to that date', (
+    tester,
+  ) async {
+    final repository = FakeDailyStepsRepository();
+    final selected = _today().subtract(const Duration(days: 42));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DailyStepsHistoryPage(
+          repository: repository,
+          initialDate: selected,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.requestedRanges.last.$1, selected);
+    expect(repository.requestedRanges.last.$2, selected);
+    expect(find.textContaining('–'), findsOneWidget);
+  });
+
   testWidgets('Progress reactivation reloads step analytics', (tester) async {
     final repository = FakeDailyStepsRepository();
     await _pumpProgress(tester, repository);

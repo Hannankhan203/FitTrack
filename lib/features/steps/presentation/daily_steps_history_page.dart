@@ -12,9 +12,14 @@ enum StepHistoryRange { sevenDays, thirtyDays, ninetyDays, allHistory, custom }
 enum _StepSourceFilter { all, manual }
 
 class DailyStepsHistoryPage extends StatefulWidget {
-  const DailyStepsHistoryPage({required this.repository, super.key});
+  const DailyStepsHistoryPage({
+    required this.repository,
+    this.initialDate,
+    super.key,
+  });
 
   final DailyStepsRepository repository;
+  final DateTime? initialDate;
 
   @override
   State<DailyStepsHistoryPage> createState() => _DailyStepsHistoryPageState();
@@ -43,9 +48,21 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
   @override
   void initState() {
     super.initState();
-    _range = StepHistoryRange.thirtyDays;
-    _through = _today;
-    _from = _through.subtract(const Duration(days: 29));
+    final initialDate = widget.initialDate;
+    if (initialDate == null) {
+      _range = StepHistoryRange.thirtyDays;
+      _through = _today;
+      _from = _through.subtract(const Duration(days: 29));
+    } else {
+      final date = DateTime.utc(
+        initialDate.year,
+        initialDate.month,
+        initialDate.day,
+      );
+      _range = StepHistoryRange.custom;
+      _from = date;
+      _through = date;
+    }
     _loadFirstPage();
   }
 

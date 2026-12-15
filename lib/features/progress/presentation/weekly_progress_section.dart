@@ -106,117 +106,117 @@ class WeeklyProgressSection extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                _Metric(
+            _MetricGroup(
+              title: 'Training',
+              icon: Icons.fitness_center_outlined,
+              metrics: [
+                _MetricSpec(
                   'Strength workouts',
-                  data,
                   WeeklyProgressMetricKind.strengthWorkouts,
-                  unit: 'workouts',
+                  'workouts',
                   integer: true,
                 ),
-                _Metric(
+                _MetricSpec(
                   'Cardio sessions',
-                  data,
                   WeeklyProgressMetricKind.cardioSessions,
-                  unit: 'sessions',
+                  'sessions',
                   integer: true,
                 ),
-                _Metric(
+                _MetricSpec(
                   'Strength duration',
-                  data,
                   WeeklyProgressMetricKind.strengthDuration,
-                  unit: 'min',
+                  'min',
                   integer: true,
                   divisor: 60,
                 ),
-                _Metric(
+                _MetricSpec(
                   'Cardio duration',
-                  data,
                   WeeklyProgressMetricKind.cardioDuration,
-                  unit: 'min',
+                  'min',
                   integer: true,
                   divisor: 60,
                 ),
-                _Metric(
+                _MetricSpec(
                   'Recorded cardio distance',
-                  data,
                   WeeklyProgressMetricKind.cardioDistance,
-                  unit: 'km',
+                  'km',
                   recordedDaysLabel: 'distance days',
                 ),
-                _Metric(
+              ],
+              analytics: data,
+            ),
+            _MetricGroup(
+              title: 'Nutrition',
+              icon: Icons.restaurant_outlined,
+              analytics: data,
+              metrics: [
+                _MetricSpec(
                   'Calories',
-                  data,
                   WeeklyProgressMetricKind.calories,
-                  unit: 'kcal',
+                  'kcal',
                   recordedDaysLabel: 'nutrition days',
                   showAverage: true,
                 ),
-                _Metric(
+                _MetricSpec(
                   'Protein',
-                  data,
                   WeeklyProgressMetricKind.protein,
-                  unit: 'g',
+                  'g',
                   recordedDaysLabel: 'nutrition days',
                   showAverage: true,
                 ),
-                _Metric(
+                _MetricSpec(
                   'Carbohydrates',
-                  data,
                   WeeklyProgressMetricKind.carbohydrates,
-                  unit: 'g',
+                  'g',
                   recordedDaysLabel: 'nutrition days',
                   showAverage: true,
                 ),
-                _Metric(
+                _MetricSpec(
                   'Fat',
-                  data,
                   WeeklyProgressMetricKind.fat,
-                  unit: 'g',
+                  'g',
                   recordedDaysLabel: 'nutrition days',
                   showAverage: true,
                 ),
-                _Metric(
+              ],
+            ),
+            _MetricGroup(
+              title: 'Daily activity',
+              icon: Icons.directions_walk_outlined,
+              analytics: data,
+              metrics: [
+                _MetricSpec(
                   'Hydration',
-                  data,
                   WeeklyProgressMetricKind.hydration,
-                  unit: 'ml',
+                  'ml',
                   recordedDaysLabel: 'water days',
                   integer: true,
                   showAverage: true,
                 ),
-                _Metric(
+                _MetricSpec(
                   'Steps',
-                  data,
                   WeeklyProgressMetricKind.steps,
-                  unit: 'steps',
+                  'steps',
                   recordedDaysLabel: 'step days',
                   integer: true,
                   showAverage: true,
                 ),
-                _Metric(
+              ],
+            ),
+            _MetricGroup(
+              title: 'Weight',
+              icon: Icons.monitor_weight_outlined,
+              analytics: data,
+              metrics: [
+                _MetricSpec(
                   'Weight measurements',
-                  data,
                   WeeklyProgressMetricKind.weightMeasurements,
-                  unit: 'records',
+                  'records',
                   integer: true,
                 ),
               ],
+              footer: _weightSummary(data),
             ),
-            if (data.current.weightMeasurements case final count?)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.sm),
-                child: Text(
-                  count == 0
-                      ? 'Weight: no measurements recorded this week.'
-                      : data.current.firstWeightKg == null
-                      ? 'Weight: $count measurements recorded.'
-                      : 'Weight: $count measurements · ${data.current.firstWeightKg!.toStringAsFixed(1)} kg first → ${data.current.latestWeightKg!.toStringAsFixed(1)} kg latest.',
-                ),
-              ),
             const SizedBox(height: AppSpacing.sm),
             Text(
               'Comparisons use the same weekdays from the preceding week. '
@@ -232,67 +232,165 @@ class WeeklyProgressSection extends StatelessWidget {
   }
 }
 
-class _Metric extends StatelessWidget {
-  const _Metric(
+String? _weightSummary(WeeklyProgressAnalytics analytics) {
+  final count = analytics.current.weightMeasurements;
+  if (count == null) return null;
+  if (count == 0) return 'No weight measurements recorded this week.';
+  final first = analytics.current.firstWeightKg;
+  final latest = analytics.current.latestWeightKg;
+  return first == null || latest == null
+      ? '$count measurements recorded.'
+      : '$count measurements · ${first.toStringAsFixed(1)} kg first → ${latest.toStringAsFixed(1)} kg latest.';
+}
+
+class _MetricSpec {
+  const _MetricSpec(
     this.label,
-    this.analytics,
-    this.kind, {
-    required this.unit,
+    this.kind,
+    this.unit, {
     this.recordedDaysLabel,
     this.integer = false,
     this.divisor = 1,
     this.showAverage = false,
   });
-
   final String label;
-  final WeeklyProgressAnalytics analytics;
   final WeeklyProgressMetricKind kind;
   final String unit;
   final String? recordedDaysLabel;
-  final bool integer;
+  final bool integer, showAverage;
   final int divisor;
-  final bool showAverage;
+}
+
+class _MetricGroup extends StatelessWidget {
+  const _MetricGroup({
+    required this.title,
+    required this.icon,
+    required this.analytics,
+    required this.metrics,
+    this.footer,
+  });
+  final String title;
+  final IconData icon;
+  final WeeklyProgressAnalytics analytics;
+  final List<_MetricSpec> metrics;
+  final String? footer;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.sm),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = AppSpacing.sm;
+            final columns = (constraints.maxWidth / 220).floor().clamp(1, 3);
+            final width =
+                (constraints.maxWidth - (columns - 1) * gap) / columns;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final metric in metrics)
+                  SizedBox(width: width, child: _Metric(metric, analytics)),
+              ],
+            );
+          },
+        ),
+        if (footer != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(
+              footer!,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _Metric extends StatelessWidget {
+  const _Metric(this.spec, this.analytics);
+  final _MetricSpec spec;
+  final WeeklyProgressAnalytics analytics;
 
   @override
   Widget build(BuildContext context) {
-    final value = analytics.metric(kind);
+    final label = spec.label;
+    final unit = spec.unit;
+    final value = analytics.metric(spec.kind);
     final shown = !value.available
         ? 'Unavailable'
         : value.currentTotal == null
         ? value.partial
               ? 'No confirmed records'
               : 'Not recorded'
-        : '${_number(value.currentTotal! / divisor)} $unit';
-    final coverage = recordedDaysLabel == null
+        : '${_number(value.currentTotal! / spec.divisor, spec.integer)} $unit';
+    final coverage = spec.recordedDaysLabel == null
         ? null
-        : '${value.currentRecordedDays} ${recordedDaysLabel!} recorded';
+        : '${value.currentRecordedDays} ${spec.recordedDaysLabel!} recorded';
     final comparison = _comparison(value);
     return Semantics(
       label:
           '$label: $shown${coverage == null ? '' : ', $coverage'}, $comparison',
-      child: SizedBox(
-        width: 150,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: Theme.of(context).textTheme.labelMedium),
-            Text(shown, style: Theme.of(context).textTheme.titleSmall),
-            if (coverage != null)
-              Text(coverage, style: Theme.of(context).textTheme.bodySmall),
-            if (showAverage &&
-                value.currentTotal != null &&
-                value.currentRecordedDays > 0)
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: Theme.of(context).textTheme.labelMedium),
               Text(
-                'Avg ${_number(value.currentTotal! / value.currentRecordedDays / divisor)} $unit per recorded day',
-                style: Theme.of(context).textTheme.bodySmall,
+                shown,
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
-            Text(comparison, style: Theme.of(context).textTheme.bodySmall),
-            if (value.partial)
+              if (coverage != null)
+                Text(coverage, style: Theme.of(context).textTheme.bodySmall),
+              if (spec.showAverage &&
+                  value.currentTotal != null &&
+                  value.currentRecordedDays > 0)
+                Text(
+                  'Avg ${_number(value.currentTotal! / value.currentRecordedDays / spec.divisor, spec.integer)} $unit per recorded day',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               Text(
-                'Partial subtotal',
-                style: Theme.of(context).textTheme.bodySmall,
+                comparison,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
-          ],
+              if (value.partial)
+                Text(
+                  'Partial subtotal',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -306,14 +404,14 @@ class _Metric extends StatelessWidget {
       return 'No complete comparison';
     }
     final deltaText =
-        '${delta >= 0 ? '+' : ''}${_number(delta / divisor)} $unit';
+        '${delta >= 0 ? '+' : ''}${_number(delta / spec.divisor, spec.integer)} ${spec.unit}';
     final percent = value.percentChange;
     return percent == null
         ? '$deltaText vs previous week · % unavailable'
         : '$deltaText vs previous week (${percent >= 0 ? '+' : ''}${percent.toStringAsFixed(0)}%)';
   }
 
-  String _number(num value) =>
+  String _number(num value, bool integer) =>
       integer ? value.round().toString() : value.toStringAsFixed(1);
 }
 
