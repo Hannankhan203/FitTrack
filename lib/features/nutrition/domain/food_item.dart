@@ -175,3 +175,10 @@ final class FoodItem {
     }
   }
 }
+
+int compareFoodItems(FoodItem a, FoodItem b) {
+  final byName = a.englishName.toLowerCase().compareTo(
+    b.englishName.toLowerCase(),
+  );
+  return byName == 0 ? a.id.compareTo(b.id) : byName;
+}

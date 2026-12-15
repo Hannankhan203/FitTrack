@@ -39,6 +39,53 @@ final class MealEntryDraft {
     _validateFoodId(foodId);
   }
 
+  factory MealEntryDraft.fromExistingSnapshot({
+    required MealEntry existing,
+    required MealType mealType,
+    required DateTime calendarDate,
+    required double quantityGrams,
+  }) {
+    if (!quantityGrams.isFinite ||
+        quantityGrams <= 0 ||
+        quantityGrams > 20000) {
+      throw const FoodValidationException('quantity_grams');
+    }
+    final factor = quantityGrams / existing.quantityGrams;
+    final source = existing.nutrition;
+    double? scale(double? value) => value == null ? null : value * factor;
+    final scaled = FoodNutrition(
+      caloriesKcal: scale(source.caloriesKcal),
+      proteinG: scale(source.proteinG),
+      carbohydratesG: scale(source.carbohydratesG),
+      fatG: scale(source.fatG),
+      fiberG: scale(source.fiberG),
+      sugarG: scale(source.sugarG),
+      saturatedFatG: scale(source.saturatedFatG),
+    );
+    return MealEntryDraft._(
+      foodId: existing.foodId,
+      foodName: existing.foodName,
+      mealType: mealType,
+      calendarDate: _validateDate(calendarDate),
+      quantityGrams: quantityGrams,
+      nutrition: scaled,
+    );
+  }
+
+  MealEntryDraft._({
+    required this.foodId,
+    required this.foodName,
+    required this.mealType,
+    required this.calendarDate,
+    required this.quantityGrams,
+    required this.nutrition,
+  }) {
+    _validateFoodId(foodId);
+    if (foodName.trim().isEmpty || foodName.length > 120) {
+      throw const FoodValidationException('food_name_snapshot');
+    }
+  }
+
   final String foodId;
   final String foodName;
   final MealType mealType;

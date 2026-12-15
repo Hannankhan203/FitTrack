@@ -6,7 +6,11 @@ typedef CustomFoodRow = Map<String, dynamic>;
 
 abstract interface class CustomFoodGateway {
   String? get authenticatedUserId;
-  Future<List<CustomFoodRow>> selectOwned(String ownerId);
+  Future<List<CustomFoodRow>> selectOwnedPage(
+    String ownerId, {
+    required int offset,
+    required int limit,
+  });
   Future<CustomFoodRow> insertOwned(String ownerId, CustomFoodRow values);
   Future<CustomFoodRow?> updateOwned(
     String ownerId,
@@ -40,14 +44,23 @@ class SupabaseCustomFoodGateway implements CustomFoodGateway {
   }
 
   @override
-  Future<List<CustomFoodRow>> selectOwned(String ownerId) => _guard(() async {
+  Future<List<CustomFoodRow>> selectOwnedPage(
+    String ownerId, {
+    required int offset,
+    required int limit,
+  }) => _guard(() async {
     _check(ownerId);
+    if (offset < 0 || limit < 1 || limit > 100) {
+      throw const CustomFoodGatewayException(CustomFoodFailureKind.invalidData);
+    }
     final rows = await _client
         .from('food_items')
         .select()
         .eq('owner_user_id', ownerId)
         .eq('is_built_in', false)
-        .order('english_name');
+        .order('english_name')
+        .order('food_id')
+        .range(offset, offset + limit - 1);
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
   });
   @override

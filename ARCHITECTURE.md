@@ -173,7 +173,9 @@ after upload.
 `FoodRepositoryScope` injects the local `BuiltInFoodRepository` by default;
 the bundled catalog remains available without Supabase or network access. The
 repository supports stable ID lookup, normalized name/local-name/alias search,
-category filtering, deterministic ordering, and bounded pages. Domain values
+deterministic ordering, and bounded pages. Category remains persisted metadata
+for custom foods and is selectable when creating/editing a custom food; the
+browsing contract filters by source rather than category. Domain values
 store nutrients per 100 g and scale them using explicit serving weights.
 Catalog entries preserve source and quality notes; entries without sourced
 values carry null nutrition. After Supabase initialization, the combined
@@ -181,7 +183,7 @@ repository merges the offline catalog with the authenticated user's custom
 foods. Custom-food writes derive ownership from the active Supabase session and
 use optimistic `updated_at` checks. Nutrition keeps the Food Library and daily
 meal sections mounted in the existing tab; offset pages preserve stable search
-and category state. Meal records store a complete per-entry nutrient snapshot
+and source-view state. Meal records store a complete per-entry nutrient snapshot
 and source name so history remains stable after foods change or are deleted.
 Daily summary aggregation lives in `DailyNutritionSummary`, which reads only
 the immutable nutrient snapshots on logged meal entries and groups counts and
@@ -193,6 +195,26 @@ optimistic writes. The Nutrition destination uses in-tab Overview, Foods, and
 Meals sections and shares a date-only selection between the dashboard and meal
 management. The dashboard fetches bounded history pages so daily totals include
 all date entries while rejecting stale date results.
+
+The current bundled catalog contains only Banana, Apple with skin, and Mango;
+their IDs, nutrition values, servings, aliases, and FAO/INFOODS provenance are
+retained. The Food Library has independent All Foods, Fruits, and Custom Foods
+source views. Fruits is restricted to bundled fruit rows; Custom Foods includes
+all categories from the active owner's custom rows, including custom fruit
+category records. Source selection is not represented as a `FoodCategory`.
+Custom rows are fetched owner-scoped in deterministic `english_name`, `food_id`
+pages (100 rows per request), then cached for 30 seconds per owner and
+invalidated after writes. The cache is bounded at 10,000 rows. Because exact
+local-name and alias substring matching plus combined alphabetical ordering
+are part of the existing repository contract, a cold cache scans those bounded
+pages before client-side filtering; this is not server-side search and catalogs
+over 10,000 custom rows are reported unavailable. UI paging reads the sorted
+combined result in 30-row increments and request generations discard stale
+search results. Food detail and meal logging carry the Nutrition selected date.
+When editing a meal, the saved food name and nutrient snapshot remain the
+source of truth unless a different food is deliberately selected; a quantity
+change scales that historical snapshot to the new quantity. A failed original
+catalog lookup remains distinct from a confirmed missing row.
 
 `202612090008_food_catalog.sql`, `202612090009_meal_logging.sql`, and
 `202612090010_nutrition_daily_goals.sql` define custom food, meal, and goal

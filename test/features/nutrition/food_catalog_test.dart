@@ -3,7 +3,9 @@ import 'package:fittrack/features/nutrition/data/pakistani_food_catalog.dart';
 import 'package:fittrack/features/nutrition/domain/food_category.dart';
 import 'package:fittrack/features/nutrition/domain/food_item.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
+import 'package:fittrack/features/nutrition/domain/food_provenance.dart';
 import 'package:fittrack/features/nutrition/domain/food_serving.dart';
+import 'package:fittrack/features/nutrition/domain/food_source_view.dart';
 import 'package:fittrack/features/nutrition/domain/food_validation_exception.dart';
 
 void main() {
@@ -46,73 +48,108 @@ void main() {
   });
 
   test('portion nutrients scale from canonical 100 gram values', () {
-    final food = pakistaniFoodCatalog.firstWhere(
-      (item) => item.id == 'roti-chapati',
-    );
+    final food = pakistaniFoodCatalog.firstWhere((item) => item.id == 'banana');
     final portion = food.nutrition!.forServing(
       FoodServing(id: 'portion', label: '150 g', weightGrams: 150),
     );
-    expect(portion.caloriesKcal, closeTo(423, 0.001));
-    expect(portion.proteinG, closeTo(14.55, 0.001));
+    expect(portion.caloriesKcal, closeTo(133.5, 0.001));
+    expect(portion.proteinG, closeTo(1.65, 0.001));
   });
 
   test(
-    'bundled catalog is substantial, stable, and usable without network',
+    'bundled catalog contains exactly the fruit entries and works offline',
     () async {
-      expect(pakistaniFoodCatalog.length, greaterThanOrEqualTo(40));
+      expect(pakistaniFoodCatalog.map((food) => food.id).toSet(), {
+        'banana',
+        'apple',
+        'mango',
+      });
+      expect(pakistaniFoodCatalog, hasLength(3));
       expect(
         pakistaniFoodCatalog.map((food) => food.id).toSet().length,
         pakistaniFoodCatalog.length,
       );
-      expect(await repository.getById('chicken-biryani'), isNotNull);
+      expect(pakistaniFoodCatalog.every((food) => food.isBuiltIn), isTrue);
+      expect(
+        pakistaniFoodCatalog.every(
+          (food) => food.category == FoodCategory.fruits,
+        ),
+        isTrue,
+      );
+      expect(await repository.getById('banana'), isNotNull);
+      expect(await repository.getById('tomato-raw'), isNull);
+      expect(await repository.getById('roti-chapati'), isNull);
       expect(await repository.getById('unknown'), isNull);
     },
   );
 
   test(
-    'search matches local names and aliases after trimming/case folding',
+    'fruit values, servings, aliases, and provenance remain stable',
     () async {
-      final chapati = await repository.browse(query: '  CHAPPATI ');
-      expect(chapati.foods.map((food) => food.id), contains('roti-chapati'));
-      final local = await repository.browse(query: 'چاول');
-      expect(local.foods.map((food) => food.id), contains('rice-boiled'));
+      final banana = pakistaniFoodCatalog.firstWhere(
+        (food) => food.id == 'banana',
+      );
+      expect(banana.englishName, 'Banana');
+      expect(banana.aliases, ['kela']);
+      expect(banana.nutrition!.toJson(), {
+        'calories_kcal': 89,
+        'protein_g': 1.1,
+        'carbohydrates_g': 22.8,
+        'fat_g': 0.3,
+        'fiber_g': 2.6,
+        'sugar_g': 12.2,
+        'saturated_fat_g': null,
+      });
+      expect(banana.servings.single.weightGrams, 118);
+      expect(banana.provenance.quality, FoodDataQuality.reference);
+      expect(banana.provenance.sourceReference, contains('fao.org'));
+      expect((await repository.browse(query: '  KELA ')).foods, [banana]);
+      final apple = pakistaniFoodCatalog.firstWhere(
+        (food) => food.id == 'apple',
+      );
+      expect((await repository.browse(query: 'سیب')).foods, [apple]);
     },
   );
 
-  test(
-    'category and query filters combine; pagination is deterministic',
-    () async {
-      final first = await repository.browse(
-        category: FoodCategory.meat,
-        limit: 2,
-      );
-      final next = await repository.browse(
-        category: FoodCategory.meat,
-        offset: 2,
-        limit: 2,
-      );
-      expect(first.foods, hasLength(2));
-      expect(first.hasMore, isTrue);
-      expect(
-        first.foods
-            .map((f) => f.id)
-            .toSet()
-            .intersection(next.foods.map((f) => f.id).toSet()),
-        isEmpty,
-      );
-      final lastPage = await repository.browse(
-        category: FoodCategory.breads,
-        offset: 2,
-        limit: 2,
-      );
-      expect(lastPage.hasMore, isFalse);
-      final filtered = await repository.browse(
-        query: 'karahi',
-        category: FoodCategory.chicken,
-      );
-      expect(filtered.foods.map((food) => food.id), ['chicken-karahi']);
-      expect((await repository.browse(query: 'no-such-food')).foods, isEmpty);
-      expect(() => repository.browse(offset: -1), throwsArgumentError);
-    },
-  );
+  test('fruit source, search, and pagination remain deterministic', () async {
+    final first = await repository.browse(
+      sourceView: FoodSourceView.fruits,
+      limit: 1,
+    );
+    final next = await repository.browse(
+      sourceView: FoodSourceView.fruits,
+      offset: 1,
+      limit: 1,
+    );
+    expect(first.foods, hasLength(1));
+    expect(first.hasMore, isTrue);
+    expect(
+      first.foods
+          .map((f) => f.id)
+          .toSet()
+          .intersection(next.foods.map((f) => f.id).toSet()),
+      isEmpty,
+    );
+    final lastPage = await repository.browse(
+      sourceView: FoodSourceView.fruits,
+      offset: 2,
+      limit: 1,
+    );
+    expect(lastPage.hasMore, isFalse);
+    final filtered = await repository.browse(
+      query: 'mango',
+      sourceView: FoodSourceView.fruits,
+    );
+    expect(filtered.foods.map((food) => food.id), ['mango']);
+    expect((await repository.browse(query: 'no-such-food')).foods, isEmpty);
+    expect(() => repository.browse(offset: -1), throwsArgumentError);
+  });
+
+  test('custom source view does not return bundled fruit', () async {
+    final page = await repository.browse(
+      sourceView: FoodSourceView.customFoods,
+    );
+    expect(page.foods, isEmpty);
+    expect(page.totalCount, 0);
+  });
 }

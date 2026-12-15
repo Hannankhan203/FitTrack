@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../steps/domain/daily_steps_values.dart';
 import '../domain/food_item.dart';
-import '../domain/food_page.dart';
-import '../domain/food_repository.dart';
 import '../domain/food_nutrition.dart';
+import '../domain/food_repository.dart';
 import '../domain/food_serving.dart';
+import '../domain/food_source_view.dart';
 import '../domain/meal_entry.dart';
 import '../domain/meal_repository.dart';
 import 'food_repository_scope.dart';
@@ -36,52 +39,182 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
   late MealRepository? _mealRepository;
   FoodItem? _selected;
   MealType _mealType = MealType.breakfast;
-  late Future<FoodPage> _foods;
+  FoodSourceView _sourceView = FoodSourceView.allFoods;
+  List<FoodItem> _foods = const [];
+  int _foodCount = 0;
+  int _requestGeneration = 0;
+  bool _loadingFoods = true;
+  bool _loadingMore = false;
   bool _saving = false;
+  bool _originalLoading = false;
+  bool _originalUnavailable = false;
+  bool _originalLookupFailed = false;
+  int _selectionRevision = 0;
+  String? _foodError;
+  String? _loadMoreError;
   String? _error;
+  Timer? _searchDebounce;
+
+  FoodRepository get _foodRepository =>
+      widget.repository ?? FoodRepositoryScope.of(context);
+
   @override
   void initState() {
     super.initState();
     _mealType = widget.existing?.mealType ?? MealType.breakfast;
     _selected = widget.initialFood;
-    _foods = Future.value(FoodPage(foods: [], totalCount: 0));
+    _originalLoading = widget.existing != null && _selected == null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _mealRepository =
           widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
-      _searchFoods();
+      unawaited(_loadFoods());
+      if (widget.existing != null && _selected == null) {
+        unawaited(_resolveOriginalFood());
+      }
     });
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _search.dispose();
     _grams.dispose();
     super.dispose();
   }
 
-  void _searchFoods() {
-    final repo = widget.repository ?? FoodRepositoryScope.of(context);
-    final result = repo.browse(query: _search.text, limit: 100);
+  Future<void> _loadFoods() async {
+    if (!mounted) return;
+    final generation = ++_requestGeneration;
     setState(() {
-      _foods = result;
+      _loadingFoods = true;
+      _foodError = null;
+      _loadMoreError = null;
+      _foods = const [];
+      _foodCount = 0;
+    });
+    try {
+      final page = await _foodRepository.browse(
+        query: _search.text,
+        sourceView: _sourceView,
+        limit: 30,
+      );
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _foods = page.foods;
+        _foodCount = page.totalCount;
+        _loadingFoods = false;
+      });
+    } on Object {
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _foodError =
+            'Foods could not be loaded. Check your connection and retry.';
+        _loadingFoods = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || _loadingFoods || _foods.length >= _foodCount) return;
+    final generation = _requestGeneration;
+    setState(() {
+      _loadingMore = true;
+      _loadMoreError = null;
+    });
+    try {
+      final page = await _foodRepository.browse(
+        query: _search.text,
+        sourceView: _sourceView,
+        offset: _foods.length,
+        limit: 30,
+      );
+      if (!mounted || generation != _requestGeneration) return;
+      final ids = _foods.map((food) => food.id).toSet();
+      setState(() {
+        _foods = [..._foods, ...page.foods.where((food) => ids.add(food.id))];
+        _foodCount = page.totalCount;
+        _loadingMore = false;
+      });
+    } on Object {
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _loadingMore = false;
+        _loadMoreError = 'More foods could not be loaded. Retry to continue.';
+      });
+    }
+  }
+
+  void _onSearchChanged(String _) {
+    final generation = ++_requestGeneration;
+    _searchDebounce?.cancel();
+    setState(() {
+      _loadingFoods = true;
+      _foodError = null;
+      _foods = const [];
+      _foodCount = 0;
+    });
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted || generation != _requestGeneration) return;
+      unawaited(_loadFoods());
     });
   }
 
-  double? get _weight => double.tryParse(_grams.text.trim());
-  FoodNutritionPreview? get _preview {
-    final food = _selected, weight = _weight;
-    if (food == null ||
-        weight == null ||
-        !weight.isFinite ||
-        weight <= 0 ||
-        food.nutrition == null) {
-      return null;
-    }
+  Future<void> _resolveOriginalFood() async {
+    final existing = widget.existing;
+    if (existing == null) return;
+    final revision = _selectionRevision;
     try {
-      return FoodNutritionPreview(
-        food.nutrition!.forServing(
-          FoodServing(id: 'preview', label: 'Preview', weightGrams: weight),
-        ),
+      final food = await _foodRepository.getById(existing.foodId);
+      if (!mounted) return;
+      setState(() {
+        _originalUnavailable = food == null;
+        _originalLookupFailed = false;
+        if (_selectionRevision == revision &&
+            _selected == null &&
+            food != null) {
+          _selected = food;
+        }
+        _originalLoading = false;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _originalLookupFailed = true;
+        _originalLoading = false;
+      });
+    }
+  }
+
+  double? get _weight => double.tryParse(_grams.text.trim());
+
+  bool get _preservingOriginal =>
+      widget.existing != null &&
+      (_selected == null || _selected!.id == widget.existing!.foodId);
+
+  FoodNutrition? get _preview {
+    final weight = _weight;
+    if (weight == null || !weight.isFinite || weight <= 0) return null;
+    if (_preservingOriginal) {
+      final existing = widget.existing!;
+      final ratio = weight / existing.quantityGrams;
+      final old = existing.nutrition;
+      double? scale(double? value) => value == null ? null : value * ratio;
+      return FoodNutrition(
+        caloriesKcal: scale(old.caloriesKcal),
+        proteinG: scale(old.proteinG),
+        carbohydratesG: scale(old.carbohydratesG),
+        fatG: scale(old.fatG),
+        fiberG: scale(old.fiberG),
+        sugarG: scale(old.sugarG),
+        saturatedFatG: scale(old.saturatedFatG),
+      );
+    }
+    final food = _selected;
+    if (food?.nutrition == null) return null;
+    try {
+      return food!.nutrition!.forServing(
+        FoodServing(id: 'preview', label: 'Preview', weightGrams: weight),
       );
     } on Exception {
       return null;
@@ -90,9 +223,18 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
 
   Future<void> _save() async {
     if (_saving) return;
-    final food = _selected, weight = _weight, meals = _mealRepository;
-    if (food == null) {
+    final existing = widget.existing;
+    final food = _selected;
+    final weight = _weight;
+    final meals = _mealRepository;
+    if (existing == null && food == null) {
       setState(() => _error = 'Choose a food with nutrition available.');
+      return;
+    }
+    if (existing == null && food?.nutrition == null) {
+      setState(
+        () => _error = 'This food does not have all required nutrition values and cannot be logged.',
+      );
       return;
     }
     if (meals == null) {
@@ -110,25 +252,35 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
     }
     late MealEntryDraft draft;
     try {
-      draft = MealEntryDraft(
-        food: food,
-        mealType: _mealType,
-        calendarDate: widget.date,
-        quantityGrams: weight,
-      );
+      draft = _preservingOriginal
+          ? MealEntryDraft.fromExistingSnapshot(
+              existing: existing!,
+              mealType: _mealType,
+              calendarDate: widget.date,
+              quantityGrams: weight,
+            )
+          : MealEntryDraft(
+              food: food!,
+              mealType: _mealType,
+              calendarDate: widget.date,
+              quantityGrams: weight,
+            );
     } on Exception {
       setState(
         () => _error = 'This food does not have all required nutrition values and cannot be logged.',
       );
       return;
     }
-    setState(() => _saving = true);
-    final result = widget.existing == null
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final result = existing == null
         ? await meals.add(draft)
         : await meals.update(
-            widget.existing!.id,
+            existing.id,
             draft,
-            expectedUpdatedAt: widget.existing!.updatedAt,
+            expectedUpdatedAt: existing.updatedAt,
           );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -148,63 +300,151 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Text(
+          'Meal date · ${formatStepsDate(stepsCalendarDate(widget.date))}',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        if (widget.existing != null) ...[
+          const SizedBox(height: 8),
+          Text('Editing ${widget.existing!.foodName}'),
+          if (_originalLoading) const LinearProgressIndicator(),
+          if (_originalUnavailable)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  'The original food “${widget.existing!.foodName}” is no longer available in the catalog. Its saved meal snapshot is preserved. Choose another food only if you want to replace it.',
+                ),
+              ),
+            ),
+          if (_originalLookupFailed)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'The original catalog item could not be checked. Its saved meal snapshot is preserved; you can retry or intentionally choose a replacement.',
+                    ),
+                    TextButton(
+                      onPressed: _originalLoading
+                          ? null
+                          : () {
+                              setState(() => _originalLoading = true);
+                              unawaited(_resolveOriginalFood());
+                            },
+                      child: const Text('Retry original food lookup'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+        const SizedBox(height: 12),
         TextField(
           controller: _search,
-          onChanged: (_) => _searchFoods(),
-          decoration: const InputDecoration(
+          onChanged: _onSearchChanged,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
             labelText: 'Search foods',
-            prefixIcon: Icon(Icons.search),
-          ),
-        ),
-        const SizedBox(height: 10),
-        FutureBuilder<FoodPage>(
-          future: _foods,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return const Text('Foods could not be loaded.');
-            }
-            final foods = snapshot.data?.foods ?? const <FoodItem>[];
-            if (_selected == null &&
-                widget.existing == null &&
-                foods.isNotEmpty) {
-              _selected = foods.first;
-            }
-            final selectedId = foods.any((f) => f.id == _selected?.id)
-                ? _selected!.id
-                : null;
-            return DropdownButtonFormField<String>(
-              key: ValueKey(selectedId),
-              initialValue: selectedId,
-              decoration: const InputDecoration(labelText: 'Food'),
-              items: [
-                for (final food in foods)
-                  DropdownMenuItem(
-                    value: food.id,
-                    child: Text(
-                      '${food.englishName}${food.nutrition == null ? ' · nutrition unavailable' : ''}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear food search',
+                    onPressed: () {
+                      _search.clear();
+                      _onSearchChanged('');
+                    },
+                    icon: const Icon(Icons.clear),
                   ),
-              ],
-              onChanged: (id) => setState(
-                () => _selected = foods
-                    .where((food) => food.id == id)
-                    .firstOrNull,
-              ),
-            );
-          },
-        ),
-        if (_selected?.nutrition == null)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text(
-              'This food is missing required nutrition values and cannot be logged.',
-            ),
           ),
-        const SizedBox(height: 14),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final view in FoodSourceView.values)
+              ChoiceChip(
+                label: Text(view.label),
+                selected: _sourceView == view,
+                onSelected: (_) {
+                  if (_sourceView == view) return;
+                  setState(() {
+                    _sourceView = view;
+                  });
+                  unawaited(_loadFoods());
+                },
+              ),
+          ],
+        ),
+        if (_loadingFoods && _foods.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_foodError != null && _foods.isEmpty)
+          _foodState(
+            context,
+            'Foods could not be loaded',
+            _foodError!,
+            FilledButton.tonal(
+              onPressed: () => unawaited(_loadFoods()),
+              child: const Text('Retry'),
+            ),
+          )
+        else if (_foods.isEmpty)
+          _foodState(context, 'No foods found', 'Try another search or view.')
+        else ...[
+          if (_loadingFoods) const LinearProgressIndicator(),
+          for (final item in _foods)
+            Card(
+              margin: const EdgeInsets.only(top: 6),
+              child: ListTile(
+                selected: _selected?.id == item.id,
+                leading: Icon(
+                  _selected?.id == item.id
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                ),
+                title: Text(item.englishName),
+                subtitle: Text(
+                  item.nutrition == null
+                      ? '${item.isBuiltIn ? 'Built-in fruit' : 'Custom'} · Nutrition unavailable'
+                      : '${item.isBuiltIn ? 'Built-in fruit' : 'Custom'} · Per 100 g · ${_fmt(item.nutrition!.caloriesKcal)} kcal',
+                ),
+                onTap: () => setState(() {
+                  _selected = item;
+                  _selectionRevision++;
+                  _error = null;
+                }),
+              ),
+            ),
+          if (_loadMoreError != null)
+            _foodState(
+              context,
+              'More foods unavailable',
+              _loadMoreError!,
+              TextButton(
+                onPressed: () => unawaited(_loadMore()),
+                child: const Text('Retry'),
+              ),
+            ),
+          if (_foods.length < _foodCount)
+            OutlinedButton.icon(
+              onPressed: _loadingMore ? null : _loadMore,
+              icon: _loadingMore
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.expand_more),
+              label: Text(_loadingMore ? 'Loading…' : 'Load more foods'),
+            ),
+        ],
+        const SizedBox(height: 12),
         DropdownButtonFormField<MealType>(
           initialValue: _mealType,
           decoration: const InputDecoration(labelText: 'Meal'),
@@ -228,7 +468,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
             helperText: 'Enter grams or choose a defined serving below.',
           ),
         ),
-        if (_selected?.servings.isNotEmpty == true)
+        if (_selected?.servings.isNotEmpty == true && !_preservingOriginal)
           Wrap(
             spacing: 8,
             children: [
@@ -249,30 +489,42 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Nutrition preview · ${_weight!.toStringAsFixed(0)} g',
+                    _preservingOriginal
+                        ? 'Saved snapshot · ${_weight!.toStringAsFixed(0)} g'
+                        : 'Nutrition preview · ${_weight!.toStringAsFixed(0)} g',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Calories ${_fmt(_preview!.value.caloriesKcal)} kcal · Protein ${_fmt(_preview!.value.proteinG)} g',
+                    'Calories ${_fmt(_preview!.caloriesKcal)} kcal · Protein ${_fmt(_preview!.proteinG)} g',
                   ),
                   Text(
-                    'Carbohydrates ${_fmt(_preview!.value.carbohydratesG)} g · Fat ${_fmt(_preview!.value.fatG)} g',
+                    'Carbohydrates ${_fmt(_preview!.carbohydratesG)} g · Fat ${_fmt(_preview!.fatG)} g',
                   ),
                 ],
               ),
             ),
           ),
+        if (_selected?.nutrition == null && _selected != null)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(
+              'This food is missing required nutrition values and cannot be logged.',
+            ),
+          ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           ),
         FilledButton(
-          onPressed: _saving ? null : _save,
+          onPressed: _saving || _originalLoading ? null : _save,
           child: _saving
               ? const SizedBox.square(
                   dimension: 20,
@@ -285,13 +537,26 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
   );
 }
 
-final class FoodNutritionPreview {
-  const FoodNutritionPreview(this.value);
-  final FoodNutrition value;
-}
+Widget _foodState(
+  BuildContext context,
+  String title,
+  String message, [
+  Widget? action,
+]) => Padding(
+  padding: const EdgeInsets.all(16),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(title, style: Theme.of(context).textTheme.titleMedium),
+      Text(message),
+      ?action,
+    ],
+  ),
+);
 
 String _fmt(double? value) =>
     value == null ? 'Not reported' : value.toStringAsFixed(1);
+
 String _mealError(MealRepositoryFailureKind kind) => switch (kind) {
   MealRepositoryFailureKind.conflict =>
     'This meal changed elsewhere. Reload the latest entry before saving.',

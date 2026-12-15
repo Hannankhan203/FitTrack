@@ -21,6 +21,7 @@ void main() {
     expect(find.text('Goal not set'), findsNWidgets(4));
     await tester.drag(find.byType(ListView).last, const Offset(0, -900));
     await tester.pumpAndSettle();
+    expect(find.text('No meals logged for this date'), findsOneWidget);
     expect(find.text('Breakfast'), findsOneWidget);
     expect(find.text('0 entries'), findsNWidgets(4));
   });
@@ -186,6 +187,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(_app(meals: _Meals(), goals: _Goals(), dark: true));
     await tester.pumpAndSettle();
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Set daily goals'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Set daily goals'));
     await tester.pumpAndSettle();
@@ -198,6 +201,67 @@ void main() {
     expect(tester.takeException(), isNull);
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
+  });
+
+  testWidgets('overview hierarchy stays readable at 320 px and enlarged text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final dark in [false, true]) {
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+          child: KeyedSubtree(
+            key: ValueKey(dark),
+            child: _app(
+              dark: dark,
+              meals: _Meals()
+                ..entries = [
+                  _entry(0, MealType.lunch, 402, 25.75),
+                  _entry(1, MealType.breakfast, 198, 14.25),
+                ],
+              goals: _Goals()
+                ..saved = _goal(calories: 500, protein: 50, carbs: 60, fat: 25),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('600 / 500 kcal'), findsOneWidget);
+      final proteinProgress = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label?.startsWith('Protein 40.0 of 50.0') == true,
+      );
+      await tester.scrollUntilVisible(
+        proteinProgress,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.textContaining('40.0 / 50.0 g', findRichText: true),
+        findsOneWidget,
+      );
+      expect(proteinProgress, findsOneWidget);
+      expect(find.text('Goal reached'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.scrollUntilVisible(
+        find.text('Meal breakdown'),
+        260,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('2 entries total'), findsOneWidget);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      expect(find.text('1 entry'), findsNWidgets(2));
+      expect(find.text('402 kcal'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 }
 

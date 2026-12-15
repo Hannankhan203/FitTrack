@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../steps/domain/daily_steps_values.dart';
 import '../domain/food_item.dart';
 import '../domain/food_nutrition.dart';
+import '../domain/meal_repository.dart';
 import '../domain/food_repository.dart';
 import '../domain/food_serving.dart';
 import '../domain/custom_food_repository.dart';
@@ -14,10 +16,14 @@ class FoodDetailPage extends StatefulWidget {
   const FoodDetailPage({
     required this.foodId,
     required this.repository,
+    this.date,
+    this.mealRepository,
     super.key,
   });
   final String foodId;
   final FoodRepository repository;
+  final DateTime? date;
+  final MealRepository? mealRepository;
   @override
   State<FoodDetailPage> createState() => _FoodDetailPageState();
 }
@@ -30,8 +36,10 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
   @override
   void initState() {
     super.initState();
-    _food = widget.repository.getById(widget.foodId);
+    _food = _loadFood();
   }
+
+  Future<FoodItem?> _loadFood() => widget.repository.getById(widget.foodId);
 
   void _select(String id, double grams) => setState(() {
     _selection = id;
@@ -98,12 +106,13 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
   }
 
   Future<void> _log(FoodItem food) async {
-    final repository = FoodRepositoryScope.mealOf(context);
+    final repository =
+        widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
     if (repository == null) return;
     await Navigator.of(context).push<MealEntry>(
       MaterialPageRoute(
         builder: (_) => MealEntryFormPage(
-          date: DateTime.now(),
+          date: stepsCalendarDate(widget.date ?? DateTime.now()),
           repository: widget.repository,
           mealRepository: repository,
           initialFood: food,
@@ -127,8 +136,12 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
         if (snapshot.hasError) {
           return _detailMessage(
             context,
-            'Food details are unavailable',
-            'Please return to the library and try again.',
+            'Food details could not be loaded',
+            'Check your connection or sign-in, then retry.',
+            FilledButton.tonal(
+              onPressed: () => setState(() => _food = _loadFood()),
+              child: const Text('Retry'),
+            ),
           );
         }
         final food = snapshot.data;
@@ -191,7 +204,9 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
                   ],
                 ),
               ),
-            if (FoodRepositoryScope.mealOf(context) != null)
+            if ((widget.mealRepository ??
+                    FoodRepositoryScope.mealOf(context)) !=
+                null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: FilledButton.icon(
@@ -301,23 +316,28 @@ Widget _sectionTitle(BuildContext context, String title) => Padding(
   padding: const EdgeInsets.only(bottom: 8),
   child: Text(title, style: Theme.of(context).textTheme.titleLarge),
 );
-Widget _detailMessage(BuildContext context, String title, String message) =>
-    Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.no_food_outlined,
-              size: 42,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(height: 12),
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(message, textAlign: TextAlign.center),
-          ],
+Widget _detailMessage(
+  BuildContext context,
+  String title,
+  String message, [
+  Widget? action,
+]) => Center(
+  child: Padding(
+    padding: const EdgeInsets.all(24),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.no_food_outlined,
+          size: 42,
+          color: Theme.of(context).colorScheme.primary,
         ),
-      ),
-    );
+        const SizedBox(height: 12),
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text(message, textAlign: TextAlign.center),
+        if (action != null) ...[const SizedBox(height: 12), action],
+      ],
+    ),
+  ),
+);

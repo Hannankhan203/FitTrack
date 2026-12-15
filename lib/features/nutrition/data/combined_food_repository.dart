@@ -1,8 +1,8 @@
 import '../domain/custom_food_repository.dart';
-import '../domain/food_category.dart';
 import '../domain/food_item.dart';
 import '../domain/food_page.dart';
 import '../domain/food_repository.dart';
+import '../domain/food_source_view.dart';
 
 /// Combines the immutable offline catalog with the authenticated user's rows.
 class CombinedFoodRepository implements FoodRepository, CustomFoodRepository {
@@ -18,36 +18,31 @@ class CombinedFoodRepository implements FoodRepository, CustomFoodRepository {
   @override
   Future<FoodPage> browse({
     String query = '',
-    FoodCategory? category,
+    FoodSourceView sourceView = FoodSourceView.allFoods,
     int offset = 0,
     int limit = 30,
   }) async {
     if (offset < 0 || limit < 1 || limit > 100) {
       throw ArgumentError('Invalid food page bounds.');
     }
-    final builtIn = await _builtIn.browse(
-      query: query,
-      category: category,
-      limit: 100,
-    );
-    final customResult = await _custom.searchCustom(
-      query: query,
-      category: category,
-    );
+    final builtIn = sourceView == FoodSourceView.customFoods
+        ? null
+        : await _builtIn.browse(
+            query: query,
+            sourceView: sourceView,
+            limit: 100,
+          );
+    final customResult = sourceView == FoodSourceView.fruits
+        ? null
+        : await _custom.searchCustom(query: query);
     final customFoods = switch (customResult) {
       CustomFoodSuccess<List<FoodItem>>(:final value) => value,
-      CustomFoodFailure<List<FoodItem>>() => <FoodItem>[],
+      _ => <FoodItem>[],
     };
-    final unique =
-        <String, FoodItem>{
-          for (final item in builtIn.foods) item.id: item,
-          for (final item in customFoods) item.id: item,
-        }.values.toList()..sort((a, b) {
-          final n = a.englishName.toLowerCase().compareTo(
-            b.englishName.toLowerCase(),
-          );
-          return n == 0 ? a.id.compareTo(b.id) : n;
-        });
+    final unique = <String, FoodItem>{
+      for (final item in builtIn?.foods ?? const <FoodItem>[]) item.id: item,
+      for (final item in customFoods) item.id: item,
+    }.values.toList()..sort(compareFoodItems);
     final page = offset >= unique.length
         ? <FoodItem>[]
         : unique.skip(offset).take(limit).toList();
@@ -55,9 +50,7 @@ class CombinedFoodRepository implements FoodRepository, CustomFoodRepository {
       foods: page,
       totalCount: unique.length,
       offset: offset,
-      customUnavailable:
-          customResult is CustomFoodFailure<List<FoodItem>> &&
-          customResult.kind != CustomFoodFailureKind.unauthenticated,
+      customUnavailable: customResult is CustomFoodFailure<List<FoodItem>>,
     );
   }
 
@@ -68,15 +61,22 @@ class CombinedFoodRepository implements FoodRepository, CustomFoodRepository {
     final result = await _custom.getCustomById(id);
     return switch (result) {
       CustomFoodSuccess<FoodItem?>(:final value) => value,
-      CustomFoodFailure<FoodItem?>() => null,
+      CustomFoodFailure<FoodItem?>(:final kind) => throw FoodLookupException(
+        switch (kind) {
+          CustomFoodFailureKind.unauthenticated =>
+            FoodLookupFailureKind.unauthenticated,
+          CustomFoodFailureKind.permissionDenied ||
+          CustomFoodFailureKind.ownershipMismatch =>
+            FoodLookupFailureKind.permissionDenied,
+          _ => FoodLookupFailureKind.unavailable,
+        },
+      ),
     };
   }
 
   @override
-  Future<CustomFoodResult<List<FoodItem>>> searchCustom({
-    String query = '',
-    FoodCategory? category,
-  }) => _custom.searchCustom(query: query, category: category);
+  Future<CustomFoodResult<List<FoodItem>>> searchCustom({String query = ''}) =>
+      _custom.searchCustom(query: query);
   @override
   Future<CustomFoodResult<FoodItem?>> getCustomById(String id) =>
       _custom.getCustomById(id);

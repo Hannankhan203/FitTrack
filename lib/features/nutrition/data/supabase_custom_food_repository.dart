@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import '../domain/food_category.dart';
 import '../domain/custom_food_repository.dart';
 import '../domain/food_item.dart';
 import '../domain/food_nutrition.dart';
@@ -9,8 +8,14 @@ import '../domain/food_validation_exception.dart';
 import 'custom_food_gateway.dart';
 
 class SupabaseCustomFoodRepository implements CustomFoodRepository {
-  const SupabaseCustomFoodRepository(this._gateway);
+  SupabaseCustomFoodRepository(this._gateway);
   final CustomFoodGateway _gateway;
+  List<FoodItem>? _ownedCache;
+  String? _cacheOwner;
+  DateTime? _cacheLoadedAt;
+  static const _cacheLifetime = Duration(seconds: 30);
+  static const _pageSize = 100;
+  static const _maxCachedFoods = 10000;
   static final _uuidPattern = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
   );
@@ -28,30 +33,27 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
   @override
   Future<CustomFoodResult<List<FoodItem>>> searchCustom({
     String query = '',
-    FoodCategory? category,
   }) async {
     final owner = authenticatedUserId;
     if (owner == null) return _failure(CustomFoodFailureKind.unauthenticated);
     try {
-      final rows = await _gateway.selectOwned(owner);
-      if (_gateway.authenticatedUserId != owner) {
-        return _failure(CustomFoodFailureKind.ownershipMismatch);
+      final rows = await _loadOwned(owner);
+      if (rows == null || _gateway.authenticatedUserId != owner) {
+        return _failure(
+          rows == null
+              ? CustomFoodFailureKind.unavailable
+              : CustomFoodFailureKind.ownershipMismatch,
+        );
       }
-      final foods =
-          rows.map((row) => _decode(row, owner)).where((food) {
-            if (category != null && food.category != category) return false;
-            final term = query.trim().toLowerCase();
-            return term.isEmpty ||
-                [
-                  food.englishName,
-                  food.localName ?? '',
-                  ...food.aliases,
-                ].any((value) => value.toLowerCase().contains(term));
-          }).toList()..sort(
-            (a, b) => a.englishName.toLowerCase().compareTo(
-              b.englishName.toLowerCase(),
-            ),
-          );
+      final foods = rows.where((food) {
+        final term = query.trim().toLowerCase();
+        return term.isEmpty ||
+            [
+              food.englishName,
+              food.localName ?? '',
+              ...food.aliases,
+            ].any((value) => value.toLowerCase().contains(term));
+      }).toList()..sort(compareFoodItems);
       return CustomFoodSuccess(List.unmodifiable(foods));
     } on CustomFoodGatewayException catch (error) {
       return _failure(error.kind);
@@ -84,6 +86,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
       if (_gateway.authenticatedUserId != owner) {
         return _failure(CustomFoodFailureKind.ownershipMismatch);
       }
+      _invalidateCache();
       return CustomFoodSuccess(_decode(row, owner));
     } on FoodValidationException {
       return _failure(CustomFoodFailureKind.invalidData);
@@ -122,6 +125,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
       if (_gateway.authenticatedUserId != owner) {
         return _failure(CustomFoodFailureKind.ownershipMismatch);
       }
+      _invalidateCache();
       return row == null
           ? _failure(CustomFoodFailureKind.conflict)
           : CustomFoodSuccess(_decode(row, owner));
@@ -153,6 +157,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
       if (_gateway.authenticatedUserId != owner) {
         return _failure(CustomFoodFailureKind.ownershipMismatch);
       }
+      if (deleted) _invalidateCache();
       return deleted
           ? const CustomFoodSuccess(null)
           : _failure(
@@ -165,6 +170,59 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
     } on Exception {
       return _failure(CustomFoodFailureKind.unexpected);
     }
+  }
+
+  Future<List<FoodItem>?> _loadOwned(String owner) async {
+    final now = DateTime.now().toUtc();
+    final cached = _ownedCache;
+    final loadedAt = _cacheLoadedAt;
+    if (_cacheOwner == owner &&
+        cached != null &&
+        loadedAt != null &&
+        now.difference(loadedAt) <= _cacheLifetime) {
+      return cached;
+    }
+
+    final foods = <FoodItem>[];
+    for (var offset = 0; offset <= _maxCachedFoods; offset += _pageSize) {
+      final rows = await _gateway.selectOwnedPage(
+        owner,
+        offset: offset,
+        limit: _pageSize,
+      );
+      if (_gateway.authenticatedUserId != owner) return null;
+      foods.addAll(rows.map((row) => _decode(row, owner)));
+      if (rows.length < _pageSize) {
+        foods.sort(compareFoodItems);
+        final result = List<FoodItem>.unmodifiable(foods);
+        _ownedCache = result;
+        _cacheOwner = owner;
+        _cacheLoadedAt = DateTime.now().toUtc();
+        return result;
+      }
+      if (foods.length >= _maxCachedFoods) {
+        final extra = await _gateway.selectOwnedPage(
+          owner,
+          offset: offset + _pageSize,
+          limit: 1,
+        );
+        if (_gateway.authenticatedUserId != owner) return null;
+        if (extra.isNotEmpty) return null;
+        foods.sort(compareFoodItems);
+        final result = List<FoodItem>.unmodifiable(foods);
+        _ownedCache = result;
+        _cacheOwner = owner;
+        _cacheLoadedAt = DateTime.now().toUtc();
+        return result;
+      }
+    }
+    return null;
+  }
+
+  void _invalidateCache() {
+    _ownedCache = null;
+    _cacheOwner = null;
+    _cacheLoadedAt = null;
   }
 
   FoodItem _decode(CustomFoodRow row, String owner) {

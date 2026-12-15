@@ -8,7 +8,10 @@ import 'package:fittrack/features/nutrition/data/supabase_meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/custom_food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_category.dart';
 import 'package:fittrack/features/nutrition/domain/food_item.dart';
+import 'package:fittrack/features/nutrition/domain/food_repository.dart';
+import 'package:fittrack/features/nutrition/domain/food_provenance.dart';
 import 'package:fittrack/features/nutrition/domain/food_serving.dart';
+import 'package:fittrack/features/nutrition/domain/food_source_view.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 
@@ -71,10 +74,7 @@ void main() {
     final repo = SupabaseCustomFoodRepository(gateway);
     final created =
         (await repo.createCustom(_draft())) as CustomFoodSuccess<FoodItem>;
-    final result = await repo.searchCustom(
-      query: 'homemade',
-      category: FoodCategory.ingredients,
-    );
+    final result = await repo.searchCustom(query: 'homemade');
     expect(
       (result as CustomFoodSuccess<List<FoodItem>>).value.single.id,
       created.value.id,
@@ -108,6 +108,45 @@ void main() {
       isA<CustomFoodSuccess<void>>(),
     );
     expect(gateway.rows, isEmpty);
+  });
+
+  test('custom search matches English, local names, and aliases', () async {
+    final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
+    final repository = SupabaseCustomFoodRepository(gateway);
+    await repository.createCustom(
+      _draft(name: 'Lentils', localName: 'دال', aliases: ['daal']),
+    );
+    for (final query in ['lent', 'دال', 'daal']) {
+      final result = await repository.searchCustom(query: query);
+      expect((result as CustomFoodSuccess<List<FoodItem>>).value, hasLength(1));
+    }
+  });
+
+  test('deleting custom food leaves recorded meal snapshot intact', () async {
+    final customGateway = _CustomGateway()..authenticatedUserIdValue = owner;
+    final customRepository = SupabaseCustomFoodRepository(customGateway);
+    final created = (await customRepository.createCustom(
+      _draft(name: 'Saved custom food'),
+    )) as CustomFoodSuccess<FoodItem>;
+    final mealGateway = _MealGateway()..authenticatedUserIdValue = owner;
+    final meals = SupabaseMealRepository(mealGateway);
+    final date = DateTime.now();
+    final added = await meals.add(
+      MealEntryDraft(
+        food: created.value,
+        mealType: MealType.lunch,
+        calendarDate: date,
+        quantityGrams: 100,
+      ),
+    );
+    final snapshot = (added as MealRepositorySuccess<MealEntry>).value;
+    await customRepository.deleteCustom(created.value.id);
+    final history = await meals.listForDate(date);
+    final retained =
+        (history as MealRepositorySuccess<List<MealEntry>>).value.single;
+    expect(retained.foodId, snapshot.foodId);
+    expect(retained.foodName, 'Saved custom food');
+    expect(retained.nutrition.caloriesKcal, snapshot.nutrition.caloriesKcal);
   });
 
   test(
@@ -146,17 +185,85 @@ void main() {
     );
     final results = await combined.browse(query: 'my mix');
     expect(results.foods.single.englishName, 'Homemade protein mix');
-    final matchesBoth = await combined.browse(query: 'naan');
-    expect(matchesBoth.foods.any((f) => f.id == 'naan-plain'), isTrue);
+    final matchesFruit = await combined.browse(query: 'banana');
+    expect(matchesFruit.foods.any((f) => f.id == 'banana'), isTrue);
     expect(combined.canManage(pakistaniFoodCatalog.first), isFalse);
-    expect(await combined.getById('roti-chapati'), isNotNull);
+    expect(await combined.getById('banana'), isNotNull);
+  });
+
+  test(
+    'source views keep built-in fruits separate from custom categories',
+    () async {
+      final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
+      final repo = SupabaseCustomFoodRepository(gateway);
+      await repo.createCustom(
+        _draft(name: 'Custom banana', category: FoodCategory.fruits),
+      );
+      await repo.createCustom(
+        _draft(name: 'Custom lentils', category: FoodCategory.legumes),
+      );
+      final combined = CombinedFoodRepository(
+        builtIn: const BuiltInFoodRepository(),
+        custom: repo,
+      );
+      final fruits = await combined.browse(sourceView: FoodSourceView.fruits);
+      expect(fruits.foods.map((food) => food.id), ['apple', 'banana', 'mango']);
+      final custom = await combined.browse(
+        sourceView: FoodSourceView.customFoods,
+      );
+      expect(custom.foods.map((food) => food.englishName), [
+        'Custom banana',
+        'Custom lentils',
+      ]);
+      expect((await combined.browse()).foods, hasLength(5));
+    },
+  );
+
+  test('custom results beyond 100 are retrieved once and cached', () async {
+    final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
+    final repo = SupabaseCustomFoodRepository(gateway);
+    for (var i = 0; i < 105; i++) {
+      await repo.createCustom(
+        _draft(name: 'Food ${i.toString().padLeft(3, '0')}'),
+      );
+    }
+    final result = await repo.searchCustom();
+    final foods = (result as CustomFoodSuccess<List<FoodItem>>).value;
+    expect(foods, hasLength(105));
+    expect(foods.map((food) => food.id).toSet(), hasLength(105));
+    expect(gateway.selectPageCalls, 2);
+    await repo.searchCustom(query: 'Food 10');
+    expect(gateway.selectPageCalls, 2);
+  });
+
+  test('missing custom food and custom lookup failure are distinct', () async {
+    final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
+    final combined = CombinedFoodRepository(
+      builtIn: const BuiltInFoodRepository(),
+      custom: SupabaseCustomFoodRepository(gateway),
+    );
+    expect(
+      await combined.getById('123e4567-e89b-42d3-a456-426614174099'),
+      isNull,
+    );
+    final failedGateway = _CustomGateway()
+      ..authenticatedUserIdValue = owner
+      ..failReads = true;
+    final unavailable = CombinedFoodRepository(
+      builtIn: const BuiltInFoodRepository(),
+      custom: SupabaseCustomFoodRepository(failedGateway),
+    );
+    await expectLater(
+      unavailable.getById('123e4567-e89b-42d3-a456-426614174099'),
+      throwsA(isA<FoodLookupException>()),
+    );
   });
 
   test(
     'meal draft calculates a quantity-specific immutable nutrient snapshot',
     () {
       final food = pakistaniFoodCatalog.firstWhere(
-        (item) => item.id == 'roti-chapati',
+        (item) => item.id == 'banana',
       );
       final draft = MealEntryDraft(
         food: food,
@@ -164,14 +271,28 @@ void main() {
         calendarDate: DateTime(2026, 12, 9, 22),
         quantityGrams: 50,
       );
-      expect(draft.nutrition.caloriesKcal, closeTo(141, 0.001));
-      expect(draft.nutrition.proteinG, closeTo(4.85, 0.001));
+      expect(draft.nutrition.caloriesKcal, closeTo(44.5, 0.001));
+      expect(draft.nutrition.proteinG, closeTo(0.55, 0.001));
       expect(draft.calendarDate.day, 9);
+      final unavailableFood = FoodItem(
+        id: 'unavailable-food',
+        englishName: 'Unavailable food',
+        category: FoodCategory.fruits,
+        description: 'Nutrition is not reported.',
+        nutrition: null,
+        servings: const [],
+        isBuiltIn: true,
+        aliases: const [],
+        provenance: FoodProvenance(
+          sourceName: 'Unknown',
+          sourceReference: 'Unknown',
+          quality: FoodDataQuality.unavailable,
+          notes: 'No values supplied.',
+        ),
+      );
       expect(
         () => MealEntryDraft(
-          food: pakistaniFoodCatalog.firstWhere(
-            (item) => item.id == 'chicken-tikka',
-          ),
+          food: unavailableFood,
           mealType: MealType.dinner,
           calendarDate: DateTime.now(),
           quantityGrams: 100,
@@ -193,9 +314,7 @@ void main() {
   test('meal repository derives owner, stores snapshots, lists by day, updates and deletes', () async {
     final gateway = _MealGateway()..authenticatedUserIdValue = owner;
     final repository = SupabaseMealRepository(gateway);
-    final food = pakistaniFoodCatalog.firstWhere(
-      (item) => item.id == 'roti-chapati',
-    );
+    final food = pakistaniFoodCatalog.firstWhere((item) => item.id == 'banana');
     final draft = MealEntryDraft(
       food: food,
       mealType: MealType.breakfast,
@@ -206,8 +325,8 @@ void main() {
     expect(result, isA<MealRepositorySuccess<MealEntry>>());
     final entry = (result as MealRepositorySuccess<MealEntry>).value;
     expect(entry.ownerUserId, owner);
-    expect(entry.nutrition.caloriesKcal, 282);
-    expect(entry.foodName, 'Roti / Chapati');
+    expect(entry.nutrition.caloriesKcal, 89);
+    expect(entry.foodName, 'Banana');
     expect(gateway.rows.single['owner_user_id'], owner);
     expect(gateway.rows.single['calendar_date'], '2026-12-09');
     expect(
@@ -260,10 +379,13 @@ void main() {
 
 CustomFoodDraft _draft({
   String name = 'Test food',
+  String? localName,
   List<String> aliases = const ['homemade'],
+  FoodCategory category = FoodCategory.ingredients,
 }) => CustomFoodDraft(
   name: name,
-  category: FoodCategory.ingredients,
+  localName: localName,
+  category: category,
   caloriesKcal: 100,
   proteinG: 5,
   carbohydratesG: 12,
@@ -276,11 +398,30 @@ class _CustomGateway implements CustomFoodGateway {
   String? authenticatedUserIdValue;
   final List<CustomFoodRow> rows = [];
   int counter = 0;
+  int selectPageCalls = 0;
+  bool failReads = false;
   @override
   String? get authenticatedUserId => authenticatedUserIdValue;
   @override
-  Future<List<CustomFoodRow>> selectOwned(String ownerId) async =>
-      rows.where((r) => r['owner_user_id'] == ownerId).toList();
+  Future<List<CustomFoodRow>> selectOwnedPage(
+    String ownerId, {
+    required int offset,
+    required int limit,
+  }) async {
+    selectPageCalls++;
+    if (failReads) throw Exception('test read failure');
+    final owned = rows.where((r) => r['owner_user_id'] == ownerId).toList()
+      ..sort((a, b) {
+        final byName = (a['english_name'] as String).compareTo(
+          b['english_name'] as String,
+        );
+        return byName == 0
+            ? (a['food_id'] as String).compareTo(b['food_id'] as String)
+            : byName;
+      });
+    return owned.skip(offset).take(limit).toList();
+  }
+
   @override
   Future<CustomFoodRow> insertOwned(
     String ownerId,

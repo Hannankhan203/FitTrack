@@ -1,5 +1,21 @@
 # Implementation status
 
+## Nutrition catalog and library refinement — 2026-12-15
+
+- The bundled food catalog now contains exactly the existing Banana, Apple with skin, and Mango entries. Their identifiers, per-100 g values, serving weights, aliases, and reference provenance are preserved; Tomato remains excluded.
+- Food Library source views are separate from food categories. All Foods combines the three offline fruits with the active owner's custom foods; Fruits contains built-ins only; Custom Foods includes every category of the active owner's custom records.
+- Custom retrieval uses deterministic owner-scoped 100-row gateway pages, a 30-second per-owner bounded cache (10,000 rows), invalidation after writes, debounced search, and request-generation checks. Cold loads scan bounded pages before client-side alias/category filtering to retain the existing search behavior; this is a documented scale limitation.
+- Meal forms page the combined result in 30-row increments. Editing retains the persisted food ID/name/nutrient snapshot unless a different food is selected, distinguishes missing catalog items from lookup failures, and carries the selected Nutrition date into logging. Overview, Foods, and Meals remain state-retained in the existing Nutrition tab; Daily Nutrition Goals remain separate from Profile Fitness Targets.
+- Focused Nutrition/Home/Profile/Progress suite: 221 passed. `flutter analyze`, changed-file formatting verification, and `git diff --check` passed. Full repository suite, live Supabase behavior, and physical-device/browser visual verification were not run for this change. See `docs/reports/FITTRACK_NUTRITION_UI_UX_IMPLEMENTATION_REPORT.md`.
+
+## Nutrition Overview and Meals UI follow-up — 2026-12-15
+
+- Daily Nutrition Overview now emphasizes the selected date and goal access, calorie target progress, grouped macro consumed/target/remaining values, and grouped meal-type totals without changing aggregation or goal semantics.
+- Daily Meals now groups entries by meal with entry/calorie totals, shows a daily summary, and exposes Edit/Delete actions directly. Delete remains confirmed and version-checked; historical food/nutrient snapshots and edit behavior are unchanged.
+- Regression coverage includes configured/unset goals, existing totals, meal grouping, direct action confirmation/cancel, and 320 px layouts at 1.5× text in light and dark themes.
+- Verification: all Nutrition tests passed (**63**); `flutter analyze` found no issues; formatting verification checked four changed Dart files with zero changes; `git diff --check` is recorded in the follow-up report. No remote operation or device/browser visual check occurred.
+- Report: `docs/reports/FITTRACK_NUTRITION_UI_UX_IMPLEMENTATION_REPORT.md`.
+
 ## Phase 16 — Release QA and regression audit
 
 - **Prompt 08 — final acceptance:** Implementation is conditionally accepted at source/test level; production release acceptance is withheld. The actual `AppShell` retains the five destinations and all planned feature modules/routes remain present. The latest completed full suite is Prompt 05's **701 passed / 1 configuration-dependent skipped**; Prompt 08's full test run stalled without output for 30 seconds and analysis stalled for 15 seconds, so neither is a fresh pass. Fifteen migration sources and security contracts are present but undeployed. Android build/install remains blocked/unverified. See `docs/reports/phase-16-prompt-08.md` for the matrix and production actions.
@@ -341,3 +357,9 @@ Phases 5, 6, and 7 implementation prompts are complete. Reviewed deployment of m
 - **Status:** Source audit and report complete; no production behavior changed. Reviewed migrations 001–014, 21 tables, RLS/Storage/RPC/grants, repositories/gateways/models, auth/session, account export/deletion, photo storage, configuration and platform declarations.
 - **Readiness:** Structurally ready for controlled staging integration, but not live-verified or production-ready. Migrations, auth/redirect settings, RLS/Storage, RPC grants, and Edge Function are unverified against Supabase. No `supabase/config.toml` or generated database type snapshot is present; Deno and Supabase CLI are unavailable locally.
 - **Verification:** `flutter analyze` passed with no issues; `git diff --check` passed. The focused backend tests were attempted but stalled at initial test loading and were interrupted; no test pass is claimed. No live service operation or migration was performed. See `docs/reports/phase-15-prompt-01.md`.
+
+## Nutrition UI refinement and category-filter removal — 2026-12-15
+
+- Nutrition now presents a body-level `Nutrition` heading beneath the app-shell `FitTrack` app bar. Food Library and meal selection filter by All Foods, Fruits, or Custom Foods source; category remains persisted custom-food metadata and remains selectable in the custom-food form.
+- Overview date and goal navigation adapts for narrow widths. Nutrition calculations, repository contracts apart from removal of obsolete browse-category parameters, stored records, snapshots, and migration source are preserved.
+- Focused Nutrition suite: **64 passed**; Flutter analysis clean; formatter checked 20 Dart files with 0 changes; `git diff --check` passed. No browser/device verification or backend operation was performed. See `docs/reports/FITTRACK_NUTRITION_UI_UX_REFINEMENT_REPORT.md`.

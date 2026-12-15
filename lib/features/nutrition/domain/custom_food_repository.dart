@@ -82,10 +82,7 @@ final class CustomFoodDraft {
 abstract interface class CustomFoodRepository {
   String? get authenticatedUserId;
   bool canManage(FoodItem food);
-  Future<CustomFoodResult<List<FoodItem>>> searchCustom({
-    String query = '',
-    FoodCategory? category,
-  });
+  Future<CustomFoodResult<List<FoodItem>>> searchCustom({String query = ''});
   Future<CustomFoodResult<FoodItem?>> getCustomById(String id);
   Future<CustomFoodResult<FoodItem>> createCustom(CustomFoodDraft draft);
   Future<CustomFoodResult<FoodItem>> updateCustom(

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../steps/domain/daily_steps_values.dart';
 import '../domain/custom_food_repository.dart';
-import '../domain/food_category.dart';
 import '../domain/food_item.dart';
 import '../domain/food_repository.dart';
+import '../domain/food_source_view.dart';
 import '../domain/meal_repository.dart';
 import '../domain/nutrition_goals_repository.dart';
 import 'daily_nutrition_dashboard_page.dart';
@@ -30,7 +33,7 @@ class NutritionPage extends StatefulWidget {
 
 class _NutritionPageState extends State<NutritionPage> {
   int _section = 0;
-  late DateTime _selectedDate = _today();
+  late DateTime _selectedDate = stepsCalendarDate(_today());
   static DateTime _today() {
     final now = DateTime.now();
     return DateTime(now.year, now.month, now.day);
@@ -43,78 +46,88 @@ class _NutritionPageState extends State<NutritionPage> {
   NutritionGoalsRepository? get _goalsRepository =>
       widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Nutrition')),
-    body: SafeArea(
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(
-                    value: 0,
-                    label: Text('Overview'),
-                    icon: Icon(Icons.insights),
-                  ),
-                  ButtonSegment(
-                    value: 1,
-                    label: Text('Foods'),
-                    icon: Icon(Icons.restaurant_menu),
-                  ),
-                  ButtonSegment(
-                    value: 2,
-                    label: Text('Meals'),
-                    icon: Icon(Icons.event_note),
-                  ),
-                ],
-                selected: {_section},
-                onSelectionChanged: (selected) =>
-                    setState(() => _section = selected.first),
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surface,
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              'Nutrition',
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final item in [
+                (0, 'Overview', Icons.insights),
+                (1, 'Foods', Icons.restaurant_menu),
+                (2, 'Meals', Icons.event_note),
+              ])
+                ChoiceChip(
+                  avatar: Icon(item.$3, size: 18),
+                  label: Text(item.$2),
+                  selected: _section == item.$1,
+                  onSelected: (_) => setState(() => _section = item.$1),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: IndexedStack(
+            index: _section,
+            children: [
+              DailyNutritionDashboardPage(
+                refreshVersion: widget.refreshVersion,
+                date: _selectedDate,
+                onDateChanged: (date) {
+                  setState(() => _selectedDate = date);
+                },
+                mealRepository: _mealRepository,
+                goalsRepository: _goalsRepository,
+                onViewMeals: () => setState(() => _section = 2),
               ),
-            ),
+              _FoodLibraryView(
+                repository: _repository,
+                refreshVersion: widget.refreshVersion,
+                date: _selectedDate,
+                mealRepository: _mealRepository,
+              ),
+              DailyMealsPage(
+                refreshVersion: widget.refreshVersion,
+                date: _selectedDate,
+                onDateChanged: (date) {
+                  setState(() => _selectedDate = date);
+                },
+                repository: _mealRepository,
+                foodRepository: _repository,
+              ),
+            ],
           ),
-          Expanded(
-            child: IndexedStack(
-              index: _section,
-              children: [
-                DailyNutritionDashboardPage(
-                  refreshVersion: widget.refreshVersion,
-                  date: _selectedDate,
-                  onDateChanged: (date) {
-                    setState(() => _selectedDate = date);
-                  },
-                  mealRepository: _mealRepository,
-                  goalsRepository: _goalsRepository,
-                  onViewMeals: () => setState(() => _section = 2),
-                ),
-                _FoodLibraryView(
-                  repository: _repository,
-                  refreshVersion: widget.refreshVersion,
-                ),
-                DailyMealsPage(
-                  refreshVersion: widget.refreshVersion,
-                  date: _selectedDate,
-                  onDateChanged: (date) {
-                    setState(() => _selectedDate = date);
-                  },
-                  repository: _mealRepository,
-                  foodRepository: _repository,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }
 
 class _FoodLibraryView extends StatefulWidget {
-  const _FoodLibraryView({required this.repository, this.refreshVersion = 0});
+  const _FoodLibraryView({
+    required this.repository,
+    required this.date,
+    required this.mealRepository,
+    this.refreshVersion = 0,
+  });
   final FoodRepository repository;
+  final DateTime date;
+  final MealRepository? mealRepository;
   final int refreshVersion;
   @override
   State<_FoodLibraryView> createState() => _FoodLibraryViewState();
@@ -122,7 +135,7 @@ class _FoodLibraryView extends StatefulWidget {
 
 class _FoodLibraryViewState extends State<_FoodLibraryView> {
   final _search = TextEditingController();
-  FoodCategory? _category;
+  FoodSourceView _sourceView = FoodSourceView.allFoods;
   static const _pageSize = 30;
   List<FoodItem> _foods = [];
   int _totalCount = 0;
@@ -131,6 +144,8 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
   bool _loadingMore = false;
   bool _customUnavailable = false;
   Object? _loadError;
+  Timer? _searchDebounce;
+  bool _searchBusy = false;
   CustomFoodRepository? get _custom => widget.repository is CustomFoodRepository
       ? widget.repository as CustomFoodRepository
       : null;
@@ -150,15 +165,19 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _search.dispose();
     super.dispose();
   }
 
   Future<void> _refresh({bool preserveResults = false}) async {
     if (!mounted) return;
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
     final generation = ++_requestGeneration;
     setState(() {
       _loading = true;
+      _searchBusy = false;
       _loadError = null;
       if (!preserveResults) {
         _foods = [];
@@ -168,7 +187,7 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
     try {
       final page = await widget.repository.browse(
         query: _search.text,
-        category: _category,
+        sourceView: _sourceView,
         limit: _pageSize,
       );
       if (!mounted || generation != _requestGeneration) return;
@@ -194,7 +213,7 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
     try {
       final page = await widget.repository.browse(
         query: _search.text,
-        category: _category,
+        sourceView: _sourceView,
         offset: _foods.length,
         limit: _pageSize,
       );
@@ -228,8 +247,12 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
   Future<void> _open(FoodItem food) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) =>
-            FoodDetailPage(foodId: food.id, repository: widget.repository),
+        builder: (_) => FoodDetailPage(
+          foodId: food.id,
+          repository: widget.repository,
+          date: widget.date,
+          mealRepository: widget.mealRepository,
+        ),
       ),
     );
     if (mounted) _refresh();
@@ -294,7 +317,7 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
       Text('Food Library', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 6),
       Text(
-        'Browse Pakistani foods and nutrition references per 100 g.',
+        'Browse fruit and your custom foods. Nutrition is shown per 100 g.',
         style: Theme.of(context).textTheme.bodyMedium,
       ),
       if (_custom != null) ...[
@@ -305,12 +328,29 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
           label: const Text('Create custom food'),
         ),
       ],
-      const SizedBox(height: 14),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final view in FoodSourceView.values)
+            ChoiceChip(
+              label: Text(view.label),
+              selected: _sourceView == view,
+              onSelected: (_) {
+                if (_sourceView == view) return;
+                setState(() {
+                  _sourceView = view;
+                });
+                _refresh();
+              },
+            ),
+        ],
+      ),
+      const SizedBox(height: 10),
       TextField(
         controller: _search,
-        onChanged: (_) {
-          _refresh();
-        },
+        onChanged: _onSearchChanged,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
           labelText: 'Search foods',
@@ -323,42 +363,17 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
                   icon: const Icon(Icons.clear),
                   onPressed: () {
                     _search.clear();
-                    _refresh();
+                    _onSearchChanged('');
                   },
                 ),
         ),
       ),
       const SizedBox(height: 10),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: const Text('All foods'),
-                selected: _category == null,
-                onSelected: (_) {
-                  _category = null;
-                  _refresh();
-                },
-              ),
-            ),
-            for (final category in FoodCategory.values)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(category.label),
-                  selected: _category == category,
-                  onSelected: (_) {
-                    _category = category;
-                    _refresh();
-                  },
-                ),
-              ),
-          ],
+      if (_searchBusy)
+        const Padding(
+          padding: EdgeInsets.only(top: 4),
+          child: LinearProgressIndicator(),
         ),
-      ),
       const SizedBox(height: 8),
       if (_loading && _foods.isEmpty)
         const Padding(
@@ -376,7 +391,21 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
           ),
         )
       else if (_foods.isEmpty)
-        _message(context, 'No foods found', 'Try a different name or category.')
+        _customUnavailable
+            ? _message(
+                context,
+                'Custom foods are unavailable',
+                'Sign in or check your connection, then retry.',
+                FilledButton.tonal(
+                  onPressed: () => _refresh(),
+                  child: const Text('Retry'),
+                ),
+              )
+            : _message(
+                context,
+                'No ${_sourceView.label.toLowerCase()} found',
+                'Try another search or choose a different food source.',
+              )
       else
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -400,7 +429,7 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  'Custom foods could not be loaded. Built-in foods remain available.',
+                  'Your custom foods could not be loaded. Fruit entries remain available; retry after checking your connection and sign-in.',
                 ),
               ),
             for (final food in _foods)
@@ -428,6 +457,17 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
         ),
     ],
   );
+
+  void _onSearchChanged(String _) {
+    final generation = ++_requestGeneration;
+    _searchDebounce?.cancel();
+    setState(() => _searchBusy = true);
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() => _searchBusy = false);
+      _refresh();
+    });
+  }
 }
 
 class _FoodCard extends StatelessWidget {
@@ -459,7 +499,10 @@ class _FoodCard extends StatelessWidget {
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
-                if (!food.isBuiltIn) const Chip(label: Text('Custom')),
+                if (!food.isBuiltIn)
+                  const Chip(label: Text('Custom'))
+                else
+                  const Chip(label: Text('Built-in fruit')),
                 if (onEdit != null)
                   PopupMenuButton<String>(
                     tooltip: 'Custom food actions',

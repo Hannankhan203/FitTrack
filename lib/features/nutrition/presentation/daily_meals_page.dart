@@ -159,29 +159,48 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
     children: [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Meals for ${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+      Card(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Meal journal',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton.filledTonal(
+                tooltip: 'Choose meal date',
+                onPressed: _chooseDate,
+                icon: const Icon(Icons.calendar_month),
+              ),
+            ],
           ),
-          IconButton(
-            tooltip: 'Choose meal date',
-            onPressed: _chooseDate,
-            icon: const Icon(Icons.calendar_month),
-          ),
-        ],
+        ),
       ),
+      const SizedBox(height: 8),
       FilledButton.icon(
         onPressed: _add,
         icon: const Icon(Icons.add),
         label: const Text('Log a food'),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 8),
       FutureBuilder<MealRepositoryResult<List<MealEntry>>>(
         future: _entries,
         builder: (context, snapshot) {
@@ -196,60 +215,162 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
             return _state(
               context,
               'Meals are unavailable',
-              'Check your connection and try again.',
-              FilledButton.tonal(
+              'Your saved entries are unchanged. Check your connection and retry.',
+              FilledButton.tonalIcon(
                 onPressed: _refresh,
-                child: const Text('Retry'),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
               ),
             );
           }
           final entries =
               (snapshot.data as MealRepositorySuccess<List<MealEntry>>).value;
+          final totalCalories = entries.fold<double>(
+            0,
+            (total, entry) => total + entry.nutrition.caloriesKcal!,
+          );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ...MealType.values.expand((meal) {
+              if (entries.isEmpty)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.no_food_outlined,
+                          size: 34,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Nothing logged for this day',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Your daily meal groups are ready when you are.',
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '0 entries · 0 kcal',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.analytics_outlined,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            '${entries.length} ${entries.length == 1 ? 'meal entry' : 'meal entries'}',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        Text(
+                          '${totalCalories.toStringAsFixed(0)} kcal',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              ...MealType.values.map((meal) {
                 final group = entries
                     .where((item) => item.mealType == meal)
                     .toList();
-                return <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Text(
-                      meal.label,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  if (group.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 12),
-                      child: Text('No foods logged for this meal.'),
-                    ),
-                  for (final entry in group)
-                    Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        title: Text(entry.foodName),
-                        subtitle: Text(
-                          '${entry.quantityGrams.toStringAsFixed(0)} g · ${entry.nutrition.caloriesKcal!.toStringAsFixed(0)} kcal\nProtein ${entry.nutrition.proteinG!.toStringAsFixed(1)} g · Carbs ${entry.nutrition.carbohydratesG!.toStringAsFixed(1)} g · Fat ${entry.nutrition.fatG!.toStringAsFixed(1)} g',
-                        ),
-                        isThreeLine: true,
-                        onTap: () => _edit(entry),
-                        trailing: PopupMenuButton<String>(
-                          tooltip: 'Meal entry actions',
-                          onSelected: (value) =>
-                              value == 'edit' ? _edit(entry) : _delete(entry),
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: 'edit', child: Text('Edit')),
-                            PopupMenuItem(
-                              value: 'delete',
-                              child: Text('Delete'),
-                            ),
-                          ],
+                final calories = group.fold<double>(
+                  0,
+                  (total, entry) => total + entry.nutrition.caloriesKcal!,
+                );
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final heading = Row(
+                              children: [
+                                Icon(
+                                  _mealIcon(meal),
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    meal.label,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium,
+                                  ),
+                                ),
+                              ],
+                            );
+                            final summary = Text(
+                              '${group.length} · ${calories.toStringAsFixed(0)} kcal',
+                              style: Theme.of(context).textTheme.labelLarge,
+                            );
+                            if (constraints.maxWidth < 340) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  heading,
+                                  const SizedBox(height: 4),
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                      start: 34,
+                                    ),
+                                    child: summary,
+                                  ),
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: heading),
+                                const SizedBox(width: 8),
+                                summary,
+                              ],
+                            );
+                          },
                         ),
                       ),
-                    ),
-                ];
+                      if (group.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          child: Text('No foods logged for this meal.'),
+                        ),
+                      for (final entry in group) ...[
+                        if (group.first != entry)
+                          const Divider(height: 1, indent: 16, endIndent: 16),
+                        _MealEntryTile(
+                          entry: entry,
+                          onEdit: () => _edit(entry),
+                          onDelete: () => _delete(entry),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
               }),
             ],
           );
@@ -257,6 +378,72 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
       ),
     ],
   );
+}
+
+IconData _mealIcon(MealType meal) => switch (meal) {
+  MealType.breakfast => Icons.wb_sunny_outlined,
+  MealType.lunch => Icons.lunch_dining_outlined,
+  MealType.dinner => Icons.dinner_dining_outlined,
+  MealType.snacks => Icons.cookie_outlined,
+};
+
+class _MealEntryTile extends StatelessWidget {
+  const _MealEntryTile({
+    required this.entry,
+    required this.onEdit,
+    required this.onDelete,
+  });
+  final MealEntry entry;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(entry.foodName, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Text(
+            '${entry.quantityGrams.toStringAsFixed(0)} g consumed · ${entry.nutrition.caloriesKcal!.toStringAsFixed(0)} kcal',
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'Protein ${entry.nutrition.proteinG!.toStringAsFixed(1)} g  ·  Carbs ${entry.nutrition.carbohydratesG!.toStringAsFixed(1)} g  ·  Fat ${entry.nutrition.fatG!.toStringAsFixed(1)} g',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              TextButton.icon(
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Edit'),
+              ),
+              TextButton.icon(
+                onPressed: onDelete,
+                icon: Icon(
+                  Icons.delete_outline,
+                  color: theme.colorScheme.error,
+                ),
+                label: Text(
+                  'Delete',
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 Widget _state(

@@ -909,3 +909,24 @@
 - **Change:** Grouped all 19 weekly metrics into Training, Nutrition, Hydration, Steps, and Weight sections; retained the current compact overview icons and dynamic chart date ranges. Clarified that Fitness Targets and the Daily Nutrition Goals used by Home are separate, aligned Profile name validation to Signup's 80-character limit, added live-region semantics to Profile/Goals feedback, and stacked edit actions responsively for narrow/enlarged-text layouts.
 - **Verification:** Focused Home, Profile, Fitness Goals, Settings, and Signup tests passed (91); `flutter analyze` reported no issues; Dart format verification and `git diff --check` passed.
 - **Report:** `docs/reports/FITTRACK_DASHBOARD_PROFILE_UI_UX_IMPLEMENTATION_REPORT.md`. No Supabase/backend operations, commits, or pushes occurred; no Chrome/device visual verification was performed.
+
+## Nutrition catalog, library views, and UX refinement
+
+- **Date:** 2026-12-15
+- **Change:** Reduced the bundled catalog to the existing three fruit records, added separate All Foods/Fruits/Custom Foods source views, owner-scoped paged custom retrieval with bounded per-owner caching, and 30-row meal-form browsing. Meal editing preserves historical snapshots unless a replacement is selected; selected-date routing and sanitized missing-versus-failure handling are covered. Refined the custom-food form, daily empty state, and responsive Nutrition navigation.
+- **Verification:** Focused Nutrition/Home/Profile/Progress suite passed (221); `flutter analyze` found no issues; Dart formatting verification checked 18 changed Dart files with 0 changes; `git diff --check` passed. `flutter pub get` completed without dependency changes. No live Supabase operation, migration, full repository suite, device, or browser verification occurred.
+- **Report:** `docs/reports/FITTRACK_NUTRITION_UI_UX_IMPLEMENTATION_REPORT.md`.
+
+## Nutrition Overview and Meals UI completion
+
+- **Date:** 2026-12-15
+- **Change:** Refined the Nutrition Overview into a date/goals header, calorie progress card, grouped macro summary, and grouped meal-type breakdown. Refined Daily Meals with daily and per-meal totals, clearer food/quantity hierarchy, and visible Edit/Delete actions while preserving delete confirmation and version checks. Added 320 px/1.5× text light/dark widget coverage.
+- **Verification:** Nutrition tests passed (63); Flutter analysis found no issues; formatting verification checked four Dart files with zero changes; `git diff --check` passed. No Supabase access, migration, device/browser visual verification, commit, or push occurred.
+- **Report:** `docs/reports/FITTRACK_NUTRITION_UI_UX_IMPLEMENTATION_REPORT.md`.
+
+## Nutrition UI refinement and obsolete category-filter removal
+
+- **Date:** 2026-12-15
+- **Change:** Replaced Nutrition's duplicate nested app bar with a body-level `headlineSmall` Nutrition heading under the app shell's FitTrack title. Removed category filtering from Food Library and meal food selection while retaining All Foods/Fruits/Custom Foods sources and persisted custom-food category metadata. Refined Overview date/goals navigation alignment for narrow layouts.
+- **Verification:** Focused Nutrition suite passed (64 tests); `flutter analyze` found no issues; Dart formatting verification checked 20 changed Dart files with zero changes; `git diff --check` passed. No browser/device visual verification or backend operation was performed.
+- **Report:** `docs/reports/FITTRACK_NUTRITION_UI_UX_REFINEMENT_REPORT.md`.
