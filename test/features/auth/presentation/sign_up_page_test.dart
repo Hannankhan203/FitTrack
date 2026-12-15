@@ -366,6 +366,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('signup remains usable at 200 percent text scale on mobile', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: const SignUpPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(_submitKey));
+
+    expect(find.byKey(_nameKey), findsOneWidget);
+    expect(find.byKey(_submitKey), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('signup remains usable when the form has only 102 pixels', (
     tester,
   ) async {

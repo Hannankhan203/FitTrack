@@ -404,36 +404,67 @@ class _MetricGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: AppSpacing.md),
-    child: Column(
-      key: ValueKey('weekly_metric_group_${title.toLowerCase()}'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: AppSpacing.xs),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final columns = switch (constraints.maxWidth) {
-              < 400 => 1,
-              < 650 => 2,
-              < 900 => 3,
-              _ => 4,
-            };
-            final width =
-                (constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
-                columns;
-            return Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(AppRadii.card),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          key: ValueKey('weekly_metric_group_${title.toLowerCase()}'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                for (final child in children)
-                  SizedBox(width: width, child: child),
+                Icon(_groupIcon(title), size: 20),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
               ],
-            );
-          },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = switch (constraints.maxWidth) {
+                  < 400 => 1,
+                  < 650 => 2,
+                  < 900 => 3,
+                  _ => 4,
+                };
+                final width =
+                    (constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
+                    columns;
+                return Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final child in children)
+                      SizedBox(width: width, child: child),
+                  ],
+                );
+              },
+            ),
+          ],
         ),
-      ],
+      ),
     ),
   );
+
+  IconData _groupIcon(String value) => switch (value) {
+    'Training' => Icons.fitness_center_outlined,
+    'Nutrition' => Icons.restaurant_outlined,
+    'Hydration' => Icons.water_drop_outlined,
+    'Steps' => Icons.directions_walk_outlined,
+    'Weight' => Icons.monitor_weight_outlined,
+    _ => Icons.insights_outlined,
+  };
 }
 
 class _WeekBars extends StatelessWidget {
@@ -456,6 +487,12 @@ class _WeekBars extends StatelessWidget {
       (max, value) => value > max ? value : max,
     );
     final colors = Theme.of(context).colorScheme;
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1)
+        .clamp(1, 2)
+        .toDouble();
+    final chartHeight = 76 * textScale;
+    final maxBarHeight = 52 * textScale;
     return Semantics(
       container: true,
       label:
@@ -466,7 +503,7 @@ class _WeekBars extends StatelessWidget {
           Text(title, style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: AppSpacing.xs),
           SizedBox(
-            height: 76,
+            height: chartHeight,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -488,8 +525,10 @@ class _WeekBars extends StatelessWidget {
                                     : Container(
                                         height: maxValue == 0
                                             ? 2
-                                            : (values[i]! / maxValue * 52)
-                                                  .clamp(2, 52)
+                                            : (values[i]! /
+                                                      maxValue *
+                                                      maxBarHeight)
+                                                  .clamp(2, maxBarHeight)
                                                   .toDouble(),
                                         decoration: BoxDecoration(
                                           color: colors.primary,

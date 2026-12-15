@@ -1021,6 +1021,49 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Home content supports narrow widths at 200 percent text scale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardContent(
+                summary: _populatedSummary(),
+                weeklySummary: _populatedWeeklySummary(),
+                onOpenWorkouts: () {},
+                onOpenNutrition: () {},
+                onOpenHydration: () {},
+                onOpenSteps: () {},
+                onOpenWeight: () {},
+                onLogWeight: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Daily overview'), findsOneWidget);
+      expect(find.text('Weekly activity'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('available profile name refreshes when account changes', (
     tester,
   ) async {
@@ -1308,6 +1351,37 @@ WeightGoal _weightGoal(double targetKg) => WeightGoal(
   createdAt: _now,
   updatedAt: _now,
 );
+
+HomeDashboardWeeklySummary _populatedWeeklySummary() {
+  final from = DateTime.utc(2026, 12, 14);
+  return HomeDashboardWeeklySummary(
+    from: from,
+    through: from.add(const Duration(days: 1)),
+    days: List.generate(
+      2,
+      (index) => HomeDashboardWeeklyDay(
+        date: from.add(Duration(days: index)),
+        completedStrengthWorkouts: 1,
+        cardioActivities: 1,
+        workoutDurationSeconds: 1800,
+        consumedCaloriesKcal: 1800,
+        nutritionEntries: 2,
+        proteinG: 100,
+        carbohydratesG: 200,
+        fatG: 60,
+        hydrationMl: 1600,
+        steps: 7000,
+        weightMeasurements: 1,
+        firstWeightKg: 72,
+        latestWeightKg: 71.8,
+        minimumWeightKg: 71.8,
+        maximumWeightKg: 72,
+      ),
+    ),
+    hydrationGoalMl: 2000,
+    stepsGoal: 8000,
+  );
+}
 
 DailyStepRecord _stepRecord(int count) => DailyStepRecord(
   id: _id3,

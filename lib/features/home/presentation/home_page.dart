@@ -362,94 +362,123 @@ class _HomePageState extends State<HomePage> {
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.pageContentWide,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                AppCard(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Row(
                     children: [
-                      Text(
-                        _displayName == null
-                            ? 'Welcome back'
-                            : 'Welcome, $_displayName',
-                        key: const Key('home_welcome_heading'),
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      SizedBox.square(
+                        dimension: AppSizes.compactIconWell,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(
+                              AppRadii.control,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.home_rounded,
+                            color: theme.colorScheme.onPrimaryContainer,
+                            size: 22,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        MaterialLocalizations.of(context).formatFullDate(date),
-                        key: const Key('home_dashboard_date'),
-                        style: theme.textTheme.bodyLarge,
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _displayName == null
+                                  ? 'Welcome back'
+                                  : 'Welcome, $_displayName',
+                              key: const Key('home_welcome_heading'),
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              MaterialLocalizations.of(context)
+                                  .formatFullDate(date),
+                              key: const Key('home_dashboard_date'),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('home_dashboard_refresh'),
+                        tooltip: 'Refresh dashboard',
+                        onPressed: _loading ? null : () => _refreshOverview(),
+                        icon: const Icon(Icons.refresh_rounded),
                       ),
                     ],
                   ),
                 ),
-                IconButton(
-                  key: const Key('home_dashboard_refresh'),
-                  tooltip: 'Refresh dashboard',
-                  onPressed: _loading ? null : () => _refreshOverview(),
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
+                if (_loading && summary != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  const LinearProgressIndicator(
+                    key: Key('home_dashboard_refreshing'),
+                    semanticsLabel: 'Refreshing dashboard',
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.md),
+                if (_loading && summary == null)
+                  const HomeDashboardLoadingContent(
+                    key: Key('home_dashboard_loading_content'),
+                  )
+                else if (summary == null)
+                  _DashboardErrorState(
+                    message: _loadError!,
+                    onRetry: _loadDashboard,
+                    onOpenWorkouts:
+                        widget.onOpenWorkouts ??
+                        () => _showUnavailableFeature('Workouts'),
+                    onOpenNutrition:
+                        widget.onOpenNutrition ??
+                        () => _showUnavailableFeature('Nutrition'),
+                    onOpenHydration: _openHydration,
+                    onOpenSteps: _openSteps,
+                    onOpenWeight: _openWeight,
+                  )
+                else
+                  HomeDashboardContent(
+                    summary: summary,
+                    weeklySummary: _weeklySummary,
+                    weeklyLoading: _weeklyLoading,
+                    onRetryWeekly: _loadWeekly,
+                    onOpenWorkouts:
+                        widget.onOpenWorkouts ??
+                        () => _showUnavailableFeature('Workouts'),
+                    onOpenNutrition:
+                        widget.onOpenNutrition ??
+                        () => _showUnavailableFeature('Nutrition'),
+                    onOpenHydration: _openHydration,
+                    onOpenSteps: _openSteps,
+                    onOpenWeight: _openWeight,
+                    onLogWeight: _logWeight,
+                  ),
+                if (_loadError != null && summary != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  _DashboardInlineError(
+                    message: _loadError!,
+                    onRetry: _loadDashboard,
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.xl),
               ],
             ),
-            if (_loading && summary != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              const LinearProgressIndicator(
-                key: Key('home_dashboard_refreshing'),
-                semanticsLabel: 'Refreshing dashboard',
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            if (_loading && summary == null)
-              const HomeDashboardLoadingContent(
-                key: Key('home_dashboard_loading_content'),
-              )
-            else if (summary == null)
-              _DashboardErrorState(
-                message: _loadError!,
-                onRetry: _loadDashboard,
-                onOpenWorkouts:
-                    widget.onOpenWorkouts ??
-                    () => _showUnavailableFeature('Workouts'),
-                onOpenNutrition:
-                    widget.onOpenNutrition ??
-                    () => _showUnavailableFeature('Nutrition'),
-                onOpenHydration: _openHydration,
-                onOpenSteps: _openSteps,
-                onOpenWeight: _openWeight,
-              )
-            else
-              HomeDashboardContent(
-                summary: summary,
-                weeklySummary: _weeklySummary,
-                weeklyLoading: _weeklyLoading,
-                onRetryWeekly: _loadWeekly,
-                onOpenWorkouts:
-                    widget.onOpenWorkouts ??
-                    () => _showUnavailableFeature('Workouts'),
-                onOpenNutrition:
-                    widget.onOpenNutrition ??
-                    () => _showUnavailableFeature('Nutrition'),
-                onOpenHydration: _openHydration,
-                onOpenSteps: _openSteps,
-                onOpenWeight: _openWeight,
-                onLogWeight: _logWeight,
-              ),
-            if (_loadError != null && summary != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _DashboardInlineError(
-                message: _loadError!,
-                onRetry: _loadDashboard,
-              ),
-            ],
-            const SizedBox(height: AppSpacing.xl),
-          ],
+          ),
         ),
       ),
     );

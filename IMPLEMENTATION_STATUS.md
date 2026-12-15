@@ -1,5 +1,11 @@
 # Implementation status
 
+## Prompt 02/06 — Authentication and Home Dashboard UI — 2026-12-16
+
+- Login and Sign Up now share a responsive FitTrack identity header, aligned content width, and clearer form surfaces. Status feedback uses distinct theme-aware information, success, and error containers; registration and login behavior, validation, redirect handling, and navigation remain unchanged.
+- Home now has a more prominent welcome/date header, a wider-screen content cap, clearer daily-summary hierarchy, distinct weekly metric groups, chart height responsive to text scaling, and full-width card actions separated from summary values. Existing summaries, loading/error/retry states, routes, calculations, and the single primary scroll view remain in place.
+- Regression coverage checks both themes, a 320 px viewport at 200% text scale, and existing auth, keyboard, dashboard refresh, and navigation behaviors. Full suite passed 769 tests; analyzer, formatting, offline dependency resolution, and `git diff --check` results are in `docs/reports/FITTRACK_PROMPT_02_AUTH_HOME_UI_IMPLEMENTATION_REPORT.md`. No device or Chrome visual verification was performed.
+
 ## Shared Material 3 design system — 2026-12-16
 
 - Centralized spacing, radii, component sizes, emerald/teal palette, and light/dark semantic feedback colors are available in `lib/core/`. Shared cards and section headers use those tokens; destination pages use a consistent content width and prominent title treatment.

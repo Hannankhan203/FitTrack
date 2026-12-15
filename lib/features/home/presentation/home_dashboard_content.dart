@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_values.dart';
 import '../../nutrition/domain/daily_nutrition_summary.dart';
@@ -46,25 +47,10 @@ class HomeDashboardContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            _SectionIcon(icon: Icons.insights_outlined),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Daily overview', style: theme.textTheme.titleLarge),
-                  Text(
-                    'Today at a glance',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        const SectionHeader(
+          title: 'Daily overview',
+          subtitle: 'Today at a glance',
+          prominent: true,
         ),
         const SizedBox(height: AppSpacing.sm),
         AppCard(
@@ -969,7 +955,7 @@ class _OverviewMetric extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.sm),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 104),
+              constraints: const BoxConstraints(minHeight: 112),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1045,15 +1031,12 @@ class _FeatureCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           ...children,
-          const SizedBox(height: AppSpacing.sm),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: actionKey,
-              onPressed: onOpen,
-              icon: const Icon(Icons.arrow_forward_rounded),
-              label: Text(actionLabel),
-            ),
+          const Divider(height: AppSpacing.lg),
+          OutlinedButton.icon(
+            key: actionKey,
+            onPressed: onOpen,
+            icon: const Icon(Icons.arrow_forward_rounded),
+            label: Text(actionLabel),
           ),
           if (secondaryActionLabel != null && onSecondaryAction != null) ...[
             const SizedBox(height: AppSpacing.xs),
@@ -1082,17 +1065,19 @@ class _SectionIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final size = compact ? 32.0 : 40.0;
+    final size = compact ? AppSizes.compactIconWell : 40.0;
     return SizedBox.square(
       dimension: size,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.primaryContainer,
-          borderRadius: BorderRadius.circular(compact ? 10 : 12),
+          borderRadius: BorderRadius.circular(
+            compact ? AppRadii.compact : AppRadii.control,
+          ),
         ),
         child: Icon(
           icon,
-          size: compact ? 18 : 22,
+          size: compact ? 20 : 22,
           color: colors.onPrimaryContainer,
         ),
       ),
