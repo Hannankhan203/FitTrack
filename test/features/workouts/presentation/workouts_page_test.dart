@@ -34,6 +34,24 @@ void main() {
     },
   );
 
+  testWidgets('activity summary stays readable on a narrow viewport', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _open(tester, textScale: 2);
+    await tester.tap(find.text('Log Workout'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Today’s activity'), findsOneWidget);
+    expect(find.text('Recorded duration'), findsOneWidget);
+    expect(find.text('Today by activity'), findsOneWidget);
+    expect(find.text('This week'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('shows the complete offline catalog and all categories', (
     tester,
   ) async {
@@ -164,6 +182,11 @@ void main() {
     await tester.tap(find.byKey(const Key('exercise_category_biceps')));
     await tester.pumpAndSettle();
 
+    await tester.drag(
+      find.byKey(const Key('exercise_library_scroll')),
+      const Offset(0, 500),
+    );
+    await tester.pumpAndSettle();
     expect(tester.widget<TextField>(search).controller!.text, 'curl');
     expect(find.text('5 exercises'), findsOneWidget);
     expect(find.text('Barbell Curl'), findsOneWidget);
@@ -226,6 +249,8 @@ void main() {
         find.byKey(const Key('exercise_library_scroll')),
         const Offset(0, 240),
       );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Log Workout'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log Workout'));
       await tester.pumpAndSettle();
@@ -379,6 +404,25 @@ void main() {
       Brightness.dark,
     );
   });
+
+  testWidgets('library card metadata wraps at 320 px and enlarged text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _open(tester, textScale: 2);
+    final scroll = find.byKey(const Key('exercise_library_scroll'));
+    await tester.drag(scroll, const Offset(0, -1000));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('exercise_name_barbell_bench_press')),
+      findsOneWidget,
+    );
+    expect(find.text('Built-in'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _open(
@@ -386,6 +430,7 @@ Future<void> _open(
   Future<void> Function(Exercise)? onExerciseSelected,
   LocalExerciseRepository? repository,
   ThemeMode themeMode = ThemeMode.light,
+  double textScale = 1,
 }) async {
   await tester.pumpWidget(
     ExerciseRepositoryScope(
@@ -394,6 +439,11 @@ Future<void> _open(
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: themeMode,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: Scaffold(
           body: WorkoutsPage(onExerciseSelected: onExerciseSelected),
         ),

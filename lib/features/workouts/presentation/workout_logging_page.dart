@@ -1101,100 +1101,163 @@ class _ActivitySummary extends StatelessWidget {
     final dailyTotal = strengthSeconds == null && cardioSeconds == null
         ? null
         : (strengthSeconds ?? 0) + (cardioSeconds ?? 0);
-    return Card(
+    Widget section({required Widget child}) => Card(
       color: theme.colorScheme.surfaceContainerLow,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Today’s activity',
-                    style: theme.textTheme.titleMedium,
-                  ),
+        child: child,
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        section(
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Today’s activity',
+                  style: theme.textTheme.titleLarge,
                 ),
-                IconButton(
-                  onPressed: onRetry,
-                  tooltip: 'Refresh activity summaries',
-                  icon: const Icon(Icons.refresh),
+              ),
+              IconButton(
+                onPressed: onRetry,
+                tooltip: 'Refresh activity summaries',
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        section(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Recorded duration', style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.xs),
+              if (loadingDaily)
+                const LinearProgressIndicator()
+              else
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    const spacing = AppSpacing.sm;
+                    final columns = constraints.maxWidth >= 620
+                        ? 3
+                        : constraints.maxWidth >= 360
+                        ? 2
+                        : 1;
+                    final width =
+                        (constraints.maxWidth - spacing * (columns - 1)) /
+                        columns;
+                    return Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: [
+                        SizedBox(
+                          width: width,
+                          child: _SummaryValue(
+                            label: 'Strength',
+                            value: strengthSeconds == null
+                                ? (durationUnavailable
+                                      ? 'Unavailable'
+                                      : 'Not recorded')
+                                : _duration(strengthSeconds),
+                          ),
+                        ),
+                        SizedBox(
+                          width: width,
+                          child: _SummaryValue(
+                            label: 'Cardio',
+                            value: cardioSeconds == null
+                                ? 'No activity'
+                                : _duration(cardioSeconds),
+                          ),
+                        ),
+                        SizedBox(
+                          width: width,
+                          child: _SummaryValue(
+                            label: 'Combined recorded duration',
+                            value: dailyTotal == null
+                                ? (durationUnavailable
+                                      ? 'Unavailable'
+                                      : 'Not recorded')
+                                : _duration(dailyTotal),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
-              ],
-            ),
-            if (loadingDaily)
-              const LinearProgressIndicator()
-            else
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        section(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Today by activity', style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.xs),
               Wrap(
-                spacing: AppSpacing.lg,
-                runSpacing: AppSpacing.sm,
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.xs,
                 children: [
-                  _SummaryValue(
+                  _Legend(
+                    color: theme.colorScheme.primary,
                     label: 'Recorded strength',
-                    value: strengthSeconds == null
-                        ? (durationUnavailable ? 'Unavailable' : 'Not recorded')
-                        : _duration(strengthSeconds),
                   ),
-                  _SummaryValue(
+                  _Legend(
+                    color: theme.colorScheme.tertiary,
                     label: 'Recorded cardio',
-                    value: cardioSeconds == null
-                        ? 'No activity'
-                        : _duration(cardioSeconds),
-                  ),
-                  _SummaryValue(
-                    label: 'Combined recorded duration',
-                    value: dailyTotal == null
-                        ? (durationUnavailable ? 'Unavailable' : 'Not recorded')
-                        : _duration(dailyTotal),
                   ),
                 ],
               ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Daily duration by activity',
-              style: theme.textTheme.titleSmall,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              spacing: AppSpacing.md,
-              children: [
-                _Legend(
-                  color: theme.colorScheme.primary,
-                  label: 'Recorded strength',
+              const SizedBox(height: AppSpacing.sm),
+              _DailyBars(strength: strengthSeconds, cardio: cardioSeconds),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Only user-entered strength duration and logged cardio duration are included. Unknown strength duration is not inferred from timestamps.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
-                _Legend(
-                  color: theme.colorScheme.tertiary,
-                  label: 'Recorded cardio',
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _DailyBars(strength: strengthSeconds, cardio: cardioSeconds),
-            Text(
-              'Only user-entered strength duration and logged cardio duration are included. Unknown strength duration is not inferred from timestamps.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
               ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text('Weekly activity duration', style: theme.textTheme.titleSmall),
-            const SizedBox(height: AppSpacing.xs),
-            if (loadingWeekly)
-              const LinearProgressIndicator()
-            else if (weekly == null)
-              Text(error ?? 'Weekly activity is unavailable.')
-            else
-              _WeeklyBars(days: weekly!.days),
-            if (error != null && !loadingDaily && !loadingWeekly)
-              TextButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
-              ),
-          ],
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: AppSpacing.sm),
+        section(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('This week', style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Recorded activity duration by day',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (loadingWeekly)
+                const LinearProgressIndicator()
+              else if (weekly == null)
+                Text(error ?? 'Weekly activity is unavailable.')
+              else
+                _WeeklyBars(days: weekly!.days),
+              if (error != null && !loadingDaily && !loadingWeekly)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry summaries'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1216,31 +1279,38 @@ class _DailyBars extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-              child: Column(
-                children: [
-                  Text(
-                    values[index] == null
-                        ? 'Unavailable'
-                        : _duration(values[index]!),
+              child: Semantics(
+                label:
+                    '${index == 0 ? 'Strength' : 'Cardio'} recorded duration: ${values[index] == null ? 'unavailable' : _duration(values[index]!)}',
+                child: ExcludeSemantics(
+                  child: Column(
+                    children: [
+                      Text(
+                        values[index] == null
+                            ? 'Unavailable'
+                            : _duration(values[index]!),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          minHeight: 12,
+                          value: values[index] == null
+                              ? 0
+                              : values[index]! / maxValue,
+                          backgroundColor:
+                              theme.colorScheme.surfaceContainerHighest,
+                          color: index == 0
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.tertiary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(index == 0 ? 'Strength' : 'Cardio'),
+                    ],
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      minHeight: 12,
-                      value: values[index] == null
-                          ? 0
-                          : values[index]! / maxValue,
-                      backgroundColor:
-                          theme.colorScheme.surfaceContainerHighest,
-                      color: index == 0
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.tertiary,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(index == 0 ? 'Strength' : 'Cardio'),
-                ],
+                ),
               ),
             ),
           ),
@@ -1262,54 +1332,64 @@ class _WeeklyBars extends StatelessWidget {
               (day.cardioDurationSeconds ?? 0),
         )
         .fold<int>(1, (a, b) => a > b ? a : b);
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
     return SizedBox(
-      height: 112,
+      height: (112 * scale).toDouble(),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           for (final day in days)
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Text(
+              child: Builder(
+                builder: (context) {
+                  final unavailable =
                       day.strengthDurationSeconds == null &&
-                              day.cardioDurationSeconds == null
-                          ? '—'
-                          : _compactDuration(
-                              (day.strengthDurationSeconds ?? 0) +
-                                  (day.cardioDurationSeconds ?? 0),
+                      day.cardioDurationSeconds == null;
+                  final total =
+                      (day.strengthDurationSeconds ?? 0) +
+                      (day.cardioDurationSeconds ?? 0);
+                  return Semantics(
+                    label:
+                        '${_weekday(day.date)} recorded activity: ${unavailable ? 'unavailable' : _duration(total)}',
+                    child: ExcludeSemantics(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Text(
+                              unavailable ? '—' : _compactDuration(total),
+                              style: theme.textTheme.labelSmall,
                             ),
-                      style: theme.textTheme.labelSmall,
-                    ),
-                    const SizedBox(height: 4),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: FractionallySizedBox(
-                          heightFactor:
-                              day.strengthDurationSeconds == null &&
-                                  day.cardioDurationSeconds == null
-                              ? 0
-                              : ((day.strengthDurationSeconds ?? 0) +
-                                        (day.cardioDurationSeconds ?? 0)) /
-                                    maximum,
-                          widthFactor: 0.62,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primary,
-                              borderRadius: BorderRadius.circular(5),
+                            const SizedBox(height: 4),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.bottomCenter,
+                                child: FractionallySizedBox(
+                                  heightFactor: unavailable
+                                      ? 0
+                                      : total / maximum,
+                                  widthFactor: 0.62,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: theme.colorScheme.primary,
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _weekday(day.date),
+                              style: theme.textTheme.labelSmall,
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(_weekday(day.date), style: theme.textTheme.labelSmall),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
         ],
@@ -1322,13 +1402,34 @@ class _SummaryValue extends StatelessWidget {
   const _SummaryValue({required this.label, required this.value});
   final String label, value;
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: Theme.of(context).textTheme.labelMedium),
-      Text(value, style: Theme.of(context).textTheme.titleMedium),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            value,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Legend extends StatelessWidget {
@@ -1336,18 +1437,26 @@ class _Legend extends StatelessWidget {
   final Color color;
   final String label;
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  Widget build(BuildContext context) {
+    final availableWidth = MediaQuery.sizeOf(context).width - 80;
+    final width = availableWidth.clamp(160.0, 320.0).toDouble();
+    return SizedBox(
+      width: width,
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(label, style: Theme.of(context).textTheme.labelSmall),
+          ),
+        ],
       ),
-      const SizedBox(width: 5),
-      Text(label, style: Theme.of(context).textTheme.labelSmall),
-    ],
-  );
+    );
+  }
 }
 
 class _SetControllers {

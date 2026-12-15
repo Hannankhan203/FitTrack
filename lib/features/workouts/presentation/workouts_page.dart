@@ -512,7 +512,8 @@ class _ExerciseListCard extends StatelessWidget {
     final categoryName = exerciseCategory?.displayName ?? 'Exercise';
     final meta = <String>[
       categoryName,
-      exercise.primaryMuscles.join(', '),
+      if (exercise.primaryMuscles.isNotEmpty)
+        exercise.primaryMuscles.join(', '),
       exerciseDifficultyLabel(exercise.difficulty),
       if (exercise.equipment.isNotEmpty)
         exercise.equipment.map(exerciseEquipmentLabel).join(', '),
@@ -550,36 +551,27 @@ class _ExerciseListCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            exercise.name,
-                            key: Key('exercise_name_${exercise.id}'),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        if (exercise.source == ExerciseSource.custom) ...[
-                          const SizedBox(width: AppSpacing.xs),
-                          _SourceChip(label: 'Custom', custom: true),
-                        ] else ...[
-                          const SizedBox(width: AppSpacing.xs),
-                          const _SourceChip(label: 'Built-in'),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
                     Text(
-                      meta.join(' · '),
+                      exercise.name,
+                      key: Key('exercise_name_${exercise.id}'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (exercise.source == ExerciseSource.custom)
+                          _SourceChip(label: 'Custom', custom: true)
+                        else
+                          const _SourceChip(label: 'Built-in'),
+                        for (final item in meta) _ExerciseMetaChip(label: item),
+                      ],
                     ),
                   ],
                 ),
@@ -596,6 +588,23 @@ class _ExerciseListCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ExerciseMetaChip extends StatelessWidget {
+  const _ExerciseMetaChip({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Chip(
+    label: Text(label),
+    visualDensity: VisualDensity.compact,
+    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+    labelStyle: Theme.of(context).textTheme.labelSmall,
+    side: BorderSide.none,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+  );
 }
 
 class _SourceChip extends StatelessWidget {

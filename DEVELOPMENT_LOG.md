@@ -1,5 +1,12 @@
 # Development log
 
+## Prompt 03/06 — Workouts UI enhancement
+
+- **Date:** 2026-12-16
+- **Changes:** Refined offline exercise cards to emphasize the exercise name and wrap category/muscle/difficulty/equipment metadata; separated manual-log duration tiles, daily chart, and weekly chart into distinct sections; made chart legend/value semantics and chart height responsive to text scaling; reorganized template cards and moved the template view to one adaptive sliver scroll surface with a wrapping header and stacked narrow editor fields. Added 320 px and 200% text regression coverage and adjusted scrolling tests to bring controls into view before interaction.
+- **Verification:** `flutter pub get --offline` passed; focused library/template tests passed (28); full serial test suite passed (772); Flutter analyzer passed with no issues; final format and diff-check results are in `docs/reports/FITTRACK_PROMPT_03_WORKOUTS_UI_IMPLEMENTATION_REPORT.md`.
+- **Boundary:** Preserved the five-destination shell, three Workouts sections, catalog and repository behavior, manual-entry semantics, calculations, templates, and existing actions. No active workout start/timer, backend, Supabase, schema, or migration changes. No Chrome/device visual session was performed.
+
 ## Prompt 02/06 — Authentication and Home Dashboard UI
 
 - **Date:** 2026-12-16

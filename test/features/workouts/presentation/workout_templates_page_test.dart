@@ -155,6 +155,7 @@ Future<void> _pump(
   WidgetTester tester,
   _TemplateRepository repository, {
   _ManualSessionRepository? sessions,
+  double textScale = 1,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -162,6 +163,11 @@ Future<void> _pump(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
       ),
       darkTheme: ThemeData.dark(useMaterial3: true),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
       home: Scaffold(
         body: WorkoutRepositoryScope(
           repositories: WorkoutRepositories(
@@ -185,6 +191,48 @@ Future<void> _openTemplates(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('template header and editor adapt to narrow large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final library = const LocalExerciseRepository();
+    final repository = _TemplateRepository()
+      ..values = [_seed(library.getAllBuiltInExercises().first)];
+    await _pump(tester, repository, textScale: 2);
+    await _openTemplates(tester);
+
+    expect(find.byKey(const Key('workout_templates_heading')), findsOneWidget);
+    expect(find.byKey(const Key('templates_back_to_library')), findsOneWidget);
+    expect(find.byKey(const Key('templates_open_logging')), findsOneWidget);
+    expect(find.byKey(const Key('create_workout_template')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.drag(
+      find.byKey(const Key('workout_templates_scroll')),
+      const Offset(0, -500),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Planned exercises'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Template actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Template actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit template'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(find.text('Exercises'), findsOneWidget);
+    expect(find.byTooltip('Move up'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('save_workout_template')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'template list has useful empty state and returns to the library',
     (tester) async {

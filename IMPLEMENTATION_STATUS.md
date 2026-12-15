@@ -1,5 +1,11 @@
 # Implementation status
 
+## Prompt 03/06 — Complete Workouts UI enhancement — 2026-12-16
+
+- Exercise library cards now give names stronger hierarchy and present category, primary muscles, difficulty, equipment, and source in wrapping metadata chips. Today’s manual-log summary separates the daily recorded-duration values, activity comparison, methodology note, and weekly activity chart; existing values and missing-data semantics are unchanged.
+- Workout Templates uses one scrollable surface for its responsive title/navigation header and loading, error, empty, and populated states. Template summaries separate planned exercise count, optional description, and ordered exercise details. The template editor wraps reorder/remove controls and stacks planned-number fields on narrow layouts.
+- Regression tests cover 320 px/200% text for the activity summary, library cards, and template header/editor. Focused and full-suite results are in `docs/reports/FITTRACK_PROMPT_03_WORKOUTS_UI_IMPLEMENTATION_REPORT.md`. No Chrome or physical-device visual verification is claimed.
+
 ## Prompt 02/06 — Authentication and Home Dashboard UI — 2026-12-16
 
 - Login and Sign Up now share a responsive FitTrack identity header, aligned content width, and clearer form surfaces. Status feedback uses distinct theme-aware information, success, and error containers; registration and login behavior, validation, redirect handling, and navigation remain unchanged.
