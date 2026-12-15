@@ -1,5 +1,13 @@
 # Development log
 
+## FitTrack Staging local launcher
+
+- **Date:** 2026-12-15
+- **Changes:** Reorganized the ignored root `.env` and Flutter local JSON around exactly `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SITE_URL`, and `REDIRECT_URL`. The `.env` assignment labels were canonicalized while preserving their values. Added the safe four-field example and updated `tool/run_staging.ps1` to validate the canonical fields, enforce the Staging URL, and invoke `C:\flutter\bin\flutter.bat` from the resolved project root. `REDIRECT_URL` bridges to FitTrack's existing optional Dart redirect define; `SITE_URL` is retained but not consumed by the current Flutter code. Updated README setup guidance.
+- **Key association:** The root `.env` Supabase URL is not the specified Staging URL, and its publishable key differs from the existing local key. Neither key's association with Staging could be verified statically. The local key was preserved without displaying it; the verified Staging publishable key must be supplied manually from the Staging Dashboard.
+- **Safety:** Both `.env` and `config/supabase.local.json` remain Git-ignored. No secret/service-role key was requested or used, no live Supabase call was made, and no migration, production setting, or remote resource was changed.
+- **Verification:** Structural/config checks and PowerShell launcher checks are recorded in `docs/reports/FITTRACK_STAGING_LAUNCHER_REPORT.md`; no live Staging connectivity is claimed.
+
 ## Phase 16 Prompt 08 — Final acceptance and sign-off
 
 - **Date:** 2026-12-11
@@ -866,3 +874,17 @@
 - **Review:** Independently checked migration 016, the Staging preflight, contract tests, migrations 001–015, and the Prompt 1 report. Corrected stale default-ACL blocker classifications, required-role scope, public-schema inheritance root filtering, and direct ACL PASS/FAIL/WARNING logic. Fixed a missing `FROM acl_entries` and a duplicate namespace alias; added explicit RLS and service-role postconditions for the service-only operation table. Strengthened the existing contract test to pin permitted privilege statements and read-only preflight queries.
 - **Verification:** Static source checks and `git diff --check` passed. Dart formatting and the focused contract test stalled without output for 30 seconds; no Dart/Flutter process was visible and both were interrupted (exit 1). No PostgreSQL runtime check or remote operation occurred.
 - **Status:** Added `docs/reports/2026-12-14-prompt-06-preflight-review-report.md`. Migration 016 remains unapplied; conclusion is **READY FOR MANUAL STAGING PREFLIGHT**, not deployment approval. Production was not accessed.
+
+## Home Dashboard scroll stability and date-boundary fixes
+
+- **Date:** 2026-12-15
+- **Change:** Replaced the compact initial loading card with section-sized placeholders, kept a stable Dashboard `ListView` controller, added controlled widget regression coverage for asynchronous daily/weekly completion and refresh offset retention, and added an injectable local clock with one midnight refresh timer and duplicate-date request guard.
+- **Verification:** Focused Home widget and repository tests passed (26); `flutter analyze` reported no issues; Dart formatting and `git diff --check` passed. Browser scrollbar-thumb dragging remains a manual Chrome check.
+- **Status:** Added `docs/reports/FITTRACK_DASHBOARD_SCROLL_STABILITY_FIX_REPORT.md`. No dashboard metrics, repositories, migrations, authentication behavior, or navigation destinations changed.
+
+## Home Dashboard Chrome scrollbar diagnostics
+
+- **Date:** 2026-12-15
+- **Change:** Added opt-in debug-only scroll metric and loading lifecycle diagnostics, Ctrl+Alt+Shift+F8/F9 reproduction markers, and a launcher switch. Diagnostics are disabled by default and do not record dashboard or profile data. No scrolling behavior or layout was changed.
+- **Verification:** Focused Home Dashboard tests passed (19); Flutter analyzer passed with no issues; formatting and `git diff --check` passed. A real Chrome thumb-drag reproduction remains to be performed locally.
+- **Report:** `docs/reports/FITTRACK_CHROME_SCROLLBAR_INSTRUMENTATION_REPORT.md`.

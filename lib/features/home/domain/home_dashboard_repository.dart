@@ -80,6 +80,7 @@ final class HomeDashboardRepository {
     this.weight,
     this.fitnessTargets,
     this.authenticatedUserChanges,
+    this.clock,
   }) {
     _ownerSubscription = authenticatedUserChanges?.listen((_) => invalidate());
   }
@@ -95,6 +96,7 @@ final class HomeDashboardRepository {
   final WeightRepositories? weight;
   final FitnessTargetsRepository? fitnessTargets;
   final Stream<String?>? authenticatedUserChanges;
+  final DateTime Function()? clock;
   StreamSubscription<String?>? _ownerSubscription;
   int _generation = 0;
   int _weeklyGeneration = 0;
@@ -165,7 +167,7 @@ final class HomeDashboardRepository {
         HomeDashboardLoadFailureReason.invalidDate,
       );
     }
-    if (date.isAfter(todayCalendarDate())) {
+    if (date.isAfter(todayCalendarDate(now: (clock ?? DateTime.now)()))) {
       return const HomeDashboardLoadFailure(
         HomeDashboardLoadFailureReason.invalidDate,
       );
@@ -220,7 +222,10 @@ final class HomeDashboardRepository {
   ) async {
     late final ({DateTime from, DateTime through}) bounds;
     try {
-      bounds = homeDashboardWeekBounds(selectedDate);
+      bounds = homeDashboardWeekBounds(
+        selectedDate,
+        now: (clock ?? DateTime.now)(),
+      );
     } on ArgumentError {
       return const HomeDashboardWeeklyFailure(
         HomeDashboardLoadFailureReason.invalidDate,

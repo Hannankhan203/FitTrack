@@ -720,6 +720,95 @@ class HomeDashboardContent extends StatelessWidget {
   }
 }
 
+/// Keeps the first-load scroll extent close to the populated dashboard while
+/// repository requests complete. These are layout placeholders only; no
+/// values or profile details are inferred.
+class HomeDashboardLoadingContent extends StatelessWidget {
+  const HomeDashboardLoadingContent({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading today’s activity',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const LinearProgressIndicator(semanticsLabel: 'Loading dashboard'),
+        const SizedBox(height: AppSpacing.md),
+        const _LoadingSection(title: 'Daily overview', blocks: 5),
+        const SizedBox(height: AppSpacing.md),
+        const _LoadingSection(title: 'Daily goals', blocks: 3),
+        const SizedBox(height: AppSpacing.md),
+        HomeDashboardWeeklySection(
+          summary: null,
+          loading: true,
+          onRetry: () {},
+        ),
+        for (final title in [
+          'Workout activity',
+          'Nutrition',
+          'Hydration',
+          'Daily Steps',
+          'Weight Management',
+        ]) ...[
+          const SizedBox(height: AppSpacing.md),
+          _LoadingSection(title: title, blocks: 3),
+        ],
+      ],
+    ),
+  );
+}
+
+class _LoadingSection extends StatelessWidget {
+  const _LoadingSection({required this.title, required this.blocks});
+
+  final String title;
+  final int blocks;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: AppSpacing.md),
+        if (title == 'Daily overview')
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: List.generate(
+              blocks,
+              (_) => SizedBox(
+                width: 145,
+                height: 74,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          for (var i = 0; i < blocks; i++) ...[
+            SizedBox(
+              height: title == 'Daily goals' ? 72 : 34,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+            if (i != blocks - 1) const SizedBox(height: AppSpacing.sm),
+          ],
+      ],
+    ),
+  );
+}
+
 class _GoalProgressRow extends StatelessWidget {
   const _GoalProgressRow({
     required this.label,

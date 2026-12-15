@@ -28,11 +28,41 @@ class HomeDashboardWeeklySection extends StatelessWidget {
         children: [
           Text('Weekly activity', style: theme.textTheme.titleLarge),
           const SizedBox(height: AppSpacing.xs),
-          if (data == null && loading)
+          if (data == null && loading) ...[
             const LinearProgressIndicator(
               semanticsLabel: 'Loading weekly activity',
-            )
-          else if (data == null)
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: List.generate(
+                18,
+                (_) => SizedBox(
+                  width: 145,
+                  height: 42,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            for (var i = 0; i < 4; i++) ...[
+              const SizedBox(height: AppSpacing.md),
+              SizedBox(
+                height: 76,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ],
+          ] else if (data == null)
             Row(
               children: [
                 const Expanded(

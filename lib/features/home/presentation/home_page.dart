@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -18,12 +19,15 @@ import '../domain/home_dashboard.dart';
 import '../domain/home_dashboard_repository.dart';
 import 'home_dashboard_content.dart';
 import 'home_dashboard_repository_scope.dart';
+import 'home_scroll_diagnostics.dart';
 
 /// Daily overview built from the shared dashboard aggregation service.
 class HomePage extends StatefulWidget {
   const HomePage({
     this.refreshVersion = 0,
     this.dashboardRepository,
+    this.clock,
+    this.timerFactory,
     this.onOpenWorkouts,
     this.onOpenNutrition,
     super.key,
@@ -31,6 +35,8 @@ class HomePage extends StatefulWidget {
 
   final int refreshVersion;
   final HomeDashboardRepository? dashboardRepository;
+  final DateTime Function()? clock;
+  final Timer Function(Duration, void Function())? timerFactory;
   final VoidCallback? onOpenWorkouts;
   final VoidCallback? onOpenNutrition;
 
@@ -39,6 +45,9 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  final ScrollController _scrollController = ScrollController();
+  final HomeScrollDiagnostics _scrollDiagnostics = HomeScrollDiagnostics();
+  Timer? _dateBoundaryTimer;
   HomeDashboardRepository? _repository;
   AuthSessionController? _sessionController;
   StreamSubscription<String?>? _ownerSubscription;
@@ -53,6 +62,114 @@ class _HomePageState extends State<HomePage> {
   int _loadRevision = 0;
   int _weeklyRevision = 0;
   int _profileRevision = 0;
+  DateTime? _lastDailyRequestDate;
+  DateTime? _automaticBoundaryRefreshAt;
+  DateTime? _automaticBoundaryRefreshDate;
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+  DateTime _calendarDay(DateTime value) =>
+      DateTime(value.year, value.month, value.day);
+
+  @override
+  void initState() {
+    super.initState();
+    if (HomeScrollDiagnostics.enabled) {
+      _scrollController.addListener(_recordScrollMetrics);
+      HardwareKeyboard.instance.addHandler(_handleDiagnosticKeyEvent);
+      _scrollDiagnostics.event(
+        'dashboard_state_created',
+        _scrollController,
+        state: _diagnosticState,
+      );
+    }
+    _scheduleDateBoundaryRefresh();
+  }
+
+  String get _diagnosticState =>
+      'daily=${_loading
+          ? 'loading'
+          : _summary != null
+          ? 'loaded'
+          : 'error'},'
+      'weekly=${_weeklyLoading
+          ? 'loading'
+          : _weeklySummary != null
+          ? 'loaded'
+          : 'empty'}';
+
+  void _recordScrollMetrics() {
+    _scrollDiagnostics.metricChange(_scrollController, state: _diagnosticState);
+  }
+
+  bool _handleDiagnosticKeyEvent(KeyEvent event) {
+    if (!HomeScrollDiagnostics.enabled ||
+        event is! KeyDownEvent ||
+        !HardwareKeyboard.instance.isControlPressed ||
+        !HardwareKeyboard.instance.isAltPressed ||
+        !HardwareKeyboard.instance.isShiftPressed) {
+      return false;
+    }
+    final marker = event.logicalKey == LogicalKeyboardKey.f8
+        ? 'manual_thumb_drag_start'
+        : event.logicalKey == LogicalKeyboardKey.f9
+        ? 'manual_thumb_drag_end'
+        : null;
+    if (marker == null) return false;
+    _scrollDiagnostics.event(
+      marker,
+      _scrollController,
+      state: _diagnosticState,
+    );
+    return false;
+  }
+
+  bool _observeScrollNotification(ScrollNotification notification) {
+    if (notification is ScrollStartNotification) {
+      _scrollDiagnostics.activity(
+        notification.dragDetails == null ? 'scroll_start' : 'user_drag_start',
+        _scrollController,
+        state: _diagnosticState,
+      );
+    } else if (notification is ScrollEndNotification) {
+      _scrollDiagnostics.activity(
+        'scroll_end',
+        _scrollController,
+        state: _diagnosticState,
+      );
+    }
+    _recordScrollMetrics();
+    return false;
+  }
+
+  bool _observeScrollMetrics(ScrollMetricsNotification notification) {
+    _recordScrollMetrics();
+    return false;
+  }
+
+  void _scheduleDateBoundaryRefresh() {
+    _dateBoundaryTimer?.cancel();
+    final now = _now();
+    final nextDate = DateTime(now.year, now.month, now.day + 1);
+    void refreshDateBoundary() {
+      if (!mounted) return;
+      final current = _now();
+      final dateChanged =
+          current.year != now.year ||
+          current.month != now.month ||
+          current.day != now.day;
+      if (dateChanged && _lastDailyRequestDate != _calendarDay(current)) {
+        _automaticBoundaryRefreshAt = current;
+        _automaticBoundaryRefreshDate = _calendarDay(current);
+        unawaited(_refreshOverview());
+      }
+      _scheduleDateBoundaryRefresh();
+    }
+
+    _dateBoundaryTimer = (widget.timerFactory ?? Timer.new)(
+      nextDate.difference(now),
+      refreshDateBoundary,
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -87,8 +204,11 @@ class _HomePageState extends State<HomePage> {
   @override
   void didUpdateWidget(covariant HomePage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.dashboardRepository != widget.dashboardRepository ||
-        oldWidget.refreshVersion != widget.refreshVersion) {
+    final repositoryChanged =
+        oldWidget.dashboardRepository != widget.dashboardRepository;
+    final refreshVersionChanged =
+        oldWidget.refreshVersion != widget.refreshVersion;
+    if (repositoryChanged || refreshVersionChanged) {
       final repository =
           widget.dashboardRepository ??
           HomeDashboardRepositoryScope.maybeOf(context);
@@ -102,12 +222,34 @@ class _HomePageState extends State<HomePage> {
         _summary = null;
         _weeklySummary = null;
       }
-      unawaited(_loadDashboard());
-      unawaited(_loadWeekly());
-      if (oldWidget.dashboardRepository != widget.dashboardRepository) {
+      final boundaryRefreshJustRan =
+          !repositoryChanged &&
+          refreshVersionChanged &&
+          _consumeRecentBoundaryRefresh();
+      if (!boundaryRefreshJustRan) {
+        unawaited(_loadDashboard());
+        unawaited(_loadWeekly());
+      }
+      if (repositoryChanged) {
+        _automaticBoundaryRefreshAt = null;
+        _automaticBoundaryRefreshDate = null;
         _loadDisplayName();
       }
     }
+  }
+
+  bool _consumeRecentBoundaryRefresh() {
+    final refreshedAt = _automaticBoundaryRefreshAt;
+    final refreshedDate = _automaticBoundaryRefreshDate;
+    final now = _now();
+    final sameDate =
+        refreshedDate != null && refreshedDate == _calendarDay(now);
+    final recent =
+        refreshedAt != null &&
+        now.difference(refreshedAt).abs() <= const Duration(seconds: 2);
+    _automaticBoundaryRefreshAt = null;
+    _automaticBoundaryRefreshDate = null;
+    return sameDate && recent;
   }
 
   @override
@@ -115,6 +257,17 @@ class _HomePageState extends State<HomePage> {
     _loadRevision++;
     _weeklyRevision++;
     _profileRevision++;
+    _dateBoundaryTimer?.cancel();
+    if (HomeScrollDiagnostics.enabled) {
+      _scrollController.removeListener(_recordScrollMetrics);
+      HardwareKeyboard.instance.removeHandler(_handleDiagnosticKeyEvent);
+      _scrollDiagnostics.event(
+        'dashboard_state_disposed',
+        _scrollController,
+        state: _diagnosticState,
+      );
+    }
+    _scrollController.dispose();
     unawaited(_ownerSubscription?.cancel());
     super.dispose();
   }
@@ -133,6 +286,11 @@ class _HomePageState extends State<HomePage> {
       _loadError = null;
       _loading = true;
     });
+    _scrollDiagnostics.event(
+      'account_owner_changed',
+      _scrollController,
+      state: _diagnosticState,
+    );
     _loadDisplayName();
     unawaited(_loadDashboard());
     unawaited(_loadWeekly());
@@ -158,6 +316,8 @@ class _HomePageState extends State<HomePage> {
     final repository = _repository;
     final revision = ++_loadRevision;
     final owner = repository?.currentUserId();
+    final selectedDate = _now();
+    _lastDailyRequestDate = _calendarDay(selectedDate);
     setState(() {
       _loading = true;
       _loadError = null;
@@ -167,6 +327,11 @@ class _HomePageState extends State<HomePage> {
         _displayName = null;
       }
     });
+    _scrollDiagnostics.event(
+      'daily_request_started',
+      _scrollController,
+      state: _diagnosticState,
+    );
     if (repository == null) {
       if (!mounted || revision != _loadRevision) return;
       setState(() {
@@ -176,9 +341,19 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    final result = await repository.loadDaily(DateTime.now());
+    final result = await repository.loadDaily(selectedDate);
+    _scrollDiagnostics.event(
+      'daily_request_completed',
+      _scrollController,
+      state: _diagnosticState,
+    );
     if (!mounted || revision != _loadRevision) return;
     if (repository.currentUserId() != owner) {
+      _scrollDiagnostics.event(
+        'daily_result_discarded_stale',
+        _scrollController,
+        state: _diagnosticState,
+      );
       _checkAccountIdentity();
       return;
     }
@@ -207,10 +382,25 @@ class _HomePageState extends State<HomePage> {
     final revision = ++_weeklyRevision;
     final owner = repository.currentUserId();
     setState(() => _weeklyLoading = true);
-    final result = await repository.loadWeekly(DateTime.now());
+    _scrollDiagnostics.event(
+      'weekly_request_started',
+      _scrollController,
+      state: _diagnosticState,
+    );
+    final result = await repository.loadWeekly(_now());
+    _scrollDiagnostics.event(
+      'weekly_request_completed',
+      _scrollController,
+      state: _diagnosticState,
+    );
     if (!mounted ||
         revision != _weeklyRevision ||
         repository.currentUserId() != owner) {
+      _scrollDiagnostics.event(
+        'weekly_result_discarded_stale',
+        _scrollController,
+        state: _diagnosticState,
+      );
       return;
     }
     switch (result) {
@@ -229,7 +419,17 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _refreshOverview() async {
+    _scrollDiagnostics.event(
+      'refresh_started',
+      _scrollController,
+      state: _diagnosticState,
+    );
     await Future.wait([_loadDashboard(), _loadWeekly()]);
+    _scrollDiagnostics.event(
+      'refresh_completed',
+      _scrollController,
+      state: _diagnosticState,
+    );
   }
 
   Future<void> _openHydration() async {
@@ -280,98 +480,111 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final date = DateTime.now();
+    final date = _now();
     final summary = _summary;
     return RefreshIndicator(
       onRefresh: _refreshOverview,
-      child: ListView(
-        key: const Key('home_dashboard_scroll_view'),
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _observeScrollNotification,
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: _observeScrollMetrics,
+          child: SingleChildScrollView(
+            key: const Key('home_dashboard_scroll_view'),
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _displayName == null
-                          ? 'Welcome back'
-                          : 'Welcome, $_displayName',
-                      key: const Key('home_welcome_heading'),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _displayName == null
+                                ? 'Welcome back'
+                                : 'Welcome, $_displayName',
+                            key: const Key('home_welcome_heading'),
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            MaterialLocalizations.of(context)
+                                .formatFullDate(date),
+                            key: const Key('home_dashboard_date'),
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      MaterialLocalizations.of(context).formatFullDate(date),
-                      key: const Key('home_dashboard_date'),
-                      style: theme.textTheme.bodyLarge,
+                    IconButton(
+                      key: const Key('home_dashboard_refresh'),
+                      tooltip: 'Refresh dashboard',
+                      onPressed: _loading ? null : () => _refreshOverview(),
+                      icon: const Icon(Icons.refresh_rounded),
                     ),
                   ],
                 ),
-              ),
-              IconButton(
-                key: const Key('home_dashboard_refresh'),
-                tooltip: 'Refresh dashboard',
-                onPressed: _loading ? null : () => _refreshOverview(),
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ],
+                if (_loading && summary != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  const LinearProgressIndicator(
+                    key: Key('home_dashboard_refreshing'),
+                    semanticsLabel: 'Refreshing dashboard',
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.md),
+                if (_loading && summary == null)
+                  const HomeDashboardLoadingContent(
+                    key: Key('home_dashboard_loading_content'),
+                  )
+                else if (summary == null)
+                  _DashboardErrorState(
+                    message: _loadError!,
+                    onRetry: _loadDashboard,
+                    onOpenWorkouts:
+                        widget.onOpenWorkouts ??
+                        () => _showUnavailableFeature('Workouts'),
+                    onOpenNutrition:
+                        widget.onOpenNutrition ??
+                        () => _showUnavailableFeature('Nutrition'),
+                    onOpenHydration: _openHydration,
+                    onOpenSteps: _openSteps,
+                    onOpenWeight: _openWeight,
+                  )
+                else
+                  HomeDashboardContent(
+                    summary: summary,
+                    weeklySummary: _weeklySummary,
+                    weeklyLoading: _weeklyLoading,
+                    onRetryWeekly: _loadWeekly,
+                    onOpenWorkouts:
+                        widget.onOpenWorkouts ??
+                        () => _showUnavailableFeature('Workouts'),
+                    onOpenNutrition:
+                        widget.onOpenNutrition ??
+                        () => _showUnavailableFeature('Nutrition'),
+                    onOpenHydration: _openHydration,
+                    onOpenSteps: _openSteps,
+                    onOpenWeight: _openWeight,
+                    onLogWeight: _logWeight,
+                  ),
+                if (_loadError != null && summary != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  _DashboardInlineError(
+                    message: _loadError!,
+                    onRetry: _loadDashboard,
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.xl),
+              ],
+            ),
           ),
-          if (_loading && summary != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            const LinearProgressIndicator(
-              key: Key('home_dashboard_refreshing'),
-              semanticsLabel: 'Refreshing dashboard',
-            ),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          if (_loading && summary == null)
-            const _DashboardLoadingState()
-          else if (summary == null)
-            _DashboardErrorState(
-              message: _loadError!,
-              onRetry: _loadDashboard,
-              onOpenWorkouts:
-                  widget.onOpenWorkouts ??
-                  () => _showUnavailableFeature('Workouts'),
-              onOpenNutrition:
-                  widget.onOpenNutrition ??
-                  () => _showUnavailableFeature('Nutrition'),
-              onOpenHydration: _openHydration,
-              onOpenSteps: _openSteps,
-              onOpenWeight: _openWeight,
-            )
-          else
-            HomeDashboardContent(
-              summary: summary,
-              weeklySummary: _weeklySummary,
-              weeklyLoading: _weeklyLoading,
-              onRetryWeekly: _loadWeekly,
-              onOpenWorkouts:
-                  widget.onOpenWorkouts ??
-                  () => _showUnavailableFeature('Workouts'),
-              onOpenNutrition:
-                  widget.onOpenNutrition ??
-                  () => _showUnavailableFeature('Nutrition'),
-              onOpenHydration: _openHydration,
-              onOpenSteps: _openSteps,
-              onOpenWeight: _openWeight,
-              onLogWeight: _logWeight,
-            ),
-          if (_loadError != null && summary != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            _DashboardInlineError(
-              message: _loadError!,
-              onRetry: _loadDashboard,
-            ),
-          ],
-          const SizedBox(height: AppSpacing.xl),
-        ],
+        ),
       ),
     );
   }
@@ -381,24 +594,6 @@ class _HomePageState extends State<HomePage> {
       SnackBar(content: Text('Open $feature from the navigation bar.')),
     );
   }
-}
-
-class _DashboardLoadingState extends StatelessWidget {
-  const _DashboardLoadingState();
-
-  @override
-  Widget build(BuildContext context) => AppCard(
-    child: Column(
-      children: [
-        const CircularProgressIndicator(semanticsLabel: 'Loading dashboard'),
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          'Loading today’s activity',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-      ],
-    ),
-  );
 }
 
 class _DashboardErrorState extends StatelessWidget {

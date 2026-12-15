@@ -8,21 +8,26 @@ FitTrack is a Flutter application for personal fitness, workout, and nutrition t
 - Material 3 with system-aware light and dark themes
 - Supabase Flutter SDK for the approved client foundation
 
-## Local Supabase configuration
+## Local Supabase Staging configuration
 
-1. Copy `config/supabase.example.json` to `config/supabase.local.json`.
-2. In your Supabase project, get the **Project URL** and **publishable key** from the project's Connect dialog, or from **Settings → API Keys**. The publishable key is intended for client apps. Never use a secret/service-role key here.
-3. Replace both placeholders in `config/supabase.local.json` with those values.
-4. After choosing and configuring a real app callback URI, set `SUPABASE_AUTH_REDIRECT_URI` to that exact value. Add the same URI to Supabase **Authentication → URL Configuration → Redirect URLs**, and configure the corresponding platform link handling. FitTrack intentionally does not assume a scheme or supply a production callback.
-5. Run the app with:
+One-time setup in PowerShell, from the FitTrack project root:
 
-   ```sh
-   flutter run --dart-define-from-file=config/supabase.local.json
-   ```
+1. Copy the safe example: `Copy-Item config/supabase.local.example.json config/supabase.local.json`.
+2. Keep the four canonical fields exactly named `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SITE_URL`, and `REDIRECT_URL`. The example pre-fills the Staging URL. Get the **Publishable key** from the [FitTrack-Staging API Keys page](https://supabase.com/dashboard/project/vqoefwrwvifocvmeahku/settings/api-keys); verify it is the key for that project rather than copying a key whose project is uncertain. The existing local key is retained but has not been verified as Staging; replace it from that Dashboard before relying on a live connection. The root `.env` Supabase URL is not the specified Staging URL, so do not copy its Supabase URL/key pair into the Staging config without independent confirmation.
+3. Preserve the intended `SITE_URL` (the site/base URL) and `REDIRECT_URL` (the explicit auth callback) values from the root `.env`. They are distinct settings and are not derived from one another. FitTrack currently consumes the callback for authentication but does not use `SITE_URL` in Dart. The launcher passes `REDIRECT_URL` through the app's existing optional auth-redirect compile-time define, preserving the current Dart contract without adding another field to either environment file.
+4. Save the local file. Both `.env` and `/config/supabase.local.json` are excluded by the root `.gitignore`; do not commit them or copy their values into source or documentation.
 
-`config/supabase.local.json` is ignored by Git. Keep project-specific settings in that local file and leave the example file as a placeholder template. Compile-time defines are included in the client build, so use only Supabase's publishable key and protect database access with Row Level Security policies.
+Never use a Supabase Secret key or service-role key in the Flutter client. The key is passed to the client build as a compile-time define, so database access must remain protected by Row Level Security.
 
-Password recovery will not send a request until `SUPABASE_AUTH_REDIRECT_URI` is configured. Recovery email feedback is generic so the interface does not disclose whether the email belongs to an account. Account deletion requires migration 014 and deployment of the trusted `delete-account` Edge Function; never put a service-role key in the Flutter client.
+Launch FitTrack against Staging in Chrome from the project root with:
+
+```powershell
+.\tool\run_staging.ps1
+```
+
+The launcher validates the expected Staging URL and publishable-key format without printing the key. `REDIRECT_URL` may be blank when no callback is configured; when set, it must be a supported callback URI that is allow-listed in Supabase. FitTrack does not invent a callback URI.
+
+Password recovery will not send a request until `REDIRECT_URL` is configured. Recovery email feedback is generic so the interface does not disclose whether the email belongs to an account. Account deletion requires migration 014 and deployment of the trusted `delete-account` Edge Function; never put a service-role key in the Flutter client.
 
 The configuration validator checks the modern `sb_publishable_` key form, requires the project root URL, and rejects secret/service-role keys. Without valid defines, FitTrack still starts in a safe unavailable state and prints only a sanitized configuration diagnostic in debug mode. With valid configuration, the SDK initializes, `SupabaseAuthRepository` is injected, and the auth gate restores session state before exposing the shell. Login and registration do not require a recovery redirect; password recovery does. A valid publishable key is required before a real project connection can be verified.
 

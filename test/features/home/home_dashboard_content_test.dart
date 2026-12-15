@@ -10,6 +10,7 @@ import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_content.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_weekly_section.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
+import 'package:fittrack/features/home/presentation/home_scroll_diagnostics.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/nutrition/domain/daily_nutrition_summary.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
@@ -32,6 +33,10 @@ final _now = DateTime.now().toUtc();
 final _today = DateTime.now();
 
 void main() {
+  test('Home scroll diagnostics are disabled by default', () {
+    expect(HomeScrollDiagnostics.enabled, isFalse);
+  });
+
   testWidgets('weekly charts preserve missing days and show saved zero', (
     tester,
   ) async {
@@ -431,6 +436,222 @@ void main() {
     await tester.pumpAndSettle();
     expect(steps.goalReads, 3);
     expect(find.textContaining('9,000 step goal'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    repository.dispose();
+  });
+
+  testWidgets(
+    'first-load layout preserves scroll position across daily and weekly completion',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final daily = Completer<DailyStepsResult<DailyStepRecord?>>();
+      final weekly = Completer<DailyStepsResult<List<DailyStepRecord>>>();
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _owner,
+        steps: _GatedSteps(daily, weeklyPending: weekly),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: HomePage(dashboardRepository: repository)),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.byKey(const Key('home_dashboard_loading_content')),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is LinearProgressIndicator &&
+              widget.semanticsLabel == 'Loading weekly activity',
+        ),
+        findsOneWidget,
+      );
+      final listFinder = find.byKey(const Key('home_dashboard_scroll_view'));
+      expect(find.byType(SingleChildScrollView), findsOneWidget);
+      expect(find.byType(ListView), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+        findsOneWidget,
+      );
+      final controller = tester
+          .widget<SingleChildScrollView>(listFinder)
+          .controller!;
+      await tester.drag(listFinder, const Offset(0, -430));
+      await tester.pump(const Duration(milliseconds: 500));
+      final offsetBeforeDaily = controller.offset;
+      expect(offsetBeforeDaily, greaterThan(100));
+
+      daily.complete(const DailyStepsSuccess(null));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Daily overview'), findsOneWidget);
+      expect(
+        find.byKey(const Key('home_dashboard_loading_content')),
+        findsNothing,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is LinearProgressIndicator &&
+              widget.semanticsLabel == 'Loading weekly activity',
+        ),
+        findsOneWidget,
+      );
+      expect(controller.offset, closeTo(offsetBeforeDaily, 1));
+
+      weekly.complete(const DailyStepsSuccess(<DailyStepRecord>[]));
+      await tester.pumpAndSettle();
+      expect(find.text('Steps by day'), findsOneWidget);
+      expect(controller.offset, closeTo(offsetBeforeDaily, 1));
+      expect(tester.takeException(), isNull);
+
+      controller.jumpTo(controller.position.maxScrollExtent);
+      await tester.pump();
+      expect(
+        controller.offset,
+        closeTo(controller.position.maxScrollExtent, 1),
+      );
+      expect(find.text('Weight Management'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(controller.hasClients, isFalse);
+      repository.dispose();
+    },
+  );
+
+  testWidgets('refreshing populated Home retains its current scroll offset', (
+    tester,
+  ) async {
+    final firstDaily = Completer<DailyStepsResult<DailyStepRecord?>>();
+    final secondDaily = Completer<DailyStepsResult<DailyStepRecord?>>();
+    final pullRefreshDaily = Completer<DailyStepsResult<DailyStepRecord?>>();
+    final steps = _GatedSteps(firstDaily);
+    final repository = HomeDashboardRepository(
+      currentUserId: () => _owner,
+      steps: steps,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: HomePage(dashboardRepository: repository)),
+      ),
+    );
+    firstDaily.complete(const DailyStepsSuccess(null));
+    await tester.pumpAndSettle();
+    steps.pending = secondDaily;
+
+    await tester.tap(find.byKey(const Key('home_dashboard_refresh')));
+    await tester.pump();
+    expect(steps.dateReads, 2);
+    final listFinder = find.byKey(const Key('home_dashboard_scroll_view'));
+    final controller = tester
+        .widget<SingleChildScrollView>(listFinder)
+        .controller!;
+    controller.jumpTo(360);
+    await tester.pump();
+    final offsetBeforeCompletion = controller.offset;
+
+    secondDaily.complete(const DailyStepsSuccess(null));
+    await tester.pumpAndSettle();
+    expect(controller.offset, closeTo(offsetBeforeCompletion, 1));
+
+    steps.pending = pullRefreshDaily;
+    controller.jumpTo(0);
+    await tester.pump();
+
+    final scrollViewTopLeft = tester.getTopLeft(listFinder);
+    final pullGesture = await tester.startGesture(
+      scrollViewTopLeft + const Offset(120, 80),
+    );
+    for (var step = 0; step < 12; step++) {
+      await pullGesture.moveBy(const Offset(0, 25));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await pullGesture.up();
+    await tester.pump();
+    // RefreshIndicator invokes onRefresh after its snap-to-refresh animation.
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(steps.dateReads, 3);
+    expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+    pullRefreshDaily.complete(const DailyStepsSuccess(null));
+    await tester.pumpAndSettle();
+    expect(steps.dateReads, 3);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(controller.hasClients, isFalse);
+    repository.dispose();
+  });
+
+  testWidgets('Home refreshes daily data when injected local date changes', (
+    tester,
+  ) async {
+    final today = DateTime.now();
+    var now = DateTime(today.year, today.month, today.day, 23, 59);
+    late void Function() fireDateBoundary;
+    Duration? scheduledDelay;
+    var refreshVersion = 0;
+    late StateSetter updateParent;
+    final steps = _CountingSteps();
+    final repository = HomeDashboardRepository(
+      currentUserId: () => _owner,
+      steps: steps,
+      clock: () => now,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            updateParent = setState;
+            return Scaffold(
+              body: HomePage(
+                refreshVersion: refreshVersion,
+                dashboardRepository: repository,
+                clock: () => now,
+                timerFactory: (delay, callback) {
+                  scheduledDelay = delay;
+                  fireDateBoundary = callback;
+                  return Timer(const Duration(days: 1), () {});
+                },
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final oldDateLabel = tester
+        .widget<Text>(find.byKey(const Key('home_dashboard_date')))
+        .data;
+    expect(steps.dateReads, 1);
+    expect(steps.lastDate, DateTime.utc(today.year, today.month, today.day));
+    expect(scheduledDelay, const Duration(minutes: 1));
+
+    now = DateTime(today.year, today.month, today.day + 1);
+    fireDateBoundary();
+    await tester.pumpAndSettle();
+    expect(steps.dateReads, 2);
+    expect(
+      steps.lastDate,
+      DateTime.utc(today.year, today.month, today.day + 1),
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const Key('home_dashboard_date'))).data,
+      isNot(oldDateLabel),
+    );
+    updateParent(() => refreshVersion++);
+    await tester.pumpAndSettle();
+    expect(steps.dateReads, 2);
 
     await tester.pumpWidget(const SizedBox.shrink());
     repository.dispose();
@@ -891,12 +1112,26 @@ DailyStepRecord _stepRecord(int count) => DailyStepRecord(
 );
 
 class _GatedSteps implements DailyStepsRepository {
-  _GatedSteps(this.pending);
-  final Completer<DailyStepsResult<DailyStepRecord?>> pending;
+  _GatedSteps(this.pending, {this.weeklyPending});
+  Completer<DailyStepsResult<DailyStepRecord?>> pending;
+  final Completer<DailyStepsResult<List<DailyStepRecord>>>? weeklyPending;
+  int dateReads = 0;
 
   @override
-  Future<DailyStepsResult<DailyStepRecord?>> getForDate(DateTime date) =>
-      pending.future;
+  Future<DailyStepsResult<DailyStepRecord?>> getForDate(DateTime date) {
+    dateReads++;
+    return pending.future;
+  }
+
+  @override
+  Future<DailyStepsResult<List<DailyStepRecord>>> list({
+    required DateTime from,
+    required DateTime through,
+    DateTime? beforeDate,
+    int limit = 30,
+  }) =>
+      weeklyPending?.future ??
+      Future.value(const DailyStepsSuccess(<DailyStepRecord>[]));
 
   @override
   Future<DailyStepsResult<StepGoal?>> getGoal() async =>
@@ -909,10 +1144,15 @@ class _GatedSteps implements DailyStepsRepository {
 class _CountingSteps implements DailyStepsRepository {
   StepGoal? goal;
   int goalReads = 0;
+  int dateReads = 0;
+  DateTime? lastDate;
 
   @override
-  Future<DailyStepsResult<DailyStepRecord?>> getForDate(DateTime date) async =>
-      const DailyStepsSuccess(null);
+  Future<DailyStepsResult<DailyStepRecord?>> getForDate(DateTime date) async {
+    dateReads++;
+    lastDate = date;
+    return const DailyStepsSuccess(null);
+  }
 
   @override
   Future<DailyStepsResult<StepGoal?>> getGoal() async {
