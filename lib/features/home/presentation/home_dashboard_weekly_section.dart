@@ -120,127 +120,157 @@ class HomeDashboardWeeklySection extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: AppSpacing.md),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Metric(
-                  label: 'Strength',
-                  value: _count(data.completedStrengthWorkouts, 'workouts'),
+                _MetricGroup(
+                  title: 'Training',
+                  children: [
+                    _Metric(
+                      label: 'Strength',
+                      value: _count(data.completedStrengthWorkouts, 'workouts'),
+                    ),
+                    _Metric(
+                      label: 'Cardio',
+                      value: _count(data.cardioActivities, 'sessions'),
+                    ),
+                    _Metric(
+                      label: 'Active days',
+                      value: data.activeDays?.toString() ?? 'Unavailable',
+                    ),
+                    _Metric(
+                      label: 'Consistency',
+                      value: data.activeDays == null
+                          ? 'Unavailable'
+                          : '${data.activeDays}/${data.days.length} active days',
+                    ),
+                    _Metric(
+                      label: 'Duration',
+                      value: data.workoutDurationSeconds == null
+                          ? 'Unavailable'
+                          : _duration(data.workoutDurationSeconds!),
+                    ),
+                    _Metric(
+                      label: data.nutritionPartial
+                          ? 'Calories subtotal'
+                          : 'Calories total',
+                      value: !data.nutritionAvailable
+                          ? 'Unavailable'
+                          : data.consumedCaloriesKcal == null
+                          ? 'Not recorded'
+                          : '${data.consumedCaloriesKcal!.round()} kcal · avg ${data.averageCaloriesOnAvailableDays!.round()}',
+                    ),
+                  ],
                 ),
-                _Metric(
-                  label: 'Cardio',
-                  value: _count(data.cardioActivities, 'sessions'),
+                _MetricGroup(
+                  title: 'Nutrition',
+                  children: [
+                    _Metric(
+                      label: 'Nutrition days',
+                      value: '${data.nutritionRecordedDays} recorded',
+                    ),
+                    _Metric(
+                      label: data.nutritionPartial
+                          ? 'Protein subtotal'
+                          : 'Protein total',
+                      value: _grams(data.proteinG),
+                    ),
+                    _Metric(
+                      label: data.nutritionPartial
+                          ? 'Carbs subtotal'
+                          : 'Carbs total',
+                      value: _grams(data.carbohydratesG),
+                    ),
+                    _Metric(
+                      label: data.nutritionPartial
+                          ? 'Fat subtotal'
+                          : 'Fat total',
+                      value: _grams(data.fatG),
+                    ),
+                  ],
                 ),
-                _Metric(
-                  label: 'Active days',
-                  value: data.activeDays?.toString() ?? 'Unavailable',
+                _MetricGroup(
+                  title: 'Hydration',
+                  children: [
+                    _Metric(
+                      label: data.hydrationPartial
+                          ? 'Water subtotal'
+                          : 'Water total',
+                      value: data.hydrationMl == null
+                          ? (data.hydrationAvailable
+                                ? 'Not recorded'
+                                : 'Unavailable')
+                          : '${data.hydrationMl} ml · avg ${data.averageHydrationOnRecordedDays!.round()} ml',
+                    ),
+                    _Metric(
+                      label: 'Water days',
+                      value:
+                          '${data.hydrationRecordedDays} recorded${!data.hydrationGoalAvailable
+                              ? ' · goal unavailable'
+                              : data.hydrationGoalMl == null
+                              ? ' · no goal set'
+                              : ' · ${data.hydrationGoalAchievedDays}/${data.hydrationGoalEvaluableDays} reached'}',
+                    ),
+                  ],
                 ),
-                _Metric(
-                  label: 'Consistency',
-                  value: data.activeDays == null
-                      ? 'Unavailable'
-                      : '${data.activeDays}/${data.days.length} active days',
+                _MetricGroup(
+                  title: 'Steps',
+                  children: [
+                    _Metric(
+                      label: 'Steps total',
+                      value: data.steps == null
+                          ? (data.stepsAvailable
+                                ? 'Not recorded'
+                                : 'Unavailable')
+                          : '${data.steps} · avg ${data.averageStepsOnRecordedDays!.round()}',
+                    ),
+                    _Metric(
+                      label: 'Step days',
+                      value:
+                          '${data.stepsRecordedDays} recorded${!data.stepsGoalAvailable
+                              ? ' · goal unavailable'
+                              : data.stepsGoal == null
+                              ? ' · no goal set'
+                              : ' · ${data.stepsGoalAchievedDays}/${data.stepsGoalEvaluableDays} reached'}',
+                    ),
+                    _Metric(
+                      label: 'Best step day',
+                      value: data.bestSteps == null
+                          ? 'Not recorded'
+                          : '${data.bestSteps} steps · ${_date(data.bestStepsDay!)}',
+                    ),
+                  ],
                 ),
-                _Metric(
-                  label: 'Duration',
-                  value: data.workoutDurationSeconds == null
-                      ? 'Unavailable'
-                      : _duration(data.workoutDurationSeconds!),
-                ),
-                _Metric(
-                  label: data.nutritionPartial
-                      ? 'Calories subtotal'
-                      : 'Calories total',
-                  value: !data.nutritionAvailable
-                      ? 'Unavailable'
-                      : data.consumedCaloriesKcal == null
-                      ? 'Not recorded'
-                      : '${data.consumedCaloriesKcal!.round()} kcal · avg ${data.averageCaloriesOnAvailableDays!.round()}',
-                ),
-                _Metric(
-                  label: 'Nutrition days',
-                  value: '${data.nutritionRecordedDays} recorded',
-                ),
-                _Metric(
-                  label: data.nutritionPartial
-                      ? 'Protein subtotal'
-                      : 'Protein total',
-                  value: _grams(data.proteinG),
-                ),
-                _Metric(
-                  label: data.nutritionPartial
-                      ? 'Carbs subtotal'
-                      : 'Carbs total',
-                  value: _grams(data.carbohydratesG),
-                ),
-                _Metric(
-                  label: data.nutritionPartial ? 'Fat subtotal' : 'Fat total',
-                  value: _grams(data.fatG),
-                ),
-                _Metric(
-                  label: data.hydrationPartial
-                      ? 'Water subtotal'
-                      : 'Water total',
-                  value: data.hydrationMl == null
-                      ? (data.hydrationAvailable
-                            ? 'Not recorded'
-                            : 'Unavailable')
-                      : '${data.hydrationMl} ml · avg ${data.averageHydrationOnRecordedDays!.round()} ml',
-                ),
-                _Metric(
-                  label: 'Water days',
-                  value:
-                      '${data.hydrationRecordedDays} recorded${!data.hydrationGoalAvailable
-                          ? ' · goal unavailable'
-                          : data.hydrationGoalMl == null
-                          ? ' · no goal set'
-                          : ' · ${data.hydrationGoalAchievedDays}/${data.hydrationGoalEvaluableDays} reached'}',
-                ),
-                _Metric(
-                  label: 'Steps total',
-                  value: data.steps == null
-                      ? (data.stepsAvailable ? 'Not recorded' : 'Unavailable')
-                      : '${data.steps} · avg ${data.averageStepsOnRecordedDays!.round()}',
-                ),
-                _Metric(
-                  label: 'Step days',
-                  value:
-                      '${data.stepsRecordedDays} recorded${!data.stepsGoalAvailable
-                          ? ' · goal unavailable'
-                          : data.stepsGoal == null
-                          ? ' · no goal set'
-                          : ' · ${data.stepsGoalAchievedDays}/${data.stepsGoalEvaluableDays} reached'}',
-                ),
-                _Metric(
-                  label: 'Best step day',
-                  value: data.bestSteps == null
-                      ? 'Not recorded'
-                      : '${data.bestSteps} steps · ${_date(data.bestStepsDay!)}',
-                ),
-                _Metric(
-                  label: 'Weight',
-                  value: data.weightMeasurements == null
-                      ? (data.weightAvailable ? 'Not recorded' : 'Unavailable')
-                      : '${data.weightMeasurements} measurements',
-                ),
-                _Metric(
-                  label: 'Weight change',
-                  value: data.netWeightChangeKg == null
-                      ? 'Not enough records'
-                      : '${data.netWeightChangeKg! >= 0 ? '+' : ''}${data.netWeightChangeKg!.toStringAsFixed(1)} kg',
-                ),
-                _Metric(
-                  label: 'Weight range',
-                  value: data.minimumWeightKg == null
-                      ? 'Not recorded'
-                      : '${data.minimumWeightKg!.toStringAsFixed(1)}–${data.maximumWeightKg!.toStringAsFixed(1)} kg',
-                ),
-                _Metric(
-                  label: 'Weight first → latest',
-                  value: data.firstWeightKg == null
-                      ? 'Not recorded'
-                      : '${data.firstWeightKg!.toStringAsFixed(1)} → ${data.latestWeightKg!.toStringAsFixed(1)} kg',
+                _MetricGroup(
+                  title: 'Weight',
+                  children: [
+                    _Metric(
+                      label: 'Weight change',
+                      value: data.netWeightChangeKg == null
+                          ? 'Not enough records'
+                          : '${data.netWeightChangeKg! >= 0 ? '+' : ''}${data.netWeightChangeKg!.toStringAsFixed(1)} kg',
+                    ),
+                    _Metric(
+                      label: 'Weight range',
+                      value: data.minimumWeightKg == null
+                          ? 'Not recorded'
+                          : '${data.minimumWeightKg!.toStringAsFixed(1)}–${data.maximumWeightKg!.toStringAsFixed(1)} kg',
+                    ),
+                    _Metric(
+                      label: 'Weight first → latest',
+                      value: data.firstWeightKg == null
+                          ? 'Not recorded'
+                          : '${data.firstWeightKg!.toStringAsFixed(1)} → ${data.latestWeightKg!.toStringAsFixed(1)} kg',
+                    ),
+                    _Metric(
+                      label: 'Weight',
+                      value: data.weightMeasurements == null
+                          ? (data.weightAvailable
+                                ? 'Not recorded'
+                                : 'Unavailable')
+                          : '${data.weightMeasurements} measurements',
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -336,34 +366,72 @@ class _Metric extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     label: '$label: $value',
-    child: SizedBox(
-      width: 145,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ],
         ),
       ),
+    ),
+  );
+}
+
+class _MetricGroup extends StatelessWidget {
+  const _MetricGroup({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+    child: Column(
+      key: ValueKey('weekly_metric_group_${title.toLowerCase()}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: AppSpacing.xs),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = switch (constraints.maxWidth) {
+              < 400 => 1,
+              < 650 => 2,
+              < 900 => 3,
+              _ => 4,
+            };
+            final width =
+                (constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
+                columns;
+            return Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                for (final child in children)
+                  SizedBox(width: width, child: child),
+              ],
+            );
+          },
+        ),
+      ],
     ),
   );
 }

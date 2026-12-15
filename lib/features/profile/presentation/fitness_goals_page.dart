@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../nutrition/presentation/food_repository_scope.dart';
+import '../../nutrition/presentation/nutrition_goals_page.dart';
 import '../domain/fitness_profile.dart';
 import '../domain/fitness_targets.dart';
 import '../domain/profile_data_result.dart';
@@ -746,8 +748,37 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  'Daily nutrition targets',
+                                  'Fitness Targets',
                                   style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                Text(
+                                  'These values are stored with Fitness Targets. Home daily nutrition progress uses separate Daily Nutrition Goals, managed in Settings. Changes here do not update Home progress.',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: OutlinedButton.icon(
+                                    key: const Key(
+                                      'fitness_targets_manage_home_nutrition_goals',
+                                    ),
+                                    onPressed: () =>
+                                        Navigator.of(context).push<void>(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => NutritionGoalsPage(
+                                              repository:
+                                                  FoodRepositoryScope.goalsOf(
+                                                    context,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                    icon: const Icon(Icons.restaurant_outlined),
+                                    label: const Text(
+                                      'Manage Home daily nutrition goals',
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(height: AppSpacing.sm),
                                 if (!_editing) ...[
@@ -807,21 +838,40 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                           if (_success != null)
                             Padding(
                               padding: const EdgeInsets.all(AppSpacing.sm),
-                              child: Text(
-                                _success!,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.primary,
+                              child: Semantics(
+                                key: const Key('goals_status_success'),
+                                container: true,
+                                liveRegion: true,
+                                label: _success,
+                                child: ExcludeSemantics(
+                                  child: Text(
+                                    _success!,
+                                    style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           if (_error != null)
                             Padding(
                               padding: const EdgeInsets.all(AppSpacing.sm),
-                              child: Text(
-                                _error!,
+                              child: Semantics(
                                 key: const Key('goals_error'),
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
+                                container: true,
+                                liveRegion: true,
+                                label: _error,
+                                child: ExcludeSemantics(
+                                  child: Text(
+                                    _error!,
+                                    style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .error,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -841,30 +891,47 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                             ),
                           const SizedBox(height: AppSpacing.md),
                           if (_editing)
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: _saving ? null : _cancel,
-                                    child: const Text('Cancel'),
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.md),
-                                Expanded(
-                                  child: FilledButton(
-                                    key: const Key('goals_save'),
-                                    onPressed: _saving ? null : _save,
-                                    child: _saving
-                                        ? const SizedBox.square(
-                                            dimension: 18,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          )
-                                        : const Text('Save changes'),
-                                  ),
-                                ),
-                              ],
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final vertical =
+                                    constraints.maxWidth < 380 ||
+                                    MediaQuery.textScalerOf(context).scale(14) >
+                                        18;
+                                final cancel = OutlinedButton(
+                                  onPressed: _saving ? null : _cancel,
+                                  child: const Text('Cancel'),
+                                );
+                                final save = FilledButton(
+                                  key: const Key('goals_save'),
+                                  onPressed: _saving ? null : _save,
+                                  child: _saving
+                                      ? const SizedBox.square(
+                                          dimension: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Text('Save changes'),
+                                );
+                                if (vertical) {
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      cancel,
+                                      const SizedBox(height: AppSpacing.sm),
+                                      save,
+                                    ],
+                                  );
+                                }
+                                return Row(
+                                  children: [
+                                    Expanded(child: cancel),
+                                    const SizedBox(width: AppSpacing.md),
+                                    Expanded(child: save),
+                                  ],
+                                );
+                              },
                             )
                           else
                             FilledButton.icon(

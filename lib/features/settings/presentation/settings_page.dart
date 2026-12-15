@@ -199,7 +199,8 @@ class SettingsPage extends StatelessWidget {
                           key: const Key('settings_nutrition_goals'),
                           icon: Icons.restaurant_outlined,
                           title: 'Daily nutrition targets',
-                          subtitle: 'Calories and macronutrient goals',
+                          subtitle:
+                              'Calories and macros used by Home daily progress',
                           onTap: personalSettingsAvailable
                               ? () => Navigator.of(context).push<void>(
                                   MaterialPageRoute<void>(

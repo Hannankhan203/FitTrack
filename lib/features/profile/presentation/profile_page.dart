@@ -444,8 +444,8 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _save() async {
     if (_saving) return;
-    if (_name.text.trim().isEmpty || _name.text.trim().length > 100) {
-      setState(() => _error = 'Enter a name between 1 and 100 characters.');
+    if (_name.text.trim().isEmpty || _name.text.trim().length > 80) {
+      setState(() => _error = 'Enter a name between 1 and 80 characters.');
       return;
     }
     if (_genderChoice == 'self_describe' && _gender.text.trim().isEmpty) {
@@ -643,6 +643,15 @@ class _ProfilePageState extends State<ProfilePage> {
           _ => 'Not provided',
         };
 
+  String? _genderLabel(String? value) => switch (value) {
+    null || '' => null,
+    'woman' => 'Woman',
+    'man' => 'Man',
+    'nonbinary' => 'Non-binary',
+    'prefer_not_to_say' => 'Prefer not to say',
+    _ => value,
+  };
+
   Widget _info(String title, String? value) => ListTile(
     contentPadding: EdgeInsets.zero,
     title: Text(title),
@@ -657,11 +666,17 @@ class _ProfilePageState extends State<ProfilePage> {
     TextEditingController controller, {
     String? keyName,
     TextInputType? keyboard,
+    int? maxLength,
     ValueChanged<String>? onChanged,
   }) => TextFormField(
     key: keyName == null ? null : Key(keyName),
     controller: controller,
     keyboardType: keyboard,
+    maxLength: maxLength,
+    buildCounter: maxLength == null
+        ? null
+        : (context, {required currentLength, required isFocused, maxLength}) =>
+              null,
     onChanged: onChanged,
     decoration: InputDecoration(
       labelText: label,
@@ -701,7 +716,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ? null
                 : profileDateToJson(profile!.dateOfBirth),
           ),
-          _info('Gender', profile?.gender?.replaceAll('_', ' ')),
+          _info('Gender', _genderLabel(profile?.gender)),
           _info('Height', _formattedHeight(profile)),
           _info(
             'Height preference',
@@ -718,9 +733,10 @@ class _ProfilePageState extends State<ProfilePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _textField(
-          'Full name *',
+          'Full name (80 characters maximum) *',
           _name,
           keyName: 'profile_display_name',
+          maxLength: 80,
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -1117,7 +1133,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     const Text(
-                      'Choose your fitness goal and enter your own weight and nutrition targets.',
+                      'Choose fitness goals and personal targets. Home daily nutrition progress is managed separately in Settings.',
                     ),
                     const SizedBox(height: AppSpacing.md),
                     OutlinedButton.icon(
@@ -1172,27 +1188,49 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     _info('Account display name', _originalAccountName),
+                    if ((_profile?.fullName.length ?? 0) > 80)
+                      const Padding(
+                        padding: EdgeInsets.only(top: AppSpacing.xs),
+                        child: Text(
+                          'This saved profile name is longer than the supported account display-name limit. Edit it to 80 characters or fewer to synchronize the account name.',
+                        ),
+                      ),
                   ],
                 ),
               ),
               if (_success != null)
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.sm),
-                  child: Text(
-                    _success!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary,
+                  child: Semantics(
+                    key: const Key('profile_status_success'),
+                    container: true,
+                    liveRegion: true,
+                    label: _success,
+                    child: ExcludeSemantics(
+                      child: Text(
+                        _success!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.sm),
-                  child: Text(
-                    _error!,
+                  child: Semantics(
                     key: const Key('profile_error'),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                    container: true,
+                    liveRegion: true,
+                    label: _error,
+                    child: ExcludeSemantics(
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1218,30 +1256,43 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               const SizedBox(height: AppSpacing.md),
               if (_editing)
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _saving ? null : _cancelEdit,
-                        child: const Text('Cancel'),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: FilledButton(
-                        key: const Key('profile_save_name'),
-                        onPressed: _saving ? null : _save,
-                        child: _saving
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text('Save changes'),
-                      ),
-                    ),
-                  ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final vertical =
+                        constraints.maxWidth < 380 ||
+                        MediaQuery.textScalerOf(context).scale(14) > 18;
+                    final cancel = OutlinedButton(
+                      onPressed: _saving ? null : _cancelEdit,
+                      child: const Text('Cancel'),
+                    );
+                    final save = FilledButton(
+                      key: const Key('profile_save_name'),
+                      onPressed: _saving ? null : _save,
+                      child: _saving
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Save changes'),
+                    );
+                    if (vertical) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          cancel,
+                          const SizedBox(height: AppSpacing.sm),
+                          save,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: cancel),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(child: save),
+                      ],
+                    );
+                  },
                 )
               else
                 FilledButton.icon(

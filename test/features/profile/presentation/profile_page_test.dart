@@ -102,8 +102,83 @@ void main() {
       expect(data.profile.existingProfile?.fullName, 'Jordan Lee');
       expect(auth.updatedName, 'Jordan Lee');
       expect(find.text('Display name saved.'), findsOneWidget);
+      _expectLiveRegion(
+        tester,
+        find.byKey(const Key('profile_status_success')),
+      );
     },
   );
+
+  testWidgets('Profile enforces the shared 80-character name boundary', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await _openProfile(tester, auth, data);
+    await _tapEdit(tester);
+    final field = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('profile_display_name')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(field.maxLength, 80);
+
+    field.controller!.text = List.filled(80, 'A').join();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(data.profile.saveCalls, 1);
+    expect(auth.updatedName?.length, 80);
+
+    await _tapEdit(tester);
+    final editedField = tester.widget<TextFormField>(
+      find.byKey(const Key('profile_display_name')),
+    );
+    editedField.controller!.text = List.filled(81, 'B').join();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(data.profile.saveCalls, 1);
+    expect(
+      find.text('Enter a name between 1 and 80 characters.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Profile editing fits a narrow dark layout with larger text', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await _openProfile(
+      tester,
+      auth,
+      data,
+      size: const Size(320, 568),
+      theme: ThemeData.dark(useMaterial3: true),
+      textScale: 1.5,
+    );
+    await _tapEdit(tester);
+    await tester.ensureVisible(find.byKey(const Key('profile_display_name')));
+    await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
+    expect(tester.takeException(), isNull);
+    expect(
+      Theme.of(tester.element(find.byKey(const Key('profile_save_name'))))
+          .brightness,
+      Brightness.dark,
+    );
+  });
 
   testWidgets(
     'edits fitness details without rewriting unchanged personal data',
@@ -311,6 +386,7 @@ void main() {
       'Jordan Lee',
     );
     expect(data.profile.saveCalls, 1);
+    _expectLiveRegion(tester, find.byKey(const Key('profile_error')));
   });
 
   testWidgets(
@@ -400,13 +476,32 @@ void main() {
   );
 }
 
+void _expectLiveRegion(WidgetTester tester, Finder finder) {
+  final semantics = tester.ensureSemantics();
+  try {
+    expect(
+      tester
+          .getSemantics(finder)
+          .getSemanticsData()
+          .flagsCollection
+          .isLiveRegion,
+      isTrue,
+    );
+  } finally {
+    semantics.dispose();
+  }
+}
+
 Future<void> _openProfile(
   WidgetTester tester,
   FakeAuthRepository auth,
   FakeProfileRepositories data, {
   ValueNotifier<int>? refreshVersion,
+  Size size = const Size(420, 900),
+  ThemeData? theme,
+  double textScale = 1,
 }) async {
-  tester.view.physicalSize = const Size(420, 900);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -414,6 +509,12 @@ Future<void> _openProfile(
   await controller.start();
   await tester.pumpWidget(
     MaterialApp(
+      theme: theme ?? ThemeData(useMaterial3: true),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
       home: AuthRepositoryScope(
         repository: auth,
         sessionController: controller,

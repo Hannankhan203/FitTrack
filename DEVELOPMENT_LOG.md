@@ -895,3 +895,10 @@
 - **Change:** Refined daily and weekly section hierarchy, overview metric tiles, goal progress bars, feature-card icons, weekly metric surfaces, chart weekday labels/tooltips, and retry affordances using the existing Material 3 theme. Removed the temporary scrollbar logging, keyboard markers, compile-time flag, helper, test, and launcher switch. The box-backed `SingleChildScrollView` and its state-owned controller remain in place.
 - **Verification:** Dashboard/Home tests, Flutter analysis, formatting, launcher parsing, diagnostic-reference search, and `git diff --check` are recorded in `docs/reports/FITTRACK_DASHBOARD_UI_UX_REFINEMENT_REPORT.md`. Historical diagnostic reports remain as records of the investigation.
 - **Status:** No repository/data aggregation, navigation, authentication, Supabase configuration, schema, or migration behavior changed. No Chrome visual verification or remote operation was performed.
+
+## Dashboard and Profile UI/UX refinement
+
+- **Date:** 2026-12-15
+- **Change:** Grouped all 19 weekly metrics into Training, Nutrition, Hydration, Steps, and Weight sections; retained the current compact overview icons and dynamic chart date ranges. Clarified that Fitness Targets and the Daily Nutrition Goals used by Home are separate, aligned Profile name validation to Signup's 80-character limit, added live-region semantics to Profile/Goals feedback, and stacked edit actions responsively for narrow/enlarged-text layouts.
+- **Verification:** Focused Home, Profile, Fitness Goals, Settings, and Signup tests passed (91); `flutter analyze` reported no issues; Dart format verification and `git diff --check` passed.
+- **Report:** `docs/reports/FITTRACK_DASHBOARD_PROFILE_UI_UX_IMPLEMENTATION_REPORT.md`. No Supabase/backend operations, commits, or pushes occurred; no Chrome/device visual verification was performed.

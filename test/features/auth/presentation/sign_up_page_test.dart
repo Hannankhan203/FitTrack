@@ -33,6 +33,39 @@ void main() {
       expect(find.text('Enter your full name.'), findsOneWidget);
     });
 
+    testWidgets('accepts names at the 80-character boundary', (tester) async {
+      final accepted = FakeAuthRepository();
+      await _pumpSignUp(tester, accepted);
+      final field = tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(_nameKey),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(field.maxLength, 80);
+      await _fillForm(
+        tester,
+        name: List.filled(80, 'A').join(),
+        email: 'alex@example.com',
+      );
+      await _submit(tester);
+      await tester.pumpAndSettle();
+      expect(accepted.calls, 1);
+      expect(accepted.lastRequest?.fullName.length, 80);
+    });
+
+    testWidgets('rejects names beyond the 80-character boundary', (
+      tester,
+    ) async {
+      final rejected = FakeAuthRepository();
+      await _pumpSignUp(tester, rejected);
+      final rejectedField = tester.widget<TextFormField>(find.byKey(_nameKey));
+      rejectedField.controller!.text = List.filled(81, 'B').join();
+      await _submit(tester);
+      expect(find.text('Name must be 80 characters or fewer.'), findsOneWidget);
+      expect(rejected.calls, 0);
+    });
+
     testWidgets('rejects an invalid email address', (tester) async {
       await _pumpSignUp(tester, FakeAuthRepository());
       await _fillForm(tester, email: 'not-an-email');

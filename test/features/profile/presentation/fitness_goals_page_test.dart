@@ -5,6 +5,7 @@ import 'package:fittrack/features/profile/domain/profile_data_result.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
+import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
 
 import '../../../fakes/fake_profile_repositories.dart';
 
@@ -20,6 +21,29 @@ void main() {
     expect(find.text('Not set'), findsWidgets);
     expect(find.text('75 kg'), findsOneWidget);
     expect(data.targets.loadCalls, 1);
+  });
+
+  testWidgets('distinguishes fitness targets from Home nutrition goals', (
+    tester,
+  ) async {
+    final data = FakeProfileRepositories(
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await _open(tester, data);
+    expect(
+      find.textContaining(
+        'Home daily nutrition progress uses separate Daily Nutrition Goals',
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('fitness_targets_manage_home_nutrition_goals')),
+    );
+    await tester.tap(
+      find.byKey(const Key('fitness_targets_manage_home_nutrition_goals')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(NutritionGoalsPage), findsOneWidget);
   });
 
   testWidgets(
@@ -69,6 +93,7 @@ void main() {
       expect(data.targets.existingTargets?.dailyCarbohydrateTargetGrams, 260);
       expect(data.targets.existingTargets?.dailyFatTargetGrams, 70);
       expect(find.text('Fitness goals and targets saved.'), findsOneWidget);
+      _expectLiveRegion(tester, find.byKey(const Key('goals_status_success')));
     },
   );
 
@@ -115,6 +140,7 @@ void main() {
       );
       await _open(tester, data);
       await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('weight_unit')));
       await tester.tap(find.byKey(const Key('weight_unit')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Pounds (lb)').last);
@@ -190,6 +216,7 @@ void main() {
         find.textContaining('fitness goal was saved, but targets were not'),
         findsOneWidget,
       );
+      _expectLiveRegion(tester, find.byKey(const Key('goals_error')));
       expect(
         data.fitness.existingProfile?.goalCategory,
         FitnessGoalCategory.improveGeneralFitness,
@@ -288,10 +315,64 @@ void main() {
     expect(find.text('2300 kcal'), findsOneWidget);
     expect(data.targets.saveCalls, 1);
   });
+
+  testWidgets('Fitness Goals fits narrow dark layout with larger text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final data = FakeProfileRepositories(
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(useMaterial3: true),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(1.5)),
+          child: child!,
+        ),
+        home: ProfileRepositoryScope(
+          repositories: data.bundle,
+          child: const FitnessGoalsPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tapEdit(tester);
+    await tester.ensureVisible(find.byKey(const Key('goals_save')));
+    expect(tester.takeException(), isNull);
+    expect(
+      Theme.of(tester.element(find.byKey(const Key('goals_save')))).brightness,
+      Brightness.dark,
+    );
+  });
 }
 
-Future<void> _open(WidgetTester tester, FakeProfileRepositories data) async {
-  tester.view.physicalSize = const Size(420, 900);
+void _expectLiveRegion(WidgetTester tester, Finder finder) {
+  final semantics = tester.ensureSemantics();
+  try {
+    expect(
+      tester
+          .getSemantics(finder)
+          .getSemanticsData()
+          .flagsCollection
+          .isLiveRegion,
+      isTrue,
+    );
+  } finally {
+    semantics.dispose();
+  }
+}
+
+Future<void> _open(
+  WidgetTester tester,
+  FakeProfileRepositories data, {
+  Size size = const Size(420, 900),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);

@@ -77,6 +77,186 @@ void main() {
     );
   });
 
+  testWidgets('weekly charts expand with the actual week-to-date range', (
+    tester,
+  ) async {
+    final monday = DateTime(2026, 12, 14);
+    HomeDashboardWeeklySummary summaryForDays(int count) =>
+        HomeDashboardWeeklySummary(
+          from: monday,
+          through: monday.add(Duration(days: count - 1)),
+          days: List.generate(
+            count,
+            (index) => HomeDashboardWeeklyDay(
+              date: monday.add(Duration(days: index)),
+              steps: 0,
+              hydrationMl: 0,
+              consumedCaloriesKcal: 0,
+              completedStrengthWorkouts: 0,
+              cardioActivities: 0,
+            ),
+          ),
+        );
+    Future<void> pumpSummary(HomeDashboardWeeklySummary summary) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: summary,
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await pumpSummary(summaryForDays(2));
+    expect(find.text('Mo'), findsNWidgets(4));
+    expect(find.text('Tu'), findsNWidgets(4));
+    expect(find.text('We'), findsNothing);
+
+    await pumpSummary(summaryForDays(7));
+    expect(find.text('Mo'), findsNWidgets(4));
+    expect(find.text('We'), findsNWidgets(4));
+    expect(find.text('Su'), findsNWidgets(4));
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+    );
+  });
+
+  testWidgets('weekly metrics remain in their five labeled groups', (
+    tester,
+  ) async {
+    final from = DateTime(2026, 12, 14);
+    final days = List.generate(
+      2,
+      (index) => HomeDashboardWeeklyDay(
+        date: from.add(Duration(days: index)),
+        completedStrengthWorkouts: 1,
+        cardioActivities: 1,
+        workoutDurationSeconds: 3600,
+        consumedCaloriesKcal: 1800,
+        nutritionEntries: 2,
+        proteinG: 120,
+        carbohydratesG: 210,
+        fatG: 65,
+        hydrationMl: 1800,
+        steps: 6500,
+        weightMeasurements: 1,
+        firstWeightKg: 72,
+        latestWeightKg: 71.5,
+        minimumWeightKg: 71.5,
+        maximumWeightKg: 72,
+      ),
+    );
+    final summary = HomeDashboardWeeklySummary(
+      from: from,
+      through: from.add(const Duration(days: 1)),
+      days: days,
+      hydrationGoalMl: 2000,
+      stepsGoal: 8000,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HomeDashboardWeeklySection(
+              summary: summary,
+              loading: false,
+              onRetry: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    for (final group in [
+      'Training',
+      'Nutrition',
+      'Hydration',
+      'Steps',
+      'Weight',
+    ]) {
+      expect(find.text(group), findsWidgets);
+    }
+    expect(
+      find.ancestor(
+        of: find.text('Strength'),
+        matching: find.byKey(const Key('weekly_metric_group_training')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Nutrition days'),
+        matching: find.byKey(const Key('weekly_metric_group_nutrition')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Water days'),
+        matching: find.byKey(const Key('weekly_metric_group_hydration')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Best step day'),
+        matching: find.byKey(const Key('weekly_metric_group_steps')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Weight range'),
+        matching: find.byKey(const Key('weekly_metric_group_weight')),
+      ),
+      findsOneWidget,
+    );
+
+    const metricLabels = [
+      'Strength:',
+      'Cardio:',
+      'Active days:',
+      'Consistency:',
+      'Duration:',
+      'Calories total:',
+      'Nutrition days:',
+      'Protein total:',
+      'Carbs total:',
+      'Fat total:',
+      'Water total:',
+      'Water days:',
+      'Steps total:',
+      'Step days:',
+      'Best step day:',
+      'Weight:',
+      'Weight change:',
+      'Weight range:',
+      'Weight first → latest:',
+    ];
+    final semanticsLabels = tester
+        .widgetList<Semantics>(find.byType(Semantics))
+        .map((node) => node.properties.label ?? '')
+        .toList();
+    for (final label in metricLabels) {
+      expect(semanticsLabels.any((value) => value.startsWith(label)), isTrue);
+    }
+    expect(
+      semanticsLabels.where(
+        (value) => metricLabels.any((label) => value.startsWith(label)),
+      ),
+      hasLength(19),
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+    );
+  });
+
   testWidgets('weekly section remains readable in dark narrow layout', (
     tester,
   ) async {
