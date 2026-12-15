@@ -1,4 +1,5 @@
 import '../domain/exercise_repository.dart' as exercise_domain;
+import '../domain/exercise.dart' as exercise_model;
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
 import 'workout_session_gateway.dart';
@@ -336,6 +337,208 @@ class SupabaseWorkoutSessionRepository
   String? get _userId {
     final id = _gateway.authenticatedUserId;
     return id != null && _uuid.hasMatch(id) ? id : null;
+  }
+
+  @override
+  Future<WorkoutResult<WorkoutSession>> logManualExercise(
+    WorkoutManualExerciseDraft draft,
+  ) async {
+    final userId = _userId;
+    if (userId == null) return _failure(WorkoutFailureKind.unauthenticated);
+    if (draft.exercise.isCustom && draft.exercise.ownerUserId != userId) {
+      return _failure(WorkoutFailureKind.ownershipMismatch);
+    }
+    if (!_knownExercise(draft.exercise)) {
+      return _failure(WorkoutFailureKind.invalidData);
+    }
+    try {
+      final row = await _gateway.logManualExercise(
+        userId,
+        {
+          ...draft.exercise.toJson(),
+          'exercise_name': draft.exerciseName,
+          'estimated_duration_seconds': draft.estimatedDurationSeconds,
+        },
+        [
+          for (var index = 0; index < draft.sets.length; index++)
+            {
+              'set_number': index + 1,
+              'repetitions': draft.sets[index].repetitions,
+              'weight_kg': draft.sets[index].weightKg,
+              'is_completed': true,
+              'notes': draft.sets[index].notes,
+            },
+        ],
+      );
+      if (!_sameUser(userId)) {
+        return _failure(WorkoutFailureKind.ownershipMismatch);
+      }
+      final session = _parseSession(row, userId);
+      if (session == null ||
+          session.status != WorkoutSessionStatus.completed ||
+          session.estimatedDurationSeconds != draft.estimatedDurationSeconds ||
+          session.name != draft.exerciseName) {
+        return _failure(WorkoutFailureKind.invalidData);
+      }
+      return WorkoutSuccess(session);
+    } on WorkoutGatewayException catch (error) {
+      return _failure(_map(error.kind));
+    } on WorkoutValidationException {
+      return _failure(WorkoutFailureKind.invalidData);
+    } catch (_) {
+      return _failure(
+        _sameUser(userId)
+            ? WorkoutFailureKind.unexpected
+            : WorkoutFailureKind.ownershipMismatch,
+      );
+    }
+  }
+
+  @override
+  Future<WorkoutResult<WorkoutSession>> logManualTemplate(
+    WorkoutManualTemplateDraft draft,
+  ) async {
+    final userId = _userId;
+    if (userId == null) return _failure(WorkoutFailureKind.unauthenticated);
+    try {
+      final templateResult = await _getTemplate(draft.templateId);
+      if (!_sameUser(userId)) {
+        return _failure(WorkoutFailureKind.ownershipMismatch);
+      }
+      switch (templateResult) {
+        case WorkoutFailure<WorkoutTemplate?>(:final kind):
+          return _failure(kind);
+        case WorkoutSuccess<WorkoutTemplate?>(value: null):
+          return _failure(WorkoutFailureKind.notFound);
+        case WorkoutSuccess<WorkoutTemplate?>(:final value):
+          final template = value!;
+          if (template.ownerId != userId) {
+            return _failure(WorkoutFailureKind.ownershipMismatch);
+          }
+          if (template.exercises.length != draft.exercises.length) {
+            return _failure(WorkoutFailureKind.conflict);
+          }
+
+          final builtIns = _exercises.getAllBuiltInExercises();
+          final needsCustom = draft.exercises.any(
+            (item) => item.exercise.isCustom,
+          );
+          final customResult = needsCustom
+              ? await _exercises.getCustomExercises()
+              : const exercise_domain.ExerciseRepositorySuccess<
+                  List<exercise_model.Exercise>
+                >([]);
+          if (!_sameUser(userId)) {
+            return _failure(WorkoutFailureKind.ownershipMismatch);
+          }
+          final customExercises = switch (customResult) {
+            exercise_domain.ExerciseRepositorySuccess<
+              List<exercise_model.Exercise>
+            >(
+              :final value,
+            ) =>
+              value,
+            exercise_domain.ExerciseRepositoryFailure<
+              List<exercise_model.Exercise>
+            >() =>
+              null,
+          };
+          if (customExercises == null) {
+            return _failure(WorkoutFailureKind.unavailable);
+          }
+          final available = [...builtIns, ...customExercises];
+
+          for (var index = 0; index < draft.exercises.length; index++) {
+            final actual = draft.exercises[index];
+            final planned = template.exercises[index];
+            if (!_sameExerciseReference(actual.exercise, planned.exercise)) {
+              return _failure(WorkoutFailureKind.conflict);
+            }
+            if (actual.exercise.isCustom &&
+                actual.exercise.ownerUserId != userId) {
+              return _failure(WorkoutFailureKind.ownershipMismatch);
+            }
+            final resolved = available.where((exercise) {
+              return exercise.id == actual.exercise.exerciseId &&
+                  (exercise.source == exercise_model.ExerciseSource.custom) ==
+                      actual.exercise.isCustom;
+            }).firstOrNull;
+            if (resolved == null ||
+                resolved.type == exercise_model.ExerciseType.cardio) {
+              return _failure(WorkoutFailureKind.invalidData);
+            }
+          }
+
+          final row = await _gateway.logManualTemplate(userId, template.id, [
+            for (var index = 0; index < draft.exercises.length; index++)
+              {
+                ...draft.exercises[index].exercise.toJson(),
+                'exercise_order': index + 1,
+                'sets': [
+                  for (
+                    var setIndex = 0;
+                    setIndex < draft.exercises[index].sets.length;
+                    setIndex++
+                  )
+                    {
+                      'set_number': setIndex + 1,
+                      'repetitions':
+                          draft.exercises[index].sets[setIndex].repetitions,
+                      'weight_kg':
+                          draft.exercises[index].sets[setIndex].weightKg,
+                      'is_completed': true,
+                    },
+                ],
+              },
+          ], draft.estimatedDurationSeconds);
+          if (!_sameUser(userId)) {
+            return _failure(WorkoutFailureKind.ownershipMismatch);
+          }
+          final session = _parseSession(row, userId);
+          if (session == null ||
+              session.status != WorkoutSessionStatus.completed ||
+              session.sourceTemplateId != template.id ||
+              session.estimatedDurationSeconds !=
+                  draft.estimatedDurationSeconds ||
+              session.name != template.name) {
+            return _failure(WorkoutFailureKind.invalidData);
+          }
+          return WorkoutSuccess(session);
+      }
+    } on WorkoutGatewayException catch (error) {
+      return _failure(_map(error.kind));
+    } on WorkoutValidationException {
+      return _failure(WorkoutFailureKind.invalidData);
+    } catch (_) {
+      return _failure(
+        _sameUser(userId)
+            ? WorkoutFailureKind.unexpected
+            : WorkoutFailureKind.ownershipMismatch,
+      );
+    }
+  }
+
+  @override
+  Future<WorkoutResult<void>> deleteManualExercise(String sessionId) async {
+    final userId = _userId;
+    if (userId == null) return _failure(WorkoutFailureKind.unauthenticated);
+    if (!_uuid.hasMatch(sessionId)) {
+      return _failure(WorkoutFailureKind.invalidData);
+    }
+    try {
+      await _gateway.deleteManualExercise(userId, sessionId);
+      return _sameUser(userId)
+          ? const WorkoutSuccess(null)
+          : _failure(WorkoutFailureKind.ownershipMismatch);
+    } on WorkoutGatewayException catch (error) {
+      return _failure(_map(error.kind));
+    } catch (_) {
+      return _failure(
+        _sameUser(userId)
+            ? WorkoutFailureKind.unexpected
+            : WorkoutFailureKind.ownershipMismatch,
+      );
+    }
   }
 
   @override
@@ -694,6 +897,14 @@ class SupabaseWorkoutSessionRepository
     }
     return reference.ownerUserId == _userId;
   }
+
+  bool _sameExerciseReference(
+    WorkoutExerciseReference left,
+    WorkoutExerciseReference right,
+  ) =>
+      left.exerciseId == right.exerciseId &&
+      left.isCustom == right.isCustom &&
+      left.ownerUserId == right.ownerUserId;
 
   bool _sameUser(String id) => _gateway.authenticatedUserId == id;
 

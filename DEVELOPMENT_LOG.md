@@ -930,3 +930,17 @@
 - **Change:** Replaced Nutrition's duplicate nested app bar with a body-level `headlineSmall` Nutrition heading under the app shell's FitTrack title. Removed category filtering from Food Library and meal food selection while retaining All Foods/Fruits/Custom Foods sources and persisted custom-food category metadata. Refined Overview date/goals navigation alignment for narrow layouts.
 - **Verification:** Focused Nutrition suite passed (64 tests); `flutter analyze` found no issues; Dart formatting verification checked 20 changed Dart files with zero changes; `git diff --check` passed. No browser/device visual verification or backend operation was performed.
 - **Report:** `docs/reports/FITTRACK_NUTRITION_UI_UX_REFINEMENT_REPORT.md`.
+
+## Manual workout logging — 2026-12-15
+
+- **Change:** Added the Log Workout section within the existing Workouts destination. Users can log a selected existing strength exercise and per-set reps/weight, reuse existing cardio history and entry, and review daily/weekly activity summaries plus recent manual logs. Manual records persist atomically through owner-scoped repository RPCs and show a deterministic duration estimate. Home, Progress, and history now label/use estimates for new manual rows while retaining legacy elapsed-time behavior. The five-tab shell remains unchanged.
+- **Verification:** `flutter pub get --offline` passed. Focused Workouts/Home/Progress/schema regression suite passed **107 tests**; Flutter analyzer passed with no issues; Dart format verification checked 21 changed Dart files with 0 changes; `git diff --check` passed. No Supabase request or SQL execution, migration deployment, device build, or Chrome visual verification occurred.
+- **Migration:** `supabase/migrations/202612150017_manual_workout_logging.sql` is a new, unapplied source migration. Its runtime behavior and compatibility with the remote migration state remain unverified. Migration 016's state must be resolved in the ordered deployment plan before any application of 017.
+- **Report:** `docs/reports/FITTRACK_WORKOUTS_MANUAL_LOGGING_IMPLEMENTATION_REPORT.md`.
+
+## Workout templates and batch manual logging — 2026-12-15
+
+- **Change:** Added a “Log from Template” route that preloads all template exercises in order without copying planned reps or weights into actual entries. Each exercise accepts independently entered actual sets. The authenticated owner-scoped repository now persists all exercises and sets in one atomic RPC operation, preserving the template reference and retaining entered values after failure. Existing template CRUD, single-exercise manual strength entry, cardio logging, and the five-tab shell remain intact.
+- **Migration:** Added source-only migration `202612150018_workout_template_batch_manual_logging.sql`. It is unapplied and has not been runtime-validated. No remote Supabase operation or SQL execution occurred; migration 016 and the ordered deployment plan remain prerequisites.
+- **Verification:** Focused Workouts/Home/Progress/schema suite passed **112 tests**; `flutter analyze` passed with no issues; Dart format verification checked 22 changed Dart files with 0 changes. `git diff --check` is run after this documentation update.
+- **Report:** `docs/reports/FITTRACK_WORKOUTS_TEMPLATE_BATCH_LOGGING_REPORT.md`.

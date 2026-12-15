@@ -1,5 +1,22 @@
 # Implementation status
 
+## Manual workout logging — 2026-12-15
+
+- Workouts now has Library, Log Workout, and Templates sections inside the existing five-tab shell. Manual strength logging stores one completed exercise and its individually entered sets through a single owner-scoped RPC transaction. The UI does not expose starting or resuming live workouts; retained historical active-session data and history remain supported.
+- The duration is explicitly an estimate using `3 × total repetitions + 60 × (set count − 1) + ceil(total entered kg-reps ÷ 20)` seconds. This is a deterministic product heuristic, not measured duration or a personalized recommendation. Weight is canonicalized to kg for persistence; users can enter kg or lb.
+- The Log section reuses existing cardio entry/history, Home daily/weekly aggregates, and workout history. Home and Progress prefer the saved estimate for these manual records while preserving elapsed-time behavior for legacy sessions.
+- Migration source `202612150017_manual_workout_logging.sql` adds the estimate field and atomic manual log/delete RPCs. It has not been applied or runtime-validated; do not use the new persistence flow against a database until the full ordered migration chain and RPC have been separately reviewed and deployed.
+- Verification: offline `flutter pub get` passed; focused regression command passed **107 tests**; `flutter analyze` passed with no issues; Dart format verification checked 21 changed Dart files with zero changes; `git diff --check` passed. No live Supabase request, migration execution, device build, or Chrome visual verification occurred.
+- Report: `docs/reports/FITTRACK_WORKOUTS_MANUAL_LOGGING_IMPLEMENTATION_REPORT.md`.
+
+## Workout templates and batch manual logging — 2026-12-15
+
+- Replaced template starting with **Log from Template** while retaining the Templates section and existing CRUD. The manual logger resolves and presents every template exercise in order; planned targets are informational only and actual reps/weights start blank. Users enter actual sets independently for each exercise.
+- A single owner-scoped repository operation submits the complete batch. The new `fittrack_log_manual_strength_template` RPC validates current template membership/order and owned custom exercises, then writes the completed session, exercise rows, and actual sets in one database transaction. It preserves the source template and estimate; a failed save leaves the entered form values available for retry. Existing individual strength logging and cardio entry are retained.
+- Source migration `202612150018_workout_template_batch_manual_logging.sql` is unapplied and has not had PostgreSQL runtime validation. Migration 016's status and the full ordered migration chain remain deployment prerequisites; no Supabase request or migration execution occurred.
+- Verification: focused Workouts/Home/Progress/schema suite passed **112 tests**; `flutter analyze` passed with no issues; Dart format verification checked 22 changed Dart files with zero changes. Final `git diff --check` is recorded in the Prompt 3 report.
+- Report: `docs/reports/FITTRACK_WORKOUTS_TEMPLATE_BATCH_LOGGING_REPORT.md`.
+
 ## Nutrition catalog and library refinement — 2026-12-15
 
 - The bundled food catalog now contains exactly the existing Banana, Apple with skin, and Mango entries. Their identifiers, per-100 g values, serving weights, aliases, and reference provenance are preserved; Tomato remains excluded.

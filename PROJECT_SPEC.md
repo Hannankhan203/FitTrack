@@ -1,5 +1,9 @@
 # FitTrack project specification
 
+## Manual workout logging — 2026-12-15
+
+The Workouts destination has three retained internal sections: Library, Log Workout, and Templates. Manual strength logs select a supported existing exercise and capture each set's repetitions and weight. Templates expose “Log from Template,” which preloads every exercise but never copies planned targets into actual sets; each actual set is entered explicitly, and one owner-scoped RPC saves the complete completed batch atomically with its source-template reference. The app labels duration as an estimate and uses `3 × total repetitions + 60 × (set count − 1) + ceil(total entered kg-reps ÷ 20)` seconds. Cardio continues through the existing cardio repository and history. Manual strength records feed Home, Progress, and workout history without exposing active-session Start/Resume controls. Migrations 017 and 018 are source-only and require ordered review/application before these persistence flows are used against a database; no SQL runtime or live backend validation is claimed. See `docs/reports/FITTRACK_WORKOUTS_MANUAL_LOGGING_IMPLEMENTATION_REPORT.md` and `docs/reports/FITTRACK_WORKOUTS_TEMPLATE_BATCH_LOGGING_REPORT.md`.
+
 ## Identity and purpose
 
 FitTrack is a personal fitness, workout, and nutrition tracking application. Its purpose is to provide an extensible place for people to track personal wellness activity as approved features are defined.

@@ -89,6 +89,46 @@ class _TemplateRepository implements WorkoutTemplateRepository {
   }
 }
 
+class _ManualSessionRepository
+    implements WorkoutSessionRepository, WorkoutHistoryRepository {
+  bool failBatch = false;
+  WorkoutManualTemplateDraft? lastBatch;
+  final saved = <WorkoutSession>[];
+
+  @override
+  Future<WorkoutResult<WorkoutSession>> logManualTemplate(
+    WorkoutManualTemplateDraft draft,
+  ) async {
+    lastBatch = draft;
+    if (failBatch) return const WorkoutFailure(WorkoutFailureKind.unavailable);
+    final now = DateTime.utc(2026, 12, 15, 10);
+    final session = WorkoutSession(
+      id: '123e4567-e89b-42d3-a456-426614174099',
+      ownerId: ownerId,
+      sourceTemplateId: draft.templateId,
+      name: 'Chest and Biceps',
+      startedAt: now,
+      completedAt: now,
+      estimatedDurationSeconds: draft.estimatedDurationSeconds,
+      status: WorkoutSessionStatus.completed,
+    );
+    saved.add(session);
+    return WorkoutSuccess(session);
+  }
+
+  @override
+  Future<WorkoutResult<List<WorkoutSession>>> history({
+    WorkoutSessionStatus? status,
+    DateTime? from,
+    DateTime? through,
+    WorkoutSession? before,
+    int limit = 20,
+  }) async => WorkoutSuccess(saved.take(limit).toList());
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 WorkoutTemplate _seed(Exercise exercise) => WorkoutTemplate(
   id: templateKey,
   ownerId: ownerId,
@@ -110,7 +150,11 @@ WorkoutTemplate _seed(Exercise exercise) => WorkoutTemplate(
   ],
 );
 
-Future<void> _pump(WidgetTester tester, _TemplateRepository repository) async {
+Future<void> _pump(
+  WidgetTester tester,
+  _TemplateRepository repository, {
+  _ManualSessionRepository? sessions,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: ThemeData(
@@ -119,7 +163,10 @@ Future<void> _pump(WidgetTester tester, _TemplateRepository repository) async {
       darkTheme: ThemeData.dark(useMaterial3: true),
       home: Scaffold(
         body: WorkoutRepositoryScope(
-          repositories: WorkoutRepositories(templates: repository),
+          repositories: WorkoutRepositories(
+            templates: repository,
+            sessions: sessions,
+          ),
           child: const ExerciseRepositoryScope(
             repository: LocalExerciseRepository(),
             child: WorkoutsPage(),
@@ -566,6 +613,157 @@ void main() {
     expect(repository.values, hasLength(1));
     expect(repository.values.single.exercises, hasLength(1));
   });
+
+  testWidgets(
+    'Log from Template records every actual set together and preserves retry values',
+    (tester) async {
+      final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
+      final bench = catalog.firstWhere(
+        (item) => item.id == 'barbell_bench_press',
+      );
+      final curl = catalog.firstWhere((item) => item.id == 'barbell_curl');
+      final template = WorkoutTemplate(
+        id: templateKey,
+        ownerId: ownerId,
+        name: 'Chest and Biceps',
+        createdAt: created,
+        updatedAt: created,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: exerciseKey,
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: bench.id,
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 3,
+            targetRepetitions: 8,
+            targetWeightKg: 40,
+          ),
+          WorkoutTemplateExercise(
+            id: '123e4567-e89b-42d3-a456-426614174012',
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: curl.id,
+              isCustom: false,
+            ),
+            order: 2,
+            plannedSets: 2,
+            targetRepetitions: 10,
+            targetWeightKg: 15,
+          ),
+        ],
+      );
+      final templates = _TemplateRepository()..values = [template];
+      final sessions = _ManualSessionRepository()..failBatch = true;
+      await _pump(tester, templates, sessions: sessions);
+      await _openTemplates(tester);
+
+      final logButton = find.byKey(Key('log_workout_template_$templateKey'));
+      await tester.ensureVisible(logButton);
+      await tester.tap(logButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Log from Template'), findsOneWidget);
+      expect(find.byKey(const Key('template_log_exercise_0')), findsOneWidget);
+      expect(find.textContaining(bench.name), findsOneWidget);
+      expect(find.textContaining(curl.name), findsOneWidget);
+      expect(find.textContaining('8 target reps'), findsOneWidget);
+      expect(find.textContaining('10 target reps'), findsOneWidget);
+      expect(find.byKey(const Key('template_set_reps_0_0')), findsNothing);
+      expect(find.byKey(const Key('template_set_reps_1_0')), findsNothing);
+
+      final addFirst = find.byKey(const Key('template_add_actual_set_0'));
+      await tester.ensureVisible(addFirst);
+      await tester.pumpAndSettle();
+      await tester.tap(addFirst);
+      await tester.pumpAndSettle();
+      final addFirstAgain = find.byKey(const Key('template_add_actual_set_0'));
+      await tester.ensureVisible(addFirstAgain);
+      await tester.pumpAndSettle();
+      await tester.tap(addFirstAgain);
+      final addSecond = find.byKey(const Key('template_add_actual_set_1'));
+      await tester.ensureVisible(addSecond);
+      await tester.pumpAndSettle();
+      await tester.tap(addSecond);
+      await tester.pumpAndSettle();
+      final firstReps = find.byKey(const Key('template_set_reps_0_0'));
+      await tester.ensureVisible(firstReps);
+      await tester.pumpAndSettle();
+      await tester.enterText(firstReps, '6');
+      final firstWeight = find.byKey(const Key('template_set_weight_0_0'));
+      await tester.ensureVisible(firstWeight);
+      await tester.pumpAndSettle();
+      await tester.enterText(firstWeight, '32.5');
+      final firstSecondReps = find.byKey(const Key('template_set_reps_0_1'));
+      await tester.ensureVisible(firstSecondReps);
+      await tester.pumpAndSettle();
+      await tester.enterText(firstSecondReps, '5');
+      final firstSecondWeight = find.byKey(
+        const Key('template_set_weight_0_1'),
+      );
+      await tester.ensureVisible(firstSecondWeight);
+      await tester.pumpAndSettle();
+      await tester.enterText(firstSecondWeight, '25');
+      final secondReps = find.byKey(const Key('template_set_reps_1_0'));
+      await tester.ensureVisible(secondReps);
+      await tester.pumpAndSettle();
+      await tester.enterText(secondReps, '12');
+      final secondWeight = find.byKey(const Key('template_set_weight_1_0'));
+      await tester.ensureVisible(secondWeight);
+      await tester.pumpAndSettle();
+      await tester.enterText(secondWeight, '11');
+
+      final save = find.byKey(const Key('save_template_workout'));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(sessions.saved, isEmpty);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('template_set_reps_0_0')),
+            )
+            .controller!
+            .text,
+        '6',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('template_set_weight_1_0')),
+            )
+            .controller!
+            .text,
+        '11',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('template_set_reps_0_1')),
+            )
+            .controller!
+            .text,
+        '5',
+      );
+
+      sessions.failBatch = false;
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(sessions.saved, hasLength(1));
+      expect(sessions.saved.single.sourceTemplateId, templateKey);
+      expect(sessions.lastBatch!.exercises, hasLength(2));
+      expect(sessions.lastBatch!.exercises[0].sets, hasLength(2));
+      expect(sessions.lastBatch!.exercises[0].sets[0].repetitions, 6);
+      expect(sessions.lastBatch!.exercises[0].sets[0].weightKg, 32.5);
+      expect(sessions.lastBatch!.exercises[0].sets[1].repetitions, 5);
+      expect(sessions.lastBatch!.exercises[0].sets[1].weightKg, 25);
+      expect(sessions.lastBatch!.exercises[1].sets.single.repetitions, 12);
+      expect(sessions.lastBatch!.exercises[1].sets.single.weightKg, 11);
+      expect(sessions.lastBatch!.estimatedDurationSeconds, greaterThan(0));
+    },
+  );
 }
 
 void _noop() {}

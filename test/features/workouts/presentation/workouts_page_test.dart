@@ -11,6 +11,29 @@ import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.da
 import '../../cardio/support/fake_cardio_activity_repository.dart';
 
 void main() {
+  testWidgets(
+    'manual logger is a Workouts section and fits a narrow viewport',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _open(tester);
+
+      expect(find.text('Library'), findsOneWidget);
+      expect(find.text('Templates'), findsOneWidget);
+      expect(find.text('Log Workout'), findsOneWidget);
+      await tester.tap(find.text('Log Workout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Strength exercise'), findsOneWidget);
+      expect(find.byKey(const Key('manual_body_part')), findsOneWidget);
+      expect(find.byKey(const Key('manual_exercise')), findsOneWidget);
+      expect(find.byKey(const Key('manual_set_reps_0')), findsOneWidget);
+      expect(find.byKey(const Key('manual_set_weight_0')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('shows the complete offline catalog and all categories', (
     tester,
   ) async {
@@ -175,7 +198,7 @@ void main() {
   });
 
   testWidgets(
-    'Cardio is separate from strength and preserves library filters',
+    'Log Workout reuses cardio history and preserves the library filters',
     (tester) async {
       await tester.pumpWidget(
         CardioRepositoryScope(
@@ -204,14 +227,27 @@ void main() {
         const Offset(0, 240),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('cardio_entry_point')));
+      await tester.tap(find.text('Log Workout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Strength exercise'), findsOneWidget);
+      await tester.drag(
+        find.byKey(const Key('workout_logging_scroll')),
+        const Offset(0, -800),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('open_cardio_logging')));
+      await tester.tap(find.byKey(const Key('open_cardio_logging')));
       await tester.pumpAndSettle();
       expect(find.text('Cardio history'), findsOneWidget);
-      expect(
-        find.textContaining('Record cardio separately from strength workouts.'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('log_cardio_activity')), findsOneWidget);
       await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const Key('workout_logging_scroll')),
+        const Offset(0, 800),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Library'));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(search).controller!.text, 'curl');
       expect(tester.widget<FilterChip>(biceps).selected, isTrue);

@@ -2896,9 +2896,9 @@ class _MetricGrid extends StatelessWidget {
       final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
       final items = [
         ('Completed workouts', '${summary.completedWorkouts}'),
-        ('Total recorded duration', _durationTotal(summary.duration)),
+        ('Recorded / estimated duration', _durationTotal(summary.duration)),
         (
-          'Average recorded duration',
+          'Average recorded / estimated duration',
           summary.averageDuration == null
               ? 'Unavailable'
               : _durationTotal(summary.averageDuration!),

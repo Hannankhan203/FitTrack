@@ -79,6 +79,20 @@ class _SessionRepository
 
   String _id() => '123e4567-e89b-42d3-a456-426614174${(next++).toString()}';
 
+  @override
+  Future<WorkoutResult<WorkoutSession>> logManualExercise(
+    WorkoutManualExerciseDraft draft,
+  ) async => const WorkoutFailure(WorkoutFailureKind.unexpected);
+
+  @override
+  Future<WorkoutResult<WorkoutSession>> logManualTemplate(
+    WorkoutManualTemplateDraft draft,
+  ) async => const WorkoutFailure(WorkoutFailureKind.unexpected);
+
+  @override
+  Future<WorkoutResult<void>> deleteManualExercise(String id) async =>
+      const WorkoutFailure(WorkoutFailureKind.unexpected);
+
   WorkoutSessionExercise _entry(
     String id,
     String parent,
@@ -596,68 +610,56 @@ void main() {
     expect(sessions.exercises, hasLength(1));
   });
 
-  testWidgets(
-    'template start snapshots plan and offers resume for active session',
-    (tester) async {
-      final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
-      final template = WorkoutTemplate(
-        id: templateId,
-        ownerId: ownerId,
-        name: 'Template plan',
-        createdAt: now,
-        updatedAt: now,
-        exercises: [
-          WorkoutTemplateExercise(
-            id: exerciseRow2,
-            templateId: templateId,
-            exercise: WorkoutExerciseReference(
-              exerciseId: catalog.first.id,
-              isCustom: false,
-            ),
-            order: 1,
-            plannedSets: 4,
-            targetRepetitions: 10,
-            targetWeightKg: 35,
+  testWidgets('template management does not expose workout start or resume', (
+    tester,
+  ) async {
+    final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
+    final template = WorkoutTemplate(
+      id: templateId,
+      ownerId: ownerId,
+      name: 'Template plan',
+      createdAt: now,
+      updatedAt: now,
+      exercises: [
+        WorkoutTemplateExercise(
+          id: exerciseRow2,
+          templateId: templateId,
+          exercise: WorkoutExerciseReference(
+            exerciseId: catalog.first.id,
+            isCustom: false,
           ),
-        ],
-      );
-      final sessions = _SessionRepository(template: template);
-      final sets = _SetRepository();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WorkoutRepositoryScope(
-              repositories: WorkoutRepositories(
-                templates: _Templates([template]),
-                sessions: sessions,
-                sets: sets,
-              ),
-              child: const ExerciseRepositoryScope(
-                repository: LocalExerciseRepository(),
-                child: WorkoutTemplatesPage(onLibraryPressed: _noop),
-              ),
+          order: 1,
+          plannedSets: 4,
+          targetRepetitions: 10,
+          targetWeightKg: 35,
+        ),
+      ],
+    );
+    final sessions = _SessionRepository(template: template);
+    final sets = _SetRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WorkoutRepositoryScope(
+            repositories: WorkoutRepositories(
+              templates: _Templates([template]),
+              sessions: sessions,
+              sets: sets,
+            ),
+            child: const ExerciseRepositoryScope(
+              repository: LocalExerciseRepository(),
+              child: WorkoutTemplatesPage(onLibraryPressed: _noop),
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(Key('start_template_$templateId')));
-      await tester.pumpAndSettle();
-      expect(find.byType(ActiveWorkoutPage), findsOneWidget);
-      expect(
-        find.textContaining('Plan: 4 sets · 10 reps · 35.0 kg'),
-        findsOneWidget,
-      );
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(Key('start_template_$templateId')));
-      await tester.pumpAndSettle();
-      expect(find.text('Workout in progress'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Resume'));
-      await tester.pumpAndSettle();
-      expect(find.byType(ActiveWorkoutPage), findsOneWidget);
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('start_template_$templateId')), findsNothing);
+    expect(find.text('Start'), findsNothing);
+    expect(find.text('Resume'), findsNothing);
+    expect(find.text('Edit template'), findsOneWidget);
+  });
 
   testWidgets('abandon confirmation preserves logged sets and locks editing', (
     tester,

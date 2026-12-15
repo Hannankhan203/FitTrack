@@ -141,6 +141,106 @@ void main() {
     );
   });
 
+  test('manual strength estimate is deterministic and round-trips', () {
+    final sets = [
+      WorkoutSetDraft(repetitions: 8, weightKg: 20, isCompleted: true),
+      WorkoutSetDraft(repetitions: 6, weightKg: 25, isCompleted: true),
+    ];
+    final estimate = WorkoutDurationEstimator.estimate(sets);
+    expect(estimate, 118);
+    final session = WorkoutSession(
+      id: owner,
+      ownerId: owner,
+      name: 'Squat',
+      startedAt: time,
+      completedAt: time,
+      estimatedDurationSeconds: estimate,
+      status: WorkoutSessionStatus.completed,
+    );
+    expect(
+      WorkoutSession.fromJson(session.toJson()).estimatedDurationSeconds,
+      estimate,
+    );
+    expect(
+      () => WorkoutDurationEstimator.estimate([
+        WorkoutSetDraft(repetitions: 2, weightKg: 1),
+      ]),
+      throwsA(isA<WorkoutValidationException>()),
+    );
+  });
+
+  test('template batch estimates use only actual entered sets', () {
+    final firstReference = WorkoutExerciseReference(
+      exerciseId: 'bench_press',
+      isCustom: false,
+    );
+    final secondReference = WorkoutExerciseReference(
+      exerciseId: 'incline_dumbbell_press',
+      isCustom: false,
+    );
+    final batch = WorkoutManualTemplateDraft(
+      templateId: owner,
+      exercises: [
+        WorkoutManualExerciseDraft(
+          exercise: firstReference,
+          exerciseName: 'Bench Press',
+          sets: [
+            WorkoutSetDraft(repetitions: 8, weightKg: 20, isCompleted: true),
+          ],
+        ),
+        WorkoutManualExerciseDraft(
+          exercise: secondReference,
+          exerciseName: 'Incline Press',
+          sets: [
+            WorkoutSetDraft(repetitions: 11, weightKg: 13, isCompleted: true),
+          ],
+        ),
+      ],
+    );
+    expect(batch.exercises, hasLength(2));
+    expect(batch.estimatedDurationSeconds, 73);
+    expect(
+      () => WorkoutManualTemplateDraft(templateId: owner, exercises: const []),
+      throwsA(isA<WorkoutValidationException>()),
+    );
+    expect(
+      () => WorkoutManualTemplateDraft(
+        templateId: owner,
+        exercises: [
+          WorkoutManualExerciseDraft(
+            exercise: firstReference,
+            exerciseName: 'Bench Press',
+            sets: [
+              WorkoutSetDraft(repetitions: 8, weightKg: 20, isCompleted: true),
+            ],
+          ),
+          WorkoutManualExerciseDraft(
+            exercise: firstReference,
+            exerciseName: 'Bench Press',
+            sets: [
+              WorkoutSetDraft(repetitions: 6, weightKg: 15, isCompleted: true),
+            ],
+          ),
+        ],
+      ),
+      throwsA(isA<WorkoutValidationException>()),
+    );
+  });
+
+  test('estimated duration is allowed only on completed sessions', () {
+    expect(
+      () => WorkoutSession(
+        id: owner,
+        ownerId: owner,
+        name: 'Squat',
+        startedAt: time,
+        estimatedDurationSeconds: 60,
+        status: WorkoutSessionStatus.unfinished,
+      ),
+      throwsA(isA<WorkoutValidationException>()),
+    );
+  });
+
   test('set serialization uses canonical kg and rejects invalid values', () {
     final set = WorkoutSet(
       id: owner,

@@ -485,7 +485,8 @@ final class HomeDashboardRepository {
                       0,
                       (sum, r) =>
                           sum +
-                          r.completedAt!.difference(r.startedAt).inSeconds,
+                          (r.estimatedDurationSeconds ??
+                              r.completedAt!.difference(r.startedAt).inSeconds),
                     ) +
                     cardioForDay.fold<int>(
                       0,
@@ -495,7 +496,8 @@ final class HomeDashboardRepository {
             0,
             (sum, record) =>
                 sum +
-                record.completedAt!.difference(record.startedAt).inSeconds,
+                (record.estimatedDurationSeconds ??
+                    record.completedAt!.difference(record.startedAt).inSeconds),
           ),
           cardioDurationSeconds: cardioForDay?.fold<int>(
             0,
@@ -683,7 +685,10 @@ final class HomeDashboardRepository {
               0,
               (sum, session) =>
                   sum +
-                  session.completedAt!.difference(session.startedAt).inSeconds,
+                  (session.estimatedDurationSeconds ??
+                      session.completedAt!
+                          .difference(session.startedAt)
+                          .inSeconds),
             ),
             partial: partial,
           );

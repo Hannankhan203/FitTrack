@@ -83,6 +83,7 @@ const _tableColumns = <String, Map<String, String>>{
     'completed_at': 'timestamptz',
     'abandoned_at': 'timestamptz',
     'status': 'text',
+    'estimated_duration_seconds': 'bigint',
     'notes': 'text',
     'created_at': 'timestamptz',
     'updated_at': 'timestamptz',
@@ -453,6 +454,7 @@ const _nullableColumns = <String, Set<String>>{
     'completed_at',
     'abandoned_at',
     'notes',
+    'estimated_duration_seconds',
   },
   'workout_session_exercises': {
     'exercise_owner_id',
@@ -513,6 +515,9 @@ const _rpcSignatures = <String, String>{
   'fittrack_workout_analytics': 'p_from timestamptz default null,p_through timestamptz default null,p_after timestamptz default null,p_after_id uuid default null,p_limit integer default 50',
   'fittrack_save_workout_set': 'p_set_id uuid,p_session_exercise_id uuid,p_repetitions integer,p_weight_kg numeric,p_is_completed boolean,p_notes text',
   'fittrack_delete_workout_set': 'p_set_id uuid',
+  'fittrack_log_manual_strength_exercise': 'p_exercise_id text,p_exercise_source text,p_exercise_owner_id uuid,p_exercise_name text,p_estimated_duration_seconds bigint,p_sets jsonb',
+  'fittrack_log_manual_strength_template': 'p_template_id uuid,p_exercises jsonb,p_estimated_duration_seconds bigint',
+  'fittrack_delete_manual_strength_exercise': 'p_session_id uuid',
   'fittrack_cardio_analytics':
       'p_from timestamptz default null,p_through timestamptz default null',
 };
@@ -533,34 +538,63 @@ void main() {
       file.uri.pathSegments.last: _normalizeSql(file.readAsStringSync()),
   };
 
-  test(
-    'ordered source migrations and all application tables stay inventoried',
-    () {
-      expect(migrationFiles, hasLength(16));
-      expect(_tableColumns, hasLength(21));
-      for (final table in _tableColumns.keys) {
-        expect(
-          migrationSql,
-          contains('create table if not exists public.$table ('),
-          reason: 'Migration source must retain public.$table',
-        );
-      }
+  test('ordered source migrations and all application tables stay inventoried', () {
+    expect(migrationFiles, hasLength(18));
+    expect(_tableColumns, hasLength(21));
+    for (final table in _tableColumns.keys) {
       expect(
         migrationSql,
-        contains(
-          'public.workout_session_exercises add column if not exists planned_sets integer not null default 1',
-        ),
+        contains('create table if not exists public.$table ('),
+        reason: 'Migration source must retain public.$table',
       );
-      expect(
-        migrationSql,
-        contains('add column if not exists target_repetitions integer'),
-      );
-      expect(
-        migrationSql,
-        contains('add column if not exists target_weight_kg numeric(9,3)'),
-      );
-    },
-  );
+    }
+    expect(
+      migrationSql,
+      contains(
+        'public.workout_session_exercises add column if not exists planned_sets integer not null default 1',
+      ),
+    );
+    expect(
+      migrationSql,
+      contains('add column if not exists target_repetitions integer'),
+    );
+    expect(
+      migrationSql,
+      contains('add column if not exists target_weight_kg numeric(9,3)'),
+    );
+    expect(
+      migrationByName['202612150017_manual_workout_logging.sql'],
+      contains('estimated_duration_seconds between 1 and 9007199254740991'),
+    );
+    final batchMigration =
+        migrationByName['202612150018_workout_template_batch_manual_logging.sql']!;
+    expect(
+      batchMigration,
+      contains(
+        'create or replace function public.fittrack_log_manual_strength_template',
+      ),
+    );
+    expect(
+      batchMigration,
+      contains(
+        "grant execute on function public.fittrack_log_manual_strength_template",
+      ),
+    );
+    expect(
+      batchMigration,
+      contains("source_template_id, workout_name, started_at, completed_at"),
+    );
+    expect(
+      batchMigration,
+      contains('target_repetitions, target_weight_kg, notes'),
+    );
+    expect(
+      migrationByName['202612150017_manual_workout_logging.sql'],
+      contains(
+        'grant execute on function public.fittrack_log_manual_strength_exercise',
+      ),
+    );
+  });
 
   test('table columns retain their PostgreSQL types and core nullability', () {
     for (final entry in _tableColumns.entries) {
@@ -1020,61 +1054,65 @@ void main() {
     }
   });
 
-  test('migration 016 Staging preflight contains read-only catalog queries', () {
-    final preflight = File(
-      'supabase/verification/016_staging_privilege_preflight.sql',
-    ).readAsStringSync();
-    final statements = preflight
-        .replaceAll(RegExp(r'--[^\r\n]*'), ' ')
-        .replaceAll(RegExp(r"'(?:''|[^'])*'"), "''")
-        .split(';')
-        .map((statement) => statement.trim())
-        .where((statement) => statement.isNotEmpty)
-        .toList();
+  test(
+    'migration 016 Staging preflight contains read-only catalog queries',
+    () {
+      final preflight = File(
+        'supabase/verification/016_staging_privilege_preflight.sql',
+      ).readAsStringSync();
+      final statements = preflight
+          .replaceAll(RegExp(r'--[^\r\n]*'), ' ')
+          .replaceAll(RegExp(r"'(?:''|[^'])*'"), "''")
+          .split(';')
+          .map((statement) => statement.trim())
+          .where((statement) => statement.isNotEmpty)
+          .toList();
 
-    expect(statements, hasLength(9));
-    for (final statement in statements) {
+      expect(statements, hasLength(9));
+      for (final statement in statements) {
+        expect(
+          RegExp(r'^(with|select)\b', caseSensitive: false).hasMatch(statement),
+          isTrue,
+          reason: 'Preflight statements must be read-only SELECT queries.',
+        );
+        final sqlWithoutStrings = statement.replaceAll(
+          RegExp(r"'(?:''|[^'])*'"),
+          "''",
+        );
+        expect(
+          RegExp(
+            r'\b(insert|update|delete|truncate|alter|drop|grant|revoke|call|do)\b',
+            caseSensitive: false,
+          ).hasMatch(sqlWithoutStrings),
+          isFalse,
+          reason: 'Preflight SQL cannot contain mutation statements.',
+        );
+      }
+      for (final table in _tableColumns.keys) {
+        expect(preflight, contains("'$table'"), reason: table);
+      }
+      expect(preflight, contains('has_table_privilege'));
+      expect(preflight, contains('aclexplode'));
+      expect(preflight, contains('pg_auth_members'));
+      expect(preflight, contains('pg_default_acl'));
+      expect(preflight, contains('from acl_entries'));
+      expect(preflight, contains('candidate_expected_privilege'));
+      expect(preflight, contains('account_deletion_operations'));
       expect(
-        RegExp(r'^(with|select)\b', caseSensitive: false).hasMatch(statement),
-        isTrue,
-        reason: 'Preflight statements must be read-only SELECT queries.',
-      );
-      final sqlWithoutStrings = statement.replaceAll(
-        RegExp(r"'(?:''|[^'])*'"),
-        "''",
+        preflight,
+        contains("when not coalesce(t.relrowsecurity, false) then 'FAIL'"),
+        reason: 'The service-only relation must remain RLS-enabled.',
       );
       expect(
-        RegExp(
-          r'\b(insert|update|delete|truncate|alter|drop|grant|revoke|call|do)\b',
-          caseSensitive: false,
-        ).hasMatch(sqlWithoutStrings),
-        isFalse,
-        reason: 'Preflight SQL cannot contain mutation statements.',
+        preflight,
+        contains("when r.role_name = 'service_role' then 'FAIL'"),
+        reason:
+            'Missing service-role privileges on the protected relation fail.',
       );
-    }
-    for (final table in _tableColumns.keys) {
-      expect(preflight, contains("'$table'"), reason: table);
-    }
-    expect(preflight, contains('has_table_privilege'));
-    expect(preflight, contains('aclexplode'));
-    expect(preflight, contains('pg_auth_members'));
-    expect(preflight, contains('pg_default_acl'));
-    expect(preflight, contains('from acl_entries'));
-    expect(preflight, contains('candidate_expected_privilege'));
-    expect(preflight, contains('account_deletion_operations'));
-    expect(
-      preflight,
-      contains("when not coalesce(t.relrowsecurity, false) then 'FAIL'"),
-      reason: 'The service-only relation must remain RLS-enabled.',
-    );
-    expect(
-      preflight,
-      contains("when r.role_name = 'service_role' then 'FAIL'"),
-      reason: 'Missing service-role privileges on the protected relation fail.',
-    );
-    expect(preflight, contains("'NOT VERIFIED'"));
-    expect(preflight, contains("'WARNING'"));
-  });
+      expect(preflight, contains("'NOT VERIFIED'"));
+      expect(preflight, contains("'WARNING'"));
+    },
+  );
 
   test('application RPC signatures, return structures, security, and grants are pinned', () {
     for (final signature in _rpcSignatures.entries) {

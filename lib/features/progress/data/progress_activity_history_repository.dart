@@ -143,8 +143,9 @@ final class RepositoryProgressActivityHistory
         calendarDate: _localDate(row.startedAt),
         occurredAt: row.startedAt,
         title: row.name,
-        description:
-            'Completed workout · ${_duration(row.completedAt!.difference(row.startedAt))}',
+        description: row.estimatedDurationSeconds == null
+            ? 'Completed workout · ${_duration(row.completedAt!.difference(row.startedAt))}'
+            : 'Completed workout · estimated ${_duration(Duration(seconds: row.estimatedDurationSeconds!))}',
       ),
       dates: dates,
     );

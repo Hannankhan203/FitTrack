@@ -354,4 +354,24 @@ void main() {
     expect(result.performanceByIdentity.length, 2);
     expect(result.frequency, hasLength(2));
   });
+
+  test('manual estimate overrides zero-length completion timestamps', () {
+    final manual = WorkoutSession(
+      id: sessionA,
+      ownerId: owner,
+      name: 'Squat',
+      startedAt: dayOne,
+      completedAt: dayOne,
+      estimatedDurationSeconds: 118,
+      status: WorkoutSessionStatus.completed,
+    );
+    final summary = calculator.calculate(
+      [_record(session: manual, exerciseId: 'squat')],
+      periodStart: dayOne.subtract(const Duration(days: 1)),
+      periodEndExclusive: dayOne.add(const Duration(days: 1)),
+      allHistory: false,
+    );
+    expect(summary.duration, const Duration(seconds: 118));
+    expect(summary.durationRecords, 1);
+  });
 }

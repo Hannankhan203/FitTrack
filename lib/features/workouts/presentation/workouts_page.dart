@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
 
-import '../../cardio/presentation/cardio_repository_scope.dart';
-import '../../cardio/presentation/cardio_section_page.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../cardio/presentation/cardio_repository_scope.dart';
+import '../../home/presentation/home_dashboard_repository_scope.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
+import '../domain/workout_repositories.dart';
+import '../domain/workout_models.dart';
 import 'exercise_category_icons.dart';
 import 'exercise_library_filter.dart';
 import 'exercise_form_page.dart';
 import 'exercise_repository_scope.dart';
-import 'workout_session_navigation.dart';
-import 'workout_history_page.dart';
 import 'workout_repository_scope.dart';
 import 'workout_templates_page.dart';
+import 'workout_logging_page.dart';
 
 /// Offline-first browser for the app's bundled exercise catalog.
 class WorkoutsPage extends StatefulWidget {
@@ -43,8 +44,9 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   bool _customLoading = false;
   bool _loading = true;
   bool _started = false;
-  bool _showTemplates = false;
+  int _selectedSection = 0;
   int _customRequest = 0;
+  WorkoutTemplate? _templateForLogging;
 
   @override
   void didChangeDependencies() {
@@ -60,7 +62,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   void didUpdateWidget(covariant WorkoutsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshVersion != widget.refreshVersion) {
-      if (_showTemplates) return;
+      if (_selectedSection != 0) return;
       _loadCustomExercises();
     }
   }
@@ -159,38 +161,6 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     await _loadCustomExercises();
   }
 
-  Future<void> _openHistory() async {
-    final repos = WorkoutRepositoryScope.maybeOf(context);
-    if (repos?.sessions == null || repos?.sets == null || _repository == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Workout history is unavailable until workout services are configured.',
-          ),
-        ),
-      );
-      return;
-    }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => WorkoutHistoryPage(
-          sessions: repos!.sessions!,
-          sets: repos.sets!,
-          exercises: _repository!,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openCardio() async {
-    final repository = CardioRepositoryScope.maybeOf(context);
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => CardioSectionPage(repository: repository),
-      ),
-    );
-  }
-
   Future<void> _selectExercise(Exercise exercise) async {
     final callback = widget.onExerciseSelected;
     if (callback == null) {
@@ -229,10 +199,37 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_showTemplates) {
+    if (_selectedSection == 2) {
       return WorkoutTemplatesPage(
         refreshVersion: widget.refreshVersion,
-        onLibraryPressed: () => setState(() => _showTemplates = false),
+        onLibraryPressed: () => setState(() => _selectedSection = 0),
+        onLogPressed: () => setState(() {
+          _templateForLogging = null;
+          _selectedSection = 1;
+        }),
+        onLogTemplate: (template) => setState(() {
+          _templateForLogging = template;
+          _selectedSection = 1;
+        }),
+      );
+    }
+    if (_selectedSection == 1) {
+      final repositories = WorkoutRepositoryScope.maybeOf(context);
+      final sessions = repositories?.sessions;
+      return WorkoutLoggingPage(
+        template: _templateForLogging,
+        exercises: _repository!,
+        sessions: sessions,
+        history: sessions is WorkoutHistoryRepository
+            ? sessions as WorkoutHistoryRepository
+            : null,
+        cardio: CardioRepositoryScope.maybeOf(context),
+        dashboard: HomeDashboardRepositoryScope.maybeOf(context),
+        onLibraryPressed: () => setState(() => _selectedSection = 0),
+        onTemplatesPressed: () => setState(() {
+          _templateForLogging = null;
+          _selectedSection = 2;
+        }),
       );
     }
     final theme = Theme.of(context);
@@ -255,23 +252,28 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SegmentedButton<bool>(
+                    SegmentedButton<int>(
                       key: const Key('workout_section_switcher'),
                       segments: const [
                         ButtonSegment(
-                          value: false,
+                          value: 0,
                           label: Text('Library'),
                           icon: Icon(Icons.fitness_center_outlined),
                         ),
                         ButtonSegment(
-                          value: true,
+                          value: 1,
+                          label: Text('Log Workout'),
+                          icon: Icon(Icons.edit_note_outlined),
+                        ),
+                        ButtonSegment(
+                          value: 2,
                           label: Text('Templates'),
                           icon: Icon(Icons.view_list_outlined),
                         ),
                       ],
-                      selected: {_showTemplates},
+                      selected: {_selectedSection},
                       onSelectionChanged: (value) =>
-                          setState(() => _showTemplates = value.single),
+                          setState(() => _selectedSection = value.single),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     Text(
@@ -300,35 +302,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                           icon: const Icon(Icons.add),
                           label: const Text('Add exercise'),
                         ),
-                        OutlinedButton.icon(
-                          key: const Key('start_empty_workout'),
-                          onPressed: () => startOrResumeWorkout(context),
-                          icon: const Icon(Icons.play_arrow),
-                          label: const Text('Start workout'),
-                        ),
-                        OutlinedButton.icon(
-                          key: const Key('open_workout_history'),
-                          onPressed: _openHistory,
-                          icon: const Icon(Icons.history),
-                          label: const Text('History'),
-                        ),
                       ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Card(
-                      key: const Key('cardio_entry_point'),
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.directions_run_outlined,
-                          color: theme.colorScheme.primary,
-                        ),
-                        title: const Text('Cardio activities'),
-                        subtitle: const Text(
-                          'Log cardio separately from strength workouts.',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: _openCardio,
-                      ),
                     ),
                     if (_customError case final error?) ...[
                       const SizedBox(height: AppSpacing.sm),

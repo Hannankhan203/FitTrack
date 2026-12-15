@@ -122,19 +122,25 @@ class WorkoutAnalyticsCalculator {
         .where((s) => s.isCompleted)
         .toList();
     final validDurations = sessionList
-        .map((s) {
-          final end = s.completedAt;
-          if (end == null || end.isBefore(s.startedAt)) return Duration.zero;
-          return end.difference(s.startedAt);
+        .map((session) {
+          final estimated = session.estimatedDurationSeconds;
+          if (estimated != null) return Duration(seconds: estimated);
+          final end = session.completedAt;
+          if (end == null || end.isBefore(session.startedAt)) {
+            return Duration.zero;
+          }
+          return end.difference(session.startedAt);
         })
-        .where((d) => d > Duration.zero);
+        .where((duration) => duration > Duration.zero);
     final totalDuration = validDurations.fold<Duration>(
       Duration.zero,
       (sum, value) => sum + value,
     );
     final durationRecords = sessionList
         .where(
-          (s) => s.completedAt != null && !s.completedAt!.isBefore(s.startedAt),
+          (s) =>
+              s.estimatedDurationSeconds != null ||
+              (s.completedAt != null && !s.completedAt!.isBefore(s.startedAt)),
         )
         .length;
     final averageDuration = durationRecords == 0

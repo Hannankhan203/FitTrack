@@ -1,5 +1,7 @@
 import 'workout_models.dart';
 
+export 'workout_models.dart' show WorkoutSetDraft;
+
 /// Domain-only persistence boundary; user identity is supplied by the
 /// authenticated implementation, never by presentation code.
 abstract interface class WorkoutTemplateRepository {
@@ -81,6 +83,20 @@ class WorkoutTemplateExerciseDraft {
 }
 
 abstract interface class WorkoutSessionRepository {
+  /// Atomically creates a completed manually logged exercise and its set rows.
+  Future<WorkoutResult<WorkoutSession>> logManualExercise(
+    WorkoutManualExerciseDraft draft,
+  );
+
+  /// Atomically records every completed exercise and actual set in a selected
+  /// owner-scoped template, preserving its source reference.
+  Future<WorkoutResult<WorkoutSession>> logManualTemplate(
+    WorkoutManualTemplateDraft draft,
+  );
+
+  /// Deletes a user-entered manual strength record only; legacy sessions are
+  /// intentionally not eligible for this operation.
+  Future<WorkoutResult<void>> deleteManualExercise(String sessionId);
   Future<WorkoutResult<WorkoutSession>> startSession({
     String? templateId,
     String? name,
@@ -209,34 +225,6 @@ class WorkoutSessionExerciseDraft {
   final String? notes;
 }
 
-class WorkoutSetDraft {
-  WorkoutSetDraft({
-    this.id,
-    required this.repetitions,
-    required this.weightKg,
-    this.isCompleted = false,
-    this.notes,
-  }) {
-    if (id != null && !_isUuid(id!)) {
-      throw const WorkoutValidationException('id');
-    }
-    if (repetitions < 1) {
-      throw const WorkoutValidationException('repetitions');
-    }
-    if (!weightKg.isFinite || weightKg < 0) {
-      throw const WorkoutValidationException('weight_kg');
-    }
-    if (notes != null && notes!.trim().length > 1000) {
-      throw const WorkoutValidationException('notes');
-    }
-  }
-  final String? id;
-  final int repetitions;
-  final double weightKg;
-  final bool isCompleted;
-  final String? notes;
-}
-
 abstract interface class WorkoutSetRepository {
   Future<WorkoutResult<List<WorkoutSet>>> listSets(String sessionExerciseId);
   Future<WorkoutResult<WorkoutSet>> saveSet(
@@ -245,10 +233,6 @@ abstract interface class WorkoutSetRepository {
   );
   Future<WorkoutResult<void>> deleteSet(String id);
 }
-
-bool _isUuid(String value) => RegExp(
-  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
-).hasMatch(value);
 
 sealed class WorkoutResult<T> {
   const WorkoutResult();

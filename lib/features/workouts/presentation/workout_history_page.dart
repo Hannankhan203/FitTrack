@@ -279,7 +279,7 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage> {
                 child: ListTile(
                   title: Text(item.session.name),
                   subtitle: Text(
-                    '${_date(item.session.startedAt)} · Started ${_time(item.session.startedAt)} · ${_endTime(item.session)} · ${_statusLabel(item.session.status)}\n${item.exercises.length} exercises · ${item.completedSets} completed sets · ${item.repetitions} reps · ${_duration(item.session)}',
+                    '${_date(item.session.startedAt)} · ${_historyTiming(item.session)} · ${_statusLabel(item.session.status)}\n${item.exercises.length} exercises · ${item.completedSets} completed sets · ${item.repetitions} reps · ${_duration(item.session)}',
                   ),
                   isThreeLine: true,
                   trailing: const Icon(Icons.chevron_right),
@@ -482,13 +482,7 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                 Text(
                   '${_statusLabel(_session!.status)} · ${_date(_session!.startedAt)}',
                 ),
-                Text(
-                  'Started ${_time(_session!.startedAt)} · ${_session!.completedAt == null
-                      ? _session!.abandonedAt == null
-                            ? 'No end time'
-                            : 'Abandoned ${_time(_session!.abandonedAt!)}'
-                      : 'Completed ${_time(_session!.completedAt!)}'}',
-                ),
+                Text(_historyTiming(_session!)),
                 Text(
                   '${_entries.length} exercises · ${_sets.where((s) => s.isCompleted).length} completed sets · ${_sets.fold<int>(0, (n, s) => n + s.repetitions)} reps · ${_duration(_session!)}',
                 ),
@@ -637,12 +631,15 @@ String _time(DateTime value) {
 }
 
 String _duration(WorkoutSession session) {
-  final end = session.completedAt ?? session.abandonedAt;
-  if (end == null || end.isBefore(session.startedAt)) {
-    return 'Duration unavailable';
-  }
-  final minutes = end.difference(session.startedAt).inMinutes;
-  return '${minutes ~/ 60}h ${minutes % 60}m';
+  final seconds =
+      session.estimatedDurationSeconds ??
+      (session.completedAt ?? session.abandonedAt)
+          ?.difference(session.startedAt)
+          .inSeconds;
+  if (seconds == null || seconds < 0) return 'Duration unavailable';
+  final minutes = seconds ~/ 60;
+  final value = '${minutes ~/ 60}h ${minutes % 60}m';
+  return session.estimatedDurationSeconds == null ? value : 'Estimated $value';
 }
 
 String _endTime(WorkoutSession session) {
@@ -651,6 +648,11 @@ String _endTime(WorkoutSession session) {
       ? 'End time unavailable'
       : '${session.status == WorkoutSessionStatus.completed ? 'Completed' : 'Abandoned'} ${_time(end)}';
 }
+
+String _historyTiming(WorkoutSession session) =>
+    session.estimatedDurationSeconds == null
+    ? 'Started ${_time(session.startedAt)} · ${_endTime(session)}'
+    : 'Manually logged';
 
 String _kg(double value) =>
     value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');

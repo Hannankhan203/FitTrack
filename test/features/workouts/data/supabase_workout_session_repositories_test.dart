@@ -32,6 +32,8 @@ class _Gateway implements WorkoutSessionGateway {
   String? analyticsAfterId;
   int? analyticsLimit;
   bool failWrites = false;
+  int batchCalls = 0;
+  List<WorkoutDataRow> lastBatchExercises = const [];
   int nextSession = 20;
   int nextExercise = 30;
   int nextSet = 40;
@@ -48,6 +50,7 @@ class _Gateway implements WorkoutSessionGateway {
     String? completedAt,
     String? abandonedAt,
     String? notes,
+    int? estimatedDurationSeconds,
   }) => {
     'id': id,
     'owner_user_id': owner,
@@ -58,7 +61,148 @@ class _Gateway implements WorkoutSessionGateway {
     'abandoned_at': abandonedAt,
     'status': status,
     'notes': notes,
+    'estimated_duration_seconds': estimatedDurationSeconds,
   };
+
+  @override
+  Future<WorkoutDataRow> logManualExercise(
+    String userId,
+    WorkoutDataRow values,
+    List<WorkoutDataRow> draftSets,
+  ) async {
+    if (failWrites || authenticatedUserId != userId) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.unavailable,
+      );
+    }
+    final id = _id(nextSession++);
+    final row = _sessionRow(
+      id: id,
+      owner: userId,
+      name: values['exercise_name']! as String,
+      status: 'completed',
+      completedAt: now.toIso8601String(),
+      estimatedDurationSeconds: values['estimated_duration_seconds']! as int,
+    );
+    final childId = _id(nextExercise++);
+    final exercise = {
+      'id': childId,
+      'owner_user_id': userId,
+      'session_id': id,
+      'exercise_id': values['exercise_id'],
+      'exercise_source': values['exercise_source'],
+      'exercise_owner_id': values['exercise_owner_id'],
+      'exercise_order': 1,
+      'planned_sets': draftSets.length,
+    };
+    final createdSets = <String, WorkoutDataRow>{};
+    for (final draft in draftSets) {
+      final setId = _id(nextSet++);
+      createdSets[setId] = {
+        'id': setId,
+        'owner_user_id': userId,
+        'session_exercise_id': childId,
+        ...draft,
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+      };
+    }
+    sessions[id] = row;
+    exercises[childId] = exercise;
+    sets.addAll(createdSets);
+    return Map.of(row);
+  }
+
+  @override
+  Future<WorkoutDataRow> logManualTemplate(
+    String userId,
+    String selectedTemplateId,
+    List<WorkoutDataRow> exerciseRows,
+    int estimatedDurationSeconds,
+  ) async {
+    batchCalls++;
+    if (failWrites || authenticatedUserId != userId) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.unavailable,
+      );
+    }
+    final source = template;
+    if (source == null ||
+        source.id != selectedTemplateId ||
+        source.ownerId != userId) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
+    final id = _id(nextSession++);
+    final row = _sessionRow(
+      id: id,
+      owner: userId,
+      name: source.name,
+      sourceTemplateId: source.id,
+      status: 'completed',
+      completedAt: now.toIso8601String(),
+      estimatedDurationSeconds: estimatedDurationSeconds,
+    );
+    final pendingExercises = <String, WorkoutDataRow>{};
+    final pendingSets = <String, WorkoutDataRow>{};
+    lastBatchExercises = exerciseRows.map(Map.of).toList();
+    for (final draft in exerciseRows) {
+      final childId = _id(nextExercise++);
+      final actualSets = List<Map<String, dynamic>>.from(
+        draft['sets']! as List,
+      );
+      pendingExercises[childId] = {
+        'id': childId,
+        'owner_user_id': userId,
+        'session_id': id,
+        'exercise_id': draft['exercise_id'],
+        'exercise_source': draft['exercise_source'],
+        'exercise_owner_id': draft['exercise_owner_id'],
+        'exercise_order': draft['exercise_order'],
+        'planned_sets': actualSets.length,
+        'target_repetitions': null,
+        'target_weight_kg': null,
+        'notes': null,
+      };
+      for (final set in actualSets) {
+        final setId = _id(nextSet++);
+        pendingSets[setId] = {
+          'id': setId,
+          'owner_user_id': userId,
+          'session_exercise_id': childId,
+          ...set,
+          'created_at': now.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        };
+      }
+    }
+    sessions[id] = row;
+    exercises.addAll(pendingExercises);
+    sets.addAll(pendingSets);
+    return Map.of(row);
+  }
+
+  @override
+  Future<void> deleteManualExercise(String userId, String id) async {
+    final row = sessions[id];
+    if (row?['owner_user_id'] != userId ||
+        row?['estimated_duration_seconds'] == null ||
+        row?['status'] != 'completed') {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
+    final exerciseIds = exercises.values
+        .where((exercise) => exercise['session_id'] == id)
+        .map((exercise) => exercise['id'])
+        .toSet();
+    exercises.removeWhere((_, exercise) => exercise['session_id'] == id);
+    sets.removeWhere(
+      (_, set) => exerciseIds.contains(set['session_exercise_id']),
+    );
+    sessions.remove(id);
+  }
 
   @override
   Future<WorkoutDataRow> startSession(
@@ -560,6 +704,215 @@ void main() {
       },
     );
     setRepo = SupabaseWorkoutSetRepository(gateway);
+  });
+
+  test(
+    'manual exercise log persists completed sets atomically and can be deleted',
+    () async {
+      final exercise = exercises.getAllBuiltInExercises().first;
+      final result = await sessions.logManualExercise(
+        WorkoutManualExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: exercise.id,
+            isCustom: false,
+          ),
+          exerciseName: exercise.name,
+          sets: [
+            WorkoutSetDraft(repetitions: 8, weightKg: 20, isCompleted: true),
+            WorkoutSetDraft(repetitions: 6, weightKg: 25, isCompleted: true),
+          ],
+        ),
+      );
+      expect(result, isA<WorkoutSuccess<WorkoutSession>>());
+      final session = (result as WorkoutSuccess<WorkoutSession>).value;
+      expect(session.status, WorkoutSessionStatus.completed);
+      expect(session.estimatedDurationSeconds, greaterThan(0));
+      expect(gateway.sessions, hasLength(1));
+      expect(gateway.exercises, hasLength(1));
+      expect(gateway.sets, hasLength(2));
+      expect(gateway.sets.values.map((row) => row['set_number']), [1, 2]);
+      expect(
+        gateway.sets.values.every((row) => row['is_completed'] == true),
+        isTrue,
+      );
+
+      expect(
+        await sessions.deleteManualExercise(session.id),
+        isA<WorkoutSuccess<void>>(),
+      );
+      expect(gateway.sessions, isEmpty);
+      expect(gateway.exercises, isEmpty);
+      expect(gateway.sets, isEmpty);
+    },
+  );
+
+  test(
+    'manual log rejects foreign custom exercise ownership before RPC',
+    () async {
+      final before = gateway.sessions.length;
+      final result = await sessions.logManualExercise(
+        WorkoutManualExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: '123e4567-e89b-42d3-a456-426614174099',
+            isCustom: true,
+            ownerUserId: otherUser,
+          ),
+          exerciseName: 'Private exercise',
+          sets: [
+            WorkoutSetDraft(repetitions: 5, weightKg: 10, isCompleted: true),
+          ],
+        ),
+      );
+      expect(result, isA<WorkoutFailure<WorkoutSession>>());
+      expect(
+        (result as WorkoutFailure<WorkoutSession>).kind,
+        WorkoutFailureKind.ownershipMismatch,
+      );
+      expect(gateway.sessions, hasLength(before));
+    },
+  );
+
+  test(
+    'template batch logs all actual sets in one repository operation',
+    () async {
+      final selected = exercises.getAllBuiltInExercises().take(2).toList();
+      final sourceTemplate = WorkoutTemplate(
+        id: templateId,
+        ownerId: user,
+        name: 'Chest and Biceps',
+        createdAt: now,
+        updatedAt: now,
+        exercises: [
+          for (var index = 0; index < selected.length; index++)
+            WorkoutTemplateExercise(
+              id: index == 0
+                  ? templateExerciseId
+                  : templateExerciseId.replaceFirst('030', '031'),
+              templateId: templateId,
+              exercise: WorkoutExerciseReference(
+                exerciseId: selected[index].id,
+                isCustom: false,
+              ),
+              order: index + 1,
+              plannedSets: 3,
+              targetRepetitions: 8,
+              targetWeightKg: 40,
+            ),
+        ],
+      );
+      template = sourceTemplate;
+      gateway.template = sourceTemplate;
+      final result = await sessions.logManualTemplate(
+        WorkoutManualTemplateDraft(
+          templateId: templateId,
+          exercises: [
+            for (var index = 0; index < selected.length; index++)
+              WorkoutManualExerciseDraft(
+                exercise: WorkoutExerciseReference(
+                  exerciseId: selected[index].id,
+                  isCustom: false,
+                ),
+                exerciseName: selected[index].name,
+                sets: [
+                  WorkoutSetDraft(
+                    repetitions: index == 0 ? 5 : 11,
+                    weightKg: index == 0 ? 22.5 : 13,
+                    isCompleted: true,
+                  ),
+                ],
+              ),
+          ],
+        ),
+      );
+
+      expect(result, isA<WorkoutSuccess<WorkoutSession>>());
+      final session = (result as WorkoutSuccess<WorkoutSession>).value;
+      expect(session.sourceTemplateId, templateId);
+      expect(session.name, 'Chest and Biceps');
+      expect(gateway.batchCalls, 1);
+      expect(gateway.sessions, hasLength(1));
+      expect(gateway.exercises, hasLength(2));
+      expect(gateway.sets, hasLength(2));
+      expect(gateway.sets.values.map((row) => row['repetitions']), [5, 11]);
+      expect(gateway.sets.values.map((row) => row['weight_kg']), [22.5, 13]);
+      expect(
+        gateway.exercises.values.every(
+          (row) =>
+              row['target_repetitions'] == null &&
+              row['target_weight_kg'] == null,
+        ),
+        isTrue,
+        reason:
+            'Planned template targets are not copied into performance data.',
+      );
+    },
+  );
+
+  test('failed template batch leaves no parent or child rows', () async {
+    gateway.failWrites = true;
+    final exercise = exercises.getAllBuiltInExercises().first;
+    final result = await sessions.logManualTemplate(
+      WorkoutManualTemplateDraft(
+        templateId: templateId,
+        exercises: [
+          WorkoutManualExerciseDraft(
+            exercise: WorkoutExerciseReference(
+              exerciseId: exercise.id,
+              isCustom: false,
+            ),
+            exerciseName: exercise.name,
+            sets: [
+              WorkoutSetDraft(repetitions: 6, weightKg: 30, isCompleted: true),
+            ],
+          ),
+        ],
+      ),
+    );
+    expect(result, isA<WorkoutFailure<WorkoutSession>>());
+    expect(
+      (result as WorkoutFailure<WorkoutSession>).kind,
+      WorkoutFailureKind.unavailable,
+    );
+    expect(gateway.sessions, isEmpty);
+    expect(gateway.exercises, isEmpty);
+    expect(gateway.sets, isEmpty);
+  });
+
+  test('template batch rejects a foreign-owner template before RPC', () async {
+    final source = template!;
+    template = WorkoutTemplate(
+      id: source.id,
+      ownerId: otherUser,
+      name: source.name,
+      createdAt: source.createdAt,
+      updatedAt: source.updatedAt,
+      exercises: source.exercises,
+    );
+    final exercise = exercises.getAllBuiltInExercises().first;
+    final result = await sessions.logManualTemplate(
+      WorkoutManualTemplateDraft(
+        templateId: templateId,
+        exercises: [
+          WorkoutManualExerciseDraft(
+            exercise: WorkoutExerciseReference(
+              exerciseId: exercise.id,
+              isCustom: false,
+            ),
+            exerciseName: exercise.name,
+            sets: [
+              WorkoutSetDraft(repetitions: 5, weightKg: 10, isCompleted: true),
+            ],
+          ),
+        ],
+      ),
+    );
+    expect(result, isA<WorkoutFailure<WorkoutSession>>());
+    expect(
+      (result as WorkoutFailure<WorkoutSession>).kind,
+      WorkoutFailureKind.ownershipMismatch,
+    );
+    expect(gateway.batchCalls, 0);
+    expect(gateway.sessions, isEmpty);
   });
 
   test(

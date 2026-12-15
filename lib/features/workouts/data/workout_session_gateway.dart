@@ -4,6 +4,18 @@ import 'workout_template_gateway.dart';
 
 abstract interface class WorkoutSessionGateway {
   String? get authenticatedUserId;
+  Future<WorkoutDataRow> logManualExercise(
+    String userId,
+    WorkoutDataRow values,
+    List<WorkoutDataRow> sets,
+  );
+  Future<WorkoutDataRow> logManualTemplate(
+    String userId,
+    String templateId,
+    List<WorkoutDataRow> exercises,
+    int estimatedDurationSeconds,
+  );
+  Future<void> deleteManualExercise(String userId, String sessionId);
   Future<WorkoutDataRow> startSession(
     String userId, {
     String? templateId,
@@ -98,6 +110,56 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
       );
     }
   }
+
+  @override
+  Future<WorkoutDataRow> logManualExercise(
+    String userId,
+    WorkoutDataRow values,
+    List<WorkoutDataRow> sets,
+  ) async => _guard(() async {
+    _requireUser(userId);
+    final result = await _client.rpc(
+      'fittrack_log_manual_strength_exercise',
+      params: {
+        'p_exercise_id': values['exercise_id'],
+        'p_exercise_source': values['exercise_source'],
+        'p_exercise_owner_id': values['exercise_owner_id'],
+        'p_exercise_name': values['exercise_name'],
+        'p_estimated_duration_seconds': values['estimated_duration_seconds'],
+        'p_sets': sets,
+      },
+    );
+    return Map<String, dynamic>.from(result as Map);
+  });
+
+  @override
+  Future<WorkoutDataRow> logManualTemplate(
+    String userId,
+    String templateId,
+    List<WorkoutDataRow> exercises,
+    int estimatedDurationSeconds,
+  ) async => _guard(() async {
+    _requireUser(userId);
+    final result = await _client.rpc(
+      'fittrack_log_manual_strength_template',
+      params: {
+        'p_template_id': templateId,
+        'p_exercises': exercises,
+        'p_estimated_duration_seconds': estimatedDurationSeconds,
+      },
+    );
+    return Map<String, dynamic>.from(result as Map);
+  });
+
+  @override
+  Future<void> deleteManualExercise(String userId, String sessionId) async =>
+      _guard(() async {
+        _requireUser(userId);
+        await _client.rpc(
+          'fittrack_delete_manual_strength_exercise',
+          params: {'p_session_id': sessionId},
+        );
+      });
 
   @override
   Future<WorkoutDataRow> startSession(

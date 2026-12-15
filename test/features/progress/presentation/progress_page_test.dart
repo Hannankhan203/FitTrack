@@ -300,7 +300,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Progress'), findsOneWidget);
       expect(find.text('Completed workouts'), findsOneWidget);
-      expect(find.text('Average recorded duration'), findsOneWidget);
+      expect(
+        find.text('Average recorded / estimated duration'),
+        findsOneWidget,
+      );
       expect(find.text('Active workout days'), findsOneWidget);
       for (
         var i = 0;

@@ -473,7 +473,7 @@ class HomeDashboardContent extends StatelessWidget {
     return _FeatureCard(
       icon: Icons.fitness_center_outlined,
       title: 'Workout activity',
-      subtitle: 'Completed strength sessions and cardio for today.',
+      subtitle: 'Strength duration and separately recorded cardio for today.',
       onOpen: onOpenWorkouts,
       actionLabel: 'Open Workouts',
       children: [

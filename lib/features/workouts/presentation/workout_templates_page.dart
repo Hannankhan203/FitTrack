@@ -6,16 +6,19 @@ import '../domain/exercise_repository.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
 import 'exercise_repository_scope.dart';
-import 'workout_session_navigation.dart';
 import 'workout_repository_scope.dart';
 
 class WorkoutTemplatesPage extends StatefulWidget {
   const WorkoutTemplatesPage({
     required this.onLibraryPressed,
+    this.onLogPressed,
+    this.onLogTemplate,
     this.refreshVersion = 0,
     super.key,
   });
   final VoidCallback onLibraryPressed;
+  final VoidCallback? onLogPressed;
+  final ValueChanged<WorkoutTemplate>? onLogTemplate;
   final int refreshVersion;
 
   @override
@@ -190,6 +193,15 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                 icon: const Icon(Icons.arrow_back),
                 label: const Text('Library'),
               ),
+              if (widget.onLogPressed != null) ...[
+                const SizedBox(width: AppSpacing.xs),
+                TextButton.icon(
+                  key: const Key('templates_open_logging'),
+                  onPressed: widget.onLogPressed,
+                  icon: const Icon(Icons.edit_note_outlined),
+                  label: const Text('Log'),
+                ),
+              ],
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
@@ -342,24 +354,30 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                                   : theme.textTheme.bodySmall,
                             ),
                           ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            OutlinedButton.icon(
-                              key: Key('start_template_${template.id}'),
-                              onPressed: () => startOrResumeWorkout(
-                                context,
-                                template: template,
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Wrap(
+                            spacing: AppSpacing.sm,
+                            runSpacing: AppSpacing.xs,
+                            alignment: WrapAlignment.end,
+                            children: [
+                              if (widget.onLogTemplate != null)
+                                FilledButton.tonalIcon(
+                                  key: Key(
+                                    'log_workout_template_${template.id}',
+                                  ),
+                                  onPressed: template.exercises.isEmpty
+                                      ? null
+                                      : () => widget.onLogTemplate!(template),
+                                  icon: const Icon(Icons.edit_note_outlined),
+                                  label: const Text('Log from Template'),
+                                ),
+                              TextButton(
+                                onPressed: () => _edit(existing: template),
+                                child: const Text('Edit template'),
                               ),
-                              icon: const Icon(Icons.play_arrow),
-                              label: const Text('Start'),
-                            ),
-                            const SizedBox(width: AppSpacing.xs),
-                            TextButton(
-                              onPressed: () => _edit(existing: template),
-                              child: const Text('Edit template'),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ],
                     ),
