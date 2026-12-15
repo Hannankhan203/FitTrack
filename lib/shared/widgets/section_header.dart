@@ -1,11 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../core/constants/app_spacing.dart';
+
 /// Reusable heading and optional supporting text for page sections.
 class SectionHeader extends StatelessWidget {
-  const SectionHeader({required this.title, this.subtitle, super.key});
+  const SectionHeader({
+    required this.title,
+    this.subtitle,
+    this.prominent = false,
+    super.key,
+  });
 
   final String title;
   final String? subtitle;
+  final bool prominent;
 
   @override
   Widget build(BuildContext context) {
@@ -13,10 +21,20 @@ class SectionHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: theme.textTheme.titleLarge),
+        Text(
+          title,
+          style: prominent
+              ? theme.textTheme.headlineSmall
+              : theme.textTheme.titleLarge,
+        ),
         if (subtitle != null) ...[
-          const SizedBox(height: 6),
-          Text(subtitle!, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            subtitle!,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ],
     );

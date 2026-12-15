@@ -8,6 +8,9 @@ import 'package:fittrack/app/fit_track_app.dart';
 import 'fakes/fake_profile_repositories.dart';
 
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/core/theme/app_semantic_colors.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/shared/widgets/destination_page.dart';
 import 'package:fittrack/core/config/supabase_environment_loader.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
@@ -129,6 +132,62 @@ void main() {
 
     expect(AppTheme.light.useMaterial3, isTrue);
     expect(AppTheme.dark.useMaterial3, isTrue);
+  });
+
+  test('shared themes expose semantic colors and component dimensions', () {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      final status = theme.extension<AppSemanticColors>();
+      expect(status, isNotNull);
+      expect(status!.success, isNot(status.onSuccess));
+      expect(status.warningContainer, isNot(status.onWarningContainer));
+      expect(status.infoContainer, isNot(status.onInfoContainer));
+      expect(theme.useMaterial3, isTrue);
+      expect(theme.filledButtonTheme.style!.shape, isNotNull);
+      expect(
+        theme.iconButtonTheme.style!.minimumSize!.resolve({})!.width,
+        AppSizes.iconButton,
+      );
+      expect(theme.textTheme.bodySmall, isNotNull);
+      expect(theme.textTheme.labelSmall, isNotNull);
+    }
+  });
+
+  testWidgets('shared destination layout supports narrow 200 percent text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: DestinationPage(
+              title: 'A longer responsive screen title',
+              description: 'Supporting information remains readable at larger text sizes.',
+              icon: Icons.info_outline,
+              emptyMessage: 'This empty state explains the next useful action without clipping.',
+              action: FilledButton(
+                onPressed: () {},
+                child: const Text('Continue to the next step'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('A longer responsive screen title'), findsOneWidget);
+      expect(find.text('Continue to the next step'), findsOneWidget);
+    }
   });
 
   testWidgets('app resume refreshes the active destination once', (

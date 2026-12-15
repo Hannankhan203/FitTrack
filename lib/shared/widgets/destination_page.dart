@@ -29,11 +29,17 @@ class DestinationPage extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
+          constraints: const BoxConstraints(
+            maxWidth: AppSizes.pageContentCompact,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SectionHeader(title: title, subtitle: description),
+              SectionHeader(
+                title: title,
+                subtitle: description,
+                prominent: true,
+              ),
               const SizedBox(height: AppSpacing.xl),
               if (showEmptyState)
                 DestinationEmptyState(icon: icon, message: emptyMessage),

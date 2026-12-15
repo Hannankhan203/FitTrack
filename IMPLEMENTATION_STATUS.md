@@ -1,5 +1,11 @@
 # Implementation status
 
+## Shared Material 3 design system — 2026-12-16
+
+- Centralized spacing, radii, component sizes, emerald/teal palette, and light/dark semantic feedback colors are available in `lib/core/`. Shared cards and section headers use those tokens; destination pages use a consistent content width and prominent title treatment.
+- `AppTheme` now consistently styles common Material 3 controls, surfaces, navigation, dialogs, menus, feedback, and input fields while retaining framework typography metrics to preserve feature layouts. Shared UI tests cover light/dark themes and a 320 px enlarged-text layout.
+- Feature-specific layouts remain in scope for their respective prompts; this foundation does not change feature behavior or data contracts. See `docs/reports/FITTRACK_PROMPT_01_DESIGN_SYSTEM_IMPLEMENTATION_REPORT.md`.
+
 ## Supabase client configuration — 2026-12-15
 
 - The Flutter app loads the root `.env` asset before Supabase/Auth initialization. The parser accepts only `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SITE_URL`, and `REDIRECT_URL`; unknown keys fail closed.

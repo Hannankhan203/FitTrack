@@ -5,6 +5,7 @@ abstract final class AppColors {
   static const Color emerald = Color(0xFF087F5B);
   static const Color emeraldDark = Color(0xFF42D3A0);
   static const Color teal = Color(0xFF087E8B);
+  static const Color tealDark = Color(0xFF57D8D0);
 
   static const Color lightBackground = Color(0xFFF5F8F6);
   static const Color lightSurface = Color(0xFFFFFFFF);
