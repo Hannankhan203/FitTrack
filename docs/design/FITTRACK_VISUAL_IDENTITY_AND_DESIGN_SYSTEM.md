@@ -63,6 +63,26 @@ FitTrack retains the existing Flutter Material Icons set. Audit found 388 `Icons
 
 `AppIconStyle` maps application/activity/workout roles to primary blue, nutrition to deep coral in light mode and tertiary coral in dark mode, Progress to violet, and success/warning/error/information to the corresponding semantic theme roles. Muted and disabled icons use their surface/text roles. Feature colors are not applied automatically to every icon; use them only when they communicate a role. Contrast for mapped roles is checked against base surfaces (and disabled against the disabled surface) in the focused theme test. Material's directional glyphs retain ambient text direction. Icon-only actions should continue to expose their button tooltip/semantic label; decorative icon glyphs should not duplicate nearby text.
 
+## Shared component patterns
+
+Reusable presentation components live in `lib/shared/widgets/`; they consume `AppTheme`, `AppTypography`, `AppIconography`, `AppSurfaceColors`, `AppSemanticColors`, and `AppSpacing` rather than defining a second token set.
+
+| Pattern | Component | Appropriate use |
+| --- | --- | --- |
+| Generic surface | `AppCard` | A neutral grouping that needs a conventional Material card. It remains optional. |
+| Prominent feature | `FeatureSurface` | A selected/highlighted feature where restrained emphasis is useful. Use the optional accent edge or gradient selectively; do not wrap routine sections in it. |
+| Numerical metric | `MetricTile` | A caller-supplied value with label, optional unit/context, compact or prominent type, and optional semantic tone. It performs no calculations and shows no inferred trend. |
+| Editorial/context | `SectionHeader` | Section/page heading with optional supporting description, contextual metadata, or a trailing action. It does not require a card. |
+| Chronological record | `TimelineRow` | A dated or ordered record with a title, metadata, optional leading/trailing content, and optional tap action. Rows remain compact and unboxed. |
+| Progress/status | `AppProgressIndicator` | A caller-provided fraction from 0 to 1, linear or circular. A null fraction renders “Progress unavailable,” not zero. Labels remain available to assistive technology. |
+| Loading | `AppLoadingIndicator` | Inline action, section, or page-region loading with optional context. It is non-blocking and does not own request state. |
+| Empty content | `DestinationEmptyState` | An unavailable/empty destination with existing message, optional heading, and an optional caller-provided action. It remains distinct from errors. |
+| Interactive action | `AppActionButton` | Primary, secondary, text, or destructive action with optional leading icon, full-width layout, and a caller-controlled loading state. Busy actions disable repeat activation and announce their state. |
+
+`AppTheme` centralizes input fills/borders/focus treatment, dialogs, bottom sheets, menus, snack bars, and progress-indicator colors. `AppActionButton` composes standard Material buttons, retaining framework enabled/disabled/pressed states, the 48 px minimum target, and central theme shapes. Components respect the active light/dark `ColorScheme` and surface extensions, wrap text rather than imposing fixed widths, and rely on text theme scaling. The 48 px interactive target remains separate from icon glyph size. Semantic wrappers describe metric values, loading context, progress availability, and tappable timeline rows; decorative children are excluded where a parent already provides a complete announcement.
+
+Choose patterns by content: a highlight may use `FeatureSurface`; a calorie or step value uses `MetricTile`; an explanatory paragraph uses a plain `SectionHeader`/text composition; history uses `TimelineRow`; a goal fraction uses `AppProgressIndicator`; and a missing destination uses `DestinationEmptyState`. Do not put every section, history item, paragraph, or control in `AppCard`. No existing feature page was migrated to these new patterns in Prompt 04; adoption is for separately approved page work.
+
 ## Custom artwork decision
 
 No custom SVG was added. The reviewed icon needs are functional navigation, status, feature, and action symbols that Material Icons already cover; there is no documented identity or empty-state illustration gap that justifies new artwork or an SVG dependency. Any later custom illustration should be introduced only for a specific approved screen and carry its own source/license record.

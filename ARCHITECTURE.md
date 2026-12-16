@@ -4,6 +4,10 @@
 
 Typography and icon sizing/color roles are centralized in the core theme layer. `FitTrackIcon` is a thin Material Icon wrapper for named visual roles; the existing shell retains its five destinations and glyphs while explicitly using the 24 px navigation role. Selected dashboard/progress/nutrition metric labels use shared tabular Inter styles, including canvas chart labels. No domain, repository, persistence, or navigation structure changed.
 
+## Prompt 04/20 — shared presentation patterns — 2026-12-16
+
+The shared-widget layer now includes distinct feature-surface, metric-tile, timeline-row, progress-indicator, contextual-loading, and action-button patterns. `SectionHeader` supports editorial context and trailing actions; `DestinationEmptyState` supports optional headings/actions while retaining its existing required icon/message API. These components consume the existing core theme tokens and accept display values/content from callers; they do not own feature state, calculations, or repositories. Existing feature pages and navigation were not restructured or migrated.
+
 ## Prompt 02/20 — shared visual identity — 2026-12-16
 
 The core theme layer owns the brand palette, typography, surface and semantic color extensions, gradients, geometry, and light/dark Material 3 themes. Fonts are bundled locally; appearance selection and persistence remain in the existing settings boundary. No feature layer, navigation, startup, or data architecture changed. Token definitions and licensing references are documented in `docs/design/FITTRACK_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md`.

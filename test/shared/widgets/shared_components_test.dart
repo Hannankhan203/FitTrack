@@ -1,0 +1,382 @@
+import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/shared/widgets/app_action_button.dart';
+import 'package:fittrack/shared/widgets/app_loading_indicator.dart';
+import 'package:fittrack/shared/widgets/app_progress_indicator.dart';
+import 'package:fittrack/shared/widgets/destination_empty_state.dart';
+import 'package:fittrack/shared/widgets/feature_surface.dart';
+import 'package:fittrack/shared/widgets/metric_tile.dart';
+import 'package:fittrack/shared/widgets/section_header.dart';
+import 'package:fittrack/shared/widgets/timeline_row.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Widget _app(Widget child, {ThemeData? theme, double textScale = 1}) =>
+    MaterialApp(
+      theme: theme ?? AppTheme.light,
+      home: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+        child: Scaffold(body: SingleChildScrollView(child: child)),
+      ),
+    );
+
+void main() {
+  group('shared visual patterns', () {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      testWidgets('feature and metric surfaces honor ${theme.brightness}', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          _app(
+            Column(
+              children: [
+                FeatureSurface(
+                  accentColor: theme.colorScheme.primary,
+                  child: const Text('Featured workout'),
+                ),
+                const MetricTile(
+                  label: 'Calories',
+                  value: '1,250',
+                  unit: 'kcal',
+                  supportingText: 'Consumed today',
+                  emphasis: MetricEmphasis.prominent,
+                  tone: MetricTone.success,
+                  statusLabel: 'On target',
+                ),
+              ],
+            ),
+            theme: theme,
+          ),
+        );
+
+        expect(find.text('Featured workout'), findsOneWidget);
+        expect(find.text('Calories'), findsOneWidget);
+        expect(find.text('1,250'), findsOneWidget);
+        expect(find.text('kcal'), findsOneWidget);
+        expect(find.text('Consumed today'), findsOneWidget);
+        expect(find.text('On target'), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.text('1,250')).style!.fontFeatures,
+          contains(const FontFeature.tabularFigures()),
+        );
+        expect(
+          tester
+              .widget<Container>(
+                find.descendant(
+                  of: find.byType(MetricTile),
+                  matching: find.byType(Container).first,
+                ),
+              )
+              .decoration,
+          isA<BoxDecoration>(),
+        );
+      });
+    }
+
+    testWidgets('feature surface supports explicit gradient without accent', (
+      tester,
+    ) async {
+      const gradient = LinearGradient(colors: [Colors.blue, Colors.purple]);
+      await tester.pumpWidget(
+        _app(
+          const FeatureSurface(gradient: gradient, child: Text('Highlight')),
+        ),
+      );
+      expect(find.text('Highlight'), findsOneWidget);
+      expect(
+        tester.widget<Ink>(find.byType(Ink)).decoration,
+        isA<BoxDecoration>().having(
+          (box) => box.gradient,
+          'gradient',
+          gradient,
+        ),
+      );
+    });
+
+    testWidgets('section header wraps title, metadata and action', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        _app(
+          const SectionHeader(
+            title: 'A long section title that wraps at a narrow viewport',
+            subtitle: 'Supporting editorial description.',
+            metadata: 'Today',
+            action: TextButton(onPressed: null, child: Text('See all')),
+          ),
+          textScale: 1.8,
+        ),
+      );
+      expect(find.textContaining('A long section title'), findsOneWidget);
+      expect(find.text('Supporting editorial description.'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('See all'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('timeline row keeps metadata, action and tap semantics', (
+      tester,
+    ) async {
+      var tapped = false;
+      await tester.pumpWidget(
+        _app(
+          TimelineRow(
+            title: 'Strength session',
+            metadata: 'Monday · 45 minutes',
+            trailing: const Text('12 sets'),
+            onTap: () => tapped = true,
+          ),
+        ),
+      );
+      expect(find.text('Strength session'), findsOneWidget);
+      expect(find.text('Monday · 45 minutes'), findsOneWidget);
+      expect(find.text('12 sets'), findsOneWidget);
+      await tester.tap(find.byType(InkWell));
+      expect(tapped, isTrue);
+      expect(
+        tester
+            .getSemantics(find.byType(InkWell))
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+    });
+
+    testWidgets('progress distinguishes zero, complete and unavailable', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          const Column(
+            children: [
+              AppProgressIndicator(
+                semanticsLabel: 'Steps goal',
+                progress: 0,
+                valueLabel: '0 of 5,000',
+              ),
+              AppProgressIndicator(
+                semanticsLabel: 'Water goal',
+                progress: 1,
+                style: ProgressIndicatorStyle.circular,
+                valueLabel: 'Complete',
+              ),
+              AppProgressIndicator(
+                semanticsLabel: 'Weight goal',
+                progress: null,
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Progress unavailable'), findsOneWidget);
+      final semantics = tester.getSemantics(
+        find.bySemanticsLabel('Steps goal'),
+      );
+      expect(semantics.label, 'Steps goal');
+      expect(semantics.value, '0 of 5,000');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('loading variants announce context and respect theme', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          _app(
+            const Column(
+              children: [
+                AppLoadingIndicator(message: 'Saving changes'),
+                AppLoadingIndicator(
+                  message: 'Loading weekly activity',
+                  presentation: LoadingPresentation.section,
+                ),
+                AppLoadingIndicator(presentation: LoadingPresentation.page),
+              ],
+            ),
+            theme: AppTheme.dark,
+          ),
+        );
+        expect(find.byType(CircularProgressIndicator), findsNWidgets(3));
+        expect(find.bySemanticsLabel('Saving changes'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Loading weekly activity'),
+          findsOneWidget,
+        );
+        expect(find.bySemanticsLabel('Loading'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets('empty state keeps its content and invokes its action', (
+      tester,
+    ) async {
+      var actionCount = 0;
+      await tester.pumpWidget(
+        _app(
+          DestinationEmptyState(
+            icon: Icons.fitness_center,
+            title: 'No workouts yet',
+            message: 'Log an activity to see it here.',
+            action: FilledButton(
+              onPressed: () => actionCount++,
+              child: const Text('Log activity'),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('No workouts yet'), findsOneWidget);
+      expect(find.text('Log an activity to see it here.'), findsOneWidget);
+      await tester.tap(find.text('Log activity'));
+      expect(actionCount, 1);
+    });
+
+    testWidgets('action button variants preserve target size and busy state', (
+      tester,
+    ) async {
+      var actions = 0;
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              AppActionButton(
+                label: 'Save',
+                onPressed: () => actions++,
+                leadingIcon: Icons.save_outlined,
+              ),
+              AppActionButton(
+                label: 'Cancel',
+                onPressed: () => actions++,
+                variant: AppButtonVariant.secondary,
+              ),
+              AppActionButton(
+                label: 'More',
+                onPressed: () => actions++,
+                variant: AppButtonVariant.text,
+              ),
+              AppActionButton(
+                label: 'Delete',
+                onPressed: () => actions++,
+                variant: AppButtonVariant.destructive,
+              ),
+              AppActionButton(
+                label: 'Saving',
+                onPressed: () => actions++,
+                isLoading: true,
+              ),
+              const AppActionButton(label: 'Unavailable', onPressed: null),
+            ],
+          ),
+        ),
+      );
+      expect(find.byType(FilledButton), findsNWidgets(3));
+      expect(find.byType(OutlinedButton), findsNWidgets(2));
+      expect(find.byType(TextButton), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.bySemanticsLabel('Loading Saving'), findsOneWidget);
+      final buttons = find
+          .byWidgetPredicate((widget) => widget is ButtonStyleButton)
+          .evaluate();
+      for (final button in buttons) {
+        expect(
+          (button.renderObject! as RenderBox).size.height,
+          greaterThanOrEqualTo(48),
+        );
+      }
+      await tester.tap(find.text('Save'));
+      await tester.tap(find.text('Saving'));
+      await tester.tap(find.text('Unavailable'));
+      expect(actions, 1);
+    });
+
+    testWidgets(
+      'shared button, field, dialog and sheet themes render narrowly',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          _app(
+            Builder(
+              builder: (context) => Column(
+                children: [
+                  const TextField(
+                    decoration: InputDecoration(labelText: 'Search'),
+                  ),
+                  const FilledButton(onPressed: null, child: Text('Disabled')),
+                  OutlinedButton(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: const Text('Confirmation'),
+                        content: const Text('Review this action.'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('Close'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    child: const Text('Open dialog'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => showModalBottomSheet<void>(
+                      context: context,
+                      builder: (context) => const SafeArea(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text('Sheet content'),
+                        ),
+                      ),
+                    ),
+                    child: const Text('Open sheet'),
+                  ),
+                ],
+              ),
+            ),
+            textScale: 1.8,
+          ),
+        );
+        expect(
+          Theme.of(tester.element(find.byType(FilledButton)))
+              .filledButtonTheme
+              .style!
+              .minimumSize,
+          isNotNull,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byType(TextField));
+        await tester.pump();
+        expect(FocusManager.instance.primaryFocus?.hasFocus, isTrue);
+        expect(
+          Theme.of(tester.element(find.byType(TextField)))
+              .inputDecorationTheme
+              .focusedBorder,
+          isA<OutlineInputBorder>(),
+        );
+        await tester.tap(find.text('Open dialog'));
+        await tester.pumpAndSettle();
+        expect(find.text('Confirmation'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Open sheet'));
+        await tester.pumpAndSettle();
+        expect(find.text('Sheet content'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tapAt(const Offset(8, 8));
+        await tester.pumpAndSettle();
+      },
+    );
+  });
+}

@@ -1,5 +1,12 @@
 # Development log
 
+## Prompt 04/20 — shared components and visual patterns — 2026-12-16
+
+- **Audit:** Retained `AppCard`, destination scaffolding, Material control/dialog/bottom-sheet themes, and the existing section-heading API. The app had no shared metric, timeline, contextual-loading, or explicit progress-display components; repeated history rows and feature summaries remain feature-owned and were not forcibly migrated.
+- **Change:** Added distinct shared feature, metric, timeline, progress, loading, and action-button patterns; extended `SectionHeader` and `DestinationEmptyState` compatibly. Updated the design guide, project spec, architecture, and implementation status. No feature page, repository, calculation, route, database, or authentication behavior changed.
+- **Verification:** Offline `flutter pub get` passed without a dependency or lockfile change. Focused shared-component suite passed **10/10**; full serial suite passed **791/791**; `flutter analyze` found no issues; final formatting verification checked 9 Dart files with 0 changes; final Web debug build succeeded with existing `image-4.3.0` Wasm dry-run warnings; `git diff --check` passed. Widget tests/build were performed, but no live Chrome/device visual inspection was performed.
+- **Report:** `docs/reports/FITTRACK_PROMPT_04_SHARED_COMPONENTS_AND_VISUAL_PATTERNS.md`.
+
 ## Prompt 03/20 — typography, fonts, and iconography — 2026-12-16
 
 - **Audit:** Retained Prompt 02's two local variable font files and OFL notices. Verified the family mapping, used weights (Plus Jakarta Sans headings; Inter body/UI), and Flutter 3.47.6 variable `wght` behavior; added Inter optical sizing for normal and canvas text. Material Icons remain sufficient: 388 existing `Icons.*` references, existing category-name mapping, no icon package, SVG set, or demonstrated custom-art gap.

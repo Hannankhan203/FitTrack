@@ -5,6 +5,11 @@
 - Verified Prompt 02's single local variable-font assets, family mapping, and licenses; Flutter 3.47.6 applies `FontWeight` to supported variable `wght` axes. Centralized text roles use Plus Jakarta Sans for headings and Inter for UI/body, with Inter optical sizing, tabular metric styles, and chart labels routed through the Inter style.
 - Retained Material Icons, added shared glyph-size and meaningful feature/semantic color roles plus `FitTrackIcon`, and applied 24 px sizing to existing navigation and shared empty-state icons. No icon package, SVG collection, page redesign, or behavior change. No physical-device or browser visual inspection is claimed; see `docs/reports/FITTRACK_PROMPT_03_TYPOGRAPHY_FONTS_AND_ICONOGRAPHY.md`.
 
+## Prompt 04/20 — Shared components and visual patterns — 2026-12-16
+
+- Added reusable feature surfaces, caller-driven metric tiles, compact timeline rows, linear/circular progress display, contextual loading presentation, and primary/secondary/text/destructive action buttons with a disabled busy state. Refined `SectionHeader` with optional metadata/action and `DestinationEmptyState` with optional heading/action while preserving prior required parameters and default use.
+- Existing `AppCard` remains available but is not required for every content type. Material button, form-control, dialog, bottom-sheet, and progress-indicator themes remain centralized in `AppTheme`; no feature screens, callbacks, business logic, repositories, or navigation were changed. See `docs/reports/FITTRACK_PROMPT_04_SHARED_COMPONENTS_AND_VISUAL_PATTERNS.md` for verification and limitations.
+
 ## Prompt 02/20 — New visual identity and design system — 2026-12-16
 
 - Replaced the centralized emerald/teal theme colors with the navy/ivory, blue/violet/coral identity; added light/dark surface roles, semantic status pairings, typography tokens, local variable font assets and OFL notices, tabular metric styles, gradients, and elevation/geometry tokens. Existing Material 3 components, 48 px touch targets, appearance selection, and persistence remain in place.

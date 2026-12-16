@@ -8,6 +8,10 @@ The shared Material 3 foundation now uses the FitTrack navy/ivory base with blue
 
 Plus Jakarta Sans/Inter variable-axis support is verified against Flutter 3.47.6; Inter's optical-size axis is explicitly set for text and chart labels, and live changing metrics use shared tabular-number styles. Material Icons remain the single functional icon family. Shared icon size/color roles and a `FitTrackIcon` helper keep navigation and shared empty-state glyphs aligned without adding a package or SVG asset set. See the Prompt 03 section of `docs/design/FITTRACK_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md` and `docs/reports/FITTRACK_PROMPT_03_TYPOGRAPHY_FONTS_AND_ICONOGRAPHY.md`.
 
+## Shared presentation components — 2026-12-16
+
+The shared widget layer offers separate patterns for highlighted feature surfaces, numerical metrics, editorial section headings, chronological rows, progress, contextual loading, empty destinations, and primary/secondary/text/destructive actions with explicit busy state. Fields, dialogs, and sheets continue to use centralized `AppTheme` styling. Components use existing design tokens and display only values/content supplied by callers; feature pages and business logic are unchanged. See the component-system section of `docs/design/FITTRACK_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md` and the Prompt 04 report.
+
 ## Application-wide UI consistency — 2026-12-16
 
 The completed application-wide consistency pass retained the centralized Material 3 design system and existing feature behavior. Home weekly calories are grouped with Nutrition metrics, and shared FilledButtons use the same 48 px minimum target height as other primary buttons. Regression coverage and verification are documented in `docs/reports/FITTRACK_PROMPT_06_FINAL_UI_CONSISTENCY_IMPLEMENTATION_REPORT.md`.

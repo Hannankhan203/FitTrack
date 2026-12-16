@@ -1,0 +1,86 @@
+import 'package:flutter/material.dart';
+
+import '../../core/constants/app_spacing.dart';
+
+enum AppButtonVariant { primary, secondary, text, destructive }
+
+/// Shared action button with theme-based variants and a duplicate-safe loading
+/// presentation. The caller continues to own the action and busy state.
+class AppActionButton extends StatelessWidget {
+  const AppActionButton({
+    required this.label,
+    required this.onPressed,
+    this.variant = AppButtonVariant.primary,
+    this.leadingIcon,
+    this.isLoading = false,
+    this.expand = false,
+    super.key,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final AppButtonVariant variant;
+  final IconData? leadingIcon;
+  final bool isLoading;
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final sizeStyle = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(
+        Size(AppSizes.minimumTapTarget, AppSizes.buttonHeight),
+      ),
+    );
+    final destructiveStyle = ButtonStyle(
+      foregroundColor: WidgetStatePropertyAll(theme.colorScheme.error),
+      side: WidgetStatePropertyAll(BorderSide(color: theme.colorScheme.error)),
+    );
+    final child = Semantics(
+      liveRegion: isLoading,
+      label: isLoading ? 'Loading $label' : null,
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isLoading) ...[
+              const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+            ] else if (leadingIcon != null) ...[
+              Icon(leadingIcon, size: 20),
+              const SizedBox(width: AppSpacing.sm),
+            ],
+            Flexible(child: Text(label, textAlign: TextAlign.center)),
+          ],
+        ),
+      ),
+    );
+    final button = switch (variant) {
+      AppButtonVariant.primary => FilledButton(
+        onPressed: isLoading ? null : onPressed,
+        style: sizeStyle,
+        child: child,
+      ),
+      AppButtonVariant.secondary => OutlinedButton(
+        onPressed: isLoading ? null : onPressed,
+        style: sizeStyle,
+        child: child,
+      ),
+      AppButtonVariant.text => TextButton(
+        onPressed: isLoading ? null : onPressed,
+        style: sizeStyle,
+        child: child,
+      ),
+      AppButtonVariant.destructive => OutlinedButton(
+        onPressed: isLoading ? null : onPressed,
+        style: sizeStyle.merge(destructiveStyle),
+        child: child,
+      ),
+    };
+
+    return expand ? SizedBox(width: double.infinity, child: button) : button;
+  }
+}
