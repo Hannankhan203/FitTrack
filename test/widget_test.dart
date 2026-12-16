@@ -142,7 +142,12 @@ void main() {
       expect(status.warningContainer, isNot(status.onWarningContainer));
       expect(status.infoContainer, isNot(status.onInfoContainer));
       expect(theme.useMaterial3, isTrue);
-      expect(theme.filledButtonTheme.style!.shape, isNotNull);
+      final filledButtonStyle = theme.filledButtonTheme.style!;
+      expect(filledButtonStyle.shape, isNotNull);
+      expect(
+        filledButtonStyle.minimumSize!.resolve({}),
+        const Size(AppSizes.minimumTapTarget, AppSizes.buttonHeight),
+      );
       expect(
         theme.iconButtonTheme.style!.minimumSize!.resolve({})!.width,
         AppSizes.iconButton,
@@ -187,6 +192,10 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('A longer responsive screen title'), findsOneWidget);
       expect(find.text('Continue to the next step'), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(FilledButton)).height,
+        greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+      );
     }
   });
 

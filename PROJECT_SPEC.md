@@ -1,5 +1,9 @@
 # FitTrack project specification
 
+## Application-wide UI consistency — 2026-12-16
+
+The completed application-wide consistency pass retained the centralized Material 3 emerald/teal system and existing feature behavior. Home weekly calories are grouped with Nutrition metrics, and shared FilledButtons use the same 48 px minimum target height as other primary buttons. Regression coverage and verification are documented in `docs/reports/FITTRACK_PROMPT_06_FINAL_UI_CONSISTENCY_IMPLEMENTATION_REPORT.md`.
+
 ## Manual workout logging — 2026-12-15
 
 The Workouts destination has three retained internal sections: Library, Log Workout, and Templates. Manual strength logs select a supported existing exercise and capture each set's repetitions and weight. Templates expose “Log from Template,” which preloads every exercise but never copies planned targets into actual sets; each actual set is entered explicitly, and one owner-scoped RPC saves the complete completed batch atomically with its source-template reference. Users may explicitly enter actual strength duration; blank duration remains unknown and is never estimated from sets or elapsed timestamps. Cardio continues through the existing cardio repository and history. Home, Progress, history, and analytics include only explicitly recorded strength duration and actual cardio duration, with unknown values remaining unavailable. Manual strength records feed those surfaces without exposing active-session Start/Resume controls. Migrations 017 and 018 are source-only and require ordered review/application before these persistence flows are used against a database; no SQL runtime or live backend validation is claimed. See `docs/reports/FITTRACK_WORKOUTS_FINAL_INTEGRATION_AUDIT_REPORT.md`.

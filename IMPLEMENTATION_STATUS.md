@@ -1,5 +1,10 @@
 # Implementation status
 
+## Prompt 06/06 — Application-wide UI consistency — 2026-12-16
+
+- Verified the existing shared Material 3 design tokens and feature-specific responsive work from Prompts 01–05. Corrected Home's weekly metric hierarchy by placing calories with Nutrition, and aligned FilledButton minimum target sizing with shared 48 px design tokens.
+- Tests cover the weekly group placement, resolved FilledButton minimum size, and actual button sizing at narrow width with enlarged text. Focused tests passed 30/30; full suite passed 778/778; analyzer and formatting passed. No navigation, data, repository, or startup architecture changed. See `docs/reports/FITTRACK_PROMPT_06_FINAL_UI_CONSISTENCY_IMPLEMENTATION_REPORT.md`.
+
 ## Prompt 03/06 — Complete Workouts UI enhancement — 2026-12-16
 
 - Exercise library cards now give names stronger hierarchy and present category, primary muscles, difficulty, equipment, and source in wrapping metadata chips. Today’s manual-log summary separates the daily recorded-duration values, activity comparison, methodology note, and weekly activity chart; existing values and missing-data semantics are unchanged.

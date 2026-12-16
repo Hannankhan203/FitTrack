@@ -191,6 +191,20 @@ void main() {
     );
     expect(
       find.ancestor(
+        of: find.text('Calories total'),
+        matching: find.byKey(const Key('weekly_metric_group_nutrition')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Calories total'),
+        matching: find.byKey(const Key('weekly_metric_group_training')),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.ancestor(
         of: find.text('Nutrition days'),
         matching: find.byKey(const Key('weekly_metric_group_nutrition')),
       ),

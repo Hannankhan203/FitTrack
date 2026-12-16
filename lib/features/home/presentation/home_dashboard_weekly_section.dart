@@ -150,6 +150,11 @@ class HomeDashboardWeeklySection extends StatelessWidget {
                           ? 'Unavailable'
                           : _duration(data.workoutDurationSeconds!),
                     ),
+                  ],
+                ),
+                _MetricGroup(
+                  title: 'Nutrition',
+                  children: [
                     _Metric(
                       label: data.nutritionPartial
                           ? 'Calories subtotal'
@@ -160,11 +165,6 @@ class HomeDashboardWeeklySection extends StatelessWidget {
                           ? 'Not recorded'
                           : '${data.consumedCaloriesKcal!.round()} kcal · avg ${data.averageCaloriesOnAvailableDays!.round()}',
                     ),
-                  ],
-                ),
-                _MetricGroup(
-                  title: 'Nutrition',
-                  children: [
                     _Metric(
                       label: 'Nutrition days',
                       value: '${data.nutritionRecordedDays} recorded',

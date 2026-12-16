@@ -1008,3 +1008,10 @@
 - **Preserved:** No nutrient calculations/values, quantity or serving semantics, repositories, persistence, timezone/date storage, or backend behavior changed. No dependency was added, no remote operation occurred, and no visual Chrome/device check is claimed.
 - **Verification:** `flutter pub get --offline` exit 0; Nutrition plus Nutrition-chart tests **70 passed**; full `flutter test --concurrency=1` **774 passed, 0 skipped, 0 failed**; Flutter analyzer clean; changed-file formatting check clean; `git diff --check` passed. The first unapproved offline pub-get attempt was interrupted after no output; the approved retry succeeded.
 - **Report:** `docs/reports/FITTRACK_PROMPT_04_NUTRITION_UI_IMPLEMENTATION_REPORT.md`.
+
+## Prompt 06/06 — Application-wide UI consistency — 2026-12-16
+
+- **Verified and retained:** The centralized Material 3 theme, Auth/Home/Workouts/Nutrition/Progress/Profile responsive refinements, existing five-tab navigation, and feature behaviors remain in place. No broad redesign was needed.
+- **Implemented:** Moved Home weekly calories into the Nutrition metric group. Added the shared 48 px minimum target size to FilledButtons and regression assertions for grouping and narrow-layout sizing. A proposed FilledButton text-style override triggered a Flutter `TextStyle.lerp` assertion in Cardio empty/loading states; it was removed, preserving the existing typography and button-state behavior.
+- **Verification:** Focused Home plus application widget tests **30 passed**; Cardio section page tests **9 passed**; final full serial suite **778 passed, 0 skipped, 0 failed**; `flutter analyze` found no issues; formatting verification reported **4 files, 0 changed**. Sandboxed Flutter/Dart commands could not access user-profile telemetry and stalled/errored; the successful final checks ran with normal Windows user access. No browser/device visual verification or backend operation was performed.
+- **Report:** `docs/reports/FITTRACK_PROMPT_06_FINAL_UI_CONSISTENCY_IMPLEMENTATION_REPORT.md`.
