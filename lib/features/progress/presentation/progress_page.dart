@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../../home/domain/home_dashboard.dart';
 import '../../home/domain/home_dashboard_repository.dart';
 import '../../home/presentation/home_dashboard_repository_scope.dart';
@@ -103,6 +104,15 @@ class ProgressPage extends StatefulWidget {
 }
 
 class _ProgressPageState extends State<ProgressPage> {
+  final _weeklySectionAnchor = GlobalKey();
+  final _weightSectionAnchor = GlobalKey();
+  final _dailyActivitySectionAnchor = GlobalKey();
+  final _workoutSectionAnchor = GlobalKey();
+  final _nutritionSectionAnchor = GlobalKey();
+  final _cardioSectionAnchor = GlobalKey();
+  final _historySectionAnchor = GlobalKey();
+  final _goalsSectionAnchor = GlobalKey();
+  final _photosSectionAnchor = GlobalKey();
   AuthSessionController? _sessionController;
   WorkoutAnalyticsRepository? _repository;
   ExerciseRepository? _exercises;
@@ -1898,11 +1908,36 @@ class _ProgressPageState extends State<ProgressPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
-          Text(
-            'Progress',
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Progress',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              _ProgressSectionNavigation(
+                sections: [
+                  _ProgressSectionLink('This week', _weeklySectionAnchor),
+                  if (_weightRepositories != null)
+                    _ProgressSectionLink('Weight', _weightSectionAnchor),
+                  if (_stepsRepository != null || _hydrationRepository != null)
+                    _ProgressSectionLink(
+                      'Daily activity',
+                      _dailyActivitySectionAnchor,
+                    ),
+                  _ProgressSectionLink('Workouts', _workoutSectionAnchor),
+                  _ProgressSectionLink('Nutrition', _nutritionSectionAnchor),
+                  _ProgressSectionLink('Cardio', _cardioSectionAnchor),
+                  _ProgressSectionLink('History', _historySectionAnchor),
+                  _ProgressSectionLink('Goals', _goalsSectionAnchor),
+                  if (_photoRepositories != null)
+                    _ProgressSectionLink('Photos', _photosSectionAnchor),
+                ],
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
@@ -1912,16 +1947,19 @@ class _ProgressPageState extends State<ProgressPage> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          WeeklyProgressSection(
-            key: const Key('progress_weekly_overview'),
-            analytics: _weeklyAnalytics,
-            selectedDate: _weeklySelectedDate,
-            currentWeekStart: currentWeekStart,
-            loading: _weeklyLoading,
-            error: _weeklyError,
-            onPrevious: () => _shiftWeekly(-7),
-            onNext: () => _shiftWeekly(7),
-            onRetry: _retryWeeklyProgress,
+          KeyedSubtree(
+            key: _weeklySectionAnchor,
+            child: WeeklyProgressSection(
+              key: const Key('progress_weekly_overview'),
+              analytics: _weeklyAnalytics,
+              selectedDate: _weeklySelectedDate,
+              currentWeekStart: currentWeekStart,
+              loading: _weeklyLoading,
+              error: _weeklyError,
+              onPrevious: () => _shiftWeekly(-7),
+              onNext: () => _shiftWeekly(7),
+              onRetry: _retryWeeklyProgress,
+            ),
           ),
           const SizedBox(height: AppSpacing.lg),
           Text('Long-term progress', style: theme.textTheme.headlineSmall),
@@ -1956,20 +1994,33 @@ class _ProgressPageState extends State<ProgressPage> {
           ),
           const SizedBox(height: AppSpacing.md),
           if (_weightRepositories != null) ...[
-            WeightProgressSummaryCard(
-              rangeLabel: _weightRange.label,
-              analytics: _weightAnalytics,
-              latestWeightKg: _latestWeightKg,
-              latestUnavailable: _latestWeightUnavailable,
-              goal: _weightGoal,
-              loading: _weightLoading,
-              goalUnavailable: _weightGoalUnavailable,
-              error: _weightError,
-              onRetry: _loadWeight,
-              onOpenHistory: _openWeightHistory,
-              onManageGoal: _manageWeightGoal,
+            KeyedSubtree(
+              key: _weightSectionAnchor,
+              child: WeightProgressSummaryCard(
+                rangeLabel: _weightRange.label,
+                analytics: _weightAnalytics,
+                latestWeightKg: _latestWeightKg,
+                latestUnavailable: _latestWeightUnavailable,
+                goal: _weightGoal,
+                loading: _weightLoading,
+                goalUnavailable: _weightGoalUnavailable,
+                error: _weightError,
+                onRetry: _loadWeight,
+                onOpenHistory: _openWeightHistory,
+                onManageGoal: _manageWeightGoal,
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
+          ],
+          if (_stepsRepository != null || _hydrationRepository != null) ...[
+            KeyedSubtree(
+              key: _dailyActivitySectionAnchor,
+              child: const SectionHeader(
+                title: 'Daily activity',
+                subtitle: 'Recorded steps and hydration over time.',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
           ],
           if (_stepsRepository != null) ...[
             _DailyStepProgressSection(
@@ -1997,7 +2048,13 @@ class _ProgressPageState extends State<ProgressPage> {
             ),
             const SizedBox(height: AppSpacing.md),
           ],
-          Text('Workout analysis', style: theme.textTheme.headlineSmall),
+          KeyedSubtree(
+            key: _workoutSectionAnchor,
+            child: Text(
+              'Workout analysis',
+              style: theme.textTheme.headlineSmall,
+            ),
+          ),
           const SizedBox(height: AppSpacing.sm),
           if (_loading)
             const Center(
@@ -2083,41 +2140,53 @@ class _ProgressPageState extends State<ProgressPage> {
                 trailing: const Text('Completed'),
               ),
           ],
-          NutritionProgressSection(
-            loading: _nutritionLoading,
-            error: _nutritionError,
-            analytics: _nutritionAnalytics,
-            partial: _nutritionPartial,
-            goalsUnavailable: _nutritionGoalsUnavailable,
-            onRetry: _loadNutrition,
+          KeyedSubtree(
+            key: _nutritionSectionAnchor,
+            child: NutritionProgressSection(
+              loading: _nutritionLoading,
+              error: _nutritionError,
+              analytics: _nutritionAnalytics,
+              partial: _nutritionPartial,
+              goalsUnavailable: _nutritionGoalsUnavailable,
+              onRetry: _loadNutrition,
+            ),
           ),
           const SizedBox(height: AppSpacing.xl),
-          _CardioProgressSection(
-            loading: _cardioLoading,
-            error: _cardioError,
-            summary: _cardioSummary,
-            recent: _recentCardio,
-            trends: _cardioTrends,
-            historyPartial: _cardioHistoryPartial,
-            onRetry: _loadCardio,
-            onOpenActivity: _openCardioDetails,
-            onOpenHistory: _openCardioHistory,
+          KeyedSubtree(
+            key: _cardioSectionAnchor,
+            child: _CardioProgressSection(
+              loading: _cardioLoading,
+              error: _cardioError,
+              summary: _cardioSummary,
+              recent: _recentCardio,
+              trends: _cardioTrends,
+              historyPartial: _cardioHistoryPartial,
+              onRetry: _loadCardio,
+              onOpenActivity: _openCardioDetails,
+              onOpenHistory: _openCardioHistory,
+            ),
           ),
-          ProgressActivityHistorySection(
-            key: const Key('progress_activity_history'),
-            repository: _activityHistoryRepository,
-            range: _range,
-            ownerChanges: _photoRepositories?.authenticatedUserChanges,
-            onOpenActivity: _openProgressActivity,
-            refreshVersion: _activityRefreshVersion,
+          KeyedSubtree(
+            key: _historySectionAnchor,
+            child: ProgressActivityHistorySection(
+              key: const Key('progress_activity_history'),
+              repository: _activityHistoryRepository,
+              range: _range,
+              ownerChanges: _photoRepositories?.authenticatedUserChanges,
+              onOpenActivity: _openProgressActivity,
+              refreshVersion: _activityRefreshVersion,
+            ),
           ),
-          goalCompletion,
+          KeyedSubtree(key: _goalsSectionAnchor, child: goalCompletion),
           if (ProgressPhotoRepositoryScope.maybeOf(context)
               case final repositories?) ...[
             const SizedBox(height: AppSpacing.md),
-            ProgressPhotoSection(
-              repositories: repositories,
-              refreshVersion: widget.refreshVersion,
+            KeyedSubtree(
+              key: _photosSectionAnchor,
+              child: ProgressPhotoSection(
+                repositories: repositories,
+                refreshVersion: widget.refreshVersion,
+              ),
             ),
           ],
         ],
@@ -2263,6 +2332,55 @@ class _ProgressPageState extends State<ProgressPage> {
       ),
     );
   }
+}
+
+class _ProgressSectionLink {
+  const _ProgressSectionLink(this.label, this.anchor);
+
+  final String label;
+  final GlobalKey anchor;
+}
+
+class _ProgressSectionNavigation extends StatelessWidget {
+  const _ProgressSectionNavigation({required this.sections});
+
+  final List<_ProgressSectionLink> sections;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<_ProgressSectionLink>(
+    key: const Key('progress_jump_to_section'),
+    tooltip: 'Jump to a progress section',
+    padding: const EdgeInsets.all(AppSpacing.xs),
+    child: const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.tune_rounded),
+        SizedBox(width: AppSpacing.xs),
+        Text('Sections'),
+      ],
+    ),
+    onSelected: (section) {
+      final target = section.anchor.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(
+          target,
+          alignment: 0.04,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    },
+    itemBuilder: (context) => [
+      for (final section in sections)
+        PopupMenuItem<_ProgressSectionLink>(
+          key: Key(
+            'progress_jump_${section.label.toLowerCase().replaceAll(' ', '_')}',
+          ),
+          value: section,
+          child: Text(section.label),
+        ),
+    ],
+  );
 }
 
 class _DailyStepProgressSection extends StatelessWidget {

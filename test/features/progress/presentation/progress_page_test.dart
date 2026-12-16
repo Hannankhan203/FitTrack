@@ -152,6 +152,7 @@ void main() {
       const MaterialApp(home: Scaffold(body: ProgressPage())),
     );
     await tester.pumpAndSettle();
+    await _jumpToProgressSection(tester, 'Workouts');
 
     expect(
       find.text(
@@ -193,6 +194,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(workoutRepository.calls, 1);
+    await _jumpToProgressSection(tester, 'Workouts');
     expect(find.text('Completed workouts'), findsOneWidget);
 
     events.add(const AuthSession(AuthSessionStatus.unauthenticated));
@@ -207,6 +209,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(workoutRepository.calls, 2);
+    await _jumpToProgressSection(tester, 'Workouts');
     expect(find.text('Completed workouts'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -248,6 +251,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(hydration.historyCalls, 2);
+    await _jumpToProgressSection(tester, 'Daily activity');
     expect(find.byKey(const Key('progress_hydration_partial')), findsOneWidget);
     expect(find.textContaining('Total 1000 ml'), findsOneWidget);
   });
@@ -291,6 +295,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _jumpToProgressSection(tester, 'Daily activity');
       expect(find.text('Hydration progress'), findsOneWidget);
       expect(find.textContaining('Total 650 ml'), findsOneWidget);
       expect(find.textContaining('1 goal-achieved days'), findsOneWidget);
@@ -317,6 +322,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Progress'), findsOneWidget);
+      await _jumpToProgressSection(tester, 'Workouts');
       expect(find.text('Completed workouts'), findsOneWidget);
       expect(find.text('Average recorded duration'), findsOneWidget);
       expect(find.text('Active workout days'), findsOneWidget);
@@ -370,6 +376,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _jumpToProgressSection(tester, 'Workouts');
     expect(find.byKey(const Key('progress_workout_partial')), findsOneWidget);
   });
 
@@ -387,6 +394,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.from, isNotNull);
       expect(repository.through, isNotNull);
+      await _scrollProgressUntil(
+        tester,
+        find.byKey(const Key('analytics_range_ninetyDays')),
+      );
       await tester.tap(find.byKey(const Key('analytics_range_ninetyDays')));
       await tester.pumpAndSettle();
       expect(repository.through!.difference(repository.from!).inDays, 90);
@@ -411,18 +422,19 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _jumpToProgressSection(tester, 'Workouts');
     expect(find.textContaining('temporarily unavailable'), findsOneWidget);
     repository.fail = false;
-    await tester.drag(
-      find.byKey(const Key('progress_analytics_list')),
-      const Offset(0, -350),
-    );
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(
+    await _scrollProgressUntil(
+      tester,
       find.byKey(const Key('retry_workout_analytics')),
     );
     await tester.tap(find.byKey(const Key('retry_workout_analytics')));
     await tester.pumpAndSettle();
+    await _scrollProgressUntil(
+      tester,
+      find.text('No completed workouts in this range'),
+    );
     expect(find.text('No completed workouts in this range'), findsOneWidget);
   });
 
@@ -439,8 +451,71 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('analytics_loading')), findsNothing);
+    await _jumpToProgressSection(tester, 'Workouts');
     expect(find.textContaining('temporarily unavailable'), findsOneWidget);
     expect(find.byKey(const Key('retry_workout_analytics')), findsOneWidget);
+  });
+
+  testWidgets(
+    'Progress category navigation scrolls to sections within the same list',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProgressPage(
+              repository: _Analytics(const []),
+              exercises: exercises,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('progress_analytics_list')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('progress_jump_to_section')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('progress_jump_workouts')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('progress_jump_workouts')));
+      await tester.pumpAndSettle();
+
+      final workoutHeading = tester.getRect(find.text('Workout analysis'));
+      expect(workoutHeading.top, greaterThanOrEqualTo(0));
+      expect(workoutHeading.top, lessThan(tester.view.physicalSize.height));
+      expect(find.byKey(const Key('progress_analytics_list')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Progress navigation stays usable at 320 px and 200% text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: Scaffold(
+              body: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('progress_jump_to_section')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
@@ -627,11 +702,13 @@ void main() {
       await tester.scrollUntilVisible(
         find.byKey(const Key('cardio_progress_error')),
         400,
+        scrollable: _progressScrollable(tester),
       );
       expect(find.textContaining('temporarily unavailable'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const Key('retry_cardio_progress')),
         400,
+        scrollable: _progressScrollable(tester),
       );
       await tester.ensureVisible(
         find.byKey(const Key('retry_cardio_progress')),
@@ -655,6 +732,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.byKey(const Key('open_cardio_history_from_progress')),
         400,
+        scrollable: _progressScrollable(tester),
       );
       await tester.ensureVisible(
         find.byKey(const Key('open_cardio_history_from_progress')),
@@ -689,6 +767,10 @@ void main() {
       ),
     );
     await tester.pump();
+    await _scrollProgressUntil(
+      tester,
+      find.byKey(const Key('analytics_range_ninetyDays')),
+    );
     await tester.tap(find.byKey(const Key('analytics_range_ninetyDays')));
     await tester.pump();
     second.complete(CardioSuccess(_summary(2)));
@@ -735,6 +817,40 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     repository.dispose();
   });
+}
+
+Finder _progressScrollable(WidgetTester tester) => find
+    .descendant(
+      of: find.byKey(const Key('progress_analytics_list')),
+      matching: find.byType(Scrollable),
+    )
+    .first;
+
+Future<void> _scrollProgressUntil(WidgetTester tester, Finder target) async {
+  await tester.scrollUntilVisible(
+    target,
+    300,
+    scrollable: _progressScrollable(tester),
+  );
+}
+
+Future<void> _jumpToProgressSection(WidgetTester tester, String label) async {
+  if (find.byKey(const Key('progress_jump_to_section')).evaluate().isEmpty) {
+    await tester.drag(
+      find.byKey(const Key('progress_analytics_list')),
+      const Offset(0, 10000),
+    );
+    await tester.pumpAndSettle();
+  }
+  await tester.ensureVisible(find.byKey(const Key('progress_jump_to_section')));
+  await tester.tap(find.byKey(const Key('progress_jump_to_section')));
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.byKey(
+      Key('progress_jump_${label.toLowerCase().replaceAll(' ', '_')}'),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 CardioAnalytics _summary(int count) => CardioAnalytics(

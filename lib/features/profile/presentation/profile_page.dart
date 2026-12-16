@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/destination_page.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
 import '../domain/fitness_profile.dart';
@@ -15,6 +16,8 @@ import 'profile_repository_scope.dart';
 import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
 import '../../settings/presentation/settings_page.dart';
+import '../../nutrition/presentation/food_repository_scope.dart';
+import '../../nutrition/presentation/nutrition_goals_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, this.refreshVersion = 0});
@@ -1077,6 +1080,11 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
+              const SectionHeader(
+                title: 'Goals and settings',
+                subtitle: 'Manage fitness goals, nutrition targets, weight, and app preferences.',
+              ),
+              const SizedBox(height: AppSpacing.sm),
               AppCard(
                 padding: EdgeInsets.zero,
                 child: ListTile(
@@ -1085,10 +1093,43 @@ class _ProfilePageState extends State<ProfilePage> {
                   leading: const Icon(Icons.settings_outlined),
                   title: const Text('Settings'),
                   subtitle: const Text(
-                    'Appearance, personal details, and fitness goals',
+                    'Appearance, profile, goals, nutrition, and weight settings',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: _editing ? null : _openSettings,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Daily nutrition goals',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    const Text(
+                      'Daily calorie and macro targets for nutrition progress. These remain separate from fitness and weight targets.',
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    OutlinedButton.icon(
+                      key: const Key('profile_open_nutrition_goals'),
+                      onPressed: _editing
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => NutritionGoalsPage(
+                                  repository: FoodRepositoryScope.goalsOf(
+                                    context,
+                                  ),
+                                ),
+                              ),
+                            ),
+                      icon: const Icon(Icons.restaurant_outlined),
+                      label: const Text('Daily nutrition targets'),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -1128,12 +1169,12 @@ class _ProfilePageState extends State<ProfilePage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Goals and targets',
+                      'Fitness goals and targets',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     const Text(
-                      'Choose fitness goals and personal targets. Home daily nutrition progress is managed separately in Settings.',
+                      'Fitness goal, weight, calorie, and macro targets. Daily nutrition goals are managed separately.',
                     ),
                     const SizedBox(height: AppSpacing.md),
                     OutlinedButton.icon(
@@ -1150,6 +1191,11 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
+              const SectionHeader(
+                title: 'Your profile',
+                subtitle: 'Personal information and fitness details saved to your profile.',
+              ),
+              const SizedBox(height: AppSpacing.sm),
               AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

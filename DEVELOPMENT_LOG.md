@@ -1,5 +1,12 @@
 # Development log
 
+## Prompt 05/06 — Progress and Profile UI enhancement
+
+- **Date:** 2026-12-16
+- **Changes:** Added an accessible in-page Sections menu to Progress, anchored to the existing weekly, weight, daily activity, workout, nutrition, cardio, history, goal, and photo sections. Added a clear Daily activity grouping when step or hydration history is available. Grouped Profile management and information under clear headings and added a separate Daily nutrition goals shortcut without merging it with Fitness goals and targets or Weight Management.
+- **Verification:** `flutter pub get --offline` passed. Focused Progress, Profile, Fitness Goals, Settings, and Nutrition Goals suite passed **67 tests**; full `flutter test --concurrency=1` passed **778 tests**; `flutter analyze` found no issues; Dart format checked **4 files, 0 changed**; `git diff --check` passed after an EOF whitespace correction in implementation status. No browser/device visual inspection or remote/backend operation occurred.
+- **Boundary:** Progress calculations, charts/data sources, profile persistence, authentication, settings behavior, existing destinations, and repository contracts were preserved. No dependency versions or lockfile changed. Prompt 06 has not started.
+
 ## Prompt 03/06 — Workouts UI enhancement
 
 - **Date:** 2026-12-16

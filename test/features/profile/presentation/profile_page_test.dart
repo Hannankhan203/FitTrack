@@ -7,6 +7,7 @@ import 'package:fittrack/features/profile/domain/personal_profile.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/profile_page.dart';
 import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
+import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 
@@ -76,6 +77,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(FitnessGoalsPage), findsOneWidget);
     expect(find.text('Fitness goals & targets'), findsWidgets);
+  });
+
+  testWidgets('Profile distinguishes fitness targets from nutrition goals', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await _openProfile(tester, auth, data);
+
+    expect(find.byKey(const Key('open_fitness_goals')), findsOneWidget);
+    expect(
+      find.byKey(const Key('profile_open_nutrition_goals')),
+      findsOneWidget,
+    );
+    expect(find.text('Fitness goals and targets'), findsOneWidget);
+    expect(find.text('Daily nutrition goals'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Profile nutrition goal shortcut opens its own destination', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    await _openProfile(tester, auth, data);
+    await tester.ensureVisible(
+      find.byKey(const Key('profile_open_nutrition_goals')),
+    );
+    await tester.tap(find.byKey(const Key('profile_open_nutrition_goals')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NutritionGoalsPage), findsOneWidget);
+    expect(find.text('Daily nutrition goals'), findsOneWidget);
+    expect(find.byType(FitnessGoalsPage), findsNothing);
   });
 
   testWidgets(
@@ -151,7 +196,7 @@ void main() {
     );
   });
 
-  testWidgets('Profile editing fits a narrow dark layout with larger text', (
+  testWidgets('Profile editing fits a narrow dark layout at 200% text', (
     tester,
   ) async {
     final auth = FakeAuthRepository(
@@ -167,7 +212,7 @@ void main() {
       data,
       size: const Size(320, 568),
       theme: ThemeData.dark(useMaterial3: true),
-      textScale: 1.5,
+      textScale: 2,
     );
     await _tapEdit(tester);
     await tester.ensureVisible(find.byKey(const Key('profile_display_name')));
