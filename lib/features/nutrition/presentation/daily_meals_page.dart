@@ -88,13 +88,14 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
     _refresh();
   }
 
-  Future<void> _add() async {
+  Future<void> _add({MealType? mealType}) async {
     await Navigator.of(context).push<MealEntry>(
       MaterialPageRoute(
         builder: (_) => MealEntryFormPage(
           date: _date,
           repository: _foods,
           mealRepository: _repository,
+          initialMealType: mealType,
         ),
       ),
     );
@@ -177,7 +178,7 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
+                      MaterialLocalizations.of(context).formatMediumDate(_date),
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -289,11 +290,32 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                     ),
                   ),
                 ),
+              const SizedBox(height: 12),
+              Text(
+                entries.isEmpty
+                    ? 'Choose a meal to start'
+                    : 'Add food to a meal',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final meal in MealType.values)
+                    OutlinedButton.icon(
+                      onPressed: () => _add(mealType: meal),
+                      icon: Icon(_mealIcon(meal)),
+                      label: Text(meal.label),
+                    ),
+                ],
+              ),
               const SizedBox(height: 8),
               ...MealType.values.map((meal) {
                 final group = entries
                     .where((item) => item.mealType == meal)
                     .toList();
+                if (group.isEmpty) return const SizedBox.shrink();
                 final calories = group.fold<double>(
                   0,
                   (total, entry) => total + entry.nutrition.caloriesKcal!,
@@ -354,11 +376,6 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                           },
                         ),
                       ),
-                      if (group.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          child: Text('No foods logged for this meal.'),
-                        ),
                       for (final entry in group) ...[
                         if (group.first != entry)
                           const Divider(height: 1, indent: 16, endIndent: 16),

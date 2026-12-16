@@ -284,7 +284,7 @@ class _DailyNutritionDashboardPageState
     final earliest = _date.year <= 1900 && _date.month == 1 && _date.day == 1;
     final label = isToday
         ? 'Today'
-        : '${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}';
+        : MaterialLocalizations.of(context).formatMediumDate(_date);
     final colors = Theme.of(context).colorScheme;
     final goalAction = OutlinedButton.icon(
       onPressed: _editGoals,

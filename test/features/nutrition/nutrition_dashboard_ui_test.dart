@@ -59,10 +59,11 @@ void main() {
     expect(_buttonWithIcon(tester, Icons.chevron_right).onPressed, isNull);
     await tester.tap(find.byTooltip('Previous day'));
     await tester.pumpAndSettle();
-    expect(
-      find.text(_format(_today().subtract(const Duration(days: 1)))),
-      findsOneWidget,
-    );
+    final selectedDate = _today().subtract(const Duration(days: 1));
+    final formattedDate = MaterialLocalizations.of(
+      tester.element(find.byType(DailyNutritionDashboardPage)),
+    ).formatMediumDate(selectedDate);
+    expect(find.text(formattedDate), findsOneWidget);
     expect(_buttonWithIcon(tester, Icons.chevron_right).onPressed, isNotNull);
   });
 
@@ -109,10 +110,11 @@ void main() {
       expect(find.text('124 / 1000 kcal'), findsOneWidget);
       pending.complete(MealRepositorySuccess([meals.entries.first]));
       await tester.pumpAndSettle();
-      expect(
-        find.text(_format(_today().subtract(const Duration(days: 1)))),
-        findsOneWidget,
-      );
+      final selectedDate = _today().subtract(const Duration(days: 1));
+      final formattedDate = MaterialLocalizations.of(
+        tester.element(find.byType(DailyNutritionDashboardPage)),
+      ).formatMediumDate(selectedDate);
+      expect(find.text(formattedDate), findsOneWidget);
       expect(find.text('124 / 1000 kcal'), findsOneWidget);
       expect(find.text('900 / 1000 kcal'), findsNothing);
     },
@@ -465,9 +467,6 @@ int _compareDateParts(DateTime a, DateTime b) {
   final month = a.month.compareTo(b.month);
   return month != 0 ? month : a.day.compareTo(b.day);
 }
-
-String _format(DateTime date) =>
-    '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
 IconButton _buttonWithIcon(WidgetTester tester, IconData icon) => tester.widget(
   find.ancestor(of: find.byIcon(icon), matching: find.byType(IconButton)).first,

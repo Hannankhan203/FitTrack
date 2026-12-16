@@ -12,6 +12,13 @@
 - Home now has a more prominent welcome/date header, a wider-screen content cap, clearer daily-summary hierarchy, distinct weekly metric groups, chart height responsive to text scaling, and full-width card actions separated from summary values. Existing summaries, loading/error/retry states, routes, calculations, and the single primary scroll view remain in place.
 - Regression coverage checks both themes, a 320 px viewport at 200% text scale, and existing auth, keyboard, dashboard refresh, and navigation behaviors. Full suite passed 769 tests; analyzer, formatting, offline dependency resolution, and `git diff --check` results are in `docs/reports/FITTRACK_PROMPT_02_AUTH_HOME_UI_IMPLEMENTATION_REPORT.md`. No device or Chrome visual verification was performed.
 
+## Prompt 04/06 — Complete Nutrition UI enhancement — 2026-12-16
+
+- Existing Overview calculations/progress hierarchy, Food Library search/source views, portion controls, meal snapshots, and editing/deletion safeguards were reviewed and retained. Meal dates and selected Nutrition dates use Material localization formatting without changing date-only persistence.
+- Daily Meals now shows populated meal groups plus compact, category-specific add actions for every existing meal type; the explicit whole-day empty state remains. The chosen category is passed into the existing meal form and does not alter repository semantics.
+- Nutrition trend chart labels follow system text scaling up to a readable 18 px cap, use localized date labels, dynamically reserve vertical room, and separate endpoint labels when they would overlap. Food cards put names on their own wrapping header row for narrow, enlarged-text screens.
+- Focused Nutrition plus Nutrition-chart tests passed **70**; full suite passed **774**; analyzer and formatter passed; offline dependency resolution and `git diff --check` passed. No Chrome/device visual verification or backend operation occurred. See `docs/reports/FITTRACK_PROMPT_04_NUTRITION_UI_IMPLEMENTATION_REPORT.md`.
+
 ## Shared Material 3 design system — 2026-12-16
 
 - Centralized spacing, radii, component sizes, emerald/teal palette, and light/dark semantic feedback colors are available in `lib/core/`. Shared cards and section headers use those tokens; destination pages use a consistent content width and prominent title treatment.

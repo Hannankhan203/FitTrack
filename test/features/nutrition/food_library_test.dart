@@ -220,6 +220,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.dark,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
         home: NutritionPage(repository: const BuiltInFoodRepository()),
       ),
     );
@@ -227,6 +232,17 @@ void main() {
     await tester.tap(find.text('Foods'));
     await tester.pumpAndSettle();
     expect(find.text('Food Library'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Banana'),
+      240,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Banana'), findsOneWidget);
     expect(
       Theme.of(tester.element(find.byType(NutritionPage))).brightness,
       Brightness.dark,

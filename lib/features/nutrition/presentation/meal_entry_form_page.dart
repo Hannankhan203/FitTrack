@@ -21,12 +21,14 @@ class MealEntryFormPage extends StatefulWidget {
     this.mealRepository,
     this.existing,
     this.initialFood,
+    this.initialMealType,
   });
   final DateTime date;
   final FoodRepository? repository;
   final MealRepository? mealRepository;
   final MealEntry? existing;
   final FoodItem? initialFood;
+  final MealType? initialMealType;
   @override
   State<MealEntryFormPage> createState() => _MealEntryFormPageState();
 }
@@ -61,7 +63,10 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
   @override
   void initState() {
     super.initState();
-    _mealType = widget.existing?.mealType ?? MealType.breakfast;
+    _mealType =
+        widget.existing?.mealType ??
+        widget.initialMealType ??
+        MealType.breakfast;
     _selected = widget.initialFood;
     _originalLoading = widget.existing != null && _selected == null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -301,7 +306,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
       padding: const EdgeInsets.all(16),
       children: [
         Text(
-          'Meal date · ${formatStepsDate(stepsCalendarDate(widget.date))}',
+          'Meal date · ${MaterialLocalizations.of(context).formatMediumDate(stepsCalendarDate(widget.date))}',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         if (widget.existing != null) ...[

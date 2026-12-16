@@ -491,6 +491,7 @@ class _FoodCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Text(
@@ -499,10 +500,6 @@ class _FoodCard extends StatelessWidget {
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
-                if (!food.isBuiltIn)
-                  const Chip(label: Text('Custom'))
-                else
-                  const Chip(label: Text('Built-in fruit')),
                 if (onEdit != null)
                   PopupMenuButton<String>(
                     tooltip: 'Custom food actions',
@@ -515,6 +512,14 @@ class _FoodCard extends StatelessWidget {
                   )
                 else
                   const Icon(Icons.chevron_right),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 2,
+              children: [
+                Chip(label: Text(food.isBuiltIn ? 'Built-in fruit' : 'Custom')),
               ],
             ),
             if (food.localName != null)

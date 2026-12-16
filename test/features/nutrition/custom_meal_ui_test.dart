@@ -83,6 +83,7 @@ void main() {
           repository: const BuiltInFoodRepository(),
           mealRepository: repository,
           initialFood: food,
+          initialMealType: MealType.dinner,
         ),
       ),
     );
@@ -111,7 +112,7 @@ void main() {
     await tester.tap(find.text('Save meal'));
     await tester.pumpAndSettle();
     expect(repository.entries.single.quantityGrams, 50);
-    expect(repository.entries.single.mealType, MealType.breakfast);
+    expect(repository.entries.single.mealType, MealType.dinner);
   });
 
   testWidgets('food with missing core values cannot be logged', (tester) async {
@@ -171,7 +172,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log this food'));
       await tester.pumpAndSettle();
-      expect(find.text('Meal date · 2026-12-03'), findsOneWidget);
+      final displayedDate = MaterialLocalizations.of(
+        tester.element(find.byType(MealEntryFormPage)),
+      ).formatMediumDate(DateTime(2026, 12, 3));
+      expect(find.text('Meal date · $displayedDate'), findsOneWidget);
     },
   );
 
@@ -204,10 +208,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log this food'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Meal date · ${formatStepsDate(selectedDate)}'),
-        findsOneWidget,
-      );
+      final displayedDate = MaterialLocalizations.of(
+        tester.element(find.byType(MealEntryFormPage)),
+      ).formatMediumDate(selectedDate);
+      expect(find.text('Meal date · $displayedDate'), findsOneWidget);
     },
   );
 
@@ -343,13 +347,14 @@ void main() {
   });
 
   testWidgets(
-    'daily meals groups entries and shows explicit empty sections in a narrow layout',
+    'daily meals groups entries and offers compact actions for empty meals',
     (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final repository = _FakeMeals()..entries.add(_entry(MealType.lunch));
+      final repository = _FakeMeals()
+        ..entries.add(_entry(MealType.lunch, date: DateTime(2026, 12, 3)));
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark,
@@ -361,15 +366,40 @@ void main() {
           home: DailyMealsPage(
             repository: repository,
             foodRepository: const BuiltInFoodRepository(),
+            date: DateTime(2026, 12, 3),
           ),
         ),
       );
       await tester.pumpAndSettle();
+      final displayedDate = MaterialLocalizations.of(
+        tester.element(find.byType(DailyMealsPage)),
+      ).formatMediumDate(DateTime(2026, 12, 3));
+      expect(find.text(displayedDate), findsOneWidget);
       expect(find.text('Breakfast'), findsOneWidget);
-      expect(find.text('Lunch'), findsOneWidget);
+      expect(find.text('Lunch'), findsNWidgets(2));
       expect(find.text('Dinner'), findsOneWidget);
       expect(find.text('Snacks'), findsOneWidget);
-      expect(find.text('No foods logged for this meal.'), findsNWidgets(3));
+      expect(find.text('No foods logged for this meal.'), findsNothing);
+      for (final meal in MealType.values) {
+        expect(find.widgetWithText(OutlinedButton, meal.label), findsOneWidget);
+      }
+      final addBreakfast = find.widgetWithText(
+        OutlinedButton,
+        MealType.breakfast.label,
+      );
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      await tester.tap(addBreakfast);
+      await tester.pumpAndSettle();
+      expect(find.byType(MealEntryFormPage), findsOneWidget);
+      final form = tester.widget<MealEntryFormPage>(
+        find.byType(MealEntryFormPage),
+      );
+      expect(form.initialMealType, MealType.breakfast);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -1000));
+      await tester.pumpAndSettle();
       expect(find.text('Banana (saved name)'), findsOneWidget);
       expect(find.text('1 meal entry'), findsOneWidget);
       expect(find.text('1 · 70 kcal'), findsOneWidget);
@@ -385,6 +415,38 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('empty day retains compact add actions for every meal type', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: DailyMealsPage(
+          repository: _FakeMeals(),
+          foodRepository: const BuiltInFoodRepository(),
+          date: DateTime(2026, 12, 3),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing logged for this day'), findsOneWidget);
+    expect(find.text('Choose a meal to start'), findsOneWidget);
+    for (final meal in MealType.values) {
+      expect(find.widgetWithText(OutlinedButton, meal.label), findsOneWidget);
+    }
+    expect(find.text('No foods logged for this meal.'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _enterForm(WidgetTester tester, String label, String value) async {
@@ -533,7 +595,7 @@ class _FakeMeals implements MealRepository {
   }
 }
 
-MealEntry _entry(MealType type) {
+MealEntry _entry(MealType type, {DateTime? date}) {
   final now = DateTime.now().toUtc();
   return MealEntry(
     id: '123e4567-e89b-42d3-a456-426614174099',
@@ -541,7 +603,7 @@ MealEntry _entry(MealType type) {
     foodId: 'banana',
     foodName: 'Banana (saved name)',
     mealType: type,
-    calendarDate: DateTime.now(),
+    calendarDate: date ?? DateTime.now(),
     quantityGrams: 100,
     nutrition: FoodNutrition(
       caloriesKcal: 70,

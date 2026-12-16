@@ -414,8 +414,12 @@ class _NutritionTrendChart extends StatelessWidget {
         child: Center(child: Text('No recorded meal days for this chart.')),
       );
     }
+    final localizations = MaterialLocalizations.of(context);
     final points = days
-        .map((day) => '${_dateLabel(day.date)}: ${_number(value(day))} $unit')
+        .map(
+          (day) =>
+              '${localizations.formatMediumDate(day.date)}: ${_number(value(day))} $unit',
+        )
         .join('; ');
     return Semantics(
       key: Key(
@@ -425,7 +429,7 @@ class _NutritionTrendChart extends StatelessWidget {
           '$title chart. Recorded values: $points.'
           '${target == null ? '' : ' Dashed reference is the current target, ${_number(target!)} $unit.'}',
       child: SizedBox(
-        height: 190,
+        height: _chartHeight(MediaQuery.textScalerOf(context)),
         width: double.infinity,
         child: CustomPaint(
           painter: _NutritionTrendPainter(
@@ -435,6 +439,11 @@ class _NutritionTrendChart extends StatelessWidget {
             labelColor: Theme.of(context).colorScheme.onSurfaceVariant,
             target: target,
             unit: unit,
+            firstDateLabel: localizations.formatShortDate(days.first.date),
+            lastDateLabel: localizations.formatShortDate(days.last.date),
+            labelFontSize: _chartLabelFontSize(
+              MediaQuery.textScalerOf(context),
+            ),
           ),
         ),
       ),
@@ -450,16 +459,23 @@ class _NutritionTrendPainter extends CustomPainter {
     required this.labelColor,
     required this.target,
     required this.unit,
+    required this.firstDateLabel,
+    required this.lastDateLabel,
+    required this.labelFontSize,
   });
   final List<DailyNutritionSummary> days;
   final double Function(DailyNutritionSummary) value;
   final Color color, labelColor;
   final double? target;
   final String unit;
+  final String firstDateLabel, lastDateLabel;
+  final double labelFontSize;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const left = 48.0, right = 8.0, top = 12.0, bottom = 28.0;
+    final left = math.max(48.0, labelFontSize * 4.3);
+    const right = 8.0, top = 12.0;
+    final bottom = labelFontSize * 2 + 12;
     final width = math.max(1, size.width - left - right);
     final height = math.max(1, size.height - top - bottom);
     final maximum = days
@@ -469,7 +485,7 @@ class _NutritionTrendPainter extends CustomPainter {
     final grid = Paint()
       ..color = labelColor.withValues(alpha: .2)
       ..strokeWidth = 1;
-    final textStyle = TextStyle(color: labelColor, fontSize: 10);
+    final textStyle = TextStyle(color: labelColor, fontSize: labelFontSize);
     for (var index = 0; index <= 3; index++) {
       final y = top + height * index / 3;
       canvas.drawLine(Offset(left, y), Offset(left + width, y), grid);
@@ -478,7 +494,7 @@ class _NutritionTrendPainter extends CustomPainter {
         text: TextSpan(text: amount.toStringAsFixed(0), style: textStyle),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: left - 4);
-      label.paint(canvas, Offset(0, y - 6));
+      label.paint(canvas, Offset(0, y - label.height / 2));
     }
     if (target != null) {
       final y = top + height - target! / scale * height;
@@ -503,20 +519,31 @@ class _NutritionTrendPainter extends CustomPainter {
       final y = top + height - value(day) / scale * height;
       canvas.drawCircle(Offset(x, y), 4, Paint()..color = color);
     }
-    for (final isFirst in [true, false]) {
-      final day = isFirst ? first : last;
-      final label = TextPainter(
-        text: TextSpan(text: _dateLabel(day), style: textStyle),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      label.paint(
+    final firstLabel = TextPainter(
+      text: TextSpan(text: firstDateLabel, style: textStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    if (span == 0) {
+      firstLabel.paint(
         canvas,
-        Offset(
-          isFirst ? left : math.max(left, left + width - label.width),
-          top + height + 8,
-        ),
+        Offset(left + (width - firstLabel.width) / 2, top + height + 8),
       );
+      return;
     }
+    final lastLabel = TextPainter(
+      text: TextSpan(text: lastDateLabel, style: textStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final labelsOverlap = firstLabel.width + lastLabel.width + 12 > width;
+    final firstX = labelsOverlap ? left + (width - firstLabel.width) / 2 : left;
+    final lastX = labelsOverlap
+        ? left + (width - lastLabel.width) / 2
+        : left + width - lastLabel.width;
+    firstLabel.paint(canvas, Offset(firstX, top + height + 6));
+    lastLabel.paint(
+      canvas,
+      Offset(lastX, top + height + 6 + (labelsOverlap ? labelFontSize + 2 : 0)),
+    );
   }
 
   @override
@@ -524,14 +551,21 @@ class _NutritionTrendPainter extends CustomPainter {
       oldDelegate.days != days ||
       oldDelegate.color != color ||
       oldDelegate.labelColor != labelColor ||
-      oldDelegate.target != target;
+      oldDelegate.target != target ||
+      oldDelegate.labelFontSize != labelFontSize ||
+      oldDelegate.firstDateLabel != firstDateLabel ||
+      oldDelegate.lastDateLabel != lastDateLabel ||
+      oldDelegate.value != value;
 }
+
+double _chartLabelFontSize(TextScaler textScaler) =>
+    textScaler.scale(10).clamp(10.0, 18.0).toDouble();
+
+double _chartHeight(TextScaler textScaler) =>
+    190 + (_chartLabelFontSize(textScaler) - 10) * 2;
 
 String _number(double value) => value == value.roundToDouble()
     ? value.toStringAsFixed(0)
     : value.toStringAsFixed(1);
 
 String _optional(double? value) => value == null ? '—' : _number(value);
-
-String _dateLabel(DateTime date) =>
-    '${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}';

@@ -61,6 +61,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'nutrition chart labels respect enlarged text on narrow screens',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(320, 700));
+      final meals = _Meals(_ownerA, [
+        _entry(30, _today.subtract(const Duration(days: 2)), 450),
+        _entry(31, _today, 700),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          meals,
+          _Goals(_ownerA, _goal(_ownerA, calories: 2000)),
+          textScale: 2,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final chart = find.byKey(
+        const Key('progress_nutrition_chart_daily_calories'),
+      );
+      await tester.scrollUntilVisible(
+        chart,
+        300,
+        scrollable: _progressScrollable(),
+      );
+      expect(chart, findsOneWidget);
+      expect(tester.getSize(chart).height, greaterThan(190));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('stale page is discarded after the meal account changes', (
     tester,
   ) async {
@@ -138,7 +169,7 @@ Finder _progressScrollable() => find
     )
     .first;
 
-Widget _app(_Meals meals, _Goals goals) => MaterialApp(
+Widget _app(_Meals meals, _Goals goals, {double textScale = 1}) => MaterialApp(
   theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
   darkTheme: ThemeData(
     colorSchemeSeed: Colors.teal,
@@ -147,6 +178,11 @@ Widget _app(_Meals meals, _Goals goals) => MaterialApp(
   ),
   home: Scaffold(
     body: ProgressPage(mealRepository: meals, nutritionGoalsRepository: goals),
+  ),
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: TextScaler.linear(textScale)),
+    child: child!,
   ),
 );
 
