@@ -83,16 +83,16 @@ class HomeDashboardWeeklySection extends StatelessWidget {
                 ),
               ),
             ),
-            for (var i = 0; i < 4; i++) ...[
+            for (final chart in [
+              ('steps', 'Steps by day'),
+              ('hydration', 'Water by day'),
+              ('calories', 'Calories by day'),
+              ('workouts', 'Workouts by day'),
+            ]) ...[
               const SizedBox(height: AppSpacing.md),
-              SizedBox(
-                height: 76,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
+              _WeeklyChartLoadingPlaceholder(
+                chartId: chart.$1,
+                title: chart.$2,
               ),
             ],
           ] else if (data == null)
@@ -277,8 +277,12 @@ class HomeDashboardWeeklySection extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _WeekBars(
+              chartId: 'steps',
               title: 'Steps by day',
+              unitLabel: 'steps',
+              seriesColor: theme.colorScheme.secondary,
               startDate: data.from,
+              periodEndDate: data.through,
               missingLabel: data.stepsAvailable
                   ? (data.stepsPartial ? 'not fully loaded' : 'not recorded')
                   : 'unavailable',
@@ -286,8 +290,12 @@ class HomeDashboardWeeklySection extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _WeekBars(
+              chartId: 'hydration',
               title: 'Water by day (ml)',
+              unitLabel: 'ml',
+              seriesColor: theme.colorScheme.primary,
               startDate: data.from,
+              periodEndDate: data.through,
               missingLabel: data.hydrationAvailable
                   ? (data.hydrationPartial
                         ? 'not fully loaded'
@@ -297,8 +305,12 @@ class HomeDashboardWeeklySection extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _WeekBars(
+              chartId: 'calories',
               title: 'Calories by day',
+              unitLabel: 'kcal',
+              seriesColor: theme.colorScheme.tertiary,
               startDate: data.from,
+              periodEndDate: data.through,
               missingLabel: data.nutritionAvailable
                   ? (data.nutritionPartial
                         ? 'not fully loaded'
@@ -310,8 +322,12 @@ class HomeDashboardWeeklySection extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _WeekBars(
+              chartId: 'workouts',
               title: 'Workouts by day',
+              unitLabel: 'sessions',
+              seriesColor: theme.colorScheme.primary,
               startDate: data.from,
+              periodEndDate: data.through,
               missingLabel: data.workoutsAvailable && data.cardioAvailable
                   ? (data.workoutsPartial || data.cardioPartial
                         ? 'not fully loaded'
@@ -334,8 +350,12 @@ class HomeDashboardWeeklySection extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               _WeekBars(
+                chartId: 'weight',
                 title: 'Recorded values only · no interpolation',
+                unitLabel: 'kg',
+                seriesColor: theme.colorScheme.onSurfaceVariant,
                 startDate: data.from,
+                periodEndDate: data.through,
                 missingLabel: data.weightAvailable
                     ? (data.weightPartial ? 'not fully loaded' : 'not measured')
                     : 'unavailable',
@@ -469,16 +489,24 @@ class _MetricGroup extends StatelessWidget {
 
 class _WeekBars extends StatelessWidget {
   const _WeekBars({
+    required this.chartId,
     required this.title,
+    required this.unitLabel,
+    required this.seriesColor,
     required this.values,
     required this.missingLabel,
     required this.startDate,
+    required this.periodEndDate,
   });
 
+  final String chartId;
   final String title;
+  final String unitLabel;
+  final Color seriesColor;
   final List<num?> values;
   final String missingLabel;
   final DateTime startDate;
+  final DateTime periodEndDate;
 
   @override
   Widget build(BuildContext context) {
@@ -486,75 +514,375 @@ class _WeekBars extends StatelessWidget {
       0,
       (max, value) => value > max ? value : max,
     );
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final textScale = MediaQuery.textScalerOf(context)
         .scale(1)
         .clamp(1, 2)
         .toDouble();
-    final chartHeight = 76 * textScale;
-    final maxBarHeight = 52 * textScale;
+    final chartHeight = 132 * textScale;
+    final maxBarHeight = 74 * textScale;
+    final hasValues = values.any((value) => value != null);
     return Semantics(
       container: true,
+      key: ValueKey('weekly_chart_$chartId'),
       label:
-          '$title: ${values.asMap().entries.map((entry) => '${_date(startDate.add(Duration(days: entry.key)))} ${entry.value ?? missingLabel}').join(', ')}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: AppSpacing.xs),
-          SizedBox(
-            height: chartHeight,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < values.length; i++)
+          '$title: ${values.asMap().entries.map((entry) {
+            final date = startDate.add(Duration(days: entry.key));
+            final dayStatus = _isPeriodEnd(date) ? 'Today · ' : '';
+            final value = entry.value == null ? missingLabel : '${_chartValue(entry.value!)} $unitLabel';
+            return '${_date(date)} $dayStatus$value';
+          }).join(', ')}',
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          border: Border.all(color: colors.outlineVariant),
+          borderRadius: BorderRadius.circular(AppRadii.card),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
                   Expanded(
+                    child: Text(title, style: theme.textTheme.titleSmall),
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: seriesColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                    ),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Tooltip(
-                        message:
-                            '${_fullWeekday(i)} · ${values[i] ?? missingLabel}',
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: Align(
-                                alignment: Alignment.bottomCenter,
-                                child: values[i] == null
-                                    ? const Text('—')
-                                    : Container(
-                                        height: maxValue == 0
-                                            ? 2
-                                            : (values[i]! /
-                                                      maxValue *
-                                                      maxBarHeight)
-                                                  .clamp(2, maxBarHeight)
-                                                  .toDouble(),
-                                        decoration: BoxDecoration(
-                                          color: colors.primary,
-                                          borderRadius: BorderRadius.circular(
-                                            4,
-                                          ),
-                                        ),
-                                      ),
-                              ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.xs,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.circle, size: 9, color: seriesColor),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            unitLabel,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurface,
                             ),
-                            Text(
-                              _weekday(i),
-                              style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Daily values · bars compare days within this chart',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              if (!hasValues) ...[
+                const SizedBox(height: AppSpacing.sm),
+                _EmptyChartNotice(message: _emptyChartMessage(missingLabel)),
+              ],
+              const SizedBox(height: AppSpacing.sm),
+              SizedBox(
+                height: chartHeight,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < values.length; i++)
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 1),
+                          child: _WeekBarDay(
+                            chartId: chartId,
+                            index: i,
+                            date: startDate.add(Duration(days: i)),
+                            value: values[i],
+                            missingLabel: missingLabel,
+                            unitLabel: unitLabel,
+                            isPeriodEnd: _isPeriodEnd(
+                              startDate.add(Duration(days: i)),
                             ),
-                          ],
+                            maxValue: maxValue,
+                            maxBarHeight: maxBarHeight,
+                            textScale: textScale,
+                            seriesColor: seriesColor,
+                            colors: colors,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool _isPeriodEnd(DateTime date) =>
+      date.year == periodEndDate.year &&
+      date.month == periodEndDate.month &&
+      date.day == periodEndDate.day;
+}
+
+class _WeekBarDay extends StatelessWidget {
+  const _WeekBarDay({
+    required this.chartId,
+    required this.index,
+    required this.date,
+    required this.value,
+    required this.missingLabel,
+    required this.unitLabel,
+    required this.isPeriodEnd,
+    required this.maxValue,
+    required this.maxBarHeight,
+    required this.textScale,
+    required this.seriesColor,
+    required this.colors,
+  });
+
+  final String chartId;
+  final int index;
+  final DateTime date;
+  final num? value;
+  final String missingLabel;
+  final String unitLabel;
+  final bool isPeriodEnd;
+  final num maxValue;
+  final double maxBarHeight;
+  final double textScale;
+  final Color seriesColor;
+  final ColorScheme colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final barHeight = value == null
+        ? 0.0
+        : maxValue == 0
+        ? 3.0
+        : (value! / maxValue * maxBarHeight).clamp(3, maxBarHeight).toDouble();
+    final valueText = value == null ? '—' : _chartValue(value!);
+    final unitText = value == null ? missingLabel : '$valueText $unitLabel';
+    final tooltip = [
+      if (isPeriodEnd) 'Today',
+      _fullWeekday(date.weekday - 1),
+      _date(date),
+      unitText,
+    ].join(' · ');
+
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        container: true,
+        label: tooltip,
+        child: DecoratedBox(
+          key: ValueKey('weekly_chart_${chartId}_day_$index'),
+          decoration: BoxDecoration(
+            color: isPeriodEnd ? colors.primaryContainer : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 1,
+              vertical: AppSpacing.xs,
+            ),
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 18 * textScale,
+                  child: Align(
+                    alignment: Alignment.center,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        valueText,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: value == null
+                              ? colors.onSurfaceVariant
+                              : colors.onSurface,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ),
+                ),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: value == null
+                        ? const SizedBox.shrink()
+                        : Container(
+                            key: ValueKey('weekly_chart_${chartId}_bar_$index'),
+                            height: barHeight,
+                            width: 13,
+                            decoration: BoxDecoration(
+                              color: seriesColor,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.compact,
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+                Text(
+                  _weekday(date.weekday - 1),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: isPeriodEnd
+                        ? colors.onPrimaryContainer
+                        : colors.onSurfaceVariant,
+                    fontWeight: isPeriodEnd ? FontWeight.w700 : null,
+                  ),
+                ),
+                SizedBox(
+                  height: 13 * textScale,
+                  child: isPeriodEnd
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Today',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: colors.onPrimaryContainer,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        )
+                      : null,
+                ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
+}
+
+class _EmptyChartNotice extends StatelessWidget {
+  const _EmptyChartNotice({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(AppRadii.control),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline, size: 18, color: colors.onSurfaceVariant),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WeeklyChartLoadingPlaceholder extends StatelessWidget {
+  const _WeeklyChartLoadingPlaceholder({
+    required this.chartId,
+    required this.title,
+  });
+
+  final String chartId;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      key: ValueKey('weekly_chart_loading_$chartId'),
+      label: 'Loading $title chart',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(AppRadii.card),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 145,
+                  height: 16,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(AppRadii.compact),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (var i = 0; i < 7; i++)
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: SizedBox(
+                            height: 48,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.compact,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _emptyChartMessage(String missingLabel) => switch (missingLabel) {
+  'unavailable' => 'This metric is unavailable for this period.',
+  'not fully loaded' => 'Values are not fully available for this period.',
+  'no meals recorded' => 'No meals were recorded in this period.',
+  'not measured' => 'No weight was measured in this period.',
+  _ => 'No daily values were recorded in this period.',
+};
+
+String _chartValue(num value) {
+  if (value is! int) return value.toString();
+  final digits = value.abs().toString();
+  final grouped = StringBuffer();
+  for (var index = 0; index < digits.length; index++) {
+    if (index > 0 && (digits.length - index) % 3 == 0) grouped.write(',');
+    grouped.write(digits[index]);
+  }
+  return value < 0 ? '-$grouped' : grouped.toString();
 }
 
 String _date(DateTime value) => '${value.month}/${value.day}/${value.year}';

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_surface_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
@@ -70,9 +71,11 @@ void main() {
     final bars = tester.widgetList<Semantics>(find.byType(Semantics));
     expect(
       bars.any(
-        (node) => (node.properties.label ?? '').contains(
-          '12/7/2026 0, 12/8/2026 not recorded',
-        ),
+        (node) =>
+            (node.properties.label ?? '').startsWith('Steps by day:') &&
+            (node.properties.label ?? '').contains(
+              '12/7/2026 0 steps, 12/8/2026 not recorded',
+            ),
       ),
       isTrue,
     );
@@ -126,6 +129,204 @@ void main() {
     expect(find.text('Mo'), findsNWidgets(4));
     expect(find.text('We'), findsNWidgets(4));
     expect(find.text('Su'), findsNWidgets(4));
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+    );
+  });
+
+  testWidgets('weekly charts label daily values and highlight the period end', (
+    tester,
+  ) async {
+    final from = DateTime(2026, 12, 14);
+    final summary = HomeDashboardWeeklySummary(
+      from: from,
+      through: from.add(const Duration(days: 2)),
+      days: [
+        HomeDashboardWeeklyDay(
+          date: from,
+          steps: 7000,
+          hydrationMl: 1000,
+          consumedCaloriesKcal: 1800,
+          completedStrengthWorkouts: 1,
+          cardioActivities: 0,
+        ),
+        HomeDashboardWeeklyDay(date: from.add(const Duration(days: 1))),
+        HomeDashboardWeeklyDay(
+          date: from.add(const Duration(days: 2)),
+          steps: 6500,
+          hydrationMl: 1500,
+          consumedCaloriesKcal: 2100,
+          completedStrengthWorkouts: 0,
+          cardioActivities: 1,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HomeDashboardWeeklySection(
+              summary: summary,
+              loading: false,
+              onRetry: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final stepsChart = find.byKey(const Key('weekly_chart_steps'));
+    expect(
+      find.descendant(of: stepsChart, matching: find.text('7,000')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: stepsChart, matching: find.text('6,500')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: stepsChart, matching: find.text('—')),
+      findsOneWidget,
+    );
+    final todayCell = tester.widget<DecoratedBox>(
+      find.byKey(const Key('weekly_chart_steps_day_2')),
+    );
+    expect(
+      todayCell.decoration,
+      BoxDecoration(
+        color: AppTheme.light.colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(AppRadii.compact),
+      ),
+    );
+    expect(
+      find.descendant(of: stepsChart, matching: find.text('Today')),
+      findsOneWidget,
+    );
+
+    final stepsBar = tester.widget<Container>(
+      find.byKey(const Key('weekly_chart_steps_bar_0')),
+    );
+    final waterBar = tester.widget<Container>(
+      find.byKey(const Key('weekly_chart_hydration_bar_0')),
+    );
+    final caloriesBar = tester.widget<Container>(
+      find.byKey(const Key('weekly_chart_calories_bar_0')),
+    );
+    final stepsColor = (stepsBar.decoration! as BoxDecoration).color;
+    final waterColor = (waterBar.decoration! as BoxDecoration).color;
+    final caloriesColor = (caloriesBar.decoration! as BoxDecoration).color;
+    expect(stepsColor, AppTheme.light.colorScheme.secondary);
+    expect(waterColor, AppTheme.light.colorScheme.primary);
+    expect(caloriesColor, AppTheme.light.colorScheme.tertiary);
+    expect({stepsColor, waterColor, caloriesColor}.length, 3);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+    );
+  });
+
+  testWidgets('weekly charts distinguish empty and unavailable data', (
+    tester,
+  ) async {
+    final from = DateTime(2026, 12, 14);
+    HomeDashboardWeeklySummary summary({bool stepsAvailable = true}) =>
+        HomeDashboardWeeklySummary(
+          from: from,
+          through: from.add(const Duration(days: 1)),
+          stepsAvailable: stepsAvailable,
+          days: [
+            HomeDashboardWeeklyDay(date: from),
+            HomeDashboardWeeklyDay(date: from.add(const Duration(days: 1))),
+          ],
+        );
+    Future<void> pumpSummary(HomeDashboardWeeklySummary value) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: value,
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await pumpSummary(summary());
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('weekly_chart_steps')),
+        matching: find.text('No daily values were recorded in this period.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('weekly_chart_calories')),
+        matching: find.text('No meals were recorded in this period.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('weekly_chart_steps')),
+        matching: find.byKey(const Key('weekly_chart_steps_bar_0')),
+      ),
+      findsNothing,
+    );
+
+    await pumpSummary(summary(stepsAvailable: false));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('weekly_chart_steps')),
+        matching: find.text('This metric is unavailable for this period.'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+    );
+  });
+
+  testWidgets('weekly loading placeholders match daily chart structure', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HomeDashboardWeeklySection(
+              summary: null,
+              loading: true,
+              onRetry: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final chart in [
+      ('steps', 'Steps by day'),
+      ('hydration', 'Water by day'),
+      ('calories', 'Calories by day'),
+      ('workouts', 'Workouts by day'),
+    ]) {
+      final placeholder = tester.widget<Semantics>(
+        find.byKey(Key('weekly_chart_loading_${chart.$1}')),
+      );
+      expect(placeholder.properties.label, 'Loading ${chart.$2} chart');
+    }
+    expect(find.text('Retry'), findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
     );
