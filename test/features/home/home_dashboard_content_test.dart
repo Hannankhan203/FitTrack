@@ -21,6 +21,8 @@ import 'package:fittrack/features/steps/domain/step_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/shared/widgets/feature_surface.dart';
+import 'package:fittrack/shared/widgets/app_progress_indicator.dart';
+import 'package:fittrack/shared/widgets/metric_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -397,6 +399,105 @@ void main() {
       find.byKey(const Key('home_daily_goal_progress_steps')),
       findsOneWidget,
     );
+    expect(
+      find.byKey(const Key('home_calories_consumed_metric')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('home_strength_sessions_metric')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('home_hydration_intake_metric')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('home_steps_recorded_metric')), findsOneWidget);
+    expect(find.byKey(const Key('home_weight_latest_metric')), findsOneWidget);
+  });
+
+  testWidgets('step and hydration metrics show progress only with valid data', (
+    tester,
+  ) async {
+    await _pumpContent(
+      tester,
+      _populatedSummary(
+        hydrationMl: 1000,
+        hydrationGoal: _hydrationGoal(2000),
+        stepRecord: _stepRecord(5000),
+        stepGoal: _stepGoal(10000),
+      ),
+    );
+
+    final hydration = tester.widget<AppProgressIndicator>(
+      find.byKey(const Key('home_hydration_goal_indicator')),
+    );
+    final steps = tester.widget<AppProgressIndicator>(
+      find.byKey(const Key('home_steps_goal_indicator')),
+    );
+    expect(hydration.progress, 0.5);
+    expect(hydration.semanticsValue, '50 percent of goal');
+    expect(steps.progress, 0.5);
+    expect(steps.semanticsValue, '50 percent of goal');
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpContent(
+      tester,
+      _populatedSummary(
+        hydrationMl: 0,
+        hydrationGoal: _hydrationGoal(2000),
+        stepGoal: _stepGoal(10000),
+        stepsSection: HomeDashboardAvailable(
+          HomeDashboardStepsSummary(
+            record: null,
+            goal: HomeDashboardAvailable(_stepGoal(10000)),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.byKey(const Key('home_hydration_goal_indicator')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('home_steps_goal_indicator')), findsNothing);
+    expect(find.text('No water logged'), findsWidgets);
+    expect(find.text('Not recorded'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('over-target step and hydration indicators stay neutral', (
+    tester,
+  ) async {
+    await _pumpContent(
+      tester,
+      _populatedSummary(
+        hydrationMl: 2500,
+        hydrationGoal: _hydrationGoal(2000),
+        stepRecord: _stepRecord(12500),
+        stepGoal: _stepGoal(10000),
+      ),
+    );
+    for (final key in [
+      'home_hydration_goal_indicator',
+      'home_steps_goal_indicator',
+    ]) {
+      final indicator = tester.widget<AppProgressIndicator>(
+        find.byKey(Key(key)),
+      );
+      expect(indicator.progress, 1);
+      expect(indicator.semanticsValue, '125 percent of goal');
+    }
+    for (final key in [
+      'home_strength_sessions_metric',
+      'home_calories_consumed_metric',
+      'home_hydration_intake_metric',
+      'home_steps_recorded_metric',
+      'home_weight_latest_metric',
+    ]) {
+      final tile = tester.widget<MetricTile>(find.byKey(Key(key)));
+      expect(tile.tone, MetricTone.normal);
+      expect(tile.statusLabel, isNull);
+    }
   });
 
   testWidgets('goal indicators retain raw progress below at and above target', (

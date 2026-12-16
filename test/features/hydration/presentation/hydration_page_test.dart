@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
@@ -540,6 +541,8 @@ void main() {
   testWidgets('Home opens hydration in the existing shell', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
         home: HydrationRepositoryScope(
           entries: repository.entryRepository,
           goals: repository.goalRepository,
@@ -601,6 +604,8 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
         home: HydrationRepositoryScope(
           entries: repository.entryRepository,
           goals: repository.goalRepository,

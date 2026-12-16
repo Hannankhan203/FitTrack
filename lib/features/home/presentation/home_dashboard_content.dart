@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_progress_indicator.dart';
 import '../../../shared/widgets/feature_surface.dart';
+import '../../../shared/widgets/metric_tile.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_values.dart';
@@ -60,43 +62,51 @@ class HomeDashboardContent extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.md),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 520 ? 3 : 2;
-              final itemWidth =
-                  (constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
-                  columns;
-              return Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
+              final secondaryColumns = constraints.maxWidth >= 520 ? 4 : 2;
+              final secondaryWidth =
+                  (constraints.maxWidth -
+                      AppSpacing.sm * (secondaryColumns - 1)) /
+                  secondaryColumns;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _OverviewMetric(
-                    width: itemWidth,
+                    width: constraints.maxWidth,
                     icon: Icons.fitness_center_outlined,
                     label: 'Workouts',
                     value: _workoutOverview(summary.workouts),
+                    featured: true,
                   ),
-                  _OverviewMetric(
-                    width: itemWidth,
-                    icon: Icons.local_fire_department_outlined,
-                    label: 'Calories',
-                    value: _calorieOverview(summary.nutrition),
-                  ),
-                  _OverviewMetric(
-                    width: itemWidth,
-                    icon: Icons.water_drop_outlined,
-                    label: 'Water',
-                    value: _hydrationOverview(summary.hydration),
-                  ),
-                  _OverviewMetric(
-                    width: itemWidth,
-                    icon: Icons.directions_walk_outlined,
-                    label: 'Steps',
-                    value: _stepsOverview(summary.steps),
-                  ),
-                  _OverviewMetric(
-                    width: itemWidth,
-                    icon: Icons.monitor_weight_outlined,
-                    label: 'Latest weight',
-                    value: _weightOverview(summary.weight),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      _OverviewMetric(
+                        width: secondaryWidth,
+                        icon: Icons.local_fire_department_outlined,
+                        label: 'Calories',
+                        value: _calorieOverview(summary.nutrition),
+                      ),
+                      _OverviewMetric(
+                        width: secondaryWidth,
+                        icon: Icons.water_drop_outlined,
+                        label: 'Water',
+                        value: _hydrationOverview(summary.hydration),
+                      ),
+                      _OverviewMetric(
+                        width: secondaryWidth,
+                        icon: Icons.directions_walk_outlined,
+                        label: 'Steps',
+                        value: _stepsOverview(summary.steps),
+                      ),
+                      _OverviewMetric(
+                        width: secondaryWidth,
+                        icon: Icons.monitor_weight_outlined,
+                        label: 'Latest weight',
+                        value: _weightOverview(summary.weight),
+                      ),
+                    ],
                   ),
                 ],
               );
@@ -548,13 +558,15 @@ class HomeDashboardContent extends StatelessWidget {
       title: 'Workout activity',
       subtitle: 'User-recorded strength duration and logged cardio for today.',
       children: [
-        _DataLine(
+        MetricTile(
+          key: const Key('home_strength_sessions_metric'),
           label: 'Completed workouts',
           value: strength == null
               ? _sectionUnavailable(workout.completedStrengthSessions)
               : strength == 0
               ? 'None today'
               : '$strength',
+          emphasis: MetricEmphasis.prominent,
         ),
         _DataLine(
           label: 'Strength duration',
@@ -623,28 +635,26 @@ class HomeDashboardContent extends StatelessWidget {
       subtitle:
           'Saved meal snapshots for ${intake.entryCount} ${intake.entryCount == 1 ? 'entry' : 'entries'}.',
       children: [
-        _DataLine(label: 'Calories consumed', value: calorieLabel),
+        MetricTile(
+          key: const Key('home_calories_consumed_metric'),
+          label: 'Calories consumed',
+          value: calorieLabel,
+          emphasis: MetricEmphasis.prominent,
+        ),
         _DataLine(label: 'Daily calorie target', value: goalLabel),
         if (calorieDifference != null && intake.entryCount > 0)
           _DataLine(
             label: calorieDifference >= 0 ? 'Remaining' : 'Over target',
             value: '${_number(calorieDifference.abs())} kcal',
           ),
-        _DataLine(
-          label: 'Protein',
-          value: intake.entryCount == 0
+        _MacroSummary(
+          protein: intake.entryCount == 0
               ? 'No meals logged'
               : '${_number(intake.proteinG)} g',
-        ),
-        _DataLine(
-          label: 'Carbohydrates',
-          value: intake.entryCount == 0
+          carbohydrates: intake.entryCount == 0
               ? 'No meals logged'
               : '${_number(intake.carbohydratesG)} g',
-        ),
-        _DataLine(
-          label: 'Fat',
-          value: intake.entryCount == 0
+          fat: intake.entryCount == 0
               ? 'No meals logged'
               : '${_number(intake.fatG)} g',
         ),
@@ -678,15 +688,34 @@ class HomeDashboardContent extends StatelessWidget {
       HomeDashboardUnavailable(:final reason) => _unavailableLabel(reason),
     };
     final remaining = goal == null ? null : goal.targetMl - consumed;
+    final progress = goal == null
+        ? null
+        : HydrationGoalProgress.calculate(
+            consumedMl: consumed,
+            targetMl: goal.targetMl,
+          );
     return _FeatureCard(
       icon: Icons.water_drop_outlined,
       title: 'Hydration',
       subtitle: 'Water recorded today.',
       children: [
-        _DataLine(
-          label: 'Consumed',
+        MetricTile(
+          key: const Key('home_hydration_intake_metric'),
+          label: 'Water consumed',
           value: consumed == 0 ? 'No water logged' : _water(consumed),
+          emphasis: MetricEmphasis.prominent,
         ),
+        if (progress != null && consumed > 0) ...[
+          const SizedBox(height: AppSpacing.md),
+          AppProgressIndicator(
+            key: const Key('home_hydration_goal_indicator'),
+            semanticsLabel: 'Hydration goal progress',
+            progress: progress.visualProgress,
+            valueLabel: '${_percentage(progress.achievedPercent!)}% of goal',
+            semanticsValue:
+                '${_percentage(progress.achievedPercent!)} percent of goal',
+          ),
+        ],
         _DataLine(label: 'Daily goal', value: goalLabel),
         if (remaining != null)
           _DataLine(
@@ -727,17 +756,35 @@ class HomeDashboardContent extends StatelessWidget {
     final remaining = steps.record == null || goal == null
         ? null
         : goal.dailyTarget - steps.record!.stepCount;
+    final progress = StepGoalProgress.calculate(
+      recordedSteps: steps.record?.stepCount,
+      goal: goal?.dailyTarget,
+    );
     return _FeatureCard(
       icon: Icons.directions_walk_outlined,
       title: 'Daily Steps',
       subtitle: 'Today’s manually recorded activity.',
       children: [
-        _DataLine(
+        MetricTile(
+          key: const Key('home_steps_recorded_metric'),
           label: 'Recorded steps',
           value: steps.record == null
               ? 'Not recorded'
-              : '${_groupInteger(steps.record!.stepCount)} steps',
+              : _groupInteger(steps.record!.stepCount),
+          unit: steps.record == null ? null : 'steps',
+          emphasis: MetricEmphasis.prominent,
         ),
+        if (progress.hasRecord && progress.hasGoal) ...[
+          const SizedBox(height: AppSpacing.md),
+          AppProgressIndicator(
+            key: const Key('home_steps_goal_indicator'),
+            semanticsLabel: 'Steps goal progress',
+            progress: progress.visualProgress,
+            valueLabel: '${_percentage(progress.achievedPercent!)}% of goal',
+            semanticsValue:
+                '${_percentage(progress.achievedPercent!)} percent of goal',
+          ),
+        ],
         _DataLine(label: 'Daily goal', value: goalLabel),
         if (remaining != null)
           _DataLine(
@@ -773,7 +820,10 @@ class HomeDashboardContent extends StatelessWidget {
     };
     final latestLabel = latest == null
         ? 'No measurement recorded'
-        : '${latest.weightKg.toStringAsFixed(2)} kg · ${MaterialLocalizations.of(context).formatMediumDate(latest.measuredOn)}';
+        : '${latest.weightKg.toStringAsFixed(2)} kg';
+    final latestDateLabel = latest == null
+        ? null
+        : MaterialLocalizations.of(context).formatMediumDate(latest.measuredOn);
     final goalLabel = switch (goalState) {
       HomeDashboardAvailable(value: final value) =>
         value == null
@@ -789,7 +839,13 @@ class HomeDashboardContent extends StatelessWidget {
       onSecondaryAction: onLogWeight,
       secondaryActionKey: const Key('home_log_weight'),
       children: [
-        _DataLine(label: 'Latest weight', value: latestLabel),
+        MetricTile(
+          key: const Key('home_weight_latest_metric'),
+          label: 'Latest weight',
+          value: latestLabel,
+          supportingText: latestDateLabel,
+          emphasis: MetricEmphasis.prominent,
+        ),
         _DataLine(label: 'Weight goal', value: goalLabel),
         if (latest != null && goal != null)
           _DataLine(
@@ -825,17 +881,24 @@ class HomeDashboardLoadingContent extends StatelessWidget {
           accentColor: Theme.of(context).colorScheme.primary,
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 520 ? 3 : 2;
+              final columns = constraints.maxWidth >= 520 ? 4 : 2;
               final width =
                   (constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
                   columns;
-              return Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: List.generate(
-                  5,
-                  (_) => _LoadingBlock(width: width, height: 74),
-                ),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _LoadingBlock(width: double.infinity, height: 124),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: List.generate(
+                      4,
+                      (_) => _LoadingBlock(width: width, height: 96),
+                    ),
+                  ),
+                ],
               );
             },
           ),
@@ -1074,50 +1137,90 @@ class _OverviewMetric extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.featured = false,
   });
 
   final double width;
   final IconData icon;
   final String label;
   final String value;
+  final bool featured;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      label: '$label: $value',
-      child: SizedBox(
-        width: width,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: colors.outlineVariant.withValues(alpha: 0.55),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final (surface, foreground) = featured
+        ? (colors.primaryContainer, colors.onPrimaryContainer)
+        : switch (label) {
+            'Calories' => (
+              colors.tertiaryContainer,
+              colors.onTertiaryContainer,
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 112),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SectionIcon(icon: icon, compact: true),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelLarge
-                        ?.copyWith(color: colors.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    value,
-                    style: AppTypography.metricCompact(
-                      Theme.of(context).brightness,
+            'Steps' => (colors.secondaryContainer, colors.onSecondaryContainer),
+            'Water' => (colors.primaryContainer, colors.onPrimaryContainer),
+            _ => (colors.surfaceContainerHighest, colors.onSurfaceVariant),
+          };
+    return Semantics(
+      container: true,
+      label: '$label: $value',
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: width,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(
+                featured ? AppRadii.hero : AppRadii.control,
+              ),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(featured ? AppSpacing.md : AppSpacing.sm),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: featured ? 124 : 96),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox.square(
+                      dimension: featured ? 40 : AppSizes.compactIconWell,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: featured
+                              ? colors.surface.withValues(alpha: 0.68)
+                              : colors.surface.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(
+                            featured ? AppRadii.control : AppRadii.compact,
+                          ),
+                        ),
+                        child: Icon(
+                          icon,
+                          size: featured ? 22 : 20,
+                          color: foreground,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                    SizedBox(height: featured ? AppSpacing.sm : AppSpacing.xs),
+                    Text(
+                      label,
+                      style:
+                          (featured
+                                  ? theme.textTheme.titleSmall
+                                  : theme.textTheme.labelLarge)
+                              ?.copyWith(color: foreground),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      value,
+                      style:
+                          (featured
+                                  ? AppTypography.metricMedium(theme.brightness)
+                                  : AppTypography.metricCompact(
+                                      theme.brightness,
+                                    ))
+                              .copyWith(color: foreground),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1125,6 +1228,92 @@ class _OverviewMetric extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MacroSummary extends StatelessWidget {
+  const _MacroSummary({
+    required this.protein,
+    required this.carbohydrates,
+    required this.fat,
+  });
+
+  final String protein;
+  final String carbohydrates;
+  final String fat;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 390 ? 3 : 2;
+      final width =
+          (constraints.maxWidth - AppSpacing.sm * (columns - 1)) / columns;
+      return Wrap(
+        key: const Key('home_nutrition_macro_summary'),
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          _MacroValue(width: width, label: 'Protein', value: protein),
+          _MacroValue(
+            width: width,
+            label: 'Carbohydrates',
+            value: carbohydrates,
+          ),
+          _MacroValue(width: width, label: 'Fat', value: fat),
+        ],
+      );
+    },
+  );
+}
+
+class _MacroValue extends StatelessWidget {
+  const _MacroValue({
+    required this.width,
+    required this.label,
+    required this.value,
+  });
+
+  final double width;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: '$label: $value',
+    child: ExcludeSemantics(
+      child: SizedBox(
+        width: width,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  value,
+                  style: AppTypography.metricCompact(
+                    Theme.of(context).brightness,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _FeatureCard extends StatelessWidget {
@@ -1190,29 +1379,21 @@ class _FeatureCard extends StatelessWidget {
 }
 
 class _SectionIcon extends StatelessWidget {
-  const _SectionIcon({required this.icon, this.compact = false});
+  const _SectionIcon({required this.icon});
 
   final IconData icon;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final size = compact ? AppSizes.compactIconWell : 40.0;
     return SizedBox.square(
-      dimension: size,
+      dimension: 40,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.primaryContainer,
-          borderRadius: BorderRadius.circular(
-            compact ? AppRadii.compact : AppRadii.control,
-          ),
+          borderRadius: BorderRadius.circular(AppRadii.control),
         ),
-        child: Icon(
-          icon,
-          size: compact ? 20 : 22,
-          color: colors.onPrimaryContainer,
-        ),
+        child: Icon(icon, size: 22, color: colors.onPrimaryContainer),
       ),
     );
   }

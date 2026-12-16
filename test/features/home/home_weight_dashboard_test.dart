@@ -91,7 +91,7 @@ void main() {
     ) async {
       final records = _Records(latest: _record(81));
       await _pumpHome(tester, _repositories(records, _Goals(null)));
-      expect(find.text('81.00 kg'), findsOneWidget);
+      expect(find.bySemanticsLabel('Latest weight: 81.00 kg'), findsOneWidget);
       await tester.ensureVisible(
         find.byKey(const Key('home_open_weight_management')),
       );
@@ -102,7 +102,7 @@ void main() {
       records.latest = _record(79.5);
       Navigator.of(tester.element(find.byType(WeightManagementPage))).pop();
       await tester.pumpAndSettle();
-      expect(find.text('79.50 kg'), findsOneWidget);
+      expect(find.bySemanticsLabel('Latest weight: 79.50 kg'), findsOneWidget);
       expect(records.latestCalls, 2);
     });
 
@@ -114,7 +114,7 @@ void main() {
       await _pumpHome(tester, repos);
       records.latest = _record(80);
       await _pumpHome(tester, repos, refreshVersion: 1);
-      expect(find.text('80.00 kg'), findsOneWidget);
+      expect(find.bySemanticsLabel('Latest weight: 80.00 kg'), findsOneWidget);
       expect(records.latestCalls, 2);
     });
 
@@ -134,7 +134,7 @@ void main() {
       await tester.tap(find.byKey(const Key('weight_record_save')));
       await tester.pumpAndSettle();
       expect(records.createCalls, 1);
-      expect(find.text('72.50 kg'), findsOneWidget);
+      expect(find.bySemanticsLabel('Latest weight: 72.50 kg'), findsOneWidget);
     });
 
     testWidgets('refreshes the summary after a goal is created in management', (

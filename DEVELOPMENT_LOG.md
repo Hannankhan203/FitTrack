@@ -1057,6 +1057,31 @@
 - **Verification:** Dart formatted the three changed Dart files but exited 1 after denied access to the user-profile telemetry session file. Flutter tests, analyzer, full suite and Web build remain unverified because this execution environment cannot access the Flutter SDK cache lockfile. `git diff --check` result is recorded in the Prompt 07 report. No browser/device visual inspection or backend operation occurred. Prompts 08/09 were not started.
 - **Report:** `docs/reports/FITTRACK_PROMPT_07_HOME_DASHBOARD_STRUCTURE_AND_HEADER.md`.
 
+## Prompt 08/20 — Home metrics and activity components — 2026-12-16
+
+- **Audited:** Traced Home snapshot, training, nutrition, hydration, steps, latest weight and target progress to the existing summary/repository contracts and domain progress types before editing. Recorded meaning and empty/zero/partial/unavailable distinctions in the Prompt 08 report.
+- **Implemented:** Featured the existing workout activity count and grouped the other four snapshot values; used prominent, semantically labeled metric values for training, calories, steps, hydration and latest weight; grouped macros; and displayed step/hydration progress only with a recorded value plus explicit target. Bars clamp visually while their accessible values preserve domain percentages; zero hydration is not misrepresented as recorded progress. Updated loading overview skeleton and design guidance. Calculations, data, actions, Prompt 07 composition and weekly charts remain unchanged.
+- **Verification:** Focused/all-Home tests, analyzer and full suite are blocked before startup by `C:\flutter\bin\cache\lockfile` access denial. Dart formatting verification found 0 formatting changes, but the formatter exits 1 after denied access to the user-profile telemetry file; supplemental targeted Dart analysis printed “No issues found!” but also exits 1 for that telemetry denial. `git diff --check` passed (exit 0; line-ending normalization warnings only). No Web build or Chrome/device visual inspection is claimed. Prompt 09 was not started.
+- **Report:** `docs/reports/FITTRACK_PROMPT_08_HOME_METRICS_AND_ACTIVITY_COMPONENTS.md`.
+
+### Prompt 08 correction — Missing step-record test fixture — 2026-12-16
+
+- **Root cause and fix:** The test passed `stepRecord: null` to `_populatedSummary`, where null selects its default saved record. Updated only the test fixture to provide an available step summary with a null record and explicit goal. Production progress rendering correctly requires both an actual record and a positive goal; saved zero remains valid.
+- **Verification:** The focused Home test command remained silent for two minutes and was interrupted (exit 1); Windows process inspection was denied, so test results are unverified. Dart format reported 1 file/0 changes but exited 1 after denied telemetry-file access. `git diff --check` passed (exit 0; line-ending normalization warnings only).
+- **Report:** `docs/reports/FITTRACK_PROMPT_08_STEP_PROGRESS_TEST_FIX_REPORT.md`.
+
+### Prompt 08 correction — Duplicate latest-weight test finder — 2026-12-16
+
+- **Root cause and fix:** Prompt 07 already displayed latest weight in both the overview and Weight activity detail. Prompt 08 made the detail value standalone, so exact text finders matched both. Scoped the three refresh/tab/log test assertions (and the follow-up refresh assertion) to the overview's accessible semantic label. No production behavior changed.
+- **Verification:** The focused weight suite produced no output for 110 seconds and the Home suite for 90 seconds; both were interrupted with exit 1 and are unverified. Dart format reported 1 file/1 changed on write and 1 file/0 changed on check, but both commands exited 1 on user-profile telemetry access denial. `git diff --check` passed (exit 0; line-ending warnings only). The earlier 49-pass/3-fail result is user-supplied, not a post-fix result.
+- **Report:** `docs/reports/FITTRACK_PROMPT_08_WEIGHT_TEXT_TEST_FIX_REPORT.md`.
+
+## Hydration test harness correction — FitTrack theme extensions — 2026-12-16
+
+- **Root cause and fix:** Two Home-in-Hydration widget tests used a default `MaterialApp` theme, omitting FitTrack's `AppSurfaceColors` and `AppSemanticColors` extensions required by Home's `FeatureSurface` and `MetricTile`. Updated those test wrappers to use the existing `AppTheme.light` and `AppTheme.dark`. No production code or assertions changed. The missing “No water logged” finder was downstream of the widget-build exception and passes unchanged.
+- **Verification:** The two targeted tests passed (1 each); Hydration feature suite 38 passed; Home feature suite 55 passed; `flutter analyze` found no issues; format verification passed (1 file, 0 changes); full serial Flutter suite 802 passed; `git diff --check` passed. Exact commands and exit codes are in the report.
+- **Report:** `docs/reports/FITTRACK_HYDRATION_THEME_TEST_FIX_REPORT.md`.
+
 ### Prompt 07 correction — FeatureSurface test theme — 2026-12-16
 
 - **Root cause:** Prompt 07's `FeatureSurface` reads `AppSurfaceColors` with a non-null assertion. The app's light/dark themes register it, while several Home test `MaterialApp`s used Flutter defaults (and one used `ThemeData.dark`) without the extension. This is a test configuration issue; no production change was required.
