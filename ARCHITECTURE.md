@@ -1,5 +1,9 @@
 # Architecture
 
+## Prompt 02/20 — shared visual identity — 2026-12-16
+
+The core theme layer owns the brand palette, typography, surface and semantic color extensions, gradients, geometry, and light/dark Material 3 themes. Fonts are bundled locally; appearance selection and persistence remain in the existing settings boundary. No feature layer, navigation, startup, or data architecture changed. Token definitions and licensing references are documented in `docs/design/FITTRACK_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md`.
+
 ## Phase 16 Prompt 08 — final acceptance boundary
 
 The app source retains the five-destination `IndexedStack` shell and the completed feature modules remain behind their current domain/repository/presentation boundaries. Final implementation acceptance is conditional at source/test level only: the latest completed full suite is Prompt 05's 701 passed / 1 skipped, while Prompt 08 test/analyzer invocations stalled. Migration/RLS/Storage/function contracts remain source-only. Android build/install and production signing are unverified. Live backend integration remains blocked by the Phase 16 Prompt 04 safety gate. See `docs/reports/phase-16-prompt-08.md`.

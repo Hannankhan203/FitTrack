@@ -68,6 +68,16 @@ flutter:
   assets:
     - .env
 
+  # Variable fonts are bundled for offline, cross-platform typography. The
+  # OFL license notices are kept alongside the font assets in assets/fonts/.
+  fonts:
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Variable.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Variable.ttf
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

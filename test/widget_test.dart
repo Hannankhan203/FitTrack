@@ -9,6 +9,10 @@ import 'fakes/fake_profile_repositories.dart';
 
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
+import 'package:fittrack/core/theme/app_surface_colors.dart';
+import 'package:fittrack/core/theme/app_typography.dart';
+import 'package:fittrack/core/theme/app_gradients.dart';
+import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/shared/widgets/destination_page.dart';
 import 'package:fittrack/core/config/supabase_environment_loader.dart';
@@ -157,6 +161,77 @@ void main() {
     }
   });
 
+  test(
+    'visual identity tokens cover both themes and accessible brand pairs',
+    () {
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        expect(theme.useMaterial3, isTrue);
+        expect(
+          theme.textTheme.headlineMedium?.fontFamily,
+          AppTypography.headingFamily,
+        );
+        expect(
+          theme.textTheme.bodyMedium?.fontFamily,
+          AppTypography.bodyFamily,
+        );
+        expect(theme.extension<AppSurfaceColors>(), isNotNull);
+        expect(theme.extension<AppSemanticColors>(), isNotNull);
+      }
+
+      expect(AppGradients.brand.colors, [
+        AppColors.electricBlue,
+        AppColors.violet,
+      ]);
+      expect(
+        AppTypography.metricLarge(Brightness.light).fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+      );
+      expect(
+        _contrast(
+          AppTheme.light.colorScheme.primary,
+          AppTheme.light.colorScheme.onPrimary,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(
+          AppTheme.light.colorScheme.secondary,
+          AppTheme.light.colorScheme.onSecondary,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(
+          AppTheme.light.colorScheme.tertiary,
+          AppTheme.light.colorScheme.onTertiary,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(
+          AppTheme.dark.colorScheme.primary,
+          AppTheme.dark.colorScheme.onPrimary,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(
+          AppTheme.dark.colorScheme.secondary,
+          AppTheme.dark.colorScheme.onSecondary,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(
+          AppTheme.dark.colorScheme.tertiary,
+          AppTheme.dark.colorScheme.onTertiary,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(ThemeData.lerp(AppTheme.light, AppTheme.dark, 0.5), isNotNull);
+    },
+  );
+
   testWidgets('shared destination layout supports narrow 200 percent text', (
     tester,
   ) async {
@@ -285,6 +360,18 @@ void main() {
     expect(restoredScrollOffset, initialScrollOffset);
     expect(tester.takeException(), isNull);
   });
+}
+
+double _contrast(Color first, Color second) {
+  final firstLuminance = first.computeLuminance();
+  final secondLuminance = second.computeLuminance();
+  final brighter = firstLuminance > secondLuminance
+      ? firstLuminance
+      : secondLuminance;
+  final darker = firstLuminance > secondLuminance
+      ? secondLuminance
+      : firstLuminance;
+  return (brighter + 0.05) / (darker + 0.05);
 }
 
 class _EmptyEnvironmentBundle extends CachingAssetBundle {

@@ -1,5 +1,11 @@
 # Development log
 
+## Prompt 02/20 — new visual identity and design system — 2026-12-16
+
+- **Change:** Replaced shared emerald/teal palette with the navy/ivory FitTrack identity, contrast-paired blue/violet/coral and status roles, explicit light/dark surface tokens, Plus Jakarta Sans and Inter variable fonts bundled with OFL notices, typography/metric styles, named gradient/elevation tokens, and focused theme regression coverage. Individual screens, feature behavior, appearance preference persistence, and navigation are unchanged.
+- **Verification:** Offline `flutter pub get` passed without dependency/lockfile changes; focused widget tests passed 9/9; focused Cardio page tests passed 9/9 after removing a button text-style override that caused a Flutter interpolation assertion; full serial suite passed **779 tests**; `flutter analyze` found no issues; changed-file formatting and `git diff --check` passed. `flutter build web --debug` succeeded with existing `image` package Wasm dry-run warnings. No browser/device visual review or Supabase operation occurred.
+- **Report:** `docs/reports/FITTRACK_PROMPT_02_NEW_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md`.
+
 ## Prompt 05/06 — Progress and Profile UI enhancement
 
 - **Date:** 2026-12-16

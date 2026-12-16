@@ -1,5 +1,10 @@
 # Implementation status
 
+## Prompt 02/20 — New visual identity and design system — 2026-12-16
+
+- Replaced the centralized emerald/teal theme colors with the navy/ivory, blue/violet/coral identity; added light/dark surface roles, semantic status pairings, typography tokens, local variable font assets and OFL notices, tabular metric styles, gradients, and elevation/geometry tokens. Existing Material 3 components, 48 px touch targets, appearance selection, and persistence remain in place.
+- This is foundation work only; individual pages and feature behavior were not redesigned. Contrast checks are token-pair calculations, not rendered-screen accessibility verification. See `docs/design/FITTRACK_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md` and the Prompt 02 report for test/build results and limitations.
+
 ## Prompt 06/06 — Application-wide UI consistency — 2026-12-16
 
 - Verified the existing shared Material 3 design tokens and feature-specific responsive work from Prompts 01–05. Corrected Home's weekly metric hierarchy by placing calories with Nutrition, and aligned FilledButton minimum target sizing with shared 48 px design tokens.

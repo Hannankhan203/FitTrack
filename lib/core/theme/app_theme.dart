@@ -3,76 +3,106 @@ import 'package:flutter/material.dart';
 import '../constants/app_spacing.dart';
 import 'app_colors.dart';
 import 'app_semantic_colors.dart';
+import 'app_surface_colors.dart';
+import 'app_typography.dart';
 
 /// Material 3 light and dark themes used throughout FitTrack.
 abstract final class AppTheme {
-  static ThemeData get light => _buildTheme(
-    brightness: Brightness.light,
-    seedColor: AppColors.emerald,
-    secondaryColor: AppColors.teal,
-    onSecondaryColor: Colors.white,
-    background: AppColors.lightBackground,
-    surface: AppColors.lightSurface,
-    text: AppColors.lightText,
-    muted: AppColors.lightMuted,
-  );
+  static ThemeData get light => _buildTheme(Brightness.light);
+  static ThemeData get dark => _buildTheme(Brightness.dark);
 
-  static ThemeData get dark => _buildTheme(
-    brightness: Brightness.dark,
-    seedColor: AppColors.emeraldDark,
-    secondaryColor: AppColors.tealDark,
-    onSecondaryColor: const Color(0xFF003735),
-    background: AppColors.darkBackground,
-    surface: AppColors.darkSurface,
-    text: AppColors.darkText,
-    muted: AppColors.darkMuted,
-  );
-
-  static ThemeData _buildTheme({
-    required Brightness brightness,
-    required Color seedColor,
-    required Color secondaryColor,
-    required Color onSecondaryColor,
-    required Color background,
-    required Color surface,
-    required Color text,
-    required Color muted,
-  }) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: seedColor,
-      brightness: brightness,
-      surface: surface,
-    ).copyWith(secondary: secondaryColor, onSecondary: onSecondaryColor);
-    // Material 3 supplies the full display/title/body/label hierarchy. Keep
-    // its responsive text metrics intact so feature layouts continue to adapt
-    // as designed, and centralize the application foreground colors here.
-    final textTheme = ThemeData(brightness: brightness).textTheme
-        .apply(bodyColor: text, displayColor: text);
+  static ThemeData _buildTheme(Brightness brightness) {
+    final isLight = brightness == Brightness.light;
+    final surfaces = isLight ? AppSurfaceColors.light : AppSurfaceColors.dark;
+    final text = isLight ? AppColors.deepNavy : AppColors.darkText;
+    final muted = isLight ? AppColors.muted : AppColors.darkMuted;
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: isLight ? AppColors.primary : AppColors.darkPrimary,
+          brightness: brightness,
+          surface: surfaces.base,
+        ).copyWith(
+          primary: isLight ? AppColors.primary : AppColors.darkPrimary,
+          onPrimary: isLight ? Colors.white : AppColors.darkOnPrimary,
+          primaryContainer: isLight
+              ? AppColors.softBlue
+              : AppColors.darkPrimaryContainer,
+          onPrimaryContainer: isLight
+              ? AppColors.onSoftBlue
+              : AppColors.darkOnPrimaryContainer,
+          secondary: isLight ? AppColors.deepViolet : AppColors.darkSecondary,
+          onSecondary: isLight ? Colors.white : AppColors.darkOnSecondary,
+          secondaryContainer: isLight
+              ? AppColors.softViolet
+              : AppColors.darkSecondaryContainer,
+          onSecondaryContainer: isLight
+              ? AppColors.onSoftViolet
+              : AppColors.darkOnSecondaryContainer,
+          tertiary: isLight ? AppColors.coral : AppColors.darkTertiary,
+          onTertiary: isLight ? AppColors.deepNavy : AppColors.darkOnTertiary,
+          tertiaryContainer: isLight
+              ? const Color(0xFFFFE2D8)
+              : AppColors.darkTertiaryContainer,
+          onTertiaryContainer: isLight
+              ? const Color(0xFF4C2114)
+              : AppColors.darkOnTertiaryContainer,
+          error: isLight ? AppColors.error : AppColors.darkError,
+          onError: isLight ? AppColors.onError : AppColors.darkOnError,
+          errorContainer: isLight
+              ? AppColors.errorContainer
+              : AppColors.darkErrorContainer,
+          onErrorContainer: isLight
+              ? AppColors.onErrorContainer
+              : AppColors.darkOnErrorContainer,
+          surface: surfaces.base,
+          onSurface: text,
+          surfaceContainerLowest: isLight
+              ? AppColors.paper
+              : AppColors.darkBackground,
+          surfaceContainerLow: isLight
+              ? const Color(0xFFFAF9F5)
+              : AppColors.darkSurface,
+          surfaceContainer: surfaces.raised,
+          surfaceContainerHigh: isLight
+              ? const Color(0xFFECEAE5)
+              : AppColors.darkSurfaceElevated,
+          surfaceContainerHighest: isLight
+              ? const Color(0xFFE6E5E0)
+              : const Color(0xFF2B3952),
+          onSurfaceVariant: muted,
+          outline: isLight ? AppColors.outline : AppColors.darkOutline,
+          outlineVariant: isLight
+              ? AppColors.outlineVariant
+              : AppColors.darkOutlineVariant,
+          inverseSurface: isLight
+              ? AppColors.deepNavy
+              : const Color(0xFFE3E7F0),
+          onInverseSurface: isLight ? Colors.white : AppColors.midnightNavy,
+          inversePrimary: isLight ? AppColors.darkPrimary : AppColors.primary,
+          surfaceTint: isLight ? AppColors.primary : AppColors.darkPrimary,
+        );
+    final textTheme = AppTypography.textTheme(brightness);
 
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: background,
+      scaffoldBackgroundColor: surfaces.canvas,
       textTheme: textTheme,
       extensions: [
-        brightness == Brightness.light
-            ? AppSemanticColors.light
-            : AppSemanticColors.dark,
+        isLight ? AppSemanticColors.light : AppSemanticColors.dark,
+        surfaces,
       ],
       appBarTheme: AppBarTheme(
-        backgroundColor: background,
+        backgroundColor: surfaces.canvas,
         foregroundColor: text,
         centerTitle: false,
-        elevation: 0,
-        titleTextStyle: textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.w700,
-          color: text,
-        ),
+        elevation: AppElevation.flat,
+        titleTextStyle: textTheme.titleLarge,
       ),
       cardTheme: CardThemeData(
-        color: surface,
-        elevation: 0,
+        color: surfaces.base,
+        elevation: AppElevation.flat,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.card),
@@ -81,7 +111,7 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: surface,
+        fillColor: surfaces.interactive,
         hintStyle: TextStyle(color: muted),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
@@ -123,6 +153,8 @@ abstract final class AppTheme {
           ),
         ),
       ),
+      // Keep this as a minimal ButtonStyle. State variants must retain
+      // compatible TextStyle inheritance for Material's theme interpolation.
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(
@@ -151,7 +183,7 @@ abstract final class AppTheme {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: surface,
+        backgroundColor: surfaces.base,
         indicatorColor: scheme.primaryContainer,
         height: 80,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
@@ -170,15 +202,15 @@ abstract final class AppTheme {
         side: BorderSide(color: scheme.outlineVariant),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: surface,
-        titleTextStyle: textTheme.titleLarge?.copyWith(color: text),
-        contentTextStyle: textTheme.bodyMedium?.copyWith(color: text),
+        backgroundColor: surfaces.base,
+        titleTextStyle: textTheme.titleLarge,
+        contentTextStyle: textTheme.bodyMedium,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.card),
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: surface,
+        backgroundColor: surfaces.base,
         surfaceTintColor: Colors.transparent,
         clipBehavior: Clip.antiAlias,
         shape: const RoundedRectangleBorder(
@@ -198,7 +230,7 @@ abstract final class AppTheme {
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: surface,
+        color: surfaces.base,
         textStyle: textTheme.bodyMedium,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.control),

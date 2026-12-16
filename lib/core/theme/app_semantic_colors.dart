@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_colors.dart';
+
 /// Semantic status colors for feedback that is not represented by the
 /// Material ColorScheme (success, warning, and informational states).
 @immutable
@@ -33,33 +35,33 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color onInfoContainer;
 
   static const light = AppSemanticColors(
-    success: Color(0xFF146C43),
-    onSuccess: Color(0xFFFFFFFF),
-    successContainer: Color(0xFFD2F4DF),
-    onSuccessContainer: Color(0xFF123D27),
-    warning: Color(0xFF805600),
-    onWarning: Color(0xFFFFFFFF),
-    warningContainer: Color(0xFFFFF0C2),
-    onWarningContainer: Color(0xFF3E2B00),
-    info: Color(0xFF075E8C),
-    onInfo: Color(0xFFFFFFFF),
-    infoContainer: Color(0xFFD6EFFB),
-    onInfoContainer: Color(0xFF08364A),
+    success: AppColors.success,
+    onSuccess: AppColors.onSuccess,
+    successContainer: AppColors.successContainer,
+    onSuccessContainer: AppColors.onSuccessContainer,
+    warning: AppColors.warning,
+    onWarning: AppColors.onWarning,
+    warningContainer: AppColors.warningContainer,
+    onWarningContainer: AppColors.onWarningContainer,
+    info: AppColors.info,
+    onInfo: AppColors.onInfo,
+    infoContainer: AppColors.infoContainer,
+    onInfoContainer: AppColors.onInfoContainer,
   );
 
   static const dark = AppSemanticColors(
-    success: Color(0xFF8FDEAA),
-    onSuccess: Color(0xFF11371F),
-    successContainer: Color(0xFF1F4F35),
-    onSuccessContainer: Color(0xFFDDF5E4),
-    warning: Color(0xFFFFD16A),
-    onWarning: Color(0xFF432F00),
-    warningContainer: Color(0xFF5C4100),
-    onWarningContainer: Color(0xFFFFF0CE),
-    info: Color(0xFF83D2F4),
-    onInfo: Color(0xFF003548),
-    infoContainer: Color(0xFF16445B),
-    onInfoContainer: Color(0xFFE2F6FF),
+    success: AppColors.darkSuccess,
+    onSuccess: AppColors.darkOnSuccess,
+    successContainer: AppColors.darkSuccessContainer,
+    onSuccessContainer: AppColors.darkOnSuccessContainer,
+    warning: AppColors.darkWarning,
+    onWarning: AppColors.darkOnWarning,
+    warningContainer: AppColors.darkWarningContainer,
+    onWarningContainer: AppColors.darkOnWarningContainer,
+    info: AppColors.darkInfo,
+    onInfo: AppColors.darkOnInfo,
+    infoContainer: AppColors.darkInfoContainer,
+    onInfoContainer: AppColors.darkOnInfoContainer,
   );
 
   @override

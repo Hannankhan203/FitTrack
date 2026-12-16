@@ -1,8 +1,12 @@
 # FitTrack project specification
 
+## Visual identity and design system — 2026-12-16
+
+The shared Material 3 foundation now uses the FitTrack navy/ivory base with blue, violet, and coral accents, contrast-paired semantic roles, Plus Jakarta Sans headings, Inter UI/body typography, variable fonts bundled locally with OFL notices, centralized surface/elevation/gradient tokens, and light/dark themes. Appearance selection and persistence are unchanged; this foundation does not redesign individual pages. See `docs/design/FITTRACK_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md` and `docs/reports/FITTRACK_PROMPT_02_NEW_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md`.
+
 ## Application-wide UI consistency — 2026-12-16
 
-The completed application-wide consistency pass retained the centralized Material 3 emerald/teal system and existing feature behavior. Home weekly calories are grouped with Nutrition metrics, and shared FilledButtons use the same 48 px minimum target height as other primary buttons. Regression coverage and verification are documented in `docs/reports/FITTRACK_PROMPT_06_FINAL_UI_CONSISTENCY_IMPLEMENTATION_REPORT.md`.
+The completed application-wide consistency pass retained the centralized Material 3 design system and existing feature behavior. Home weekly calories are grouped with Nutrition metrics, and shared FilledButtons use the same 48 px minimum target height as other primary buttons. Regression coverage and verification are documented in `docs/reports/FITTRACK_PROMPT_06_FINAL_UI_CONSISTENCY_IMPLEMENTATION_REPORT.md`.
 
 ## Manual workout logging — 2026-12-15
 

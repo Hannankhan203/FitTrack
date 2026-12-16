@@ -18,7 +18,16 @@ abstract final class AppRadii {
   static const double control = 14;
   static const double button = 16;
   static const double card = 20;
+  static const double hero = 24;
   static const double pill = 999;
+}
+
+/// Material surface elevation steps used by reusable components.
+abstract final class AppElevation {
+  static const double flat = 0;
+  static const double subtle = 1;
+  static const double raised = 3;
+  static const double overlay = 8;
 }
 
 /// Shared minimum dimensions for interactive controls and common layouts.
