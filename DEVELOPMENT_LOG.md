@@ -1065,6 +1065,12 @@
 - **Visual review:** No live Chrome or device inspection was performed. Responsive and theme widget coverage is present; final manual visual review remains for mobile, tablet, desktop, both themes, and assistive technology.
 - **Report:** `docs/reports/FITTRACK_PROMPT_10_WORKOUT_LIBRARY_REDESIGN.md`.
 
+### Prompt 10 current-checkout verification — 2026-12-16
+
+- **Review:** Rechecked the existing Library, exercise detail page, source/repository contracts, filter behavior, and widget tests against Prompt 10. No concrete production gap was found; no application or test code changed.
+- **Verification:** Sandboxed `flutter pub get` stalled without output and was interrupted; the normal-user offline retry passed. Focused Library/details tests **24 passed**, Workouts suite **110 passed**, `flutter analyze` clean, formatter check **4 files/0 changed**, full serial suite **807 passed**, Web debug build succeeded (existing `image` package Wasm dry-run warnings only), and `git diff --check` passed. No live browser/device visual inspection was performed.
+- **Report:** `docs/reports/FITTRACK_PROMPT_10_WORKOUT_LIBRARY_REDESIGN.md` (current-checkout re-verification section).
+
 ## Prompt 09/20 — Home charts and weekly performance — 2026-12-16
 
 - **Audited:** Reviewed the Home weekly summary presentation, repository/data availability semantics, date range, loading states, theme guidance, tests, and dependencies. Kept existing calculations, Monday-through-current-date range, missing-versus-zero distinctions, partial/unavailable states, and optional recorded-weight series.
@@ -1103,3 +1109,10 @@
 - **Root cause:** Prompt 07's `FeatureSurface` reads `AppSurfaceColors` with a non-null assertion. The app's light/dark themes register it, while several Home test `MaterialApp`s used Flutter defaults (and one used `ThemeData.dark`) without the extension. This is a test configuration issue; no production change was required.
 - **Correction:** Updated Home page test harnesses to use `AppTheme.light`/`AppTheme.dark` and added a light/dark regression test that asserts the extension and successful Home overview rendering. Existing assertions remain intact.
 - **Verification:** Formatter/test/analyzer results are in `docs/reports/FITTRACK_PROMPT_07_FEATURE_SURFACE_TEST_FAILURE_CORRECTION.md`; Flutter execution remains blocked by SDK cache lockfile access, and Dart formatting commands report zero changed files but exit on user-profile telemetry access denial. No backend operations or commits.
+
+## Prompt 11/20 — Workout logging and Today’s Activity — 2026-12-16
+
+- **Verified and refined:** Kept the existing completed manual strength logger, actual per-set repetition/weight capture, optional manually entered duration, owner-scoped repository persistence, cardio path, Today summary sources, three Workouts sections, and five-tab shell. Improved logger and completed history hierarchy with shared UI components; grouped Today strength/cardio counts, available activity details, recorded duration, and the existing weekly chart. Fixed the optional duration validator being outside the logger form so invalid entered duration cannot silently be dropped.
+- **Regression coverage:** Covers optional duration validation, saved actual sets/null duration, duplicate-submit prevention, failure retention/retry, strength/cardio summary, honest empty state, narrow layout at enlarged text, and completed history details. The template logging test harness now uses the real FitTrack themes because `FeatureSurface` requires the registered surface-color extension.
+- **Verification:** Offline `flutter pub get` passed. Focused Workouts logger/history tests passed **32/32**; complete Workouts feature tests passed **117/117**; full serial suite passed **814/814**; Flutter analysis reported no issues; formatting verification checked five Dart files with zero changes; Web debug build passed in 190.6 seconds (Wasm dry-run emitted dependency lint warnings for `image 4.3.0` only); `git diff --check` outcome is recorded in the report. No live backend operation or manual browser/device visual check was performed.
+- **Report:** `docs/reports/FITTRACK_PROMPT_11_WORKOUT_LOGGING_AND_TODAYS_ACTIVITY.md`.

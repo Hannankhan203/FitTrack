@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
@@ -159,10 +160,8 @@ Future<void> _pump(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-      ),
-      darkTheme: ThemeData.dark(useMaterial3: true),
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)
             .copyWith(textScaler: TextScaler.linear(textScale)),
@@ -544,7 +543,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData.dark(useMaterial3: true),
+        theme: AppTheme.dark,
         home: Scaffold(
           body: WorkoutRepositoryScope(
             repositories: WorkoutRepositories(templates: repository),

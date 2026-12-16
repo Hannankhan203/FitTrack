@@ -1,12 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
+import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
+import 'package:fittrack/features/home/presentation/home_dashboard_repository_scope.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/data/custom_exercise_gateway.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
+import 'package:fittrack/features/workouts/domain/workout_models.dart';
+import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workouts_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.dart';
+import 'package:fittrack/features/workouts/presentation/workout_repository_scope.dart';
 
 import '../../cardio/support/fake_cardio_activity_repository.dart';
 
@@ -34,6 +42,236 @@ void main() {
     },
   );
 
+  testWidgets('manual logger validates the optional duration field', (
+    tester,
+  ) async {
+    final sessions = _ManualSessionRepository();
+    await _open(tester, sessions: sessions);
+    await _openManualStrengthLogger(tester);
+    await _chooseManualExercise(tester);
+    await _enterManualSets(tester);
+    final duration = find.byKey(const Key('manual_actual_duration_minutes'));
+    await tester.ensureVisible(duration);
+    await tester.pumpAndSettle();
+    await tester.enterText(duration, 'not a duration');
+
+    final save = find.byKey(const Key('save_manual_workout'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Enter a positive whole number of minutes.'),
+      findsOneWidget,
+    );
+    expect(sessions.saveCalls, 0);
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('manual_set_reps_0')))
+          .controller!
+          .text,
+      '8',
+    );
+    expect(
+      tester
+          .widget<TextFormField>(
+            find.byKey(const Key('manual_actual_duration_minutes')),
+          )
+          .controller!
+          .text,
+      'not a duration',
+    );
+  });
+
+  testWidgets(
+    'manual save preserves actual sets and leaves unknown duration null',
+    (tester) async {
+      final sessions = _ManualSessionRepository();
+      await _open(tester, sessions: sessions);
+      await _openManualStrengthLogger(tester);
+      await _chooseManualExercise(tester);
+      await _enterManualSets(tester);
+
+      final save = find.byKey(const Key('save_manual_workout'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(sessions.saveCalls, 1);
+      expect(sessions.savedDraft?.exerciseName, 'Barbell Bench Press');
+      expect(sessions.savedDraft?.sets.map((set) => set.repetitions), [
+        8,
+        9,
+        10,
+      ]);
+      expect(sessions.savedDraft?.recordedDurationSeconds, isNull);
+      expect(
+        find.text('Exercise logged · Duration not recorded'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('manual submission disables repeat save while pending', (
+    tester,
+  ) async {
+    final sessions = _ManualSessionRepository()..saveGate = Completer<void>();
+    await _open(tester, sessions: sessions);
+    await _openManualStrengthLogger(tester);
+    await _chooseManualExercise(tester);
+    await _enterManualSets(tester);
+    final save = find.byKey(const Key('save_manual_workout'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pump();
+
+    expect(sessions.saveCalls, 1);
+    expect(find.text('Saving exercise…'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.descendant(of: save, matching: find.byType(FilledButton)),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    sessions.saveGate!.complete();
+    await tester.pumpAndSettle();
+    expect(sessions.saveCalls, 1);
+  });
+
+  testWidgets('manual save failure keeps entered values for retry', (
+    tester,
+  ) async {
+    final sessions = _ManualSessionRepository()
+      ..saveFailure = WorkoutFailureKind.unavailable;
+    await _open(tester, sessions: sessions);
+    await _openManualStrengthLogger(tester);
+    await _chooseManualExercise(tester);
+    await _enterManualSets(tester);
+    await tester.enterText(
+      find.byKey(const Key('manual_actual_duration_minutes')),
+      '35',
+    );
+    final save = find.byKey(const Key('save_manual_workout'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Your entries are still here; retry'),
+      findsOneWidget,
+    );
+    expect(sessions.saveCalls, 1);
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('manual_set_reps_0')))
+          .controller!
+          .text,
+      '8',
+    );
+    expect(
+      tester
+          .widget<TextFormField>(
+            find.byKey(const Key('manual_actual_duration_minutes')),
+          )
+          .controller!
+          .text,
+      '35',
+    );
+  });
+
+  testWidgets('Today summary distinguishes strength and cardio records', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final activityAt = DateTime(now.year, now.month, now.day, 10).toUtc();
+    final strength = WorkoutSession(
+      id: '123e4567-e89b-42d3-a456-426614174201',
+      ownerId: cardioTestOwner,
+      name: 'Upper Body Day',
+      startedAt: activityAt,
+      completedAt: activityAt,
+      recordedDurationSeconds: 2400,
+      isManualLog: true,
+      status: WorkoutSessionStatus.completed,
+    );
+    final cardio = CardioActivity(
+      id: '123e4567-e89b-42d3-a456-426614174202',
+      ownerUserId: cardioTestOwner,
+      activityType: CardioActivityType.running,
+      activityAt: activityAt,
+      durationSeconds: 1800,
+      createdAt: activityAt,
+      updatedAt: activityAt,
+    );
+    final dashboard = HomeDashboardRepository(
+      currentUserId: () => cardioTestOwner,
+      workouts: _HistorySummaryRepository([strength]),
+      cardio: FakeCardioActivityRepository(initial: [cardio]),
+    );
+    addTearDown(dashboard.dispose);
+    await _open(tester, dashboard: dashboard);
+    await _openManualStrengthLogger(tester);
+
+    expect(find.text('Completed activities'), findsOneWidget);
+    expect(find.text('Strength workouts'), findsOneWidget);
+    expect(find.text('1'), findsWidgets);
+    expect(find.text('Latest: Upper Body Day'), findsOneWidget);
+    expect(find.text('Cardio activities'), findsOneWidget);
+    expect(find.text('Running'), findsOneWidget);
+    expect(find.text('1 activity · 0h 30m'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('manual set controls stack at narrow width and large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _open(tester, textScale: 2);
+    await _openManualStrengthLogger(tester);
+    await _chooseManualExercise(tester);
+
+    expect(find.byKey(const Key('manual_set_group_0')), findsOneWidget);
+    expect(
+      find.byKey(const Key('manual_actual_duration_minutes')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Today summary shows an honest empty state when both sources are empty',
+    (tester) async {
+      final dashboard = HomeDashboardRepository(
+        currentUserId: () => cardioTestOwner,
+        workouts: _HistorySummaryRepository(const []),
+        cardio: FakeCardioActivityRepository(),
+      );
+      addTearDown(dashboard.dispose);
+      await _open(tester, dashboard: dashboard);
+      await _openManualStrengthLogger(tester);
+
+      expect(
+        find.text(
+          'No completed strength workouts or cardio activities recorded today.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Strength workouts'), findsNothing);
+      expect(find.text('Cardio activities'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('activity summary stays readable on a narrow viewport', (
     tester,
   ) async {
@@ -46,7 +284,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Today’s activity'), findsOneWidget);
-    expect(find.text('Recorded duration'), findsOneWidget);
+    expect(find.text('Recorded duration'), findsWidgets);
     expect(find.text('Today by activity'), findsOneWidget);
     expect(find.text('This week'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -473,28 +711,133 @@ Future<void> _open(
   WidgetTester tester, {
   Future<void> Function(Exercise)? onExerciseSelected,
   LocalExerciseRepository? repository,
+  WorkoutSessionRepository? sessions,
+  HomeDashboardRepository? dashboard,
   ThemeMode themeMode = ThemeMode.light,
   double textScale = 1,
 }) async {
   await tester.pumpWidget(
     ExerciseRepositoryScope(
       repository: repository ?? const LocalExerciseRepository(),
-      child: MaterialApp(
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: themeMode,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: Scaffold(
-          body: WorkoutsPage(onExerciseSelected: onExerciseSelected),
+      child: WorkoutRepositoryScope(
+        repositories: sessions == null
+            ? null
+            : WorkoutRepositories(
+                templates: _UnusedTemplateRepository(),
+                sessions: sessions,
+              ),
+        child: HomeDashboardRepositoryScope(
+          repository: dashboard,
+          child: MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: themeMode,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: WorkoutsPage(onExerciseSelected: onExerciseSelected),
+            ),
+          ),
         ),
       ),
     ),
   );
   await tester.pumpAndSettle();
+}
+
+Future<void> _openManualStrengthLogger(WidgetTester tester) async {
+  await tester.tap(find.text('Log Workout'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _chooseManualExercise(WidgetTester tester) async {
+  final bodyPart = find.byKey(const Key('manual_body_part'));
+  await tester.ensureVisible(bodyPart);
+  await tester.pumpAndSettle();
+  await tester.tap(bodyPart);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Chest').last);
+  await tester.pumpAndSettle();
+  final exerciseField = find.byKey(const Key('manual_exercise'));
+  await tester.ensureVisible(exerciseField);
+  await tester.pumpAndSettle();
+  await tester.tap(exerciseField);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Barbell Bench Press').last);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _enterManualSets(WidgetTester tester) async {
+  for (var index = 0; index < 3; index++) {
+    final repetitions = find.byKey(Key('manual_set_reps_$index'));
+    await tester.ensureVisible(repetitions);
+    await tester.pumpAndSettle();
+    await tester.enterText(repetitions, '${8 + index}');
+    final weight = find.byKey(Key('manual_set_weight_$index'));
+    await tester.ensureVisible(weight);
+    await tester.pumpAndSettle();
+    await tester.enterText(weight, '42.5');
+  }
+}
+
+class _ManualSessionRepository implements WorkoutSessionRepository {
+  int saveCalls = 0;
+  WorkoutManualExerciseDraft? savedDraft;
+  Completer<void>? saveGate;
+  WorkoutFailureKind? saveFailure;
+
+  @override
+  Future<WorkoutResult<WorkoutSession>> logManualExercise(
+    WorkoutManualExerciseDraft draft,
+  ) async {
+    saveCalls++;
+    savedDraft = draft;
+    await saveGate?.future;
+    if (saveFailure case final failure?) {
+      return WorkoutFailure(failure);
+    }
+    final now = DateTime.now().toUtc();
+    return WorkoutSuccess(
+      WorkoutSession(
+        id: '123e4567-e89b-42d3-a456-426614174203',
+        ownerId: cardioTestOwner,
+        name: draft.exerciseName,
+        startedAt: now,
+        completedAt: now,
+        recordedDurationSeconds: draft.recordedDurationSeconds,
+        isManualLog: true,
+        status: WorkoutSessionStatus.completed,
+      ),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _UnusedTemplateRepository implements WorkoutTemplateRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _HistorySummaryRepository implements WorkoutHistoryRepository {
+  _HistorySummaryRepository(this.sessions);
+  final List<WorkoutSession> sessions;
+
+  @override
+  Future<WorkoutResult<List<WorkoutSession>>> history({
+    WorkoutSessionStatus? status,
+    DateTime? from,
+    DateTime? through,
+    WorkoutSession? before,
+    int limit = 20,
+  }) async => WorkoutSuccess(sessions.take(limit).toList());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _LibraryGateway implements CustomExerciseGateway {

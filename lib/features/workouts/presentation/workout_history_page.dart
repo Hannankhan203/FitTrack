@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/metric_tile.dart';
+import '../../../shared/widgets/section_header.dart';
+import '../../../shared/widgets/timeline_row.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
 import '../domain/workout_models.dart';
@@ -478,16 +481,76 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
           : ListView(
               padding: const EdgeInsets.all(AppSpacing.lg),
               children: [
-                Text(_session!.name, style: theme.textTheme.headlineSmall),
-                Text(
-                  '${_statusLabel(_session!.status)} · ${_date(_session!.startedAt)}',
+                SectionHeader(
+                  title: _session!.name,
+                  prominent: true,
+                  subtitle:
+                      '${_statusLabel(_session!.status)} · ${_date(_session!.startedAt)}',
+                  metadata: _historyTiming(_session!),
+                  key: const Key('completed_workout_heading'),
                 ),
-                Text(_historyTiming(_session!)),
-                Text(
-                  '${_entries.length} exercises · ${_sets.where((s) => s.isCompleted).length} completed sets · ${_sets.fold<int>(0, (n, s) => n + s.repetitions)} reps · ${_duration(_session!)}',
+                const SizedBox(height: AppSpacing.md),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    const spacing = AppSpacing.sm;
+                    final columns = constraints.maxWidth >= 720
+                        ? 4
+                        : constraints.maxWidth >= 420
+                        ? 2
+                        : 1;
+                    final width =
+                        (constraints.maxWidth - spacing * (columns - 1)) /
+                        columns;
+                    final completedSets = _sets
+                        .where((set) => set.isCompleted)
+                        .length;
+                    final repetitions = _sets.fold<int>(
+                      0,
+                      (total, set) => total + set.repetitions,
+                    );
+                    return Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: [
+                        SizedBox(
+                          width: width,
+                          child: MetricTile(
+                            label: 'Exercises',
+                            value: '${_entries.length}',
+                          ),
+                        ),
+                        SizedBox(
+                          width: width,
+                          child: MetricTile(
+                            label: 'Completed sets',
+                            value: '$completedSets',
+                          ),
+                        ),
+                        SizedBox(
+                          width: width,
+                          child: MetricTile(
+                            label: 'Repetitions',
+                            value: '$repetitions',
+                          ),
+                        ),
+                        SizedBox(
+                          width: width,
+                          child: MetricTile(
+                            label: 'Recorded duration',
+                            value: _duration(_session!),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 if (_session!.notes != null)
                   _section('Workout notes', Text(_session!.notes!)),
+                const SizedBox(height: AppSpacing.sm),
+                const SectionHeader(
+                  title: 'Exercises and sets',
+                  subtitle: 'Recorded values are shown as saved.',
+                ),
                 for (final entry
                     in (_entries.toList()
                       ..sort((a, b) => a.order.compareTo(b.order))))
@@ -510,20 +573,22 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '${entry.order}. ${exercise?.name ?? (entry.exercise.isCustom ? 'Unavailable custom exercise' : 'Exercise details unavailable')}',
-              style: theme.textTheme.titleMedium,
+            SectionHeader(
+              title:
+                  '${entry.order}. ${exercise?.name ?? (entry.exercise.isCustom ? 'Unavailable custom exercise' : 'Exercise details unavailable')}',
+              subtitle: exercise == null
+                  ? null
+                  : '${widget.exercises.categories.where((c) => c.id == exercise.categoryId).firstOrNull?.displayName ?? exercise.categoryId} · ${exercise.primaryMuscles.join(', ')}',
             ),
             if (exercise == null && entry.exercise.isCustom)
               const Text(
                 'The custom exercise was removed or is unavailable. Logged workout data is preserved.',
               ),
-            if (exercise != null)
-              Text(
-                '${widget.exercises.categories.where((c) => c.id == exercise.categoryId).firstOrNull?.displayName ?? exercise.categoryId} · ${exercise.primaryMuscles.join(', ')}',
-              ),
             Text(
-              'Plan: ${entry.plannedSets} sets${entry.targetRepetitions == null ? '' : ' × ${entry.targetRepetitions} reps'}${entry.targetWeightKg == null ? '' : ' at ${_kg(entry.targetWeightKg!)} kg'}',
+              'Planned: ${entry.plannedSets} sets${entry.targetRepetitions == null ? '' : ' × ${entry.targetRepetitions} target reps'}${entry.targetWeightKg == null ? '' : ' at ${_kg(entry.targetWeightKg!)} kg target weight'}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
             if (entry.notes != null) Text('Exercise notes: ${entry.notes}'),
             const SizedBox(height: 6),
@@ -531,10 +596,21 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
               const Text('No sets logged.')
             else
               for (final set in sets)
-                Text(
-                  'Set ${set.setNumber}: ${_kg(set.weightKg)} kg × ${set.repetitions} reps · ${set.isCompleted ? 'Completed' : 'Not completed'}${set.notes == null ? '' : ' · ${set.notes}'}',
+                TimelineRow(
+                  title: 'Set ${set.setNumber}',
+                  metadata:
+                      '${set.repetitions} ${set.repetitions == 1 ? 'rep' : 'reps'} · ${_kg(set.weightKg)} kg${set.notes == null ? '' : ' · ${set.notes}'}',
+                  trailing: Text(
+                    set.isCompleted ? 'Completed' : 'Not completed',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: set.isCompleted
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  isLast: set == sets.last,
                 ),
-            const Divider(),
+            const SizedBox(height: AppSpacing.md),
             Text(
               'Previous completed session',
               style: theme.textTheme.titleSmall,

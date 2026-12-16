@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/safe_integer.dart';
+import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/feature_surface.dart';
+import '../../../shared/widgets/metric_tile.dart';
+import '../../../shared/widgets/section_header.dart';
+import '../../../shared/widgets/timeline_row.dart';
 import '../../cardio/domain/cardio_activity_repository.dart';
 import '../../cardio/domain/cardio_analytics.dart';
 import '../../cardio/presentation/cardio_section_page.dart';
@@ -466,6 +471,170 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     }
   }
 
+  Widget _manualStrengthForm(ThemeData theme) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeader(
+            title: 'Strength exercise',
+            subtitle:
+                'Record one completed exercise and the sets you performed.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (_bodyParts.isEmpty)
+            const Text('No strength or bodyweight exercises are available.')
+          else ...[
+            DropdownButtonFormField<String>(
+              key: const Key('manual_body_part'),
+              isExpanded: true,
+              initialValue: _categoryId,
+              decoration: const InputDecoration(labelText: 'Body part'),
+              items: [
+                for (final id in _bodyParts)
+                  DropdownMenuItem(value: id, child: Text(_categoryLabel(id))),
+              ],
+              onChanged: (value) => setState(() {
+                _categoryId = value;
+                _exercise = null;
+              }),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            DropdownButtonFormField<Exercise>(
+              key: const Key('manual_exercise'),
+              isExpanded: true,
+              initialValue: _filteredExercises.contains(_exercise)
+                  ? _exercise
+                  : null,
+              decoration: InputDecoration(
+                labelText: 'Exercise',
+                helperText: _loadingExercises
+                    ? 'Loading custom exercises…'
+                    : null,
+              ),
+              items: [
+                for (final exercise in _filteredExercises)
+                  DropdownMenuItem(
+                    value: exercise,
+                    child: Text(
+                      exercise.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _exercise = value),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            const SectionHeader(
+              title: 'Completed sets',
+              subtitle: 'Enter the actual repetitions and weight for each set.',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 420;
+                final controls = [
+                  DropdownButtonFormField<int>(
+                    key: const Key('manual_set_count'),
+                    isExpanded: true,
+                    initialValue: _sets.length,
+                    decoration: const InputDecoration(
+                      labelText: 'Number of sets',
+                    ),
+                    items: [
+                      for (var count = 1; count <= 10; count++)
+                        DropdownMenuItem(value: count, child: Text('$count')),
+                    ],
+                    onChanged: (value) =>
+                        value == null ? null : _setCount(value),
+                  ),
+                  DropdownButtonFormField<WeightUnit>(
+                    key: const Key('manual_weight_unit'),
+                    isExpanded: true,
+                    initialValue: _unit,
+                    decoration: const InputDecoration(labelText: 'Weight unit'),
+                    items: const [
+                      DropdownMenuItem(value: WeightUnit.kg, child: Text('kg')),
+                      DropdownMenuItem(value: WeightUnit.lb, child: Text('lb')),
+                    ],
+                    onChanged: _changeUnit,
+                  ),
+                ];
+                if (compact) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      controls[0],
+                      const SizedBox(height: AppSpacing.sm),
+                      controls[1],
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: controls[0]),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: controls[1]),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var index = 0; index < _sets.length; index++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: _ManualSetFields(
+                        key: Key('manual_set_group_$index'),
+                        index: index,
+                        repetitions: _sets[index].repetitions,
+                        weight: _sets[index].weight,
+                        unit: _unit,
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.sm),
+                  const SectionHeader(
+                    title: 'Recorded duration',
+                    subtitle: 'Optional actual duration for this completed exercise. Leave blank if unknown.',
+                  ),
+                  _durationField(
+                    key: const Key('manual_actual_duration_minutes'),
+                    helper: 'Entered manually; duration is never inferred.',
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppActionButton(
+              key: const Key('save_manual_workout'),
+              label: _saving ? 'Saving exercise…' : 'Save completed exercise',
+              leadingIcon: Icons.save_outlined,
+              onPressed: widget.sessions == null ? null : _save,
+              isLoading: _saving,
+              expand: true,
+            ),
+            if (widget.sessions == null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(
+                  'Workout logging is unavailable until services are configured.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    ),
+  );
+
   Widget _templateBatchCard(ThemeData theme) {
     final template = widget.template!;
     return Card(
@@ -723,7 +892,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Log Workout', style: theme.textTheme.headlineSmall),
+                    const SectionHeader(
+                      title: 'Log Workout',
+                      prominent: true,
+                      subtitle: 'Record an exercise you have already completed. Enter actual values; no live timer is used.',
+                      key: Key('manual_workout_heading'),
+                    ),
                     const SizedBox(height: AppSpacing.xs),
                     Wrap(
                       spacing: AppSpacing.sm,
@@ -743,12 +917,6 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Record completed exercise sets manually. You may enter the actual completed strength duration; leave it blank when unknown.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
                     const SizedBox(height: AppSpacing.md),
                     _ActivitySummary(
                       daily: _daily,
@@ -760,240 +928,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     if (widget.template == null)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'Strength exercise',
-                                style: theme.textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              if (_bodyParts.isEmpty)
-                                const Text(
-                                  'No strength or bodyweight exercises are available.',
-                                )
-                              else ...[
-                                DropdownButtonFormField<String>(
-                                  key: const Key('manual_body_part'),
-                                  isExpanded: true,
-                                  initialValue: _categoryId,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Body part',
-                                  ),
-                                  items: [
-                                    for (final id in _bodyParts)
-                                      DropdownMenuItem(
-                                        value: id,
-                                        child: Text(_categoryLabel(id)),
-                                      ),
-                                  ],
-                                  onChanged: (value) => setState(() {
-                                    _categoryId = value;
-                                    _exercise = null;
-                                  }),
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                DropdownButtonFormField<Exercise>(
-                                  key: const Key('manual_exercise'),
-                                  isExpanded: true,
-                                  initialValue:
-                                      _filteredExercises.contains(_exercise)
-                                      ? _exercise
-                                      : null,
-                                  decoration: InputDecoration(
-                                    labelText: 'Exercise',
-                                    helperText: _loadingExercises
-                                        ? 'Loading custom exercises…'
-                                        : null,
-                                  ),
-                                  items: [
-                                    for (final exercise in _filteredExercises)
-                                      DropdownMenuItem(
-                                        value: exercise,
-                                        child: Text(
-                                          exercise.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                  ],
-                                  onChanged: (value) =>
-                                      setState(() => _exercise = value),
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                DropdownButtonFormField<int>(
-                                  key: const Key('manual_set_count'),
-                                  isExpanded: true,
-                                  initialValue: _sets.length,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Number of sets',
-                                  ),
-                                  items: [
-                                    for (var count = 1; count <= 10; count++)
-                                      DropdownMenuItem(
-                                        value: count,
-                                        child: Text('$count'),
-                                      ),
-                                  ],
-                                  onChanged: (value) =>
-                                      value == null ? null : _setCount(value),
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                DropdownButtonFormField<WeightUnit>(
-                                  isExpanded: true,
-                                  initialValue: _unit,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Weight unit',
-                                  ),
-                                  items: const [
-                                    DropdownMenuItem(
-                                      value: WeightUnit.kg,
-                                      child: Text('kg'),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: WeightUnit.lb,
-                                      child: Text('lb'),
-                                    ),
-                                  ],
-                                  onChanged: _changeUnit,
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                Form(
-                                  key: _formKey,
-                                  child: Column(
-                                    children: [
-                                      for (
-                                        var index = 0;
-                                        index < _sets.length;
-                                        index++
-                                      )
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: AppSpacing.sm,
-                                          ),
-                                          child: LayoutBuilder(
-                                            builder: (context, constraints) {
-                                              final inputs = Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: TextFormField(
-                                                      key: Key(
-                                                        'manual_set_reps_$index',
-                                                      ),
-                                                      controller: _sets[index]
-                                                          .repetitions,
-                                                      keyboardType:
-                                                          TextInputType.number,
-                                                      decoration:
-                                                          const InputDecoration(
-                                                            labelText: 'Reps',
-                                                            suffixText: 'reps',
-                                                          ),
-                                                      validator:
-                                                          _positiveInteger,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(
-                                                    width: AppSpacing.sm,
-                                                  ),
-                                                  Expanded(
-                                                    child: TextFormField(
-                                                      key: Key(
-                                                        'manual_set_weight_$index',
-                                                      ),
-                                                      controller:
-                                                          _sets[index].weight,
-                                                      keyboardType:
-                                                          const TextInputType.numberWithOptions(
-                                                            decimal: true,
-                                                          ),
-                                                      decoration:
-                                                          InputDecoration(
-                                                            labelText: 'Weight',
-                                                            suffixText:
-                                                                _unit.name,
-                                                          ),
-                                                      validator: (value) =>
-                                                          _weightValidator(
-                                                            value,
-                                                            unit: _unit,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              );
-                                              if (constraints.maxWidth < 380) {
-                                                return Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text('Set ${index + 1}'),
-                                                    inputs,
-                                                  ],
-                                                );
-                                              }
-                                              return Row(
-                                                children: [
-                                                  SizedBox(
-                                                    width: 48,
-                                                    child: Text(
-                                                      'Set ${index + 1}',
-                                                    ),
-                                                  ),
-                                                  const SizedBox(
-                                                    width: AppSpacing.xs,
-                                                  ),
-                                                  Expanded(child: inputs),
-                                                ],
-                                              );
-                                            },
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: AppSpacing.xs),
-                                _durationField(
-                                  key: const Key(
-                                    'manual_actual_duration_minutes',
-                                  ),
-                                  helper: 'Optional actual duration of this completed exercise. Leave blank if unknown.',
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                FilledButton.icon(
-                                  key: const Key('save_manual_workout'),
-                                  onPressed: _saving || widget.sessions == null
-                                      ? null
-                                      : _save,
-                                  icon: _saving
-                                      ? const SizedBox.square(
-                                          dimension: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Icon(Icons.save_outlined),
-                                  label: Text(
-                                    _saving ? 'Saving…' : 'Save exercise',
-                                  ),
-                                ),
-                                if (widget.sessions == null)
-                                  const Padding(
-                                    padding: EdgeInsets.only(
-                                      top: AppSpacing.sm,
-                                    ),
-                                    child: Text(
-                                      'Workout logging is unavailable until services are configured.',
-                                    ),
-                                  ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      )
+                      _manualStrengthForm(theme)
                     else
                       _templateBatchCard(theme),
                     const SizedBox(height: AppSpacing.md),
@@ -1010,9 +945,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    Text(
-                      'Recent manual exercise logs',
-                      style: theme.textTheme.titleLarge,
+                    const SectionHeader(
+                      title: 'Recent manual exercise logs',
+                      subtitle: 'Your saved completed strength entries, newest first.',
                     ),
                     if (_loadingHistory)
                       const Padding(
@@ -1026,26 +961,35 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                         label: const Text('Retry recent logs'),
                       )
                     else if (_recent.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-                        child: Text(
+                      Container(
+                        margin: const EdgeInsets.only(top: AppSpacing.sm),
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(AppRadii.control),
+                        ),
+                        child: const Text(
                           'No manual strength exercises recorded yet.',
                         ),
                       )
                     else
-                      for (final session in _recent)
-                        Card(
-                          child: ListTile(
-                            title: Text(session.name),
-                            subtitle: Text(
-                              '${_date(session.startedAt)} · ${_recordedDurationLabel(session)}',
-                            ),
-                            trailing: IconButton(
-                              tooltip: 'Delete ${session.name} log',
-                              onPressed: () => _delete(session),
-                              icon: const Icon(Icons.delete_outline),
-                            ),
+                      for (var index = 0; index < _recent.length; index++)
+                        TimelineRow(
+                          key: Key('recent_manual_log_$index'),
+                          title: _recent[index].name,
+                          metadata:
+                              '${_date(_recent[index].startedAt)} · ${_recordedDurationLabel(_recent[index])}',
+                          leading: Icon(
+                            Icons.fitness_center_outlined,
+                            color: theme.colorScheme.primary,
+                            size: 20,
                           ),
+                          trailing: IconButton(
+                            tooltip: 'Delete ${_recent[index].name} log',
+                            onPressed: () => _delete(_recent[index]),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                          isLast: index == _recent.length - 1,
                         ),
                   ],
                 ),
@@ -1077,187 +1021,342 @@ class _ActivitySummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final workout = daily?.workouts;
+    HomeDashboardWorkoutSummary? summary;
+    if (workout is HomeDashboardAvailable<HomeDashboardWorkoutSummary>) {
+      summary = workout.value;
+    }
+    final strengthCountSection = summary?.completedStrengthSessions;
+    final strengthCount = strengthCountSection is HomeDashboardAvailable<int>
+        ? strengthCountSection.value
+        : null;
+    final latestNameSection = summary?.recentStrengthWorkoutName;
+    final latestName = latestNameSection is HomeDashboardAvailable<String?>
+        ? latestNameSection.value
+        : null;
+    final cardioSection = summary?.cardio;
+    final cardioSummary =
+        cardioSection is HomeDashboardAvailable<CardioAnalytics>
+        ? cardioSection.value
+        : null;
     int? strengthSeconds;
     int? cardioSeconds;
-    var durationUnavailable = workout == null;
-    if (workout is HomeDashboardAvailable<HomeDashboardWorkoutSummary>) {
-      final strength = workout.value.completedStrengthDurationSeconds;
+    var strengthDurationUnavailable = summary == null;
+    var cardioDurationUnavailable = summary == null;
+    if (summary != null) {
+      final strength = summary.completedStrengthDurationSeconds;
       if (strength is HomeDashboardAvailable<int?>) {
         strengthSeconds = strength.value;
       } else {
-        durationUnavailable = true;
+        strengthDurationUnavailable = true;
       }
-      final cardio = workout.value.cardio;
+      final cardio = summary.cardio;
       if (cardio is HomeDashboardAvailable<CardioAnalytics>) {
-        cardioSeconds = cardio.value.activityCount == 0
-            ? null
-            : cardio.value.durationSeconds;
+        cardioSeconds = cardio.value.durationSeconds;
       } else {
-        durationUnavailable = true;
+        cardioDurationUnavailable = true;
       }
-    } else {
-      durationUnavailable = true;
     }
-    final dailyTotal = strengthSeconds == null && cardioSeconds == null
+    if (strengthCount == 0) strengthSeconds = 0;
+    final cardioCount = cardioSummary?.activityCount;
+    final noActivities =
+        !loadingDaily &&
+        strengthCount == 0 &&
+        cardioCount == 0 &&
+        strengthCountSection is HomeDashboardAvailable<int> &&
+        !strengthCountSection.partial &&
+        cardioSection is HomeDashboardAvailable<CardioAnalytics> &&
+        !cardioSection.partial;
+    final activityDate = daily?.date;
+    final dateLabel = activityDate == null
         ? null
-        : (strengthSeconds ?? 0) + (cardioSeconds ?? 0);
-    Widget section({required Widget child}) => Card(
-      color: theme.colorScheme.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: child,
-      ),
-    );
+        : MaterialLocalizations.of(context).formatMediumDate(
+            DateTime(activityDate.year, activityDate.month, activityDate.day),
+          );
+    final dailyTotal = strengthSeconds == null || cardioSeconds == null
+        ? null
+        : strengthSeconds + cardioSeconds;
+    Widget section({required Widget child}) => child;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        section(
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Today’s activity',
-                  style: theme.textTheme.titleLarge,
-                ),
-              ),
-              IconButton(
+    return FeatureSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          section(
+            child: SectionHeader(
+              title: 'Today’s activity',
+              subtitle: dateLabel,
+              action: IconButton(
                 onPressed: onRetry,
                 tooltip: 'Refresh activity summaries',
                 icon: const Icon(Icons.refresh),
               ),
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        section(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Recorded duration', style: theme.textTheme.titleMedium),
-              const SizedBox(height: AppSpacing.xs),
-              if (loadingDaily)
-                const LinearProgressIndicator()
-              else
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    const spacing = AppSpacing.sm;
-                    final columns = constraints.maxWidth >= 620
-                        ? 3
-                        : constraints.maxWidth >= 360
-                        ? 2
-                        : 1;
-                    final width =
-                        (constraints.maxWidth - spacing * (columns - 1)) /
-                        columns;
-                    return Wrap(
-                      spacing: spacing,
-                      runSpacing: spacing,
+          const SizedBox(height: AppSpacing.sm),
+          section(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionHeader(
+                  title: 'Completed activities',
+                  subtitle: 'Records for this local calendar day, grouped by activity type.',
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                if (loadingDaily)
+                  const LinearProgressIndicator()
+                else if (noActivities)
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(AppRadii.control),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SizedBox(
-                          width: width,
-                          child: _SummaryValue(
-                            label: 'Strength',
-                            value: strengthSeconds == null
-                                ? (durationUnavailable
-                                      ? 'Unavailable'
-                                      : 'Not recorded')
-                                : _duration(strengthSeconds),
-                          ),
-                        ),
-                        SizedBox(
-                          width: width,
-                          child: _SummaryValue(
-                            label: 'Cardio',
-                            value: cardioSeconds == null
-                                ? 'No activity'
-                                : _duration(cardioSeconds),
-                          ),
-                        ),
-                        SizedBox(
-                          width: width,
-                          child: _SummaryValue(
-                            label: 'Combined recorded duration',
-                            value: dailyTotal == null
-                                ? (durationUnavailable
-                                      ? 'Unavailable'
-                                      : 'Not recorded')
-                                : _duration(dailyTotal),
+                        Icon(Icons.event_note_outlined),
+                        SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            'No completed strength workouts or cardio activities recorded today.',
                           ),
                         ),
                       ],
-                    );
-                  },
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        section(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Today by activity', style: theme.textTheme.titleMedium),
-              const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  _Legend(
-                    color: theme.colorScheme.primary,
-                    label: 'Recorded strength',
+                    ),
+                  )
+                else ...[
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final columns = constraints.maxWidth >= 520 ? 2 : 1;
+                      final width =
+                          (constraints.maxWidth -
+                              AppSpacing.sm * (columns - 1)) /
+                          columns;
+                      return Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          SizedBox(
+                            width: width,
+                            child: MetricTile(
+                              label: 'Strength workouts',
+                              value: strengthCount?.toString() ?? 'Unavailable',
+                              supportingText: strengthCount == null
+                                  ? 'Workout records are unavailable.'
+                                  : strengthCount == 0
+                                  ? 'No strength workout logged today.'
+                                  : latestName == null
+                                  ? 'Completed today.'
+                                  : 'Latest: $latestName',
+                            ),
+                          ),
+                          SizedBox(
+                            width: width,
+                            child: MetricTile(
+                              label: 'Cardio activities',
+                              value: cardioCount?.toString() ?? 'Unavailable',
+                              supportingText: cardioCount == null
+                                  ? 'Cardio records are unavailable.'
+                                  : cardioCount == 0
+                                  ? 'No cardio activity logged today.'
+                                  : 'Completed today.',
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
-                  _Legend(
-                    color: theme.colorScheme.tertiary,
-                    label: 'Recorded cardio',
-                  ),
+                  if (cardioSummary != null &&
+                      cardioSummary.activityCount > 0) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Text('Cardio by type', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: AppSpacing.xs),
+                    for (final (index, entry)
+                        in cardioSummary.byType
+                            .where((entry) => entry.activityCount > 0)
+                            .indexed)
+                      TimelineRow(
+                        title: entry.activityType.label,
+                        metadata:
+                            '${entry.activityCount} ${entry.activityCount == 1 ? 'activity' : 'activities'} · ${_duration(entry.durationSeconds)}',
+                        leading: Icon(
+                          Icons.directions_run_outlined,
+                          color: theme.colorScheme.tertiary,
+                          size: 20,
+                        ),
+                        isLast:
+                            index ==
+                            cardioSummary.byType
+                                    .where((item) => item.activityCount > 0)
+                                    .length -
+                                1,
+                      ),
+                  ],
+                  if (strengthCount != null &&
+                      strengthCount > 0 &&
+                      latestName != null)
+                    TimelineRow(
+                      title: latestName,
+                      metadata: 'Latest completed strength workout',
+                      leading: Icon(
+                        Icons.fitness_center_outlined,
+                        color: theme.colorScheme.primary,
+                        size: 20,
+                      ),
+                    ),
+                  if (error != null && !loadingDaily)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.sm),
+                      child: Text(
+                        'Some activity data could not be loaded. Refresh to retry.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ),
                 ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              _DailyBars(strength: strengthSeconds, cardio: cardioSeconds),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'Only user-entered strength duration and logged cardio duration are included. Unknown strength duration is not inferred from timestamps.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        section(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('This week', style: theme.textTheme.titleMedium),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Recorded activity duration by day',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+          const SizedBox(height: AppSpacing.sm),
+          section(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Recorded duration', style: theme.textTheme.titleMedium),
+                const SizedBox(height: AppSpacing.xs),
+                if (loadingDaily)
+                  const LinearProgressIndicator()
+                else
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      const spacing = AppSpacing.sm;
+                      final columns = constraints.maxWidth >= 620
+                          ? 3
+                          : constraints.maxWidth >= 360
+                          ? 2
+                          : 1;
+                      final width =
+                          (constraints.maxWidth - spacing * (columns - 1)) /
+                          columns;
+                      return Wrap(
+                        spacing: spacing,
+                        runSpacing: spacing,
+                        children: [
+                          SizedBox(
+                            width: width,
+                            child: _SummaryValue(
+                              label: 'Strength',
+                              value: strengthSeconds == null
+                                  ? (strengthDurationUnavailable
+                                        ? 'Unavailable'
+                                        : 'Not recorded')
+                                  : strengthCount == 0
+                                  ? 'No activity'
+                                  : _duration(strengthSeconds),
+                            ),
+                          ),
+                          SizedBox(
+                            width: width,
+                            child: _SummaryValue(
+                              label: 'Cardio',
+                              value: cardioSeconds == null
+                                  ? (cardioDurationUnavailable
+                                        ? 'Unavailable'
+                                        : 'Not recorded')
+                                  : cardioCount == 0
+                                  ? 'No activity'
+                                  : _duration(cardioSeconds),
+                            ),
+                          ),
+                          SizedBox(
+                            width: width,
+                            child: _SummaryValue(
+                              label: 'Combined recorded duration',
+                              value: dailyTotal == null
+                                  ? (strengthDurationUnavailable ||
+                                            cardioDurationUnavailable
+                                        ? 'Unavailable'
+                                        : 'Not recorded')
+                                  : noActivities
+                                  ? 'No activity'
+                                  : _duration(dailyTotal),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          section(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Today by activity', style: theme.textTheme.titleMedium),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    _Legend(
+                      color: theme.colorScheme.primary,
+                      label: 'Recorded strength',
+                    ),
+                    _Legend(
+                      color: theme.colorScheme.tertiary,
+                      label: 'Recorded cardio',
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              if (loadingWeekly)
-                const LinearProgressIndicator()
-              else if (weekly == null)
-                Text(error ?? 'Weekly activity is unavailable.')
-              else
-                _WeeklyBars(days: weekly!.days),
-              if (error != null && !loadingDaily && !loadingWeekly)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: onRetry,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Retry summaries'),
+                const SizedBox(height: AppSpacing.sm),
+                _DailyBars(strength: strengthSeconds, cardio: cardioSeconds),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Only user-entered strength duration and logged cardio duration are included. Unknown strength duration is not inferred from timestamps.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: AppSpacing.sm),
+          section(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('This week', style: theme.textTheme.titleMedium),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Recorded activity duration by day',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                if (loadingWeekly)
+                  const LinearProgressIndicator()
+                else if (weekly == null)
+                  Text(error ?? 'Weekly activity is unavailable.')
+                else
+                  _WeeklyBars(days: weekly!.days),
+                if (error != null && !loadingDaily && !loadingWeekly)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry summaries'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1455,6 +1554,81 @@ class _Legend extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ManualSetFields extends StatelessWidget {
+  const _ManualSetFields({
+    required this.index,
+    required this.repetitions,
+    required this.weight,
+    required this.unit,
+    super.key,
+  });
+
+  final int index;
+  final TextEditingController repetitions;
+  final TextEditingController weight;
+  final WeightUnit unit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 340;
+        final fields = [
+          TextFormField(
+            key: Key('manual_set_reps_$index'),
+            controller: repetitions,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Repetitions',
+              suffixText: 'reps',
+            ),
+            validator: _positiveInteger,
+          ),
+          TextFormField(
+            key: Key('manual_set_weight_$index'),
+            controller: weight,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Weight',
+              suffixText: unit.name,
+            ),
+            validator: (value) => _weightValidator(value, unit: unit),
+          ),
+        ];
+        return Container(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Set ${index + 1}', style: theme.textTheme.titleSmall),
+              const SizedBox(height: AppSpacing.xs),
+              if (narrow) ...[
+                fields[0],
+                const SizedBox(height: AppSpacing.sm),
+                fields[1],
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: fields[0]),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: fields[1]),
+                  ],
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

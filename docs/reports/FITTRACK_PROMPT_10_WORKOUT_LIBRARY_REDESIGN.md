@@ -115,3 +115,23 @@ During implementation, initial focused runs exposed two test viewport assumption
 No live Chrome or physical-device visual inspection was performed. Automated tests covered dark theme, 320 px width, enlarged text, keyboard-induced available-height behavior, and detail scrolling. The Web debug build confirms compilation but is not a visual review. The user should review the Library list and an exercise detail at mobile, tablet, and desktop widths in both themes before sign-off. Increased text scale was covered at 2x in the narrow tests, but a separate 200% assistive-technology/manual screen-reader review was not performed.
 
 No backend, Supabase, database, Storage, account, migration, or remote operation was performed. The prompt attachment was complete; no prompt text truncation was observed.
+
+## Current-checkout re-verification — 2026-12-16
+
+The existing implementation and tests were inspected again against Prompt 10. The Workouts destination still has its original Library / Log Workout / Templates sections; Library browsing continues to use the same repository, catalog order, category/search filter function, and existing details route. No source or test defect requiring a code change was found.
+
+Fresh verification in this checkout:
+
+| Command | Result |
+| --- | --- |
+| Sandboxed `C:\flutter\bin\flutter.bat --suppress-analytics pub get` | Stalled without output for about 45 seconds; interrupted (exit 1), unverified. |
+| Normal-user `C:\flutter\bin\flutter.bat --suppress-analytics pub get --offline` | Exit 0 — `Got dependencies!`; no dependency constraint changes. |
+| `C:\flutter\bin\flutter.bat --suppress-analytics test --concurrency=1 test\features\workouts\presentation\workouts_page_test.dart test\features\workouts\presentation\exercise_details_page_test.dart` | Exit 0 — 24 passed. |
+| `C:\flutter\bin\flutter.bat --suppress-analytics test --concurrency=1 test\features\workouts` | Exit 0 — 110 passed. |
+| `C:\flutter\bin\flutter.bat --suppress-analytics analyze` | Exit 0 — no issues found. |
+| `C:\flutter\bin\cache\dart-sdk\bin\dart.exe format --output=none --set-exit-if-changed lib\features\workouts\presentation\workouts_page.dart lib\features\workouts\presentation\exercise_details_page.dart test\features\workouts\presentation\workouts_page_test.dart test\features\workouts\presentation\exercise_details_page_test.dart` | Exit 0 — 4 files, 0 changed. |
+| `C:\flutter\bin\flutter.bat --suppress-analytics test --concurrency=1` | Exit 0 — all 807 passed. |
+| `C:\flutter\bin\flutter.bat --suppress-analytics build web --debug` | Exit 0 — Web debug build succeeded in 236.8 seconds. Existing `image` package Wasm dry-run lint warnings were printed; standard Web compilation succeeded. |
+| `git diff --check` | Exit 0 — no whitespace errors. Git printed LF-to-CRLF normalization warnings for `pubspec.lock`; the lockfile has no diff and was not changed. |
+
+This re-verification did not perform a live Chrome/device visual review. The Web build is compile verification only; the manual visual checks listed above remain outstanding.

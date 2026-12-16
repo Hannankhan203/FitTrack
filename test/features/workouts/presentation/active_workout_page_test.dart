@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/exercise_repository.dart';
@@ -757,6 +758,8 @@ void main() {
         };
       await tester.pumpWidget(
         MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
           home: WorkoutHistoryPage(
             sessions: sessions,
             sets: sets,
@@ -773,6 +776,15 @@ void main() {
       await tester.tap(find.byKey(Key('history_$sessionId')));
       await tester.pumpAndSettle();
       expect(find.text('Workout details'), findsOneWidget);
+      expect(
+        find.byKey(const Key('completed_workout_heading')),
+        findsOneWidget,
+      );
+      expect(find.text('Exercises'), findsOneWidget);
+      expect(find.text('Completed sets'), findsOneWidget);
+      expect(find.text('Repetitions'), findsOneWidget);
+      expect(find.text('Recorded duration'), findsOneWidget);
+      expect(find.text('Duration not recorded'), findsOneWidget);
       expect(find.textContaining('Felt strong'), findsOneWidget);
       expect(
         find.textContaining(
@@ -780,7 +792,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('42.5 kg × 8 reps'), findsOneWidget);
+      expect(find.textContaining('8 reps · 42.5 kg'), findsOneWidget);
       expect(
         find.text('No earlier completed performance for this exact exercise.'),
         findsOneWidget,
