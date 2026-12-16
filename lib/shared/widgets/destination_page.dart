@@ -30,7 +30,7 @@ class DestinationPage extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(
-            maxWidth: AppSizes.pageContentCompact,
+            maxWidth: AppSizes.pageContentReading,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

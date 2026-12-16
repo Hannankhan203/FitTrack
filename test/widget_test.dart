@@ -52,7 +52,7 @@ void main() {
 
     final navigationDestinations = tester.widgetList<NavigationDestination>(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byKey(const Key('app_navigation_bar')),
         matching: find.byType(NavigationDestination),
       ),
     );
@@ -62,7 +62,7 @@ void main() {
     );
     final navigationIcons = tester.widgetList<FitTrackIcon>(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byKey(const Key('app_navigation_bar')),
         matching: find.byType(FitTrackIcon),
       ),
     );
@@ -72,7 +72,7 @@ void main() {
       isTrue,
     );
     final navigationBar = tester.widget<NavigationBar>(
-      find.byType(NavigationBar),
+      find.byKey(const Key('app_navigation_bar')),
     );
     expect(navigationBar.selectedIndex, 0);
   });
@@ -107,7 +107,9 @@ void main() {
         }
         expect(
           tester
-              .widget<NavigationBar>(find.byType(NavigationBar))
+              .widget<NavigationBar>(
+                find.byKey(const Key('app_navigation_bar')),
+              )
               .selectedIndex,
           index,
         );
@@ -117,7 +119,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('home_welcome_heading')), findsOneWidget);
       expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        tester
+            .widget<NavigationBar>(find.byKey(const Key('app_navigation_bar')))
+            .selectedIndex,
         0,
       );
     },
@@ -134,7 +138,8 @@ void main() {
 
     await _pumpAuthenticated(tester);
     expect(
-      Theme.of(tester.element(find.byType(NavigationBar))).brightness,
+      Theme.of(tester.element(find.byKey(const Key('app_navigation_bar'))))
+          .brightness,
       Brightness.light,
     );
 
@@ -142,7 +147,8 @@ void main() {
         Brightness.dark;
     await tester.pumpAndSettle();
     expect(
-      Theme.of(tester.element(find.byType(NavigationBar))).brightness,
+      Theme.of(tester.element(find.byKey(const Key('app_navigation_bar'))))
+          .brightness,
       Brightness.dark,
     );
 
@@ -414,6 +420,94 @@ void main() {
     await tester.pumpAndSettle();
     expect(profiles.profile.loadCalls, callsAfterResume);
   });
+
+  testWidgets('wide shell uses a labeled rail for the same five destinations', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.binding.platformDispatcher.platformBrightnessTestValue =
+        Brightness.dark;
+    addTearDown(
+      tester.binding.platformDispatcher.clearPlatformBrightnessTestValue,
+    );
+
+    await _pumpAuthenticated(tester);
+
+    expect(find.byKey(const Key('app_navigation_rail')), findsOneWidget);
+    expect(find.byKey(const Key('app_navigation_bar')), findsNothing);
+    final rail = tester.widget<NavigationRail>(
+      find.byKey(const Key('app_navigation_rail')),
+    );
+    expect(rail.labelType, NavigationRailLabelType.all);
+    expect(rail.selectedIndex, 0);
+    expect(rail.destinations, hasLength(5));
+    expect(
+      Theme.of(tester.element(find.byKey(const Key('app_navigation_rail'))))
+          .brightness,
+      Brightness.dark,
+    );
+
+    await tester.tap(find.text('Progress').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<NavigationRail>(find.byKey(const Key('app_navigation_rail')))
+          .selectedIndex,
+      3,
+    );
+    expect(find.text('Long-term progress'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'resizing shell preserves selected destination and swaps navigation',
+    (tester) async {
+      tester.view.physicalSize = const Size(600, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _pumpAuthenticated(tester);
+
+      expect(find.byKey(const Key('app_navigation_bar')), findsOneWidget);
+      expect(find.byKey(const Key('app_navigation_rail')), findsNothing);
+      await tester.tap(find.text('Nutrition').last);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<NavigationBar>(find.byKey(const Key('app_navigation_bar')))
+            .selectedIndex,
+        2,
+      );
+
+      tester.view.physicalSize = const Size(1100, 800);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('app_navigation_bar')), findsNothing);
+      expect(find.byKey(const Key('app_navigation_rail')), findsOneWidget);
+      expect(
+        tester
+            .widget<NavigationRail>(
+              find.byKey(const Key('app_navigation_rail')),
+            )
+            .selectedIndex,
+        2,
+      );
+
+      tester.view.physicalSize = const Size(390, 800);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('app_navigation_rail')), findsNothing);
+      expect(find.byKey(const Key('app_navigation_bar')), findsOneWidget);
+      expect(
+        tester
+            .widget<NavigationBar>(find.byKey(const Key('app_navigation_bar')))
+            .selectedIndex,
+        2,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('narrow layout has no overflow and retains scroll position', (
     tester,

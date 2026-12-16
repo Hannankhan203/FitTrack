@@ -106,6 +106,7 @@ void main() {
             title: 'A long section title that wraps at a narrow viewport',
             subtitle: 'Supporting editorial description.',
             metadata: 'Today',
+            leading: Icon(Icons.today_outlined),
             action: TextButton(onPressed: null, child: Text('See all')),
           ),
           textScale: 1.8,
@@ -115,6 +116,7 @@ void main() {
       expect(find.text('Supporting editorial description.'), findsOneWidget);
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('See all'), findsOneWidget);
+      expect(find.byIcon(Icons.today_outlined), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

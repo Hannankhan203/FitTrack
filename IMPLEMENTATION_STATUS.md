@@ -10,6 +10,11 @@
 - Added reusable feature surfaces, caller-driven metric tiles, compact timeline rows, linear/circular progress display, contextual loading presentation, and primary/secondary/text/destructive action buttons with a disabled busy state. Refined `SectionHeader` with optional metadata/action and `DestinationEmptyState` with optional heading/action while preserving prior required parameters and default use.
 - Existing `AppCard` remains available but is not required for every content type. Material button, form-control, dialog, bottom-sheet, and progress-indicator themes remain centralized in `AppTheme`; no feature screens, callbacks, business logic, repositories, or navigation were changed. See `docs/reports/FITTRACK_PROMPT_04_SHARED_COMPONENTS_AND_VISUAL_PATTERNS.md` for verification and limitations.
 
+## Prompt 05/20 — Application shell and navigation — 2026-12-16
+
+- Preserved the five destinations and `IndexedStack` state retention. Added the mobile bottom navigation below 840 logical pixels and a compact labeled desktop rail at/above the breakpoint, with theme-driven active/inactive states and divider surfaces.
+- Refined shared section headers for optional leading/action content and narrow wrapping; destination placeholder content uses a centralized 720 px reading width. Feature page content, actions, and routes remain unchanged. See the Prompt 05 report for responsive and verification evidence.
+
 ## Prompt 02/20 — New visual identity and design system — 2026-12-16
 
 - Replaced the centralized emerald/teal theme colors with the navy/ivory, blue/violet/coral identity; added light/dark surface roles, semantic status pairings, typography tokens, local variable font assets and OFL notices, tabular metric styles, gradients, and elevation/geometry tokens. Existing Material 3 components, 48 px touch targets, appearance selection, and persistence remain in place.

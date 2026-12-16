@@ -12,6 +12,10 @@ Plus Jakarta Sans/Inter variable-axis support is verified against Flutter 3.47.6
 
 The shared widget layer offers separate patterns for highlighted feature surfaces, numerical metrics, editorial section headings, chronological rows, progress, contextual loading, empty destinations, and primary/secondary/text/destructive actions with explicit busy state. Fields, dialogs, and sheets continue to use centralized `AppTheme` styling. Components use existing design tokens and display only values/content supplied by callers; feature pages and business logic are unchanged. See the component-system section of `docs/design/FITTRACK_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md` and the Prompt 04 report.
 
+## Application shell and navigation — 2026-12-16
+
+The shell preserves Home, Workouts, Nutrition, Progress, and Profile in their existing order and `IndexedStack`. Widths below 840 logical pixels use the selected/unselected bottom navigation; wider layouts use a compact labeled rail. Resizing preserves the selected destination and mounted page state. Section headers support responsive title, description, metadata, leading content, and actions; destination placeholder content uses a centered reading-width constraint. Existing secondary routes and feature-owned content layouts are retained. See the Prompt 05 report.
+
 ## Application-wide UI consistency — 2026-12-16
 
 The completed application-wide consistency pass retained the centralized Material 3 design system and existing feature behavior. Home weekly calories are grouped with Nutrition metrics, and shared FilledButtons use the same 48 px minimum target height as other primary buttons. Regression coverage and verification are documented in `docs/reports/FITTRACK_PROMPT_06_FINAL_UI_CONSISTENCY_IMPLEMENTATION_REPORT.md`.

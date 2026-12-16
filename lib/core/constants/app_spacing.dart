@@ -41,3 +41,9 @@ abstract final class AppSizes {
   static const double pageContentReading = 720;
   static const double pageContentWide = 840;
 }
+
+/// Width thresholds for application-level responsive composition.
+abstract final class AppBreakpoints {
+  /// Switches from the labeled bottom bar to the compact desktop rail.
+  static const double desktopNavigation = 840;
+}

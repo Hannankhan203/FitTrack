@@ -9,6 +9,7 @@ class SectionHeader extends StatelessWidget {
     this.subtitle,
     this.prominent = false,
     this.metadata,
+    this.leading,
     this.action,
     super.key,
   });
@@ -17,6 +18,7 @@ class SectionHeader extends StatelessWidget {
   final String? subtitle;
   final bool prominent;
   final String? metadata;
+  final Widget? leading;
   final Widget? action;
 
   @override
@@ -25,22 +27,46 @@ class SectionHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: prominent
-                    ? theme.textTheme.headlineSmall
-                    : theme.textTheme.titleLarge,
-              ),
-            ),
-            if (action != null) ...[
-              const SizedBox(width: AppSpacing.sm),
-              Flexible(child: action!),
-            ],
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final title = _title(theme);
+            if (action == null || constraints.maxWidth < 480) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (leading != null) ...[
+                        leading!,
+                        const SizedBox(width: AppSpacing.sm),
+                      ],
+                      Expanded(child: title),
+                    ],
+                  ),
+                  if (action != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: action!,
+                    ),
+                  ],
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (leading != null) ...[
+                  leading!,
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+                Expanded(child: title),
+                const SizedBox(width: AppSpacing.sm),
+                Flexible(child: action!),
+              ],
+            );
+          },
         ),
         if (subtitle != null) ...[
           const SizedBox(height: AppSpacing.xs),
@@ -63,4 +89,11 @@ class SectionHeader extends StatelessWidget {
       ],
     );
   }
+
+  Widget _title(ThemeData theme) => Text(
+    title,
+    style: prominent
+        ? theme.textTheme.headlineSmall
+        : theme.textTheme.titleLarge,
+  );
 }

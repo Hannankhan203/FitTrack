@@ -1,5 +1,12 @@
 # Development log
 
+## Prompt 05/20 — application shell and navigation — 2026-12-16
+
+- **Audit:** Confirmed the shell used a five-page `IndexedStack`, a bottom-only Material `NavigationBar`, a root app bar, and root-Navigator secondary routes. Major pages own their scrollables and headers; Home already caps wide content and feature pages retain specific chart/data layouts.
+- **Change:** Added a branded app-bar title, premium surface/divider and active/inactive states for the mobile bar, and an 80 px labeled desktop `NavigationRail` at 840 logical pixels. Tab state, refresh signals, five destinations, and root-route behavior remain intact. Refined `SectionHeader` for responsive leading/action composition and expanded generic `DestinationPage` to the 720 px reading width.
+- **Verification:** Offline `flutter pub get` passed; focused shell tests passed **13/13** and shell plus shared component tests passed **23/23**; full serial suite passed **793/793**; `flutter analyze` found no issues; final formatting verification checked 6 changed Dart source/test files with 0 changes; Web debug build succeeded with existing `image-4.3.0` Wasm dry-run warnings; `git diff --check` passed. No live Chrome/device visual inspection was performed.
+- **Report:** `docs/reports/FITTRACK_PROMPT_05_APPLICATION_SHELL_AND_NAVIGATION_REDESIGN.md`.
+
 ## Prompt 04/20 — shared components and visual patterns — 2026-12-16
 
 - **Audit:** Retained `AppCard`, destination scaffolding, Material control/dialog/bottom-sheet themes, and the existing section-heading API. The app had no shared metric, timeline, contextual-loading, or explicit progress-display components; repeated history rows and feature summaries remain feature-owned and were not forcibly migrated.

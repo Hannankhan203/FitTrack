@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_iconography.dart';
 import '../../features/workouts/domain/exercise.dart';
 import '../../features/workouts/presentation/exercise_details_page.dart';
@@ -22,6 +23,35 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _selectedIndex = 0;
   final List<int> _refreshVersions = List<int>.filled(5, 0);
   bool _wasBackgrounded = false;
+
+  static const _destinations =
+      <({String label, IconData icon, IconData selectedIcon})>[
+        (
+          label: 'Home',
+          icon: Icons.home_outlined,
+          selectedIcon: Icons.home_rounded,
+        ),
+        (
+          label: 'Workouts',
+          icon: Icons.fitness_center_outlined,
+          selectedIcon: Icons.fitness_center_rounded,
+        ),
+        (
+          label: 'Nutrition',
+          icon: Icons.restaurant_outlined,
+          selectedIcon: Icons.restaurant_rounded,
+        ),
+        (
+          label: 'Progress',
+          icon: Icons.show_chart_outlined,
+          selectedIcon: Icons.show_chart_rounded,
+        ),
+        (
+          label: 'Profile',
+          icon: Icons.person_outline_rounded,
+          selectedIcon: Icons.person_rounded,
+        ),
+      ];
 
   @override
   void initState() {
@@ -77,73 +107,105 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       ProgressPage(refreshVersion: _refreshVersions[3]),
       ProfilePage(refreshVersion: _refreshVersions[4]),
     ];
+    final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('FitTrack')),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: IndexedStack(index: _selectedIndex, children: pages),
+      appBar: AppBar(
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FitTrackIcon(
+              icon: Icons.bolt_rounded,
+              role: AppIconRole.brand,
+              size: AppIconSizes.standard,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Text('FitTrack', style: theme.textTheme.titleLarge),
+          ],
+        ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: _selectDestination,
-        destinations: const [
-          NavigationDestination(
-            icon: FitTrackIcon(
-              icon: Icons.home_outlined,
-              size: AppIconSizes.navigation,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final useRail =
+              constraints.maxWidth >= AppBreakpoints.desktopNavigation;
+          final content = SafeArea(
+            top: false,
+            bottom: false,
+            child: IndexedStack(index: _selectedIndex, children: pages),
+          );
+
+          if (!useRail) return content;
+
+          return Row(
+            children: [
+              NavigationRail(
+                key: const Key('app_navigation_rail'),
+                selectedIndex: _selectedIndex,
+                onDestinationSelected: _selectDestination,
+                labelType: NavigationRailLabelType.all,
+                groupAlignment: -0.8,
+                minWidth: 80,
+                destinations: [
+                  for (final destination in _destinations)
+                    NavigationRailDestination(
+                      icon: FitTrackIcon(
+                        icon: destination.icon,
+                        size: AppIconSizes.navigation,
+                      ),
+                      selectedIcon: FitTrackIcon(
+                        icon: destination.selectedIcon,
+                        size: AppIconSizes.navigation,
+                        role: AppIconRole.brand,
+                      ),
+                      label: Text(destination.label),
+                    ),
+                ],
+              ),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: theme.colorScheme.outlineVariant,
+              ),
+              Expanded(child: content),
+            ],
+          );
+        },
+      ),
+      bottomNavigationBar: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= AppBreakpoints.desktopNavigation) {
+            return const SizedBox.shrink();
+          }
+          return DecoratedBox(
+            key: const Key('app_navigation_bar_surface'),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              border: Border(
+                top: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
             ),
-            selectedIcon: FitTrackIcon(
-              icon: Icons.home_rounded,
-              size: AppIconSizes.navigation,
+            child: NavigationBar(
+              key: const Key('app_navigation_bar'),
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: _selectDestination,
+              destinations: [
+                for (final destination in _destinations)
+                  NavigationDestination(
+                    icon: FitTrackIcon(
+                      icon: destination.icon,
+                      size: AppIconSizes.navigation,
+                      role: AppIconRole.muted,
+                    ),
+                    selectedIcon: FitTrackIcon(
+                      icon: destination.selectedIcon,
+                      size: AppIconSizes.navigation,
+                      role: AppIconRole.brand,
+                    ),
+                    label: destination.label,
+                  ),
+              ],
             ),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: FitTrackIcon(
-              icon: Icons.fitness_center_outlined,
-              size: AppIconSizes.navigation,
-            ),
-            selectedIcon: FitTrackIcon(
-              icon: Icons.fitness_center_rounded,
-              size: AppIconSizes.navigation,
-            ),
-            label: 'Workouts',
-          ),
-          NavigationDestination(
-            icon: FitTrackIcon(
-              icon: Icons.restaurant_outlined,
-              size: AppIconSizes.navigation,
-            ),
-            selectedIcon: FitTrackIcon(
-              icon: Icons.restaurant_rounded,
-              size: AppIconSizes.navigation,
-            ),
-            label: 'Nutrition',
-          ),
-          NavigationDestination(
-            icon: FitTrackIcon(
-              icon: Icons.show_chart_outlined,
-              size: AppIconSizes.navigation,
-            ),
-            selectedIcon: FitTrackIcon(
-              icon: Icons.show_chart_rounded,
-              size: AppIconSizes.navigation,
-            ),
-            label: 'Progress',
-          ),
-          NavigationDestination(
-            icon: FitTrackIcon(
-              icon: Icons.person_outline_rounded,
-              size: AppIconSizes.navigation,
-            ),
-            selectedIcon: FitTrackIcon(
-              icon: Icons.person_rounded,
-              size: AppIconSizes.navigation,
-            ),
-            label: 'Profile',
-          ),
-        ],
+          );
+        },
       ),
     );
   }

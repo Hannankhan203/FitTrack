@@ -83,6 +83,16 @@ Reusable presentation components live in `lib/shared/widgets/`; they consume `Ap
 
 Choose patterns by content: a highlight may use `FeatureSurface`; a calorie or step value uses `MetricTile`; an explanatory paragraph uses a plain `SectionHeader`/text composition; history uses `TimelineRow`; a goal fraction uses `AppProgressIndicator`; and a missing destination uses `DestinationEmptyState`. Do not put every section, history item, paragraph, or control in `AppCard`. No existing feature page was migrated to these new patterns in Prompt 04; adoption is for separately approved page work.
 
+## Application shell and navigation
+
+The shell retains five destinations in this order: Home, Workouts, Nutrition, Progress, Profile. Below **840 logical pixels**, it presents a labeled Material 3 `NavigationBar` at the bottom. A thin outline divider separates it from content, and the surface uses the active theme. The selected item uses a filled glyph, primary accent, medium rounded indicator, and stronger label weight; unselected items use outlined glyphs and muted theme color. All five labels remain visible. The Material control retains semantic selected-state announcements, focus, and touch behavior, and handles the bottom safe area.
+
+At widths of **840 logical pixels and above**, the bottom bar is replaced by a compact, always-labeled `NavigationRail` with an 80 px minimum width and a subtle vertical divider. The selected item uses the same filled glyph and primary-container treatment. The rail remains compact instead of taking excessive desktop width. Resizing across the breakpoint preserves the selected index and destination state.
+
+The global app bar is compact brand chrome; destination-specific titles remain in their existing page compositions rather than being duplicated. `SectionHeader` supports title, optional subtitle, contextual metadata, leading content, and a trailing action. On narrow widths the action moves below the title. `DestinationPage` centers placeholder content at the 720 px reading width while preserving mobile gutters. Feature pages retain their own appropriate chart/data widths and existing constraints.
+
+`AppShell` keeps all five pages mounted in the existing `IndexedStack`. Selecting a destination updates its index and the existing refresh-version signal without resetting the other pages' local scroll state. Secondary routes continue through the root Navigator and system back. The shell does not add a second scrollable: each destination owns its current scrolling boundary, and navigation remains outside that scrollable. The desktop rail uses available body height; destination safe areas and scrollables retain their existing responsibilities. Widget tests cover mobile/tablet and desktop breakpoints, state preservation, and both themes. No running browser/device inspection is claimed.
+
 ## Custom artwork decision
 
 No custom SVG was added. The reviewed icon needs are functional navigation, status, feature, and action symbols that Material Icons already cover; there is no documented identity or empty-state illustration gap that justifies new artwork or an SVG dependency. Any later custom illustration should be introduced only for a specific approved screen and carry its own source/license record.

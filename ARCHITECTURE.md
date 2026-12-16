@@ -8,6 +8,10 @@ Typography and icon sizing/color roles are centralized in the core theme layer. 
 
 The shared-widget layer now includes distinct feature-surface, metric-tile, timeline-row, progress-indicator, contextual-loading, and action-button patterns. `SectionHeader` supports editorial context and trailing actions; `DestinationEmptyState` supports optional headings/actions while retaining its existing required icon/message API. These components consume the existing core theme tokens and accept display values/content from callers; they do not own feature state, calculations, or repositories. Existing feature pages and navigation were not restructured or migrated.
 
+## Prompt 05/20 — responsive application shell — 2026-12-16
+
+`AppShell` keeps the five page widgets mounted in the same `IndexedStack`; selection and refresh-version behavior are unchanged. A responsive layout uses the labeled bottom `NavigationBar` below 840 logical pixels and an always-labeled 80 px `NavigationRail` at/above that breakpoint. Both share the same destination identities and selection callback. The shell app bar remains brand chrome; page titles remain feature-owned. `SectionHeader` supports responsive leading/action composition, and `DestinationPage` uses the centralized 720 px reading width. Secondary routes continue to use the root Navigator.
+
 ## Prompt 02/20 — shared visual identity — 2026-12-16
 
 The core theme layer owns the brand palette, typography, surface and semantic color extensions, gradients, geometry, and light/dark Material 3 themes. Fonts are bundled locally; appearance selection and persistence remain in the existing settings boundary. No feature layer, navigation, startup, or data architecture changed. Token definitions and licensing references are documented in `docs/design/FITTRACK_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md`.
