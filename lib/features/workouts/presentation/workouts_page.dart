@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../../cardio/presentation/cardio_repository_scope.dart';
 import '../../home/presentation/home_dashboard_repository_scope.dart';
 import '../domain/exercise.dart';
@@ -276,18 +277,17 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                           setState(() => _selectedSection = value.single),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    Text(
-                      'Exercise Library',
-                      key: const Key('exercise_library_heading'),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    const SectionHeader(
+                      title: 'Exercise Library',
+                      prominent: true,
+                      subtitle: 'Browse movements by category or find one by name, muscle, or equipment.',
+                      key: Key('exercise_library_heading'),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
+                    const SizedBox(height: AppSpacing.sm),
                     Text(
                       '${_exercises.length} built-in exercises available offline · ${_customExercises.length} custom',
                       key: const Key('exercise_library_total_count'),
-                      style: theme.textTheme.bodyMedium?.copyWith(
+                      style: theme.textTheme.labelLarge?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -306,16 +306,38 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                     ),
                     if (_customError case final error?) ...[
                       const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        error,
-                        key: const Key('custom_exercise_load_error'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: Text(
+                              error,
+                              key: const Key('custom_exercise_load_error'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            key: const Key('custom_exercise_retry'),
+                            onPressed: _customLoading
+                                ? null
+                                : _loadCustomExercises,
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Retry'),
+                          ),
+                        ],
                       ),
                     ] else if (_customLoading) ...[
                       const SizedBox(height: AppSpacing.xs),
-                      const LinearProgressIndicator(),
+                      Semantics(
+                        label: 'Loading custom exercises',
+                        liveRegion: true,
+                        child: LinearProgressIndicator(),
+                      ),
                     ],
                     const SizedBox(height: AppSpacing.md),
                     TextField(
@@ -324,6 +346,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                       textInputAction: TextInputAction.search,
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
+                        labelText: 'Search the library',
                         hintText: 'Search exercises, muscles, equipment',
                         prefixIcon: const Icon(Icons.search),
                         suffixIcon: _searchController.text.isEmpty
@@ -337,7 +360,25 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                                 },
                                 icon: const Icon(Icons.close),
                               ),
-                        border: const OutlineInputBorder(),
+                        filled: true,
+                        fillColor: theme.colorScheme.surfaceContainerLow,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppRadii.control),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppRadii.control),
+                          borderSide: BorderSide(
+                            color: theme.colorScheme.outlineVariant,
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppRadii.control),
+                          borderSide: BorderSide(
+                            color: theme.colorScheme.primary,
+                            width: 1.5,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -347,44 +388,41 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
           ),
         ),
         SliverToBoxAdapter(
-          child: SizedBox(
-            height: 54,
-            child: SingleChildScrollView(
-              key: const Key('exercise_category_filters'),
-              scrollDirection: Axis.horizontal,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                child: Row(
-                  children: [
+          child: SingleChildScrollView(
+            key: const Key('exercise_category_filters'),
+            scrollDirection: Axis.horizontal,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.xs,
+              ),
+              child: Row(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                    child: FilterChip(
+                      key: const Key('exercise_category_all'),
+                      label: Text('All (${_allExercises.length})'),
+                      selected: _selectedCategoryId == null,
+                      onSelected: (_) =>
+                          setState(() => _selectedCategoryId = null),
+                    ),
+                  ),
+                  for (final category in _categories)
                     Padding(
                       padding: const EdgeInsets.only(right: AppSpacing.sm),
                       child: FilterChip(
-                        key: const Key('exercise_category_all'),
-                        label: Text('All (${_allExercises.length})'),
-                        selected: _selectedCategoryId == null,
+                        key: Key('exercise_category_${category.id}'),
+                        avatar: Icon(exerciseCategoryIcon(category), size: 18),
+                        label: Text(
+                          '${category.displayName} (${_countForCategory(category.id)})',
+                        ),
+                        selected: _selectedCategoryId == category.id,
                         onSelected: (_) =>
-                            setState(() => _selectedCategoryId = null),
+                            setState(() => _selectedCategoryId = category.id),
                       ),
                     ),
-                    for (final category in _categories)
-                      Padding(
-                        padding: const EdgeInsets.only(right: AppSpacing.sm),
-                        child: FilterChip(
-                          key: Key('exercise_category_${category.id}'),
-                          avatar: Icon(
-                            exerciseCategoryIcon(category),
-                            size: 18,
-                          ),
-                          label: Text(
-                            '${category.displayName} (${_countForCategory(category.id)})',
-                          ),
-                          selected: _selectedCategoryId == category.id,
-                          onSelected: (_) =>
-                              setState(() => _selectedCategoryId = category.id),
-                        ),
-                      ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
@@ -410,31 +448,30 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
           ),
         ),
         if (_loading)
-          const SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (_error != null)
           SliverFillRemaining(
             hasScrollBody: false,
-            child: _LibraryMessage(
-              icon: Icons.cloud_off_outlined,
-              title: _error!,
-              actionLabel: 'Retry',
-              onPressed: _loadCatalog,
+            child: const _LibraryLoading(),
+          )
+        else if (_error != null)
+          SliverToBoxAdapter(
+            child: Center(
+              child: _LibraryMessage(
+                icon: Icons.cloud_off_outlined,
+                title: _error!,
+                actionLabel: 'Retry',
+                onPressed: _loadCatalog,
+              ),
             ),
           )
         else if (_exercises.isEmpty)
-          const SliverFillRemaining(
-            hasScrollBody: false,
+          const SliverToBoxAdapter(
             child: _LibraryMessage(
               icon: Icons.fitness_center_outlined,
               title: 'No exercises are available yet.',
             ),
           )
         else if (visibleExercises.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
+          SliverToBoxAdapter(
             child: _LibraryMessage(
               icon: Icons.search_off_outlined,
               title: _emptyResultMessage(),
@@ -461,7 +498,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                     constraints: const BoxConstraints(maxWidth: 760),
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: _ExerciseListCard(
+                      child: _ExerciseListRow(
                         exercise: exercise,
                         category: _category(exercise.categoryId),
                         onTap: () {
@@ -494,8 +531,8 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   }
 }
 
-class _ExerciseListCard extends StatelessWidget {
-  const _ExerciseListCard({
+class _ExerciseListRow extends StatelessWidget {
+  const _ExerciseListRow({
     required this.exercise,
     required this.category,
     required this.onTap,
@@ -513,12 +550,17 @@ class _ExerciseListCard extends StatelessWidget {
     final meta = <String>[
       categoryName,
       if (exercise.primaryMuscles.isNotEmpty)
-        exercise.primaryMuscles.join(', '),
+        'Targets ${exercise.primaryMuscles.join(', ')}',
       exerciseDifficultyLabel(exercise.difficulty),
       if (exercise.equipment.isNotEmpty)
         exercise.equipment.map(exerciseEquipmentLabel).join(', '),
     ];
-    return Card(
+    return Material(
+      color: theme.colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('exercise_item_${exercise.id}'),
@@ -526,61 +568,58 @@ class _ExerciseListCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
+            vertical: AppSpacing.md,
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  exerciseCategory == null
-                      ? Icons.fitness_center_outlined
-                      : exerciseCategoryIcon(exerciseCategory),
-                  color: theme.colorScheme.onPrimaryContainer,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      exercise.name,
-                      key: Key('exercise_name_${exercise.id}'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Wrap(
-                      spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xs,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (exercise.source == ExerciseSource.custom)
-                          _SourceChip(label: 'Custom', custom: true)
-                        else
-                          const _SourceChip(label: 'Built-in'),
-                        for (final item in meta) _ExerciseMetaChip(label: item),
+                        Text(
+                          exercise.name,
+                          key: Key('exercise_name_${exercise.id}'),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          exercise.description,
+                          key: Key('exercise_description_${exercise.id}'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Icon(
+                    Icons.chevron_right,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    semanticLabel: 'Open ${exercise.name}',
+                  ),
+                ],
               ),
-              const SizedBox(width: AppSpacing.xs),
-              Icon(
-                Icons.chevron_right,
-                color: theme.colorScheme.onSurfaceVariant,
-                semanticLabel: 'Open ${exercise.name}',
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (exercise.source == ExerciseSource.custom)
+                    _SourceChip(label: 'Custom', custom: true)
+                  else
+                    const _SourceChip(label: 'Built-in'),
+                  for (final item in meta) _ExerciseMetaChip(label: item),
+                ],
               ),
             ],
           ),
@@ -596,15 +635,27 @@ class _ExerciseMetaChip extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Chip(
-    label: Text(label),
-    visualDensity: VisualDensity.compact,
-    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-    labelStyle: Theme.of(context).textTheme.labelSmall,
-    side: BorderSide.none,
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs,
+        ),
+        child: Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _SourceChip extends StatelessWidget {
@@ -647,19 +698,80 @@ class _LibraryMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 42, color: theme.colorScheme.primary),
-            const SizedBox(height: AppSpacing.md),
-            Text(title, textAlign: TextAlign.center),
-            if (actionLabel != null && onPressed != null) ...[
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(AppRadii.card),
+                ),
+                child: Icon(
+                  icon,
+                  size: 28,
+                  color: theme.colorScheme.onPrimaryContainer,
+                ),
+              ),
               const SizedBox(height: AppSpacing.md),
-              TextButton(onPressed: onPressed, child: Text(actionLabel!)),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium,
+              ),
+              if (actionLabel != null && onPressed != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                FilledButton.tonal(
+                  onPressed: onPressed,
+                  child: Text(actionLabel!),
+                ),
+              ],
             ],
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LibraryLoading extends StatelessWidget {
+  const _LibraryLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: 'Loading exercise library',
+      child: ExcludeSemantics(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var index = 0; index < 3; index++) ...[
+                    if (index > 0) const SizedBox(height: AppSpacing.sm),
+                    Container(
+                      height: 104,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

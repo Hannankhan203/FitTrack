@@ -1057,6 +1057,14 @@
 - **Verification:** Dart formatted the three changed Dart files but exited 1 after denied access to the user-profile telemetry session file. Flutter tests, analyzer, full suite and Web build remain unverified because this execution environment cannot access the Flutter SDK cache lockfile. `git diff --check` result is recorded in the Prompt 07 report. No browser/device visual inspection or backend operation occurred. Prompts 08/09 were not started.
 - **Report:** `docs/reports/FITTRACK_PROMPT_07_HOME_DASHBOARD_STRUCTURE_AND_HEADER.md`.
 
+## Prompt 10/20 — Workout Library redesign — 2026-12-16
+
+- **Audited:** Reviewed the existing three-section Workouts destination, offline catalog/custom exercise repositories, model properties, search/category behavior, details route, loading/error/empty states, test coverage, and FitTrack design system before editing.
+- **Implemented:** Refined the Library heading/search/category presentation; added supported exercise descriptions and hierarchical metadata to responsive result rows; reorganized type/difficulty in the existing detail page; improved loading and empty/error presentation; and added a retry action for custom-list failures. Preserved catalog data, filters/search behavior, ordering, details navigation, and logging/template workflows. Fixed an empty-state overflow by letting messages size naturally in the existing scrollable. No models, repositories, backend, or dependencies changed.
+- **Verification:** `flutter pub get` passed; focused Library/detail tests 24 passed; full Workouts suite 110 passed; `flutter analyze` found no issues; formatting verification passed (4 files, 0 changes); full serial suite 807 passed; Web debug build passed; final `git diff --check` result is recorded in the report.
+- **Visual review:** No live Chrome or device inspection was performed. Responsive and theme widget coverage is present; final manual visual review remains for mobile, tablet, desktop, both themes, and assistive technology.
+- **Report:** `docs/reports/FITTRACK_PROMPT_10_WORKOUT_LIBRARY_REDESIGN.md`.
+
 ## Prompt 09/20 — Home charts and weekly performance — 2026-12-16
 
 - **Audited:** Reviewed the Home weekly summary presentation, repository/data availability semantics, date range, loading states, theme guidance, tests, and dependencies. Kept existing calculations, Monday-through-current-date range, missing-versus-zero distinctions, partial/unavailable states, and optional recorded-weight series.

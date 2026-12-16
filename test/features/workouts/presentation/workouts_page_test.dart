@@ -84,6 +84,34 @@ void main() {
     }
   });
 
+  testWidgets('exercise rows surface the catalog description and metadata', (
+    tester,
+  ) async {
+    await _open(tester);
+    final row = find.byKey(const Key('exercise_item_barbell_bench_press'));
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.text(
+          'A horizontal press using a barbell to train the chest.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('Targets Chest')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('Intermediate')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('Barbell, Bench')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     'searches exercise names case-insensitively and trims whitespace',
     (tester) async {
@@ -133,13 +161,22 @@ void main() {
       'Cable Machine',
     );
     await tester.pumpAndSettle();
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('exercise_library_result_count')),
       findsOneWidget,
     );
     expect(find.text('1 exercise'), findsNothing);
     expect(find.textContaining('exercises'), findsWidgets);
-    expect(find.text('Lat Pulldown'), findsOneWidget);
+    final latPulldown = find.byKey(
+      const Key('exercise_name_lat_pulldown'),
+      skipOffstage: false,
+    );
+    await tester.ensureVisible(latPulldown);
+    await tester.pumpAndSettle();
+    expect(latPulldown, findsOneWidget);
+    expect(tester.widget<Text>(latPulldown).data, 'Lat Pulldown');
   });
 
   testWidgets('category filters update results and selected chip state', (
@@ -356,6 +393,12 @@ void main() {
         find.textContaining('require an available Supabase connection'),
         findsOneWidget,
       );
+      expect(find.byKey(const Key('custom_exercise_retry')), findsOneWidget);
+      gateway.failReads = false;
+      await tester.tap(find.byKey(const Key('custom_exercise_retry')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('custom_exercise_load_error')), findsNothing);
+      expect(find.text('Kneeling Cable Curl'), findsOneWidget);
     },
   );
 
@@ -413,14 +456,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await _open(tester, textScale: 2);
-    final scroll = find.byKey(const Key('exercise_library_scroll'));
-    await tester.drag(scroll, const Offset(0, -1000));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('exercise_name_barbell_bench_press')),
-      findsOneWidget,
+    final benchPress = find.byKey(
+      const Key('exercise_name_barbell_bench_press'),
+      skipOffstage: false,
     );
-    expect(find.text('Built-in'), findsWidgets);
+    await tester.ensureVisible(benchPress);
+    await tester.pumpAndSettle();
+    expect(benchPress, findsOneWidget);
+    expect(tester.widget<Text>(benchPress).data, 'Barbell Bench Press');
+    expect(tester.takeException(), isNull);
     expect(tester.takeException(), isNull);
   });
 }

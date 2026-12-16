@@ -320,12 +320,6 @@ class _ExerciseDetailsContent extends StatelessWidget {
                                   ? 'Custom'
                                   : 'Built-in',
                             ),
-                            _Tag(
-                              label: exerciseDifficultyLabel(
-                                exercise.difficulty,
-                              ),
-                            ),
-                            _Tag(label: _typeLabel(exercise.type)),
                           ],
                         ),
                       ],
@@ -334,6 +328,34 @@ class _ExerciseDetailsContent extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.lg),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = (constraints.maxWidth - AppSpacing.sm) / 2;
+                  return Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      SizedBox(
+                        width: width,
+                        child: _ExerciseAttribute(
+                          label: 'Difficulty',
+                          value: exerciseDifficultyLabel(exercise.difficulty),
+                          icon: Icons.signal_cellular_alt_outlined,
+                        ),
+                      ),
+                      SizedBox(
+                        width: width,
+                        child: _ExerciseAttribute(
+                          label: 'Exercise type',
+                          value: _typeLabel(exercise.type),
+                          icon: Icons.category_outlined,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.md),
               _DetailsSection(
                 title: 'About this exercise',
                 child: Text(
@@ -410,6 +432,53 @@ class _ExerciseDetailsContent extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ExerciseAttribute extends StatelessWidget {
+  const _ExerciseAttribute({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadii.control),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: theme.colorScheme.primary),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(value, style: theme.textTheme.titleSmall),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -72,6 +72,22 @@ void main() {
     expect(find.text('No equipment required'), findsOneWidget);
   });
 
+  testWidgets('detail attributes fit a narrow viewport with enlarged text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _openDetails(tester, 'barbell_curl', textScale: 2);
+
+    expect(find.text('Difficulty'), findsOneWidget);
+    expect(find.text('Beginner'), findsOneWidget);
+    expect(find.text('Exercise type'), findsOneWidget);
+    expect(find.text('Strength'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('custom edit and delete controls require matching ownership', (
     tester,
   ) async {
@@ -182,6 +198,7 @@ Future<void> _openDetails(
   String id, {
   ExerciseRepository? repository,
   ThemeMode themeMode = ThemeMode.light,
+  double textScale = 1,
 }) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpWidget(
@@ -191,6 +208,11 @@ Future<void> _openDetails(
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: themeMode,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: Builder(
           builder: (context) =>
               Scaffold(body: ExerciseDetailsPage(exerciseId: id)),
