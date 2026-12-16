@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../hydration/domain/hydration_goal.dart';
@@ -969,8 +970,9 @@ class _OverviewMetric extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     value,
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: AppTypography.metricCompact(
+                      Theme.of(context).brightness,
+                    ),
                   ),
                 ],
               ),

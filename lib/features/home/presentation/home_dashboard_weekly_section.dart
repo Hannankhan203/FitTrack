@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../domain/home_dashboard.dart';
 
@@ -385,8 +386,7 @@ class _Metric extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               value,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
+              style: AppTypography.metricSmall(Theme.of(context).brightness),
             ),
           ],
         ),

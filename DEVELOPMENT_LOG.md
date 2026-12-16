@@ -1,5 +1,12 @@
 # Development log
 
+## Prompt 03/20 — typography, fonts, and iconography — 2026-12-16
+
+- **Audit:** Retained Prompt 02's two local variable font files and OFL notices. Verified the family mapping, used weights (Plus Jakarta Sans headings; Inter body/UI), and Flutter 3.47.6 variable `wght` behavior; added Inter optical sizing for normal and canvas text. Material Icons remain sufficient: 388 existing `Icons.*` references, existing category-name mapping, no icon package, SVG set, or demonstrated custom-art gap.
+- **Change:** Added centralized tabular metric styles for existing Home, weekly Progress, main Progress, and Nutrition values; routed custom Nutrition/Progress chart labels through Inter; added icon size/feature-color roles and a semantics-capable `FitTrackIcon`, used at 24 px for existing navigation/shared empty-state icons. Existing icon choices, screen layouts, actions, navigation destinations, and behavior remain unchanged. No new font, dependency, or artwork asset was added.
+- **Verification:** `flutter pub get --offline` exit 0; focused widget tests **11 passed**; combined Home/Progress/Nutrition/Weight suite **90 passed**; full serial suite **781 passed, 0 failed**; `flutter analyze` found no issues; Web debug build succeeded with existing `image-4.3.0` Wasm dry-run warnings. Initial formatting and follow-up test formatting completed successfully. The final `dart format --output=none --set-exit-if-changed` rerun produced no output for 90 seconds and was interrupted (exit 1); process inspection was blocked, so final formatting verification is unverified. No Chrome/device visual review or backend operation occurred. Final `git diff --check` result is recorded in the report.
+- **Report:** `docs/reports/FITTRACK_PROMPT_03_TYPOGRAPHY_FONTS_AND_ICONOGRAPHY.md`.
+
 ## Prompt 02/20 — new visual identity and design system — 2026-12-16
 
 - **Change:** Replaced shared emerald/teal palette with the navy/ivory FitTrack identity, contrast-paired blue/violet/coral and status roles, explicit light/dark surface tokens, Plus Jakarta Sans and Inter variable fonts bundled with OFL notices, typography/metric styles, named gradient/elevation tokens, and focused theme regression coverage. Individual screens, feature behavior, appearance preference persistence, and navigation are unchanged.

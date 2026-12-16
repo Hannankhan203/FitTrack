@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../domain/weekly_progress_analytics.dart';
 
@@ -366,8 +367,9 @@ class _Metric extends StatelessWidget {
               Text(label, style: Theme.of(context).textTheme.labelMedium),
               Text(
                 shown,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                style: AppTypography.metricCompact(
+                  Theme.of(context).brightness,
+                ),
               ),
               if (coverage != null)
                 Text(coverage, style: Theme.of(context).textTheme.bodySmall),

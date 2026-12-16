@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_typography.dart';
 import '../../steps/domain/daily_steps_values.dart';
 import '../domain/daily_nutrition_summary.dart';
 import '../domain/meal_entry.dart';
@@ -589,7 +590,9 @@ class _MacroRow extends StatelessWidget {
               children: [
                 TextSpan(
                   text: consumed,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: AppTypography.metricCompact(
+                    Theme.of(context).brightness,
+                  ),
                 ),
                 TextSpan(
                   text: target == null ? ' g consumed' : ' / $target g',

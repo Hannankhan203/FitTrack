@@ -13,6 +13,7 @@ import 'package:fittrack/core/theme/app_surface_colors.dart';
 import 'package:fittrack/core/theme/app_typography.dart';
 import 'package:fittrack/core/theme/app_gradients.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
+import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/shared/widgets/destination_page.dart';
 import 'package:fittrack/core/config/supabase_environment_loader.dart';
@@ -58,6 +59,17 @@ void main() {
     expect(
       navigationDestinations.map((destination) => destination.label),
       destinations,
+    );
+    final navigationIcons = tester.widgetList<FitTrackIcon>(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.byType(FitTrackIcon),
+      ),
+    );
+    expect(navigationIcons, hasLength(destinations.length));
+    expect(
+      navigationIcons.every((icon) => icon.size == AppIconSizes.navigation),
+      isTrue,
     );
     final navigationBar = tester.widget<NavigationBar>(
       find.byType(NavigationBar),
@@ -229,6 +241,92 @@ void main() {
         greaterThanOrEqualTo(4.5),
       );
       expect(ThemeData.lerp(AppTheme.light, AppTheme.dark, 0.5), isNotNull);
+    },
+  );
+
+  testWidgets('bundled variable fonts and weight roles are available', (
+    tester,
+  ) async {
+    final plusJakarta = await rootBundle.load(
+      'assets/fonts/PlusJakartaSans-Variable.ttf',
+    );
+    final inter = await rootBundle.load('assets/fonts/Inter-Variable.ttf');
+    expect(plusJakarta.lengthInBytes, greaterThan(100000));
+    expect(inter.lengthInBytes, greaterThan(500000));
+
+    final textTheme = AppTypography.textTheme(Brightness.light);
+    expect(textTheme.displayLarge?.fontWeight, FontWeight.w700);
+    expect(textTheme.headlineMedium?.fontWeight, FontWeight.w700);
+    expect(textTheme.titleMedium?.fontWeight, FontWeight.w600);
+    expect(textTheme.bodyLarge?.fontWeight, FontWeight.w400);
+    expect(textTheme.labelMedium?.fontWeight, FontWeight.w600);
+    expect(textTheme.bodyLarge?.fontVariations, const [
+      FontVariation('opsz', 16),
+    ]);
+    expect(AppTypography.metricLarge(Brightness.light).fontSize, 32);
+    expect(
+      AppTypography.metricLarge(Brightness.light).fontWeight,
+      FontWeight.w700,
+    );
+    expect(AppTypography.metricMedium(Brightness.light).fontSize, 20);
+    expect(
+      AppTypography.metricCompact(Brightness.light).fontFeatures,
+      contains(const FontFeature.tabularFigures()),
+    );
+    expect(AppTypography.metricSmall(Brightness.light).fontSize, 14);
+  });
+
+  testWidgets(
+    'icon roles, sizes, contrast, and semantic labels are centralized',
+    (tester) async {
+      expect(AppIconSizes.small, 16);
+      expect(AppIconSizes.standard, 20);
+      expect(AppIconSizes.navigation, 24);
+      expect(AppIconSizes.feature, 28);
+      expect(AppIconSizes.emptyState, 40);
+      expect(AppIconSizes.illustration, 48);
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: const Scaffold(
+              body: Center(
+                child: FitTrackIcon(
+                  icon: Icons.restaurant_outlined,
+                  size: AppIconSizes.navigation,
+                  role: AppIconRole.nutrition,
+                  semanticLabel: 'Nutrition icon',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byType(Scaffold));
+        final icon = tester.widget<Icon>(find.byType(Icon));
+        expect(icon.size, AppIconSizes.navigation);
+        expect(icon.semanticLabel, 'Nutrition icon');
+        expect(
+          icon.color,
+          theme.brightness == Brightness.light
+              ? AppColors.deepCoral
+              : theme.colorScheme.tertiary,
+        );
+
+        final surfaces = theme.extension<AppSurfaceColors>()!;
+        for (final role in AppIconRole.values) {
+          final color = AppIconStyle.colorFor(context, role);
+          final background = role == AppIconRole.disabled
+              ? surfaces.disabled
+              : surfaces.base;
+          expect(
+            _contrast(color, background),
+            greaterThanOrEqualTo(3),
+            reason: '$role must remain distinguishable from its surface',
+          );
+        }
+      }
     },
   );
 

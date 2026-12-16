@@ -31,11 +31,13 @@ Semantic status values remain available as `AppSemanticColors` and align with th
 
 ## Typography
 
-- **Headings:** Plus Jakarta Sans variable font, bundled locally.
-- **Body, controls, and labels:** Inter variable font, bundled locally.
+- **Headings:** Plus Jakarta Sans variable font, bundled locally; display, headline, and large page titles use weight 700.
+- **Body, controls, and labels:** Inter variable font, bundled locally; body text uses 400, title and label roles use 600, and bold emphasis is reserved for metrics/headings.
 - **Metrics:** Inter with tabular figures to reduce perceived number movement in changing values.
-- **Scale:** the complete Material 3 display/headline/title/body/label hierarchy is explicitly defined in `AppTypography`.
+- **Scale:** display 48/40/32 px, headlines 28/24/22 px, titles 20/16/14 px, body 16/14/12 px, and labels 14/12/11 px. These are theme roles, not fixed-height layout constraints.
+- **Variable axes:** Plus Jakarta Sans supports `wght` 200–800. Inter supports `wght` 100–900 and `opsz` 14–32; the Inter text roles set optical size from their type size (clamped to that supported range), while selected weights use `FontWeight`. The Flutter SDK version used by this project applies `FontWeight` to the variable weight axis. No static face copies or font package are added.
 - Fonts do not load from the network at runtime. Their bundled license notices are `assets/fonts/PlusJakartaSans-OFL.txt` and `assets/fonts/Inter-OFL.txt`.
+- Missing glyphs use Flutter and the platform/browser's normal font fallback; a second full fallback font is not bundled. This has not been visually checked on every native platform or for scripts absent from the two families.
 
 Official source and license references checked for this implementation:
 
@@ -43,7 +45,7 @@ Official source and license references checked for this implementation:
 - [Google Fonts Inter source](https://github.com/google/fonts/tree/main/ofl/inter), [metadata](https://github.com/google/fonts/blob/main/ofl/inter/METADATA.pb), and [OFL license](https://github.com/google/fonts/blob/main/ofl/inter/OFL.txt).
 - [Flutter typography documentation](https://docs.flutter.dev/ui/design/text/typography) and [variable font weight behavior](https://docs.flutter.dev/release/breaking-changes/font-weight-variation).
 
-Both families are distributed under SIL Open Font License 1.1. The Inter asset is the optical-size/weight variable font; Plus Jakarta Sans is the weight-variable font. Their upstream sources list the respective variable axes. Current `FontWeight` values use the font's variable weight axis; app code may add explicit optical-size variations if a later screen-specific need is established.
+Both families are distributed under SIL Open Font License 1.1. Plus Jakarta Sans supports weight 200–800. Inter supports optical-size 14–32 and weight 100–900; `AppTypography` sets Inter's optical-size axis to the type size (clamped to the supported range), while the project's Flutter 3.47.6 `FontWeight` values drive the weight axis. This behavior is supported beginning with Flutter 3.41, according to the Flutter variable-weight migration note linked above.
 
 ## Geometry, spacing, and elevation
 
@@ -52,6 +54,18 @@ Both families are distributed under SIL Open Font License 1.1. The Inter asset i
 ## Surfaces and gradients
 
 `AppSurfaceColors` defines canvas, base, raised, interactive, selected, disabled, and disabled-content roles for both themes. Material 3 surface-container roles are also set in the theme. `AppGradients` provides reusable blue/violet, coral/violet, and dark-brand accent gradients for future compositions. Gradients are decorative; text should use a foreground selected and contrast-checked separately.
+
+## Iconography
+
+FitTrack retains the existing Flutter Material Icons set. Audit found 388 `Icons.*` references in `lib/`, the five-destination shell and core actions use Material glyphs, exercise categories already map their stable data names to Material icons, and the app has no icon package, icon font, or SVG collection. The existing set covers the current functional needs, so this prompt adds no dependency, icon font, asset collection, or replacement family.
+
+`AppIconSizes` in `lib/core/theme/app_iconography.dart` centralizes glyph sizes: small 16, standard 20, navigation 24, feature 28, empty-state 40, and illustration 48 px. These are visual glyph dimensions, not hit areas; `AppSizes.iconButton` and `AppSizes.minimumTapTarget` continue to keep interactive controls at 48 px. `FitTrackIcon` supports named size/color roles and an optional semantic label. Navigation keeps its existing outlined/filled icon pairs and visible destination labels; its glyph size is explicitly 24 px. Shared destination empty-state icons use the brand role at the same existing 24 px size.
+
+`AppIconStyle` maps application/activity/workout roles to primary blue, nutrition to deep coral in light mode and tertiary coral in dark mode, Progress to violet, and success/warning/error/information to the corresponding semantic theme roles. Muted and disabled icons use their surface/text roles. Feature colors are not applied automatically to every icon; use them only when they communicate a role. Contrast for mapped roles is checked against base surfaces (and disabled against the disabled surface) in the focused theme test. Material's directional glyphs retain ambient text direction. Icon-only actions should continue to expose their button tooltip/semantic label; decorative icon glyphs should not duplicate nearby text.
+
+## Custom artwork decision
+
+No custom SVG was added. The reviewed icon needs are functional navigation, status, feature, and action symbols that Material Icons already cover; there is no documented identity or empty-state illustration gap that justifies new artwork or an SVG dependency. Any later custom illustration should be introduced only for a specific approved screen and carry its own source/license record.
 
 ## Theme and preference behavior
 

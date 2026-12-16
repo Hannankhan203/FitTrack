@@ -1,5 +1,10 @@
 # Implementation status
 
+## Prompt 03/20 — Typography, fonts, and iconography — 2026-12-16
+
+- Verified Prompt 02's single local variable-font assets, family mapping, and licenses; Flutter 3.47.6 applies `FontWeight` to supported variable `wght` axes. Centralized text roles use Plus Jakarta Sans for headings and Inter for UI/body, with Inter optical sizing, tabular metric styles, and chart labels routed through the Inter style.
+- Retained Material Icons, added shared glyph-size and meaningful feature/semantic color roles plus `FitTrackIcon`, and applied 24 px sizing to existing navigation and shared empty-state icons. No icon package, SVG collection, page redesign, or behavior change. No physical-device or browser visual inspection is claimed; see `docs/reports/FITTRACK_PROMPT_03_TYPOGRAPHY_FONTS_AND_ICONOGRAPHY.md`.
+
 ## Prompt 02/20 — New visual identity and design system — 2026-12-16
 
 - Replaced the centralized emerald/teal theme colors with the navy/ivory, blue/violet/coral identity; added light/dark surface roles, semantic status pairings, typography tokens, local variable font assets and OFL notices, tabular metric styles, gradients, and elevation/geometry tokens. Existing Material 3 components, 48 px touch targets, appearance selection, and persistence remain in place.

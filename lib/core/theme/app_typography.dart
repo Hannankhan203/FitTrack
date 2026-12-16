@@ -38,6 +38,7 @@ abstract final class AppTypography {
         ? const Color(0xFF142033)
         : const Color(0xFFF3F5FA),
     fontFeatures: const [FontFeature.tabularFigures()],
+    fontVariations: const [FontVariation('opsz', 32)],
   );
 
   /// Compact numeric style for cards and chart labels.
@@ -50,6 +51,46 @@ abstract final class AppTypography {
         ? const Color(0xFF142033)
         : const Color(0xFFF3F5FA),
     fontFeatures: const [FontFeature.tabularFigures()],
+    fontVariations: const [FontVariation('opsz', 20)],
+  );
+
+  /// Card-size values that preserve the existing 16 px visual hierarchy.
+  static TextStyle metricCompact(Brightness brightness) => TextStyle(
+    fontFamily: bodyFamily,
+    fontSize: 16,
+    fontWeight: FontWeight.w700,
+    height: 1.35,
+    color: brightness == Brightness.light
+        ? const Color(0xFF142033)
+        : const Color(0xFFF3F5FA),
+    fontFeatures: const [FontFeature.tabularFigures()],
+    fontVariations: const [FontVariation('opsz', 16)],
+  );
+
+  /// Dense metadata values remain 14 px while using tabular number forms.
+  static TextStyle metricSmall(Brightness brightness) => TextStyle(
+    fontFamily: bodyFamily,
+    fontSize: 14,
+    fontWeight: FontWeight.w700,
+    height: 1.35,
+    color: brightness == Brightness.light
+        ? const Color(0xFF142033)
+        : const Color(0xFFF3F5FA),
+    fontFeatures: const [FontFeature.tabularFigures()],
+    fontVariations: const [FontVariation('opsz', 14)],
+  );
+
+  /// Theme-colored Inter style for chart labels drawn outside widget layout.
+  static TextStyle chartLabel({
+    required Color color,
+    required double fontSize,
+  }) => TextStyle(
+    fontFamily: bodyFamily,
+    fontSize: fontSize,
+    fontWeight: FontWeight.w400,
+    height: 1.25,
+    color: color,
+    fontVariations: [FontVariation('opsz', fontSize.clamp(14, 32).toDouble())],
   );
 
   static TextStyle _heading(
@@ -72,6 +113,7 @@ abstract final class AppTypography {
     required Color color,
   }) => TextStyle(
     fontFamily: bodyFamily,
+    fontVariations: [FontVariation('opsz', size.clamp(14, 32).toDouble())],
     fontSize: size,
     fontWeight: FontWeight.values[(weight ~/ 100) - 1],
     height: height,

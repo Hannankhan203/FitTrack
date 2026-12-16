@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
 import '../domain/daily_nutrition_summary.dart';
 import '../domain/meal_entry.dart';
 import '../domain/nutrition_analytics.dart';
@@ -485,7 +486,10 @@ class _NutritionTrendPainter extends CustomPainter {
     final grid = Paint()
       ..color = labelColor.withValues(alpha: .2)
       ..strokeWidth = 1;
-    final textStyle = TextStyle(color: labelColor, fontSize: labelFontSize);
+    final textStyle = AppTypography.chartLabel(
+      color: labelColor,
+      fontSize: labelFontSize,
+    );
     for (var index = 0; index <= 3; index++) {
       final y = top + height * index / 3;
       canvas.drawLine(Offset(left, y), Offset(left + width, y), grid);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_iconography.dart';
 import '../../features/workouts/domain/exercise.dart';
 import '../../features/workouts/presentation/exercise_details_page.dart';
 import '../../features/home/presentation/home_page.dart';
@@ -88,28 +89,58 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         onDestinationSelected: _selectDestination,
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
+            icon: FitTrackIcon(
+              icon: Icons.home_outlined,
+              size: AppIconSizes.navigation,
+            ),
+            selectedIcon: FitTrackIcon(
+              icon: Icons.home_rounded,
+              size: AppIconSizes.navigation,
+            ),
             label: 'Home',
           ),
           NavigationDestination(
-            icon: Icon(Icons.fitness_center_outlined),
-            selectedIcon: Icon(Icons.fitness_center_rounded),
+            icon: FitTrackIcon(
+              icon: Icons.fitness_center_outlined,
+              size: AppIconSizes.navigation,
+            ),
+            selectedIcon: FitTrackIcon(
+              icon: Icons.fitness_center_rounded,
+              size: AppIconSizes.navigation,
+            ),
             label: 'Workouts',
           ),
           NavigationDestination(
-            icon: Icon(Icons.restaurant_outlined),
-            selectedIcon: Icon(Icons.restaurant_rounded),
+            icon: FitTrackIcon(
+              icon: Icons.restaurant_outlined,
+              size: AppIconSizes.navigation,
+            ),
+            selectedIcon: FitTrackIcon(
+              icon: Icons.restaurant_rounded,
+              size: AppIconSizes.navigation,
+            ),
             label: 'Nutrition',
           ),
           NavigationDestination(
-            icon: Icon(Icons.show_chart_outlined),
-            selectedIcon: Icon(Icons.show_chart_rounded),
+            icon: FitTrackIcon(
+              icon: Icons.show_chart_outlined,
+              size: AppIconSizes.navigation,
+            ),
+            selectedIcon: FitTrackIcon(
+              icon: Icons.show_chart_rounded,
+              size: AppIconSizes.navigation,
+            ),
             label: 'Progress',
           ),
           NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
+            icon: FitTrackIcon(
+              icon: Icons.person_outline_rounded,
+              size: AppIconSizes.navigation,
+            ),
+            selectedIcon: FitTrackIcon(
+              icon: Icons.person_rounded,
+              size: AppIconSizes.navigation,
+            ),
             label: 'Profile',
           ),
         ],

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../home/domain/home_dashboard.dart';
 import '../../home/domain/home_dashboard_repository.dart';
@@ -3062,8 +3063,9 @@ class _MetricGrid extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         item.$2,
-                        style: Theme.of(context).textTheme.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                        style: AppTypography.metricMedium(
+                          Theme.of(context).brightness,
+                        ),
                       ),
                     ],
                   ),
@@ -3206,7 +3208,10 @@ class _TrendPainter extends CustomPainter {
     final grid = Paint()
       ..color = labelColor.withValues(alpha: .2)
       ..strokeWidth = 1;
-    final textStyle = TextStyle(color: labelColor, fontSize: 10 * textScale);
+    final textStyle = AppTypography.chartLabel(
+      color: labelColor,
+      fontSize: 10 * textScale,
+    );
     for (var i = 0; i <= 3; i++) {
       final y = top + h * i / 3;
       canvas.drawLine(Offset(left, y), Offset(left + w, y), grid);
