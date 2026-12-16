@@ -189,6 +189,62 @@ Future<void> _openTemplates(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _dismissKeyboard(WidgetTester tester) async {
+  tester.testTextInput.hide();
+  await tester.pumpAndSettle();
+}
+
+Finder _editorScrollable(WidgetTester tester) {
+  final scrollables = find.descendant(
+    of: find.byKey(const Key('workout_template_editor_scroll')),
+    matching: find.byType(Scrollable),
+  );
+  var largestViewport = -1.0;
+  var selectedIndex = 0;
+  for (var index = 0; index < scrollables.evaluate().length; index++) {
+    final viewportHeight = tester.getSize(scrollables.at(index)).height;
+    if (viewportHeight > largestViewport) {
+      largestViewport = viewportHeight;
+      selectedIndex = index;
+    }
+  }
+  return scrollables.at(selectedIndex);
+}
+
+Future<void> _scrollEditorUntilBuilt(WidgetTester tester, Finder target) async {
+  final position = tester
+      .state<ScrollableState>(_editorScrollable(tester))
+      .position;
+  while (target.evaluate().isEmpty &&
+      position.pixels < position.maxScrollExtent) {
+    final next = position.pixels + position.viewportDimension * 0.1;
+    position.jumpTo(
+      next.clamp(position.minScrollExtent, position.maxScrollExtent),
+    );
+    await tester.pumpAndSettle();
+  }
+  expect(target, findsOneWidget);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _scrollEditorToEnd(WidgetTester tester) async {
+  final position = tester
+      .state<ScrollableState>(_editorScrollable(tester))
+      .position;
+  expect(position.maxScrollExtent, greaterThan(0));
+  position.jumpTo(position.maxScrollExtent);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _scrollEditorToStart(WidgetTester tester) async {
+  final position = tester
+      .state<ScrollableState>(_editorScrollable(tester))
+      .position;
+  position.jumpTo(position.minScrollExtent);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('template header and editor adapt to narrow large text', (
     tester,
@@ -209,25 +265,37 @@ void main() {
     expect(find.byKey(const Key('create_workout_template')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.drag(
-      find.byKey(const Key('workout_templates_scroll')),
-      const Offset(0, -500),
+    await tester.tap(find.byKey(const Key('create_workout_template')));
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutTemplateEditorPage), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Template name'),
+      'Narrow screen plan',
     );
+    await _dismissKeyboard(tester);
+    final addExercise = find.byKey(const Key('add_template_exercise'));
+    await _scrollEditorUntilBuilt(tester, addExercise);
+    await tester.tap(addExercise);
     await tester.pumpAndSettle();
-    expect(find.text('Planned exercises'), findsOneWidget);
-    await tester.ensureVisible(find.byTooltip('Template actions'));
+    final exercise = library.getAllBuiltInExercises().first;
+    await tester.tap(find.byKey(Key('pick_builtIn_${exercise.id}')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Template actions'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Edit template'), findsOneWidget);
-    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
-    await tester.pumpAndSettle();
-    expect(find.text('Exercises'), findsOneWidget);
-    expect(find.byTooltip('Move up'), findsOneWidget);
-    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
-    await tester.pumpAndSettle();
+    await _scrollEditorUntilBuilt(tester, find.text('Exercise plan'));
+    expect(find.text('Exercise plan'), findsOneWidget);
+    await _scrollEditorUntilBuilt(
+      tester,
+      find.textContaining('Built-in exercise'),
+    );
+    expect(find.textContaining('Built-in exercise'), findsOneWidget);
+    await _scrollEditorUntilBuilt(
+      tester,
+      find.byKey(const Key('template_remove_0')),
+    );
+    expect(find.byTooltip('Remove exercise'), findsOneWidget);
+    await _scrollEditorUntilBuilt(
+      tester,
+      find.byKey(const Key('save_workout_template')),
+    );
     expect(find.byKey(const Key('save_workout_template')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -298,6 +366,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('pick_builtIn_${chosen.id}')));
       await tester.pumpAndSettle();
+      await _scrollEditorUntilBuilt(tester, find.textContaining(chosen.name));
+      expect(find.textContaining(chosen.name), findsOneWidget);
+      expect(find.text('Planned configuration'), findsOneWidget);
+      await tester.ensureVisible(
+        find.widgetWithText(TextField, 'Planned sets *'),
+      );
       await tester.enterText(
         find.widgetWithText(TextField, 'Planned sets *'),
         '3',
@@ -310,12 +384,9 @@ void main() {
         find.widgetWithText(TextField, 'Target weight (kg, optional)'),
         '25.5',
       );
+      await _dismissKeyboard(tester);
       expect(find.text('Create template'), findsOneWidget);
-      await tester.drag(find.byType(ListView).last, const Offset(0, -600));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.byKey(const Key('save_workout_template')),
-      );
+      await _scrollEditorToEnd(tester);
       await tester.tap(find.byKey(const Key('save_workout_template')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('template_form_error')), findsNothing);
@@ -334,21 +405,31 @@ void main() {
         ..values = [_seed(library.getAllBuiltInExercises().first)];
       await _pump(tester, repository);
       await _openTemplates(tester);
-      await tester.tap(find.text('Upper body'));
+      await tester.ensureVisible(find.text('Edit template').last);
+      await tester.tap(find.text('Edit template').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('One or more saved exercises'), findsNothing);
-      await tester.tap(find.byTooltip('Remove exercise'));
+      await _scrollEditorToEnd(tester);
+      final removeExercise = find.byKey(const Key('template_remove_0'));
+      expect(tester.widget<IconButton>(removeExercise).onPressed, isNotNull);
+      await tester.ensureVisible(removeExercise);
       await tester.pumpAndSettle();
+      await tester.tap(removeExercise);
+      await tester.pumpAndSettle();
+      await _scrollEditorToStart(tester);
       await tester.enterText(
         find.widgetWithText(TextField, 'Template name'),
         'Edited plan',
       );
+      await _dismissKeyboard(tester);
       repository.failSave = WorkoutFailureKind.unavailable;
+      await _scrollEditorToEnd(tester);
       await tester.tap(find.byKey(const Key('save_workout_template')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Your edits are still here'), findsOneWidget);
       expect(find.text('Edited plan'), findsOneWidget);
       repository.failSave = null;
+      await _scrollEditorToEnd(tester);
       await tester.tap(find.byKey(const Key('save_workout_template')));
       await tester.pumpAndSettle();
       expect(repository.values.single.name, 'Edited plan');
@@ -401,7 +482,7 @@ void main() {
     expect(find.textContaining('1. ${catalog[0].name}'), findsOneWidget);
     expect(find.textContaining('2. ${catalog[1].name}'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Template actions'));
+    await tester.tap(find.byTooltip('Actions for Strength plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Duplicate'));
     await tester.pumpAndSettle();
@@ -419,12 +500,16 @@ void main() {
       find.widgetWithText(TextField, 'Template name'),
       'Strength plan v2',
     );
+    await _dismissKeyboard(tester);
     await tester.pumpAndSettle();
     expect(find.text('Duplicate template'), findsOneWidget);
     repository.failSave = WorkoutFailureKind.unavailable;
     await tester.drag(find.byType(ListView).last, const Offset(0, -1200));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('save_workout_template')));
+    await _scrollEditorUntilBuilt(
+      tester,
+      find.byKey(const Key('save_workout_template')),
+    );
     await tester.tap(find.byKey(const Key('save_workout_template')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Your edits are still here'), findsOneWidget);
@@ -477,16 +562,19 @@ void main() {
       find.widgetWithText(TextField, 'Template name'),
       'Plan for later',
     );
+    await _dismissKeyboard(tester);
+    await _scrollEditorToEnd(tester);
+    expect(find.text('No planned exercises yet'), findsOneWidget);
     expect(
-      find.text('Add exercises from your library to build this template.'),
+      find.text('Choose exercises from your library to build this template.'),
       findsOneWidget,
     );
-    await tester.ensureVisible(find.byKey(const Key('save_workout_template')));
+    await _scrollEditorToEnd(tester);
     await tester.tap(find.byKey(const Key('save_workout_template')));
     await tester.pumpAndSettle();
     expect(repository.values.single.name, 'Plan for later');
     expect(repository.values.single.exercises, isEmpty);
-    expect(find.text('Empty template'), findsOneWidget);
+    expect(find.text('No exercises in this template yet.'), findsOneWidget);
   });
 
   testWidgets('up and down actions persist exercise order', (tester) async {
@@ -518,13 +606,17 @@ void main() {
       ];
     await _pump(tester, repository);
     await _openTemplates(tester);
-    await tester.tap(find.text('Order test'));
+    await tester.ensureVisible(find.text('Edit template').last);
+    await tester.tap(find.text('Edit template').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Move down').first);
+    final moveDown = find.byKey(const Key('template_move_down_0'));
+    await _scrollEditorToEnd(tester);
+    expect(tester.widget<IconButton>(moveDown).onPressed, isNotNull);
+    await tester.ensureVisible(moveDown);
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.tap(moveDown);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('save_workout_template')));
+    await _scrollEditorToEnd(tester);
     await tester.tap(find.byKey(const Key('save_workout_template')));
     await tester.pumpAndSettle();
     expect(
@@ -568,12 +660,25 @@ void main() {
       ..values = [_seed(library.getAllBuiltInExercises().first)];
     await _pump(tester, repository);
     await _openTemplates(tester);
-    await tester.tap(find.byTooltip('Template actions'));
+    await tester.tap(find.byTooltip('Actions for Upper body'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete').last);
     await tester.pumpAndSettle();
     expect(find.text('Delete template?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    expect(
+      find.textContaining('Completed workout records are not changed.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
+    expect(repository.values, hasLength(1));
+    expect(find.byKey(Key('workout_template_$templateKey')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Actions for Upper body'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete template'));
     await tester.pumpAndSettle();
     expect(repository.values, isEmpty);
     expect(find.text('No workout templates yet.'), findsOneWidget);
@@ -607,9 +712,11 @@ void main() {
         ];
       await _pump(tester, repository);
       await _openTemplates(tester);
-      await tester.tap(find.text('Deleted exercise plan'));
+      await tester.ensureVisible(find.text('Edit template').last);
+      await tester.tap(find.text('Edit template').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('no longer available'), findsOneWidget);
+      await _scrollEditorToEnd(tester);
       final save = tester.widget<FilledButton>(
         find.byKey(const Key('save_workout_template')),
       );
@@ -647,11 +754,12 @@ void main() {
     await _pump(tester, repository);
     await _openTemplates(tester);
     expect(find.textContaining('Unavailable custom exercise'), findsOneWidget);
-    await tester.tap(find.byTooltip('Template actions'));
+    await tester.tap(find.byTooltip('Actions for Custom plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Duplicate'));
     await tester.pumpAndSettle();
     expect(find.textContaining('no longer available'), findsOneWidget);
+    await _scrollEditorToEnd(tester);
     expect(
       tester
           .widget<FilledButton>(find.byKey(const Key('save_workout_template')))
@@ -713,6 +821,12 @@ void main() {
       await tester.tap(logButton);
       await tester.pumpAndSettle();
       expect(find.text('Log from Template'), findsOneWidget);
+      expect(find.text('Chest and Biceps'), findsOneWidget);
+      expect(find.text('Planned exercise sequence'), findsOneWidget);
+      expect(
+        find.textContaining('manually recorded completed workout'),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('template_log_exercise_0')), findsOneWidget);
       expect(find.textContaining(bench.name), findsOneWidget);
       expect(find.textContaining(curl.name), findsOneWidget);

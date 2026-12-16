@@ -770,7 +770,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Training day'), findsOneWidget);
       expect(
-        find.textContaining('1 exercises · 1 completed sets · 8 reps'),
+        find.textContaining('1 exercise · 1 completed set · 8 reps'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(Key('history_$sessionId')));
@@ -812,6 +812,8 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
           home: WorkoutHistoryPage(
             sessions: sessions,
             sets: _SetRepository(),
@@ -826,6 +828,96 @@ void main() {
       expect(find.byKey(Key('history_$sessionId')), findsNothing);
     },
   );
+
+  testWidgets('history summary wraps at narrow width with enlarged dark text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final sessions = _SessionRepository(
+      session: WorkoutSession(
+        id: sessionId,
+        ownerId: ownerId,
+        name: 'Long manually recorded lower body workout',
+        startedAt: now,
+        completedAt: now.add(const Duration(minutes: 45)),
+        isManualLog: true,
+        status: WorkoutSessionStatus.completed,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.dark,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: WorkoutHistoryPage(
+          sessions: sessions,
+          sets: _SetRepository(),
+          exercises: const LocalExerciseRepository(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _scrollHistoryUntilBuilt(
+      tester,
+      find.byKey(Key('history_$sessionId')),
+    );
+    expect(find.byKey(Key('history_$sessionId')), findsOneWidget);
+    expect(
+      find.text('Long manually recorded lower body workout'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Manually logged'), findsOneWidget);
+    expect(find.textContaining('Duration not recorded'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Finder _historyScrollable(WidgetTester tester) {
+  final scrollables = find.descendant(
+    of: find.byKey(const Key('workout_history_list')),
+    matching: find.byType(Scrollable),
+  );
+  var selectedIndex = 0;
+  var largestViewport = -1.0;
+  for (var index = 0; index < scrollables.evaluate().length; index++) {
+    final height = tester.getSize(scrollables.at(index)).height;
+    if (height > largestViewport) {
+      largestViewport = height;
+      selectedIndex = index;
+    }
+  }
+  return scrollables.at(selectedIndex);
+}
+
+Future<void> _scrollHistoryUntilBuilt(
+  WidgetTester tester,
+  Finder target,
+) async {
+  final position = tester
+      .state<ScrollableState>(_historyScrollable(tester))
+      .position;
+  while (target.evaluate().isEmpty &&
+      position.pixels < position.maxScrollExtent) {
+    position.jumpTo(
+      (position.pixels + position.viewportDimension * 0.1).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+  expect(target, findsOneWidget);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
 }
 
 void _noop() {}

@@ -1,5 +1,11 @@
 # Implementation status
 
+## Prompt 12/20 — Workout Templates & History presentation — 2026-12-17
+
+- Refined reusable-template cards and the editor with readable plan/target hierarchy, explicit management actions, retry/empty/loading states, and narrow-screen wrapping. Log-from-template makes the planned-versus-actual distinction explicit and continues to save only user-entered completed sets.
+- Refined workout history loading, empty/error presentation, record hierarchy, manual/timed distinction, and unavailable-duration copy. Existing filters, bounded pagination, owner-scoped reads, and read-only detail navigation remain unchanged.
+- Added responsive/editor and history widget regression coverage. See `docs/reports/FITTRACK_PROMPT_12_WORKOUT_TEMPLATES_AND_HISTORY_PRESENTATION.md` for the final checks and limitations.
+
 ## Prompt 03/20 — Typography, fonts, and iconography — 2026-12-16
 
 - Verified Prompt 02's single local variable-font assets, family mapping, and licenses; Flutter 3.47.6 applies `FontWeight` to supported variable `wght` axes. Centralized text roles use Plus Jakarta Sans for headings and Inter for UI/body, with Inter optical sizing, tabular metric styles, and chart labels routed through the Inter style.

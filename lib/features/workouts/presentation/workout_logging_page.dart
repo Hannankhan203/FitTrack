@@ -643,15 +643,45 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Log from Template', style: theme.textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.xs),
-            Text(template.name, style: theme.textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Planned targets are shown for reference only. Enter the actual completed sets below; no planned reps or weights are copied into your workout.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            SectionHeader(
+              title: 'Log from Template',
+              prominent: true,
+              subtitle: template.name,
+              metadata: template.description,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.secondaryContainer,
+                borderRadius: BorderRadius.circular(AppRadii.control),
               ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      color: theme.colorScheme.onSecondaryContainer,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'This saves a manually recorded completed workout. Planned values are reference only; enter the actual sets you performed. No workout timer or automatic set completion is used.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSecondaryContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            SectionHeader(
+              title: 'Planned exercise sequence',
+              metadata:
+                  '${template.exercises.length} ${template.exercises.length == 1 ? 'exercise' : 'exercises'} · plan only',
             ),
             const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<WeightUnit>(
@@ -700,22 +730,18 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 ),
               ),
             const SizedBox(height: AppSpacing.md),
-            FilledButton.icon(
+            AppActionButton(
               key: const Key('save_template_workout'),
               onPressed:
-                  _saving ||
-                      widget.sessions == null ||
+                  widget.sessions == null ||
                       _templateError != null ||
                       _templateEntries.isEmpty
                   ? null
                   : _saveTemplate,
-              icon: _saving
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.save_outlined),
-              label: Text(_saving ? 'Saving…' : 'Save completed workout'),
+              label: _saving ? 'Saving…' : 'Save completed workout',
+              leadingIcon: Icons.save_outlined,
+              isLoading: _saving,
+              expand: true,
             ),
           ],
         ),
@@ -742,16 +768,35 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '${index + 1}. ${entry.exercise?.name ?? 'Unavailable exercise (${plan.exercise.exerciseId})'}',
-              style: theme.textTheme.titleMedium,
+            SectionHeader(
+              title:
+                  '${index + 1}. ${entry.exercise?.name ?? 'Unavailable exercise'}',
+              prominent: true,
+              subtitle: entry.exercise == null
+                  ? 'Exercise details are unavailable; saved planned values are preserved.'
+                  : [
+                      for (final category in widget.exercises.categories)
+                        if (category.id == entry.exercise!.categoryId)
+                          category.displayName,
+                      if (entry.exercise!.primaryMuscles.isNotEmpty)
+                        entry.exercise!.primaryMuscles.join(', '),
+                    ].join(' · '),
             ),
             const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Plan only: $plannedDetails',
-              key: Key('template_plan_only_$index'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(AppRadii.compact),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Text(
+                  'Planned only · $plannedDetails',
+                  key: Key('template_plan_only_$index'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),

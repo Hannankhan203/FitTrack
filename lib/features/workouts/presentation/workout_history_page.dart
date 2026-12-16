@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/destination_empty_state.dart';
 import '../../../shared/widgets/metric_tile.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/timeline_row.dart';
@@ -203,11 +205,11 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AppSpacing.lg),
           children: [
-            Text(
-              'Workout History',
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+            const SectionHeader(
+              title: 'Workout History',
+              prominent: true,
+              subtitle:
+                  'Completed and abandoned workouts, ordered newest first.',
             ),
             const SizedBox(height: AppSpacing.md),
             Wrap(
@@ -254,10 +256,12 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage> {
             ),
             const SizedBox(height: AppSpacing.md),
             if (_loading)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: CircularProgressIndicator(key: Key('history_loading')),
+              const Padding(
+                padding: EdgeInsets.all(AppSpacing.lg),
+                child: AppLoadingIndicator(
+                  key: Key('history_loading'),
+                  message: 'Loading workout history…',
+                  presentation: LoadingPresentation.section,
                 ),
               ),
             if (!_loading && _error != null)
@@ -266,26 +270,53 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage> {
                 onRetry: () => _load(reset: _items.isEmpty),
               ),
             if (!_loading && _error == null && _items.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(28),
-                child: Text(
-                  _status == WorkoutSessionStatus.abandoned
-                      ? 'No abandoned workouts in this range.'
-                      : 'No completed workouts in this range.',
-                  key: const Key('history_empty'),
-                  textAlign: TextAlign.center,
-                ),
+              DestinationEmptyState(
+                key: const Key('history_empty'),
+                icon: Icons.history,
+                title: _status == WorkoutSessionStatus.abandoned
+                    ? 'No abandoned workouts'
+                    : 'No completed workouts',
+                message: _status == WorkoutSessionStatus.abandoned
+                    ? 'No abandoned workouts in this range.'
+                    : 'No completed workouts in this range.',
               ),
+            if (_items.isNotEmpty) ...[
+              SectionHeader(
+                title: _status == WorkoutSessionStatus.abandoned
+                    ? 'Abandoned workouts'
+                    : 'Completed workouts',
+                metadata: _range == null
+                    ? 'Most recent records first'
+                    : '${_date(_range!.start)} – ${_date(_range!.end)}',
+              ),
+              const SizedBox(height: AppSpacing.xs),
+            ],
             for (final item in _items)
               Card(
                 key: Key('history_${item.session.id}'),
-                child: ListTile(
-                  title: Text(item.session.name),
-                  subtitle: Text(
-                    '${_date(item.session.startedAt)} · ${_historyTiming(item.session)} · ${_statusLabel(item.session.status)}\n${item.exercises.length} exercises · ${item.completedSets} completed sets · ${item.repetitions} reps · ${_duration(item.session)}',
+                child: TimelineRow(
+                  title: item.session.name,
+                  metadata:
+                      '${_date(item.session.startedAt)} · ${_historyTiming(item.session)} · ${_statusLabel(item.session.status)}\n${item.exercises.length} ${item.exercises.length == 1 ? 'exercise' : 'exercises'} · ${item.completedSets} completed ${item.completedSets == 1 ? 'set' : 'sets'} · ${item.repetitions} reps · ${_duration(item.session)}',
+                  leading: CircleAvatar(
+                    backgroundColor:
+                        item.session.status == WorkoutSessionStatus.completed
+                        ? theme.colorScheme.primaryContainer
+                        : theme.colorScheme.secondaryContainer,
+                    foregroundColor:
+                        item.session.status == WorkoutSessionStatus.completed
+                        ? theme.colorScheme.onPrimaryContainer
+                        : theme.colorScheme.onSecondaryContainer,
+                    child: Icon(
+                      item.session.isManualLog
+                          ? Icons.edit_note_outlined
+                          : Icons.fitness_center_outlined,
+                    ),
                   ),
-                  isThreeLine: true,
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: Icon(
+                    Icons.chevron_right,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                   onTap: () => _open(item.session),
                 ),
               ),
@@ -667,16 +698,27 @@ class _ErrorPanel extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Text(message, textAlign: TextAlign.center),
-      TextButton.icon(
-        onPressed: onRetry,
-        icon: const Icon(Icons.refresh),
-        label: const Text('Retry'),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          children: [
+            Icon(Icons.cloud_off_outlined, color: theme.colorScheme.error),
+            const SizedBox(height: AppSpacing.sm),
+            Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: AppSpacing.sm),
+            TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
       ),
-    ],
-  );
+    );
+  }
 }
 
 String _key(Exercise e) => '${e.source.name}:${e.id}:${e.ownerUserId ?? ''}';

@@ -1,5 +1,12 @@
 # Development log
 
+## Prompt 12/20 — workout templates and history presentation — 2026-12-17
+
+- **Audit:** Reviewed the existing owner-scoped template repository, editor, manual logging-from-template flow, bounded workout history, and read-only session details. Planned template values remain separate from actual completed sets; no model, repository, persistence, migration, or navigation changes were needed.
+- **Change:** Refined template summaries into ordered exercise-plan rows with count/target metadata, clarified create/edit/log/delete actions and confirmations, grouped editor information and planned configuration, and improved history loading/empty/error/retry and responsive session summaries. Logging from templates now emphasizes that planned values are references and actual sets are entered manually.
+- **Verification:** Focused template tests **13 passed**, focused history/detail tests **10 passed**, complete Workouts suite **118 passed**, full serial suite **815 passed**, and `flutter analyze` found no issues. Formatting verification checked 5 Dart files with 0 changes; `git diff --check` passed. A fresh focused logger/history rerun and fresh Web debug build emitted no output for about 90 seconds and were interrupted (exit 1), so those attempts remain unverified. No manual browser/device inspection occurred. See `docs/reports/FITTRACK_PROMPT_12_WORKOUT_TEMPLATES_AND_HISTORY_PRESENTATION.md`.
+- **Boundary:** No Supabase, SQL, authentication, repository, model, navigation-destination, dependency, or live backend changes. Prompt 13 has not started.
+
 ## Prompt 05/20 — application shell and navigation — 2026-12-16
 
 - **Audit:** Confirmed the shell used a five-page `IndexedStack`, a bottom-only Material `NavigationBar`, a root app bar, and root-Navigator secondary routes. Major pages own their scrollables and headers; Home already caps wide content and feature pages retain specific chart/data layouts.
