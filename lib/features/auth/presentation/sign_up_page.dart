@@ -4,12 +4,11 @@ import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_card.dart';
-import '../../../shared/widgets/section_header.dart';
 import '../domain/registration.dart';
 import '../domain/password_policy.dart';
 import 'auth_repository_scope.dart';
 import 'login_page.dart';
-import 'auth_brand_header.dart';
+import 'auth_page_layout.dart';
 
 /// Responsive email-and-password registration screen.
 class SignUpPage extends StatefulWidget {
@@ -134,203 +133,185 @@ class _SignUpPageState extends State<SignUpPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Sign up')),
-      body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppSizes.pageContentCompact,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const AuthBrandHeader(),
-                  const SizedBox(height: AppSpacing.xl),
-                  if (!_isSuccess) ...[
-                    const SectionHeader(
-                      title: 'Create your account',
-                      subtitle:
-                          'Create your account to get started with FitTrack.',
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const _StatusCard(
-                      icon: Icons.mark_email_unread_outlined,
-                      message: 'Email verification may be required before you can sign in.',
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final form = AutofillGroup(
-                          child: Form(
-                            key: _formKey,
-                            autovalidateMode:
-                                AutovalidateMode.onUserInteraction,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                TextFormField(
-                                  key: const Key('sign_up_full_name'),
-                                  controller: _nameController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Full name',
-                                    hintText: 'Your name',
-                                    prefixIcon: Icon(
-                                      Icons.person_outline_rounded,
-                                    ),
-                                  ),
-                                  textCapitalization: TextCapitalization.words,
-                                  textInputAction: TextInputAction.next,
-                                  autofillHints: const [AutofillHints.name],
-                                  maxLength: 80,
-                                  buildCounter: (
-                                    context, {
-                                    required currentLength,
-                                    required isFocused,
-                                    maxLength,
-                                  }) => null,
-                                  validator: _validateName,
-                                  onChanged: (_) => _clearMessage(),
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                TextFormField(
-                                  key: const Key('sign_up_email'),
-                                  controller: _emailController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Email address',
-                                    hintText: 'you@example.com',
-                                    prefixIcon: Icon(Icons.email_outlined),
-                                  ),
-                                  keyboardType: TextInputType.emailAddress,
-                                  textInputAction: TextInputAction.next,
-                                  autofillHints: const [AutofillHints.email],
-                                  autocorrect: false,
-                                  validator: _validateEmail,
-                                  onChanged: (_) => _clearMessage(),
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                TextFormField(
-                                  key: _passwordKey,
-                                  controller: _passwordController,
-                                  decoration: InputDecoration(
-                                    labelText: 'Password',
-                                    hintText: 'At least 8 characters',
-                                    prefixIcon: const Icon(Icons.lock_outline),
-                                    suffixIcon: IconButton(
-                                      tooltip: _passwordVisible
-                                          ? 'Hide password'
-                                          : 'Show password',
-                                      onPressed: () => setState(
-                                        () => _passwordVisible =
-                                            !_passwordVisible,
-                                      ),
-                                      icon: Icon(
-                                        _passwordVisible
-                                            ? Icons.visibility_off_outlined
-                                            : Icons.visibility_outlined,
-                                      ),
-                                    ),
-                                  ),
-                                  obscureText: !_passwordVisible,
-                                  autofillHints: const [
-                                    AutofillHints.newPassword,
-                                  ],
-                                  autocorrect: false,
-                                  enableSuggestions: false,
-                                  textInputAction: TextInputAction.next,
-                                  validator: _validatePassword,
-                                  onChanged: (_) => _clearMessage(),
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                TextFormField(
-                                  key: _confirmPasswordKey,
-                                  controller: _confirmPasswordController,
-                                  decoration: InputDecoration(
-                                    labelText: 'Confirm password',
-                                    prefixIcon: const Icon(Icons.lock_outline),
-                                    suffixIcon: IconButton(
-                                      tooltip: _confirmPasswordVisible
-                                          ? 'Hide password'
-                                          : 'Show password',
-                                      onPressed: () => setState(
-                                        () => _confirmPasswordVisible =
-                                            !_confirmPasswordVisible,
-                                      ),
-                                      icon: Icon(
-                                        _confirmPasswordVisible
-                                            ? Icons.visibility_off_outlined
-                                            : Icons.visibility_outlined,
-                                      ),
-                                    ),
-                                  ),
-                                  obscureText: !_confirmPasswordVisible,
-                                  autofillHints: const [
-                                    AutofillHints.newPassword,
-                                  ],
-                                  autocorrect: false,
-                                  enableSuggestions: false,
-                                  textInputAction: TextInputAction.done,
-                                  onFieldSubmitted: (_) => _submit(),
-                                  validator: _validateConfirmation,
-                                  onChanged: (_) => _clearMessage(),
-                                ),
-                                if (_message != null) ...[
-                                  const SizedBox(height: AppSpacing.md),
-                                  _StatusCard(
-                                    icon: Icons.info_outline_rounded,
-                                    message: _message!,
-                                    isError: !_isSuccess,
-                                  ),
-                                ],
-                                const SizedBox(height: AppSpacing.lg),
-                                FilledButton(
-                                  key: _submitKey,
-                                  onPressed: _isSubmitting ? null : _submit,
-                                  child: _isSubmitting
-                                      ? const Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            SizedBox.square(
-                                              dimension: 18,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                              ),
-                                            ),
-                                            SizedBox(width: AppSpacing.sm),
-                                            Text('Creating account…'),
-                                          ],
-                                        )
-                                      : const Text('Create Account'),
-                                ),
-                              ],
+    final needsConfirmation =
+        _successStatus == RegistrationStatus.emailConfirmationRequired;
+    return AuthPageLayout(
+      title: _isSuccess
+          ? needsConfirmation
+                ? 'Check your email'
+                : 'Account created'
+          : 'Create your account',
+      subtitle: _isSuccess
+          ? needsConfirmation
+                ? 'Your registration request has been received.'
+                : 'Your FitTrack account is ready.'
+          : 'Create your account to get started with FitTrack.',
+      content: !_isSuccess
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _StatusCard(
+                  icon: Icons.mark_email_unread_outlined,
+                  message: 'Email verification may be required before you can sign in.',
+                ),
+                const SizedBox(height: AppSpacing.md),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final form = AutofillGroup(
+                      child: Form(
+                        key: _formKey,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextFormField(
+                              key: const Key('sign_up_full_name'),
+                              controller: _nameController,
+                              decoration: const InputDecoration(
+                                labelText: 'Full name',
+                                hintText: 'Your name',
+                                prefixIcon: Icon(Icons.person_outline_rounded),
+                              ),
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.name],
+                              maxLength: 80,
+                              buildCounter: (
+                                context, {
+                                required currentLength,
+                                required isFocused,
+                                maxLength,
+                              }) => null,
+                              validator: _validateName,
+                              onChanged: (_) => _clearMessage(),
                             ),
-                          ),
-                        );
-                        return constraints.maxWidth < 360
-                            ? form
-                            : AppCard(
-                                padding: const EdgeInsets.all(AppSpacing.md),
-                                child: form,
-                              );
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Center(
-                      child: _FutureSignInAction(
-                        returnToExistingLogin: widget.returnToExistingLogin,
+                            const SizedBox(height: AppSpacing.md),
+                            TextFormField(
+                              key: const Key('sign_up_email'),
+                              controller: _emailController,
+                              decoration: const InputDecoration(
+                                labelText: 'Email address',
+                                hintText: 'you@example.com',
+                                prefixIcon: Icon(Icons.email_outlined),
+                              ),
+                              keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.email],
+                              autocorrect: false,
+                              validator: _validateEmail,
+                              onChanged: (_) => _clearMessage(),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            TextFormField(
+                              key: _passwordKey,
+                              controller: _passwordController,
+                              decoration: InputDecoration(
+                                labelText: 'Password',
+                                hintText: 'At least 8 characters',
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                suffixIcon: IconButton(
+                                  tooltip: _passwordVisible
+                                      ? 'Hide password'
+                                      : 'Show password',
+                                  onPressed: () => setState(
+                                    () => _passwordVisible = !_passwordVisible,
+                                  ),
+                                  icon: Icon(
+                                    _passwordVisible
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                  ),
+                                ),
+                              ),
+                              obscureText: !_passwordVisible,
+                              autofillHints: const [AutofillHints.newPassword],
+                              autocorrect: false,
+                              enableSuggestions: false,
+                              textInputAction: TextInputAction.next,
+                              validator: _validatePassword,
+                              onChanged: (_) => _clearMessage(),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            TextFormField(
+                              key: _confirmPasswordKey,
+                              controller: _confirmPasswordController,
+                              decoration: InputDecoration(
+                                labelText: 'Confirm password',
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                suffixIcon: IconButton(
+                                  tooltip: _confirmPasswordVisible
+                                      ? 'Hide password'
+                                      : 'Show password',
+                                  onPressed: () => setState(
+                                    () => _confirmPasswordVisible =
+                                        !_confirmPasswordVisible,
+                                  ),
+                                  icon: Icon(
+                                    _confirmPasswordVisible
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                  ),
+                                ),
+                              ),
+                              obscureText: !_confirmPasswordVisible,
+                              autofillHints: const [AutofillHints.newPassword],
+                              autocorrect: false,
+                              enableSuggestions: false,
+                              textInputAction: TextInputAction.done,
+                              onFieldSubmitted: (_) => _submit(),
+                              validator: _validateConfirmation,
+                              onChanged: (_) => _clearMessage(),
+                            ),
+                            if (_message != null) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              _StatusCard(
+                                icon: Icons.info_outline_rounded,
+                                message: _message!,
+                                isError: !_isSuccess,
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.lg),
+                            FilledButton(
+                              key: _submitKey,
+                              onPressed: _isSubmitting ? null : _submit,
+                              child: _isSubmitting
+                                  ? const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        SizedBox.square(
+                                          dimension: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        ),
+                                        SizedBox(width: AppSpacing.sm),
+                                        Text('Creating account…'),
+                                      ],
+                                    )
+                                  : const Text('Create Account'),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ] else
-                    _RegistrationSuccess(status: _successStatus!),
-                ],
+                    );
+                    return constraints.maxWidth < 360
+                        ? form
+                        : AppCard(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: form,
+                          );
+                  },
+                ),
+              ],
+            )
+          : _RegistrationSuccess(status: _successStatus!),
+      footer: _isSuccess
+          ? null
+          : Center(
+              child: _FutureSignInAction(
+                returnToExistingLogin: widget.returnToExistingLogin,
               ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -426,13 +407,6 @@ class _RegistrationSuccess extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader(
-          title: needsConfirmation ? 'Check your email' : 'Account created',
-          subtitle: needsConfirmation
-              ? 'Your registration request has been received.'
-              : 'Your FitTrack account is ready.',
-        ),
-        const SizedBox(height: AppSpacing.lg),
         _StatusCard(
           icon: needsConfirmation
               ? Icons.mark_email_read_outlined

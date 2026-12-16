@@ -272,6 +272,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(theme: AppTheme.light, home: const LoginPage()),
       );
+      await tester.enterText(
+        find.byKey(const Key('login_password')),
+        'unchanged-secret',
+      );
 
       final showPassword = find.byTooltip('Show password');
       expect(tester.getSemantics(showPassword).tooltip, 'Show password');
@@ -285,9 +289,39 @@ void main() {
         tester.getSemantics(find.byTooltip('Hide password')).tooltip,
         'Hide password',
       );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('login_password')))
+            .controller
+            ?.text,
+        'unchanged-secret',
+      );
     } finally {
       semantics.dispose();
     }
+  });
+
+  testWidgets('login uses a constrained brand and form layout on desktop', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const LoginPage()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('auth_brand_panel')), findsOneWidget);
+    expect(find.byKey(const Key('login_email')), findsOneWidget);
+    expect(find.byKey(const Key('login_password')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(find.byKey(const Key('login_email'))).width,
+      lessThan(600),
+    );
   });
 
   testWidgets('login authentication errors are announced as a live region', (

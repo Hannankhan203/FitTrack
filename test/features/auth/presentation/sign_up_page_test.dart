@@ -239,6 +239,8 @@ void main() {
     tester,
   ) async {
     await _pumpSignUp(tester, FakeAuthRepository());
+    await tester.ensureVisible(find.byKey(_passwordKey));
+    await tester.enterText(find.byKey(_passwordKey), 'preserved-secret1');
 
     expect(_obscureText(tester, _passwordKey), isTrue);
     expect(_obscureText(tester, _confirmPasswordKey), isTrue);
@@ -248,6 +250,10 @@ void main() {
     expect(_obscureText(tester, _passwordKey), isFalse);
     expect(_obscureText(tester, _confirmPasswordKey), isTrue);
     expect(find.byTooltip('Hide password'), findsOneWidget);
+    expect(
+      tester.widget<TextFormField>(find.byKey(_passwordKey)).controller?.text,
+      'preserved-secret1',
+    );
   });
 
   testWidgets(
@@ -346,6 +352,59 @@ void main() {
       Theme.of(tester.element(find.byType(SignUpPage))).brightness,
       Brightness.dark,
     );
+  });
+
+  testWidgets(
+    'registration uses a constrained brand and form layout on desktop',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await _pumpSignUp(tester, FakeAuthRepository(), theme: AppTheme.dark);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('auth_brand_panel')), findsOneWidget);
+      expect(find.byKey(_nameKey), findsOneWidget);
+      expect(find.byKey(_emailKey), findsOneWidget);
+      expect(find.byKey(_passwordKey), findsOneWidget);
+      expect(find.byKey(_confirmPasswordKey), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byKey(_nameKey)).width, lessThan(600));
+    },
+  );
+
+  testWidgets('registration actions remain reachable above the keyboard', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+
+    await _pumpSignUp(tester, FakeAuthRepository());
+    final fields = [_nameKey, _emailKey, _passwordKey, _confirmPasswordKey];
+    for (final field in fields) {
+      await tester.ensureVisible(find.byKey(field));
+      await tester.tap(find.byKey(field));
+      await tester.pump();
+      await tester.testTextInput.receiveAction(
+        field == _confirmPasswordKey
+            ? TextInputAction.done
+            : TextInputAction.next,
+      );
+    }
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    final submit = find.byKey(_submitKey);
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+
+    expect(tester.getRect(submit).bottom, lessThanOrEqualTo(400));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('registration form remains usable at a narrow screen size', (
