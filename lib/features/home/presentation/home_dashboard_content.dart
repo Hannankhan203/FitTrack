@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/feature_surface.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_values.dart';
@@ -54,7 +55,8 @@ class HomeDashboardContent extends StatelessWidget {
           prominent: true,
         ),
         const SizedBox(height: AppSpacing.sm),
-        AppCard(
+        FeatureSurface(
+          accentColor: colors.primary,
           padding: const EdgeInsets.all(AppSpacing.md),
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -101,14 +103,6 @@ class HomeDashboardContent extends StatelessWidget {
             },
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
-        _dailyGoalsCard(context),
-        const SizedBox(height: AppSpacing.md),
-        HomeDashboardWeeklySection(
-          summary: weeklySummary,
-          loading: weeklyLoading,
-          onRetry: onRetryWeekly ?? () {},
-        ),
         if (summary.isPartial) ...[
           const SizedBox(height: AppSpacing.sm),
           Semantics(
@@ -135,18 +129,115 @@ class HomeDashboardContent extends StatelessWidget {
           ),
         ],
         const SizedBox(height: AppSpacing.lg),
-        _workoutCard(context),
+        _dailyGoalsCard(context),
+        const SizedBox(height: AppSpacing.lg),
+        const SectionHeader(
+          title: 'Quick actions',
+          subtitle: 'Open a feature to review or add today’s activity.',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _quickActions(context),
+        const SizedBox(height: AppSpacing.xl),
+        const SectionHeader(
+          title: 'Today’s activity',
+          subtitle: 'Details from the information recorded today.',
+        ),
         const SizedBox(height: AppSpacing.md),
-        _nutritionCard(context),
-        const SizedBox(height: AppSpacing.md),
-        _hydrationCard(context),
-        const SizedBox(height: AppSpacing.md),
-        _stepsCard(context),
-        const SizedBox(height: AppSpacing.md),
-        _weightCard(context),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 720;
+            final columns = wide ? 2 : 1;
+            final width = wide
+                ? (constraints.maxWidth - AppSpacing.md) / columns
+                : constraints.maxWidth;
+            return Wrap(
+              key: Key(
+                wide
+                    ? 'home_activity_sections_wide'
+                    : 'home_activity_sections_compact',
+              ),
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.md,
+              children: [
+                SizedBox(width: width, child: _workoutCard(context)),
+                SizedBox(width: width, child: _nutritionCard(context)),
+                SizedBox(width: width, child: _hydrationCard(context)),
+                SizedBox(width: width, child: _stepsCard(context)),
+                SizedBox(width: width, child: _weightCard(context)),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        HomeDashboardWeeklySection(
+          summary: weeklySummary,
+          loading: weeklyLoading,
+          onRetry: onRetryWeekly ?? () {},
+        ),
       ],
     );
   }
+
+  Widget _quickActions(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 760
+          ? 3
+          : constraints.maxWidth >= 480
+          ? 2
+          : 1;
+      final width =
+          (constraints.maxWidth - AppSpacing.sm * (columns - 1)) / columns;
+      final actions =
+          <({String label, IconData icon, Key key, VoidCallback callback})>[
+            (
+              label: 'Open Workouts',
+              icon: Icons.fitness_center_outlined,
+              key: const Key('home_open_workouts'),
+              callback: onOpenWorkouts,
+            ),
+            (
+              label: 'Open Nutrition',
+              icon: Icons.restaurant_outlined,
+              key: const Key('home_open_nutrition'),
+              callback: onOpenNutrition,
+            ),
+            (
+              label: 'Open Hydration',
+              icon: Icons.water_drop_outlined,
+              key: const Key('home_open_hydration'),
+              callback: onOpenHydration,
+            ),
+            (
+              label: 'Open Daily Steps',
+              icon: Icons.directions_walk_outlined,
+              key: const Key('home_open_daily_steps'),
+              callback: onOpenSteps,
+            ),
+            (
+              label: 'Open Weight Management',
+              icon: Icons.monitor_weight_outlined,
+              key: const Key('home_open_weight_management'),
+              callback: onOpenWeight,
+            ),
+          ];
+      return Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          for (final action in actions)
+            SizedBox(
+              width: width,
+              child: OutlinedButton.icon(
+                key: action.key,
+                onPressed: action.callback,
+                icon: Icon(action.icon),
+                label: Text(action.label, textAlign: TextAlign.center),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 
   Widget _dailyGoalsCard(BuildContext context) {
     final completion = summary.dailyGoalCompletion;
@@ -445,8 +536,6 @@ class HomeDashboardContent extends StatelessWidget {
         icon: Icons.fitness_center_outlined,
         title: 'Workout activity',
         message: _unavailableLabel(reason),
-        onOpen: onOpenWorkouts,
-        actionLabel: 'Open Workouts',
       );
     }
 
@@ -458,8 +547,6 @@ class HomeDashboardContent extends StatelessWidget {
       icon: Icons.fitness_center_outlined,
       title: 'Workout activity',
       subtitle: 'User-recorded strength duration and logged cardio for today.',
-      onOpen: onOpenWorkouts,
-      actionLabel: 'Open Workouts',
       children: [
         _DataLine(
           label: 'Completed workouts',
@@ -507,8 +594,6 @@ class HomeDashboardContent extends StatelessWidget {
         icon: Icons.restaurant_outlined,
         title: 'Nutrition',
         message: _unavailableLabel(reason),
-        onOpen: onOpenNutrition,
-        actionLabel: 'Open Nutrition',
       );
     }
     final nutrition =
@@ -537,8 +622,6 @@ class HomeDashboardContent extends StatelessWidget {
       title: 'Nutrition',
       subtitle:
           'Saved meal snapshots for ${intake.entryCount} ${intake.entryCount == 1 ? 'entry' : 'entries'}.',
-      onOpen: onOpenNutrition,
-      actionLabel: 'Open Nutrition',
       children: [
         _DataLine(label: 'Calories consumed', value: calorieLabel),
         _DataLine(label: 'Daily calorie target', value: goalLabel),
@@ -578,8 +661,6 @@ class HomeDashboardContent extends StatelessWidget {
         icon: Icons.water_drop_outlined,
         title: 'Hydration',
         message: _unavailableLabel(reason),
-        onOpen: onOpenHydration,
-        actionLabel: 'Open Hydration',
       );
     }
     final hydration =
@@ -601,9 +682,6 @@ class HomeDashboardContent extends StatelessWidget {
       icon: Icons.water_drop_outlined,
       title: 'Hydration',
       subtitle: 'Water recorded today.',
-      onOpen: onOpenHydration,
-      actionLabel: 'Open Hydration',
-      actionKey: const Key('home_open_hydration'),
       children: [
         _DataLine(
           label: 'Consumed',
@@ -632,8 +710,6 @@ class HomeDashboardContent extends StatelessWidget {
         icon: Icons.directions_walk_outlined,
         title: 'Daily Steps',
         message: _unavailableLabel(reason),
-        onOpen: onOpenSteps,
-        actionLabel: 'Open Daily Steps',
       );
     }
     final steps =
@@ -655,9 +731,6 @@ class HomeDashboardContent extends StatelessWidget {
       icon: Icons.directions_walk_outlined,
       title: 'Daily Steps',
       subtitle: 'Today’s manually recorded activity.',
-      onOpen: onOpenSteps,
-      actionLabel: 'Open Daily Steps',
-      actionKey: const Key('home_open_daily_steps'),
       children: [
         _DataLine(
           label: 'Recorded steps',
@@ -688,8 +761,6 @@ class HomeDashboardContent extends StatelessWidget {
         icon: Icons.monitor_weight_outlined,
         title: 'Weight Management',
         message: _unavailableLabel(reason),
-        onOpen: onOpenWeight,
-        actionLabel: 'Open Weight Management',
       );
     }
     final weight =
@@ -714,9 +785,6 @@ class HomeDashboardContent extends StatelessWidget {
       icon: Icons.monitor_weight_outlined,
       title: 'Weight Management',
       subtitle: 'Long-term weight goal · latest saved measurement and target.',
-      onOpen: onOpenWeight,
-      actionLabel: 'Open Weight Management',
-      actionKey: const Key('home_open_weight_management'),
       secondaryActionLabel: 'Log a measurement',
       onSecondaryAction: onLogWeight,
       secondaryActionKey: const Key('home_log_weight'),
@@ -747,26 +815,122 @@ class HomeDashboardLoadingContent extends StatelessWidget {
       children: [
         const LinearProgressIndicator(semanticsLabel: 'Loading dashboard'),
         const SizedBox(height: AppSpacing.md),
-        const _LoadingSection(title: 'Daily overview', blocks: 5),
+        const SectionHeader(
+          title: 'Daily overview',
+          subtitle: 'Today at a glance',
+          prominent: true,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        FeatureSurface(
+          accentColor: Theme.of(context).colorScheme.primary,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 520 ? 3 : 2;
+              final width =
+                  (constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
+                  columns;
+              return Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: List.generate(
+                  5,
+                  (_) => _LoadingBlock(width: width, height: 74),
+                ),
+              );
+            },
+          ),
+        ),
         const SizedBox(height: AppSpacing.md),
         const _LoadingSection(title: 'Daily goals', blocks: 3),
+        const SizedBox(height: AppSpacing.lg),
+        const SectionHeader(
+          title: 'Quick actions',
+          subtitle: 'Open a feature to review or add today’s activity.',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 760
+                ? 3
+                : constraints.maxWidth >= 480
+                ? 2
+                : 1;
+            final width =
+                (constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
+                columns;
+            return Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: List.generate(
+                5,
+                (_) => _LoadingBlock(width: width, height: 48, rounded: true),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        const SectionHeader(
+          title: 'Today’s activity',
+          subtitle: 'Details from the information recorded today.',
+        ),
         const SizedBox(height: AppSpacing.md),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 720;
+            final columns = wide ? 2 : 1;
+            final width = wide
+                ? (constraints.maxWidth - AppSpacing.md) / columns
+                : constraints.maxWidth;
+            return Wrap(
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.md,
+              children: [
+                for (final title in [
+                  'Workout activity',
+                  'Nutrition',
+                  'Hydration',
+                  'Daily Steps',
+                  'Weight Management',
+                ])
+                  SizedBox(
+                    width: width,
+                    child: _LoadingSection(title: title, blocks: 3),
+                  ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: AppSpacing.xl),
         HomeDashboardWeeklySection(
           summary: null,
           loading: true,
           onRetry: () {},
         ),
-        for (final title in [
-          'Workout activity',
-          'Nutrition',
-          'Hydration',
-          'Daily Steps',
-          'Weight Management',
-        ]) ...[
-          const SizedBox(height: AppSpacing.md),
-          _LoadingSection(title: title, blocks: 3),
-        ],
       ],
+    ),
+  );
+}
+
+class _LoadingBlock extends StatelessWidget {
+  const _LoadingBlock({
+    required this.width,
+    required this.height,
+    this.rounded = false,
+  });
+
+  final double width;
+  final double height;
+  final bool rounded;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: height,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(rounded ? AppRadii.pill : 14),
+      ),
     ),
   );
 }
@@ -784,39 +948,18 @@ class _LoadingSection extends StatelessWidget {
       children: [
         Text(title, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: AppSpacing.md),
-        if (title == 'Daily overview')
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: List.generate(
-              blocks,
-              (_) => SizedBox(
-                width: 145,
-                height: 74,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
+        for (var i = 0; i < blocks; i++) ...[
+          SizedBox(
+            height: title == 'Daily goals' ? 72 : 34,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
               ),
             ),
-          )
-        else
-          for (var i = 0; i < blocks; i++) ...[
-            SizedBox(
-              height: title == 'Daily goals' ? 72 : 34,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ),
-            if (i != blocks - 1) const SizedBox(height: AppSpacing.sm),
-          ],
+          ),
+          if (i != blocks - 1) const SizedBox(height: AppSpacing.sm),
+        ],
       ],
     ),
   );
@@ -989,10 +1132,7 @@ class _FeatureCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.onOpen,
-    required this.actionLabel,
     required this.children,
-    this.actionKey,
     this.secondaryActionLabel,
     this.onSecondaryAction,
     this.secondaryActionKey,
@@ -1002,9 +1142,6 @@ class _FeatureCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final List<Widget> children;
-  final VoidCallback onOpen;
-  final String actionLabel;
-  final Key? actionKey;
   final String? secondaryActionLabel;
   final VoidCallback? onSecondaryAction;
   final Key? secondaryActionKey;
@@ -1033,14 +1170,8 @@ class _FeatureCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           ...children,
-          const Divider(height: AppSpacing.lg),
-          OutlinedButton.icon(
-            key: actionKey,
-            onPressed: onOpen,
-            icon: const Icon(Icons.arrow_forward_rounded),
-            label: Text(actionLabel),
-          ),
           if (secondaryActionLabel != null && onSecondaryAction != null) ...[
+            const Divider(height: AppSpacing.lg),
             const SizedBox(height: AppSpacing.xs),
             Align(
               alignment: Alignment.centerLeft,
@@ -1092,23 +1223,17 @@ class _UnavailableCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.message,
-    required this.onOpen,
-    required this.actionLabel,
   });
 
   final IconData icon;
   final String title;
   final String message;
-  final VoidCallback onOpen;
-  final String actionLabel;
 
   @override
   Widget build(BuildContext context) => _FeatureCard(
     icon: icon,
     title: title,
     subtitle: message,
-    onOpen: onOpen,
-    actionLabel: actionLabel,
     children: const [],
   );
 }

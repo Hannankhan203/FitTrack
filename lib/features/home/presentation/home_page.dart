@@ -370,60 +370,77 @@ class _HomePageState extends State<HomePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AppCard(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Row(
-                    children: [
-                      SizedBox.square(
-                        dimension: AppSizes.compactIconWell,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(
-                              AppRadii.control,
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.home_rounded,
-                            color: theme.colorScheme.onPrimaryContainer,
-                            size: 22,
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 480;
+                    final introduction = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _displayName == null
+                              ? 'Welcome back'
+                              : 'Welcome, $_displayName',
+                          key: const Key('home_welcome_heading'),
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _displayName == null
-                                  ? 'Welcome back'
-                                  : 'Welcome, $_displayName',
-                              key: const Key('home_welcome_heading'),
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              MaterialLocalizations.of(context)
-                                  .formatFullDate(date),
-                              key: const Key('home_dashboard_date'),
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          MaterialLocalizations.of(context)
+                              .formatFullDate(date),
+                          key: const Key('home_dashboard_date'),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        key: const Key('home_dashboard_refresh'),
-                        tooltip: 'Refresh dashboard',
-                        onPressed: _loading ? null : () => _refreshOverview(),
-                        icon: const Icon(Icons.refresh_rounded),
-                      ),
-                    ],
-                  ),
+                      ],
+                    );
+                    final refresh = IconButton(
+                      key: const Key('home_dashboard_refresh'),
+                      tooltip: 'Refresh dashboard',
+                      onPressed: _loading ? null : () => _refreshOverview(),
+                      icon: const Icon(Icons.refresh_rounded),
+                    );
+                    if (compact) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: introduction),
+                              refresh,
+                            ],
+                          ),
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        SizedBox.square(
+                          dimension: AppSizes.compactIconWell,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.control,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.home_rounded,
+                              color: theme.colorScheme.onPrimaryContainer,
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(child: introduction),
+                        refresh,
+                      ],
+                    );
+                  },
                 ),
                 if (_loading && summary != null) ...[
                   const SizedBox(height: AppSpacing.sm),

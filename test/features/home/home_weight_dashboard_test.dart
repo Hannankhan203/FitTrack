@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
@@ -9,6 +8,8 @@ import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/weight/domain/weight_repository.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 const _ownerA = '123e4567-e89b-42d3-a456-426614174000';
 const _ownerB = '123e4567-e89b-42d3-a456-426614174001';
@@ -74,7 +75,13 @@ void main() {
     testWidgets('missing dashboard source offers a retry state', (
       tester,
     ) async {
-      await tester.pumpWidget(const MaterialApp(home: HomePage()));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          home: const HomePage(),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('home_dashboard_retry')), findsOneWidget);
     });
@@ -161,7 +168,8 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           themeMode: ThemeMode.dark,
-          darkTheme: ThemeData.dark(useMaterial3: true),
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
           home: Builder(
             builder: (context) {
               final repositories = _repositories(
@@ -190,6 +198,8 @@ void main() {
       final repos = _repositories(records, _Goals(null));
       await tester.pumpWidget(
         MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
           home: WeightRepositoryScope(
             repositories: repos,
             child: HomePage(dashboardRepository: _dashboard(repos)),
@@ -212,6 +222,8 @@ Future<void> _pumpHome(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
       home: WeightRepositoryScope(
         repositories: repositories,
         child: HomePage(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fittrack/core/theme/app_surface_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
@@ -19,6 +20,7 @@ import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
+import 'package:fittrack/shared/widgets/feature_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -632,6 +634,8 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
         home: StatefulBuilder(
           builder: (context, setState) {
             updateParent = setState;
@@ -679,6 +683,8 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
           home: Scaffold(body: HomePage(dashboardRepository: repository)),
         ),
       );
@@ -766,6 +772,8 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
         home: Scaffold(body: HomePage(dashboardRepository: repository)),
       ),
     );
@@ -832,6 +840,8 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
         home: StatefulBuilder(
           builder: (context, setState) {
             updateParent = setState;
@@ -983,6 +993,15 @@ void main() {
       }
 
       expect(opened, ['workouts', 'nutrition', 'hydration', 'steps', 'weight']);
+      for (final key in [
+        'home_open_workouts',
+        'home_open_nutrition',
+        'home_open_hydration',
+        'home_open_daily_steps',
+        'home_open_weight_management',
+      ]) {
+        expect(find.byKey(Key(key)), findsOneWidget);
+      }
       expect(
         find.bySemanticsLabel(RegExp(r'Steps: 6,000\s*steps')),
         findsWidgets,
@@ -996,6 +1015,127 @@ void main() {
     } finally {
       semantics.dispose();
     }
+  });
+
+  testWidgets('Home greeting fallback and localized date remain available', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 12, 16, 9);
+    final repository = HomeDashboardRepository(currentUserId: () => _owner);
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.dark,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: HomePage(dashboardRepository: repository, clock: () => now),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('home_dashboard_date'))).data,
+      MaterialLocalizations.of(
+        tester.element(find.byKey(const Key('home_dashboard_date'))),
+      ).formatFullDate(now),
+    );
+    expect(find.byKey(const Key('home_dashboard_refresh')), findsOneWidget);
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    for (final size in [const Size(768, 900), const Size(1280, 900)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.byKey(const Key('home_dashboard_date')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    repository.dispose();
+  });
+
+  testWidgets('Home featured surface renders with both application themes', (
+    tester,
+  ) async {
+    final repository = HomeDashboardRepository(currentUserId: () => _owner);
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          darkTheme: theme,
+          home: Scaffold(body: HomePage(dashboardRepository: repository)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(FeatureSurface));
+      expect(Theme.of(context).extension<AppSurfaceColors>(), isNotNull);
+      expect(find.text('Daily overview'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    repository.dispose();
+  });
+
+  testWidgets('Home sections follow the editorial hierarchy', (tester) async {
+    await _pumpContent(tester, _populatedSummary());
+    final orderedHeadings = [
+      'Daily overview',
+      'Daily goals',
+      'Quick actions',
+      'Today’s activity',
+      'Workout activity',
+      'Weekly activity',
+    ];
+    final offsets = orderedHeadings
+        .map((heading) => tester.getTopLeft(find.text(heading).first).dy)
+        .toList();
+    for (var index = 1; index < offsets.length; index++) {
+      expect(offsets[index], greaterThan(offsets[index - 1]));
+    }
+    expect(find.text('Nutrition'), findsWidgets);
+    expect(find.text('Hydration'), findsWidgets);
+    expect(find.text('Daily Steps'), findsOneWidget);
+    expect(find.text('Weight Management'), findsOneWidget);
+  });
+
+  testWidgets('Home supporting sections adapt to mobile tablet and desktop', (
+    tester,
+  ) async {
+    const sizes = [Size(320, 760), Size(768, 900), Size(1280, 900)];
+    tester.view.physicalSize = sizes.first;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _pumpContent(tester, _populatedSummary());
+
+    for (final size in sizes) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(
+          Key(
+            size.width >= 720
+                ? 'home_activity_sections_wide'
+                : 'home_activity_sections_compact',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('dashboard sections fit a narrow dark theme without overflow', (
@@ -1094,6 +1234,8 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
         home: AuthRepositoryScope(
           repository: auth,
           sessionController: controller,
@@ -1133,7 +1275,11 @@ void main() {
       steps: _GatedSteps(pending),
     );
     await tester.pumpWidget(
-      MaterialApp(home: HomePage(dashboardRepository: repository)),
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        home: HomePage(dashboardRepository: repository),
+      ),
     );
     await tester.pump();
 
