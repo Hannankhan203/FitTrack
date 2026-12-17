@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
@@ -39,11 +40,26 @@ class SupabaseInitializer {
     try {
       final client = await (clientFactory ?? _initializeWithSupabase)(config);
       return SupabaseInitializationSuccess(client);
-    } on Exception {
-      return const SupabaseInitializationUnavailable(
+    } on SecureAuthStorageInitializationException catch (error) {
+      return SupabaseInitializationUnavailable(
+        SupabaseSetupError(
+          kIsWeb
+              ? SupabaseSetupErrorKind.browserStorageInitializationFailed
+              : SupabaseSetupErrorKind.secureStorageInitializationFailed,
+          kIsWeb
+              ? 'Browser authentication storage could not initialize. Allow site storage and run FitTrack on HTTPS or localhost.'
+              : 'Secure authentication storage could not initialize on this device.',
+          diagnosticCode: error.diagnosticCode,
+        ),
+      );
+    } on Object catch (error) {
+      return SupabaseInitializationUnavailable(
+        // The SDK exception is intentionally sanitized at the boundary.
+        // The exception type is useful in debug logs but never its message.
         SupabaseSetupError(
           SupabaseSetupErrorKind.initializationFailed,
-          'Supabase could not initialize. Check the project URL, publishable key, and network.',
+          'Supabase SDK initialization failed. Check the configuration, connection, and browser storage settings.',
+          diagnosticCode: error.runtimeType.toString(),
         ),
       );
     }
@@ -52,8 +68,18 @@ class SupabaseInitializer {
   SupabaseSetupError _configurationError(SupabaseConfig config) {
     final issues = config.validationIssues;
     final kind = switch (true) {
-      _ when config.environmentLoadFailed =>
-        SupabaseSetupErrorKind.invalidConfiguration,
+      _
+          when config.configurationFailure ==
+              SupabaseConfigurationFailure.assetUnavailable =>
+        SupabaseSetupErrorKind.configurationAssetUnavailable,
+      _
+          when config.configurationFailure ==
+              SupabaseConfigurationFailure.malformedJson =>
+        SupabaseSetupErrorKind.malformedConfigurationJson,
+      _
+          when config.configurationFailure ==
+              SupabaseConfigurationFailure.invalidSchema =>
+        SupabaseSetupErrorKind.invalidConfigurationSchema,
       _ when config.url.trim().isEmpty => SupabaseSetupErrorKind.missingUrl,
       _ when issues.any((issue) => issue.startsWith('SUPABASE_URL')) =>
         SupabaseSetupErrorKind.invalidUrl,
@@ -64,6 +90,10 @@ class SupabaseInitializer {
             (issue) => issue.startsWith('SUPABASE_PUBLISHABLE_KEY'),
           ) =>
         SupabaseSetupErrorKind.invalidPublishableKey,
+      _ when config.siteUrl.trim().isEmpty && config.requireSiteUrl =>
+        SupabaseSetupErrorKind.missingSiteUrl,
+      _ when issues.any((issue) => issue.startsWith('SITE_URL')) =>
+        SupabaseSetupErrorKind.invalidSiteUrl,
       _
           when issues.any(
             (issue) => issue.startsWith('SUPABASE_AUTH_REDIRECT_URI'),
@@ -78,6 +108,18 @@ class SupabaseInitializer {
     final sessionKey =
         'sb-${Uri.parse(config.url).host.split('.').first}-auth-token';
     final secureAuthStorage = SecureSupabaseAuthStorage(sessionKey: sessionKey);
+    // Probe the same storage instance before Supabase marks its global client
+    // initialized. A browser storage denial must not leave a half-initialized
+    // singleton that makes later startup attempts report misleading success.
+    try {
+      await secureAuthStorage.initialize();
+    } on Object catch (error) {
+      // Platform storage exceptions may include keys or stored values. Keep
+      // only the exception type for the sanitized startup diagnostic.
+      throw SecureAuthStorageInitializationException(
+        error.runtimeType.toString(),
+      );
+    }
     await Supabase.initialize(
       url: config.url,
       publishableKey: config.publishableKey,

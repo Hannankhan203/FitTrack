@@ -151,18 +151,19 @@ void main() {
     },
   );
 
-  test(
-    'Flutter configuration loads only public client settings from dotenv',
-    () {
-      final loader = File('lib/core/config/supabase_environment_loader.dart')
-          .readAsStringSync();
-      expect(loader, contains("static const assetPath = '.env'"));
-      expect(loader, contains("'SUPABASE_URL'"));
-      expect(loader, contains("'SUPABASE_PUBLISHABLE_KEY'"));
-      expect(loader, contains("'SITE_URL'"));
-      expect(loader, contains("'REDIRECT_URL'"));
-      expect(loader, contains('Unsupported dotenv key'));
-      expect(loader, isNot(contains('SUPABASE_SERVICE_ROLE_KEY')));
-    },
-  );
+  test('Flutter configuration loads only supported public client settings from JSON', () {
+    final loader = File('lib/core/config/supabase_environment_loader.dart')
+        .readAsStringSync();
+    expect(
+      loader,
+      contains("static const assetPath = 'config/supabase.local.json'"),
+    );
+    expect(loader, contains('jsonDecode(source)'));
+    expect(loader, contains("'SUPABASE_URL'"));
+    expect(loader, contains("'SUPABASE_PUBLISHABLE_KEY'"));
+    expect(loader, contains("'SITE_URL'"));
+    expect(loader, contains("'REDIRECT_URL'"));
+    expect(loader, contains('invalidConfigurationSchema'));
+    expect(loader, isNot(contains('SUPABASE_SERVICE_ROLE_KEY')));
+  });
 }

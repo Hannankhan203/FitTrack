@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:fittrack/core/config/supabase_config.dart';
 import 'package:fittrack/core/errors/supabase_setup_error.dart';
+import 'package:fittrack/core/services/secure_auth_storage.dart';
 import 'package:fittrack/core/services/supabase_initializer.dart';
 
 void main() {
@@ -86,7 +87,7 @@ void main() {
 
       final result = await initializer.initialize(
         config,
-        clientFactory: (_) async => throw Exception('sensitive SDK detail'),
+        clientFactory: (_) async => throw StateError('sensitive SDK detail'),
       );
 
       expect(result, isA<SupabaseInitializationUnavailable>());
@@ -96,6 +97,57 @@ void main() {
       expect(failure.error.message, isNot(contains(config.publishableKey)));
       expect(failure.error.toString(), contains('initializationFailed'));
       expect(failure.error.toString(), isNot(contains('sensitive SDK detail')));
+      expect(failure.error.diagnosticCode, 'StateError');
     },
   );
+
+  test(
+    'invalid SITE_URL has a distinct sanitized configuration category',
+    () async {
+      const config = SupabaseConfig(
+        url: 'https://fittrack-example.supabase.co',
+        publishableKey: 'sb_publishable_aaaaaaaaaaaaaaaaaaaaaa_bbbbbbbb',
+        siteUrl: 'javascript://unsafe.example',
+        requireSiteUrl: true,
+      );
+      var factoryCalled = false;
+
+      final result = await initializer.initialize(
+        config,
+        clientFactory: (_) async {
+          factoryCalled = true;
+          throw StateError('must not initialize');
+        },
+      );
+
+      expect(factoryCalled, isFalse);
+      expect(result, isA<SupabaseInitializationUnavailable>());
+      final error = (result as SupabaseInitializationUnavailable).error;
+      expect(error.kind, SupabaseSetupErrorKind.invalidSiteUrl);
+      expect(error.message, contains('SITE_URL'));
+      expect(error.message, isNot(contains('unsafe.example')));
+    },
+  );
+
+  test('auth storage failures have a safe distinct category', () async {
+    const config = SupabaseConfig(
+      url: 'https://fittrack-example.supabase.co',
+      publishableKey: 'sb_publishable_aaaaaaaaaaaaaaaaaaaaaa_bbbbbbbb',
+    );
+
+    final result = await initializer.initialize(
+      config,
+      clientFactory: (_) async =>
+          throw const SecureAuthStorageInitializationException('StateError'),
+    );
+
+    expect(result, isA<SupabaseInitializationUnavailable>());
+    final error = (result as SupabaseInitializationUnavailable).error;
+    expect(
+      error.kind,
+      SupabaseSetupErrorKind.secureStorageInitializationFailed,
+    );
+    expect(error.diagnosticCode, 'StateError');
+    expect(error.message, isNot(contains('credential')));
+  });
 }

@@ -10,6 +10,7 @@ class AuthRepositoryScope extends InheritedWidget {
     required this.sessionController,
     this.recoveryRedirectUri,
     this.signupRedirectUri,
+    this.unavailableMessage,
     required super.child,
     super.key,
   });
@@ -18,6 +19,7 @@ class AuthRepositoryScope extends InheritedWidget {
   final AuthSessionController sessionController;
   final String? recoveryRedirectUri;
   final String? signupRedirectUri;
+  final String? unavailableMessage;
 
   static AuthRepository? maybeOf(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<AuthRepositoryScope>()
@@ -35,11 +37,15 @@ class AuthRepositoryScope extends InheritedWidget {
   static String? maybeSignupRedirectUriOf(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<AuthRepositoryScope>()
       ?.signupRedirectUri;
+  static String? maybeUnavailableMessageOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<AuthRepositoryScope>()
+      ?.unavailableMessage;
 
   @override
   bool updateShouldNotify(AuthRepositoryScope oldWidget) =>
       !identical(repository, oldWidget.repository) ||
       !identical(sessionController, oldWidget.sessionController) ||
       recoveryRedirectUri != oldWidget.recoveryRedirectUri ||
-      signupRedirectUri != oldWidget.signupRedirectUri;
+      signupRedirectUri != oldWidget.signupRedirectUri ||
+      unavailableMessage != oldWidget.unavailableMessage;
 }

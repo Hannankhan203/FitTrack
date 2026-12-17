@@ -43,6 +43,10 @@ Future<void> startFitTrack({
     startup,
   );
   final personalDataRepository = personalDataRepositoryForStartup(startup);
+  final authUnavailableMessage = switch (startup) {
+    SupabaseInitializationUnavailable(:final error) => error.message,
+    SupabaseInitializationSuccess() => null,
+  };
   final homeDashboardRepository = homeDashboardRepositoryForStartup(
     startup,
     workouts: workoutRepositories,
@@ -78,11 +82,12 @@ Future<void> startFitTrack({
       homeDashboardRepository: homeDashboardRepository,
       recoveryRedirectUri: config.authRedirectUri,
       signupRedirectUri: config.configuredAuthRedirectUri,
+      authUnavailableMessage: authUnavailableMessage,
     ),
   );
 }
 
-/// Orders `.env` asset loading before SDK initialization for the application
+/// Orders local JSON asset loading before SDK initialization for the application
 /// and for deterministic, injected startup tests.
 Future<({SupabaseConfig config, SupabaseInitializationResult startup})>
 loadSupabaseForStartup({

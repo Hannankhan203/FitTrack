@@ -65,6 +65,7 @@ class FitTrackApp extends StatefulWidget {
     this.sessionController,
     this.recoveryRedirectUri,
     this.signupRedirectUri,
+    this.authUnavailableMessage,
     this.appearancePreferenceRepository,
     this.notificationPreferencesRepository,
     this.personalDataRepository,
@@ -87,6 +88,7 @@ class FitTrackApp extends StatefulWidget {
   final AuthSessionController? sessionController;
   final String? recoveryRedirectUri;
   final String? signupRedirectUri;
+  final String? authUnavailableMessage;
   final AppearancePreferenceRepository? appearancePreferenceRepository;
   final NotificationPreferencesRepository? notificationPreferencesRepository;
   final PersonalDataRepository? personalDataRepository;
@@ -164,6 +166,7 @@ class _FitTrackAppState extends State<FitTrackApp> {
                           sessionController: _controller,
                           recoveryRedirectUri: widget.recoveryRedirectUri,
                           signupRedirectUri: widget.signupRedirectUri,
+                          unavailableMessage: widget.authUnavailableMessage,
                           child: AppearanceControllerScope(
                             controller: _appearanceController,
                             child: NotificationPreferencesControllerScope(

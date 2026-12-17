@@ -14,6 +14,24 @@ import '../../../fakes/fake_profile_repositories.dart';
 import '../../../fakes/fake_appearance_preference_repository.dart';
 
 void main() {
+  testWidgets('login shows the sanitized startup failure reason', (
+    tester,
+  ) async {
+    const reason =
+        'Browser authentication storage could not initialize. Allow site storage and run FitTrack on HTTPS or localhost.';
+    await tester.pumpWidget(
+      FitTrackApp(
+        authUnavailableMessage: reason,
+        appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(reason), findsOneWidget);
+    expect(find.textContaining('PlatformException'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('validates required fields and malformed email', (tester) async {
     final repo = FakeAuthRepository();
     await _pump(tester, repo);

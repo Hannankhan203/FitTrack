@@ -1,20 +1,24 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
 import 'supabase_config.dart';
 
-/// Reads the root `.env` bundled as a Flutter asset on every supported target.
-/// A single loader instance coalesces concurrent requests into one asset read.
+/// Loads FitTrack's canonical, Git-ignored JSON configuration asset.
+/// A single loader instance coalesces concurrent reads into one asset read.
 class SupabaseEnvironmentLoader {
   SupabaseEnvironmentLoader({AssetBundle? bundle})
     : _bundle = bundle ?? rootBundle;
 
-  static const assetPath = '.env';
-  static const _allowedKeys = {
+  static const assetPath = 'config/supabase.local.json';
+  static const _requiredStringFields = {
     'SUPABASE_URL',
     'SUPABASE_PUBLISHABLE_KEY',
     'SITE_URL',
+  };
+  static const _allowedStringFields = {
+    ..._requiredStringFields,
     'REDIRECT_URL',
   };
 
@@ -24,67 +28,54 @@ class SupabaseEnvironmentLoader {
   Future<SupabaseConfig> load() => _loadFuture ??= _loadOnce();
 
   Future<SupabaseConfig> _loadOnce() async {
+    late final String source;
     try {
-      final values = parse(await _bundle.loadString(assetPath));
-      final configuredRedirect = values['REDIRECT_URL']?.trim() ?? '';
-      return SupabaseConfig(
-        url: values['SUPABASE_URL'] ?? '',
-        publishableKey: values['SUPABASE_PUBLISHABLE_KEY'] ?? '',
-        siteUrl: values['SITE_URL'] ?? '',
-        requireSiteUrl: true,
-        authRedirectUri: configuredRedirect.isEmpty
-            ? SupabaseConfig.authCallbackRedirectUri
-            : configuredRedirect,
-        configuredAuthRedirectUri: configuredRedirect.isEmpty
-            ? null
-            : configuredRedirect,
-      );
+      source = await _bundle.loadString(assetPath);
     } on Object {
-      // Do not surface the asset exception; it may contain local file details.
-      return const SupabaseConfig(
-        url: '',
-        publishableKey: '',
-        requireSiteUrl: true,
-        environmentLoadFailed: true,
-      );
+      // Asset exceptions can include local paths; return only a safe category.
+      return const SupabaseConfig.failedConfigurationAsset();
     }
-  }
 
-  /// Parses the small, deliberately restricted dotenv subset used by FitTrack.
-  /// Unknown keys are rejected so future server-only settings are never
-  /// silently treated as safe client configuration.
-  static Map<String, String> parse(String source) {
-    final values = <String, String>{};
-    final text = source.startsWith('\uFEFF') ? source.substring(1) : source;
-    for (final sourceLine in text.split(RegExp(r'\r?\n'))) {
-      var line = sourceLine.trim();
-      if (line.isEmpty || line.startsWith('#')) continue;
-      if (line.startsWith('export ')) line = line.substring(7).trimLeft();
-      final equalsIndex = line.indexOf('=');
-      if (equalsIndex <= 0) throw const FormatException('Invalid dotenv line.');
-      final key = line.substring(0, equalsIndex).trim();
-      if (!RegExp(r'^[A-Z][A-Z0-9_]*$').hasMatch(key) ||
-          !_allowedKeys.contains(key) ||
-          values.containsKey(key)) {
-        throw const FormatException('Unsupported dotenv key.');
-      }
-      final rawValue = line.substring(equalsIndex + 1).trim();
-      values[key] = _parseValue(rawValue);
+    late final Object? decoded;
+    try {
+      decoded = jsonDecode(source);
+    } on FormatException {
+      return const SupabaseConfig.malformedConfigurationJson();
+    } on Object {
+      return const SupabaseConfig.malformedConfigurationJson();
     }
-    return Map.unmodifiable(values);
-  }
 
-  static String _parseValue(String rawValue) {
-    if (rawValue.isEmpty) return '';
-    final first = rawValue[0];
-    if (first == '"' || first == "'") {
-      if (rawValue.length < 2 || rawValue[rawValue.length - 1] != first) {
-        throw const FormatException('Invalid dotenv quoting.');
-      }
-      return rawValue.substring(1, rawValue.length - 1);
+    if (decoded is! Map<String, dynamic>) {
+      return const SupabaseConfig.invalidConfigurationSchema();
     }
-    final commentIndex = rawValue.indexOf(RegExp(r'\s#'));
-    return (commentIndex < 0 ? rawValue : rawValue.substring(0, commentIndex))
-        .trim();
+
+    final fields = decoded.keys.toSet();
+    if (!_allowedStringFields.containsAll(fields) ||
+        !_requiredStringFields.every(fields.contains) ||
+        decoded.values.any((value) => value is! String)) {
+      // Missing keys are handled separately below so the validation message
+      // names only the fields that are actually absent.
+      if (fields.any((field) => !_allowedStringFields.contains(field)) ||
+          decoded.values.any((value) => value is! String)) {
+        return const SupabaseConfig.invalidConfigurationSchema();
+      }
+    }
+
+    final url = decoded['SUPABASE_URL'] as String? ?? '';
+    final publishableKey = decoded['SUPABASE_PUBLISHABLE_KEY'] as String? ?? '';
+    final siteUrl = decoded['SITE_URL'] as String? ?? '';
+    final configuredRedirect = decoded['REDIRECT_URL'] as String? ?? '';
+    final redirect = configuredRedirect.trim();
+
+    return SupabaseConfig(
+      url: url,
+      publishableKey: publishableKey,
+      siteUrl: siteUrl,
+      requireSiteUrl: true,
+      authRedirectUri: redirect.isEmpty
+          ? SupabaseConfig.authCallbackRedirectUri
+          : configuredRedirect,
+      configuredAuthRedirectUri: redirect.isEmpty ? null : configuredRedirect,
+    );
   }
 }

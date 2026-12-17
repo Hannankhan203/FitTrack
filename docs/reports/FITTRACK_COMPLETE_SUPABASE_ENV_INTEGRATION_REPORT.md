@@ -110,3 +110,11 @@ No test, analyzer, dependency, Web build, or live-run success is claimed. The cu
 ## Safety confirmation
 
 `.env` values were not exposed. No `.env` value was changed. The ignored local JSON file was not changed. No live Supabase endpoint, database, Storage, Edge Function, user account, credential store, or migration was accessed or modified. No commit or push was created.
+
+## Current-state correction — 2026-12-17
+
+A later inspection supersedes the earlier `.env` structural validation above for the current local file. The current ignored `.env` has assignments for the four expected names, followed by a nonblank standalone line at line 7 that is neither a comment nor a `KEY=value` entry. The strict parser rejects the file as malformed before Supabase initialization. The contents of the line and all variable values were not displayed. The generated Web asset was confirmed to be byte-for-byte identical to the root `.env`, so the current malformed line is present in the client bundle. Review the line locally and ensure it contains no sensitive value before any Web distribution; do not add a privileged key to this asset. The local file remains unchanged. See `FITTRACK_SUPABASE_AUTHENTICATION_UNAVAILABLE_ROOT_CAUSE_AND_FIX.md` for the diagnosis and current verification.
+
+## Superseded by JSON configuration restoration — 2026-12-17
+
+Application startup now uses the existing Git-ignored `config/supabase.local.json`; it no longer reads or requires `.env`. The malformed `.env` line described above is no longer a startup blocker. The JSON asset is the single source and its values were preserved. See `docs/reports/FITTRACK_JSON_SUPABASE_CONFIGURATION_RESTORATION.md` for the current design and verification.

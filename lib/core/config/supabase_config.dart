@@ -1,4 +1,10 @@
-/// Supabase client settings parsed from the root `.env` asset.
+enum SupabaseConfigurationFailure {
+  assetUnavailable,
+  malformedJson,
+  invalidSchema,
+}
+
+/// Supabase client settings parsed from the local JSON asset.
 class SupabaseConfig {
   static const authCallbackRedirectUri = 'com.example.fittrack://auth-callback';
   const SupabaseConfig({
@@ -8,8 +14,35 @@ class SupabaseConfig {
     this.requireSiteUrl = false,
     this.authRedirectUri = '',
     this.configuredAuthRedirectUri,
-    this.environmentLoadFailed = false,
+    this.configurationFailure,
   });
+
+  const SupabaseConfig.failedConfigurationAsset()
+    : url = '',
+      publishableKey = '',
+      siteUrl = '',
+      requireSiteUrl = true,
+      authRedirectUri = '',
+      configuredAuthRedirectUri = null,
+      configurationFailure = SupabaseConfigurationFailure.assetUnavailable;
+
+  const SupabaseConfig.malformedConfigurationJson()
+    : url = '',
+      publishableKey = '',
+      siteUrl = '',
+      requireSiteUrl = true,
+      authRedirectUri = '',
+      configuredAuthRedirectUri = null,
+      configurationFailure = SupabaseConfigurationFailure.malformedJson;
+
+  const SupabaseConfig.invalidConfigurationSchema()
+    : url = '',
+      publishableKey = '',
+      siteUrl = '',
+      requireSiteUrl = true,
+      authRedirectUri = '',
+      configuredAuthRedirectUri = null,
+      configurationFailure = SupabaseConfigurationFailure.invalidSchema;
 
   final String url;
   final String publishableKey;
@@ -22,13 +55,13 @@ class SupabaseConfig {
   /// Optional application callback URI; set only after choosing a real app link.
   final String authRedirectUri;
 
-  /// Redirect explicitly supplied through the root `.env` REDIRECT_URL.
+  /// Redirect explicitly supplied through the JSON `REDIRECT_URL` field.
   /// Signup keeps the SDK default when this is absent, while recovery retains
   /// the existing application callback fallback in [authRedirectUri].
   final String? configuredAuthRedirectUri;
 
-  /// True when the `.env` asset could not be read or safely parsed.
-  final bool environmentLoadFailed;
+  /// Non-field failures while loading or decoding the local JSON asset.
+  final SupabaseConfigurationFailure? configurationFailure;
 
   /// Uses one explicit app callback as the redirect destination, while also
   /// accepting Auth callbacks returned to the configured site origin.
@@ -39,8 +72,15 @@ class SupabaseConfig {
   /// Returns safe field names explaining which values need attention.
   List<String> get validationIssues {
     final issues = <String>[];
-    if (environmentLoadFailed) {
-      issues.add('The root .env configuration could not be loaded safely.');
+    if (configurationFailure != null) {
+      issues.add(switch (configurationFailure!) {
+        SupabaseConfigurationFailure.assetUnavailable =>
+          'The config/supabase.local.json asset could not be loaded.',
+        SupabaseConfigurationFailure.malformedJson =>
+          'config/supabase.local.json is not valid JSON.',
+        SupabaseConfigurationFailure.invalidSchema => 'config/supabase.local.json has an unsupported JSON structure or field type.',
+      });
+      return List.unmodifiable(issues);
     }
     if (url.trim().isEmpty) {
       issues.add('SUPABASE_URL is missing.');
@@ -52,11 +92,12 @@ class SupabaseConfig {
 
     if (requireSiteUrl && siteUrl.trim().isEmpty) {
       issues.add('SITE_URL is missing.');
-    } else if (siteUrl.trim().isNotEmpty &&
-        (_isPlaceholder(siteUrl) || !_isSupportedProjectUrl(siteUrl))) {
-      issues.add(
-        'SITE_URL must be an absolute https URL or a localhost http URL.',
-      );
+    } else if (siteUrl.trim().isNotEmpty) {
+      if (_isPlaceholder(siteUrl) || !_isSupportedProjectUrl(siteUrl)) {
+        issues.add(
+          'SITE_URL must be an absolute https URL or a localhost http URL.',
+        );
+      }
     }
 
     if (publishableKey.trim().isEmpty) {

@@ -63,10 +63,8 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Only the four public Supabase client/Auth settings belong in this asset.
-  # Never add a service-role key, database password, or other privileged value.
   assets:
-    - .env
+    - config/supabase.local.json
 
   # Variable fonts are bundled for offline, cross-platform typography. The
   # OFL license notices are kept alongside the font assets in assets/fonts/.

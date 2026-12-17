@@ -143,3 +143,9 @@ class SecureSupabaseAuthStorage extends LocalStorage
     await _legacyStore.delete(key);
   }
 }
+
+class SecureAuthStorageInitializationException implements Exception {
+  const SecureAuthStorageInitializationException(this.diagnosticCode);
+
+  final String diagnosticCode;
+}

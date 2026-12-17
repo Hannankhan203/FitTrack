@@ -10,16 +10,16 @@ FitTrack is a Flutter application for personal fitness, workout, and nutrition t
 
 ## Local Supabase configuration
 
-FitTrack loads the root `.env` file as a Flutter asset before initializing Supabase. Keep exactly these client/Auth settings in it:
+FitTrack loads `config/supabase.local.json` as its single Supabase configuration source before initializing Supabase. The existing ignored file uses these four string fields:
 
 - `SUPABASE_URL`
 - `SUPABASE_PUBLISHABLE_KEY`
 - `SITE_URL`
 - `REDIRECT_URL`
 
-The `.env` file is ignored by Git. `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` configure the client. `REDIRECT_URL` is the explicit signup/recovery redirect and auth callback. `SITE_URL` is retained and validated as the Auth site origin and accepted as a configured web callback origin. It is not a secret. The Supabase Flutter SDK does not accept a separate `siteUrl` initialization option.
+The JSON file is ignored by Git. `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` configure the client. `REDIRECT_URL` is the optional explicit signup/recovery redirect and auth callback; when absent, FitTrack preserves its established callback fallback. `SITE_URL` is required, retained, and validated as the Auth site origin and accepted as a configured web callback origin. The Supabase Flutter SDK does not accept a separate `siteUrl` initialization option.
 
-Only the publishable client key belongs in `.env`; Flutter assets are bundled into the application and are inspectable by users. Never put a Supabase Secret key, service-role key, database password, or any other privileged value in `.env`. Do not use `config/supabase.local.json` or compile-time defines; they are not runtime configuration sources.
+Flutter assets are bundled into the application and are inspectable by users. Use only the public publishable client key; never place a Supabase Secret key, service-role key, database password, or other privileged value in this JSON. The root `.env` is not read by application startup and is not required.
 
 Launch normally from the project root:
 
@@ -27,7 +27,7 @@ Launch normally from the project root:
 C:\flutter\bin\flutter.bat --suppress-analytics run -d chrome
 ```
 
-Startup awaits `.env` loading and validation before `Supabase.initialize`, repository construction, and the authentication gate. If the asset is missing, malformed, contains unsupported keys, or has invalid required values, authentication remains unavailable with a sanitized setup message. Login and signup use the configured client; signup and recovery use `REDIRECT_URL` when set, and callback detection recognizes the configured redirect and site origin. The old JSON examples and PowerShell launcher are removed to avoid a second configuration path. The ignored local JSON file, if present, is not read or modified.
+Startup awaits JSON asset loading and validation before `Supabase.initialize`, repository construction, and the authentication gate. Missing assets, malformed JSON, unsupported fields/types, missing required values, and invalid URL/key/site/redirect values produce sanitized setup messages. Login and signup use the configured client; signup and recovery use `REDIRECT_URL` when set, and callback detection recognizes the configured redirect and site origin.
 
 Account deletion requires migration 014 and deployment of the trusted `delete-account` Edge Function; never put a service-role key in the Flutter client.
 

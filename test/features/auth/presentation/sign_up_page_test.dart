@@ -272,6 +272,19 @@ void main() {
     },
   );
 
+  testWidgets('unavailable signup explains the sanitized startup category', (
+    tester,
+  ) async {
+    const reason =
+        'Browser authentication storage could not initialize. Allow site storage and run FitTrack on HTTPS or localhost.';
+    await _pumpSignUp(tester, null, unavailableMessage: reason);
+    await _fillForm(tester, email: 'alex@example.com');
+    await _submit(tester);
+
+    expect(find.text(reason), findsOneWidget);
+    expect(find.textContaining('PlatformException'), findsNothing);
+  });
+
   testWidgets('login screen opens registration', (tester) async {
     await tester.pumpWidget(
       FitTrackApp(
@@ -497,12 +510,14 @@ Future<void> _pumpSignUp(
   AuthRepository? repository, {
   ThemeData? theme,
   String? redirectUri,
+  String? unavailableMessage,
 }) async {
   await tester.pumpWidget(
     AuthRepositoryScope(
       repository: repository,
       sessionController: AuthSessionController(repository),
       signupRedirectUri: redirectUri,
+      unavailableMessage: unavailableMessage,
       child: MaterialApp(
         theme: theme ?? AppTheme.light,
         home: const SignUpPage(),

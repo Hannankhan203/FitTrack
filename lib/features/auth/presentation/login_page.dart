@@ -79,8 +79,8 @@ class _LoginPageState extends State<LoginPage> {
           if (AuthRepositoryScope.maybeOf(context) == null ||
               AuthRepositoryScope.controllerOf(context).status ==
                   AuthSessionStatus.unavailable) ...[
-            const _Notice(
-              message: 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
+            _Notice(
+              message: AuthRepositoryScope.maybeUnavailableMessageOf(context) ?? 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
             ),
             const SizedBox(height: AppSpacing.md),
           ],

@@ -53,7 +53,7 @@ class _SignUpPageState extends State<SignUpPage> {
     final repository = AuthRepositoryScope.maybeOf(context);
     if (repository == null) {
       setState(() {
-        _message = 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.';
+        _message = AuthRepositoryScope.maybeUnavailableMessageOf(context) ?? 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.';
         _isSuccess = false;
       });
       return;

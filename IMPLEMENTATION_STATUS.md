@@ -1,5 +1,10 @@
 # Implementation status
 
+## JSON Supabase configuration restoration — 2026-12-17
+
+- Supabase startup now loads only the existing Git-ignored `config/supabase.local.json` asset. Its four established fields are preserved; `.env` is no longer required or read. Asset, malformed JSON, invalid schema, missing-field, URL/key/site/redirect, storage, and SDK initialization failures remain sanitized and distinguishable.
+- The previous root cause was `.env` parser rejection of a standalone non-assignment line. The JSON file was not modified. Configuration/auth regression results, fresh Web build, formatter/analyzer and remaining Chrome-runtime limitation are recorded in `docs/reports/FITTRACK_JSON_SUPABASE_CONFIGURATION_RESTORATION.md`.
+
 ## Prompt 12/20 — Workout Templates & History presentation — 2026-12-17
 
 - Refined reusable-template cards and the editor with readable plan/target hierarchy, explicit management actions, retry/empty/loading states, and narrow-screen wrapping. Log-from-template makes the planned-versus-actual distinction explicit and continues to save only user-entered completed sets.
@@ -56,11 +61,10 @@
 - `AppTheme` now consistently styles common Material 3 controls, surfaces, navigation, dialogs, menus, feedback, and input fields while retaining framework typography metrics to preserve feature layouts. Shared UI tests cover light/dark themes and a 320 px enlarged-text layout.
 - Feature-specific layouts remain in scope for their respective prompts; this foundation does not change feature behavior or data contracts. See `docs/reports/FITTRACK_PROMPT_01_DESIGN_SYSTEM_IMPLEMENTATION_REPORT.md`.
 
-## Supabase client configuration — 2026-12-15
+## Supabase client configuration — historical `.env` path (superseded 2026-12-17)
 
-- The Flutter app loads the root `.env` asset before Supabase/Auth initialization. The parser accepts only `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SITE_URL`, and `REDIRECT_URL`; unknown keys fail closed.
-- `SUPABASE_URL` and the public `SUPABASE_PUBLISHABLE_KEY` configure Supabase. `REDIRECT_URL` configures signup/recovery redirects and callback matching. `SITE_URL` is validated and accepted as a configured site-origin callback; the Supabase Flutter SDK has no separate `siteUrl` initializer option.
-- `.env` is Git-ignored and bundled as an asset, so it must contain public client/Auth configuration only. Never place service-role keys, Secret keys, database passwords, or other privileged values there. The old JSON-based launcher/configuration is obsolete and no longer used.
+- At that point startup loaded the root `.env` asset and accepted the four named client/Auth settings. This path was replaced by the existing JSON configuration in `config/supabase.local.json`; current startup does not read `.env`.
+- Current JSON field roles, validation, security guidance, and verification are documented at the top of this status file and in `docs/reports/FITTRACK_JSON_SUPABASE_CONFIGURATION_RESTORATION.md`.
 
 ## Manual workout logging — 2026-12-15
 
