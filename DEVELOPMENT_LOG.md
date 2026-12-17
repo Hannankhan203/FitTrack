@@ -1,5 +1,12 @@
 # Development log
 
+## Prompt 15/20 — Food Library and Nutrition Trends — 2026-12-18
+
+- **Audit:** Confirmed the three offline built-in fruit records, the All Foods/Fruits/Custom Foods source contract, 30-result Food Library paging, substring matching over English/local names and aliases, debounce/stale-result protection, and owner-scoped custom-food operations. Progress uses its existing 7/30/90-day or all-history range and saved `MealEntry` snapshots; aggregation omits dates without records, preserves recorded zeros, uses chronological dates, and compares against current configured targets only.
+- **Change:** Added a centered reading-width Food Library hierarchy, explicit source/search guidance, result counts and query-aware empty copy, and responsive source/category badges with a prominent available-energy value and compact macros. Nutrition trend cards now have wrapped, color-matched legends for recorded values and optional current targets, plus responsive date-label density based on available chart width and actual recorded days. Added Food Library and chart presentation regression coverage.
+- **Preserved:** Food values, model/repository contracts, ownership, source/search matching, custom-food operations, meal snapshots, analytics calculations/ranges, target semantics, missing-date behavior, Prompt 13 Overview, Prompt 14 Meals, and the five-tab shell. No backend, database, model, repository, calculation, migration, dependency, or authentication changes.
+- **Verification:** Results and any limitations are recorded in `docs/reports/FITTRACK_PROMPT_15_FOOD_LIBRARY_AND_NUTRITION_TRENDS.md`.
+
 ## Prompt 12/20 — workout templates and history presentation — 2026-12-17
 
 - **Audit:** Reviewed the existing owner-scoped template repository, editor, manual logging-from-template flow, bounded workout history, and read-only session details. Planned template values remain separate from actual completed sets; no model, repository, persistence, migration, or navigation changes were needed.

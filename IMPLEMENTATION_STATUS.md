@@ -1,5 +1,10 @@
 # Implementation status
 
+## Prompt 15/20 — Food Library and Nutrition Trends — 2026-12-18
+
+- Refined the existing Food Library hierarchy and 840 px reading width, clarified source/search sections and result/empty messages, and redesigned result cards around the actual per-100 g energy and macro data. Custom-food creation, owner-scoped edit/delete controls, source filtering, debounce, pagination, retry, and existing detail navigation remain unchanged.
+- Progress nutrition charts now identify their recorded-value marker and any current-target reference in a wrapping legend, and sample chronological labels from real recorded meal dates according to chart width. Saved snapshot calculations, selected analytics range, gaps, zero values, partial history, and current-target semantics are unchanged. See `docs/reports/FITTRACK_PROMPT_15_FOOD_LIBRARY_AND_NUTRITION_TRENDS.md`.
+
 ## Prompt 14/20 — Meals and food logging — 2026-12-18
 
 - The selected-day Meals journal now shows all four existing meal categories, making empty categories explicit while keeping unavailable retrieval distinct from an empty day. Populated categories retain saved entry counts and calorie subtotals, and daily summary totals still come only from saved meal snapshots.

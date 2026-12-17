@@ -369,12 +369,30 @@ class _NutritionChartCard extends StatelessWidget {
         children: [
           Text(title, style: Theme.of(context).textTheme.titleMedium),
           Text(
-            target == null
-                ? subtitle
-                : '$subtitle · dashed line is the current target (${_number(target!)} $unit)',
+            subtitle,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            key: Key(
+              'progress_nutrition_legend_${title.toLowerCase().replaceAll(' ', '_')}',
+            ),
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.xs,
+            children: [
+              _NutritionLegendItem(
+                color: color,
+                label: 'Recorded intake · $unit',
+              ),
+              if (target != null)
+                _NutritionLegendItem(
+                  color: color,
+                  label: 'Current target · ${_number(target!)} $unit',
+                  dashed: true,
+                ),
+            ],
           ),
           const SizedBox(height: AppSpacing.sm),
           _NutritionTrendChart(
@@ -389,6 +407,64 @@ class _NutritionChartCard extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _NutritionLegendItem extends StatelessWidget {
+  const _NutritionLegendItem({
+    required this.color,
+    required this.label,
+    this.dashed = false,
+  });
+
+  final Color color;
+  final String label;
+  final bool dashed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    child: ExcludeSemantics(
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpacing.xs,
+        children: [
+          SizedBox(
+            width: 22,
+            height: 12,
+            child: CustomPaint(
+              painter: _LegendMarkPainter(color: color, dashed: dashed),
+            ),
+          ),
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    ),
+  );
+}
+
+class _LegendMarkPainter extends CustomPainter {
+  const _LegendMarkPainter({required this.color, required this.dashed});
+  final Color color;
+  final bool dashed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    final centerY = size.height / 2;
+    if (dashed) {
+      canvas.drawLine(Offset(0, centerY), Offset(5, centerY), paint);
+      canvas.drawLine(Offset(9, centerY), Offset(14, centerY), paint);
+      canvas.drawLine(Offset(18, centerY), Offset(size.width, centerY), paint);
+    } else {
+      canvas.drawCircle(Offset(size.width / 2, centerY), 3.5, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LegendMarkPainter oldDelegate) =>
+      color != oldDelegate.color || dashed != oldDelegate.dashed;
 }
 
 class _NutritionTrendChart extends StatelessWidget {
@@ -440,8 +516,9 @@ class _NutritionTrendChart extends StatelessWidget {
             labelColor: Theme.of(context).colorScheme.onSurfaceVariant,
             target: target,
             unit: unit,
-            firstDateLabel: localizations.formatShortDate(days.first.date),
-            lastDateLabel: localizations.formatShortDate(days.last.date),
+            dateLabels: [
+              for (final day in days) localizations.formatShortDate(day.date),
+            ],
             labelFontSize: _chartLabelFontSize(
               MediaQuery.textScalerOf(context),
             ),
@@ -460,8 +537,7 @@ class _NutritionTrendPainter extends CustomPainter {
     required this.labelColor,
     required this.target,
     required this.unit,
-    required this.firstDateLabel,
-    required this.lastDateLabel,
+    required this.dateLabels,
     required this.labelFontSize,
   });
   final List<DailyNutritionSummary> days;
@@ -469,7 +545,7 @@ class _NutritionTrendPainter extends CustomPainter {
   final Color color, labelColor;
   final double? target;
   final String unit;
-  final String firstDateLabel, lastDateLabel;
+  final List<String> dateLabels;
   final double labelFontSize;
 
   @override
@@ -477,7 +553,7 @@ class _NutritionTrendPainter extends CustomPainter {
     final left = math.max(48.0, labelFontSize * 4.3);
     const right = 8.0, top = 12.0;
     final bottom = labelFontSize * 2 + 12;
-    final width = math.max(1, size.width - left - right);
+    final width = math.max(1.0, size.width - left - right);
     final height = math.max(1, size.height - top - bottom);
     final maximum = days
         .map(value)
@@ -523,31 +599,50 @@ class _NutritionTrendPainter extends CustomPainter {
       final y = top + height - value(day) / scale * height;
       canvas.drawCircle(Offset(x, y), 4, Paint()..color = color);
     }
-    final firstLabel = TextPainter(
-      text: TextSpan(text: firstDateLabel, style: textStyle),
-      textDirection: TextDirection.ltr,
-    )..layout();
     if (span == 0) {
-      firstLabel.paint(
+      final label = TextPainter(
+        text: TextSpan(text: dateLabels.first, style: textStyle),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: width);
+      label.paint(
         canvas,
-        Offset(left + (width - firstLabel.width) / 2, top + height + 8),
+        Offset(left + (width - label.width) / 2, top + height + 6),
       );
       return;
     }
-    final lastLabel = TextPainter(
-      text: TextSpan(text: lastDateLabel, style: textStyle),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final labelsOverlap = firstLabel.width + lastLabel.width + 12 > width;
-    final firstX = labelsOverlap ? left + (width - firstLabel.width) / 2 : left;
-    final lastX = labelsOverlap
-        ? left + (width - lastLabel.width) / 2
-        : left + width - lastLabel.width;
-    firstLabel.paint(canvas, Offset(firstX, top + height + 6));
-    lastLabel.paint(
-      canvas,
-      Offset(lastX, top + height + 6 + (labelsOverlap ? labelFontSize + 2 : 0)),
-    );
+    final maxLabels = (width / (labelFontSize * 7)).floor().clamp(2, 5);
+    final selectedIndices = <int>{
+      for (var index = 0; index < maxLabels; index++)
+        (index * (days.length - 1) / (maxLabels - 1)).round(),
+    }.toList()..sort();
+    final rowRightEdges = <double>[
+      double.negativeInfinity,
+      double.negativeInfinity,
+    ];
+    for (final index in selectedIndices) {
+      final label = TextPainter(
+        text: TextSpan(text: dateLabels[index], style: textStyle),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: width);
+      final dateOffset = days[index].date.difference(first).inDays;
+      final pointX = left + width * dateOffset / span;
+      final labelX = index == 0
+          ? left
+          : index == days.length - 1
+          ? left + width - label.width
+          : (pointX - label.width / 2)
+                .clamp(left, left + width - label.width)
+                .toDouble();
+      final row = rowRightEdges.indexWhere(
+        (rightEdge) => labelX >= rightEdge + 6,
+      );
+      if (row < 0) continue;
+      label.paint(
+        canvas,
+        Offset(labelX, top + height + 6 + row * (labelFontSize + 2)),
+      );
+      rowRightEdges[row] = labelX + label.width;
+    }
   }
 
   @override
@@ -557,8 +652,7 @@ class _NutritionTrendPainter extends CustomPainter {
       oldDelegate.labelColor != labelColor ||
       oldDelegate.target != target ||
       oldDelegate.labelFontSize != labelFontSize ||
-      oldDelegate.firstDateLabel != firstDateLabel ||
-      oldDelegate.lastDateLabel != lastDateLabel ||
+      oldDelegate.dateLabels != dateLabels ||
       oldDelegate.value != value;
 }
 

@@ -16,6 +16,7 @@ void main() {
   testWidgets('Progress renders saved snapshot trends and current targets', (
     tester,
   ) async {
+    final semanticsHandle = tester.ensureSemantics();
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final today = _today;
     final meals = _Meals(_ownerA, [
@@ -57,6 +58,43 @@ void main() {
     expect(
       find.byKey(const Key('progress_nutrition_goal_calories')),
       findsOneWidget,
+    );
+    final caloriesLegend = find.byKey(
+      const Key('progress_nutrition_legend_daily_calories'),
+    );
+    expect(
+      find.descendant(
+        of: caloriesLegend,
+        matching: find.text('Recorded intake · kcal'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: caloriesLegend,
+        matching: find.text('Current target · 500 kcal'),
+      ),
+      findsOneWidget,
+    );
+    final caloriesChart = find.byKey(
+      const Key('progress_nutrition_chart_daily_calories'),
+    );
+    final chartLabel = tester.getSemantics(caloriesChart).label;
+    semanticsHandle.dispose();
+    final olderDateLabel = MaterialLocalizations.of(
+      tester.element(caloriesChart),
+    ).formatMediumDate(today.subtract(const Duration(days: 2)));
+    final todayLabel = MaterialLocalizations.of(tester.element(caloriesChart))
+        .formatMediumDate(today);
+    final missingDateLabel = MaterialLocalizations.of(
+      tester.element(caloriesChart),
+    ).formatMediumDate(today.subtract(const Duration(days: 1)));
+    expect(chartLabel, contains('$olderDateLabel: 1000 kcal'));
+    expect(chartLabel, contains('$todayLabel: 0 kcal'));
+    expect(chartLabel, isNot(contains('$missingDateLabel:')));
+    expect(
+      chartLabel.indexOf(olderDateLabel),
+      lessThan(chartLabel.indexOf(todayLabel)),
     );
     expect(tester.takeException(), isNull);
   });
