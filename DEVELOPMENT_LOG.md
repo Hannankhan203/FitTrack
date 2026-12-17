@@ -1143,3 +1143,9 @@
 - **Regression coverage:** Added calorie remaining/over-target and goal-fetch failure coverage; retained configured/unset targets, empty-day, date, meal breakdown, and 320 px enlarged-text light/dark checks. Updated the broader Nutrition navigation test harness to use the actual FitTrack theme required by shared icon semantics.
 - **Verification:** Initial focused dashboard run exposed one outdated subtitle assertion, corrected to match the new copy; the focused dashboard suite then passed **11/11**. Complete Nutrition feature plus Nutrition Progress tests passed **72/72**. Full-suite, analyzer, formatting, Web build, and final diff-check results are recorded in the report.
 - **Report:** `docs/reports/FITTRACK_PROMPT_13_NUTRITION_DASHBOARD_AND_MACRO_VISUALIZATION.md`.
+## Prompt 14/20 — Meals and food logging — 2026-12-18
+
+- Refined the date-aware meal journal with explicit empty states per existing meal type, saved meal/ calorie summaries, and scannable entry quantity, calorie, and macro presentation. The logging form now separates food selection from meal details, keeps the saved date and selected item visible, and presents preview values in responsive labeled units.
+- Added regression coverage for empty categories, narrow light/dark layouts with enlarged text and long food names, save-failure input retention, and failed meal retrieval/retry. Existing create/edit/delete confirmation, food pagination, historical date, and saved-snapshot behavior remain in place.
+- Verification: focused Meals widget tests **15 passed**; complete Nutrition feature suite **70 passed**; full serial Flutter suite **828 passed**; analyzer found no issues; formatter verified 3 changed Dart files with **0 changes**; fresh Web debug build succeeded (existing `image` package Wasm dry-run lint notices only); `git diff --check` passed (Git reported line-ending normalization warnings only).
+- Report: `docs/reports/FITTRACK_PROMPT_14_MEALS_AND_FOOD_LOGGING.md`.

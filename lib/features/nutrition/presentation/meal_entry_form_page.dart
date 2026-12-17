@@ -12,6 +12,8 @@ import '../domain/food_source_view.dart';
 import '../domain/meal_entry.dart';
 import '../domain/meal_repository.dart';
 import 'food_repository_scope.dart';
+import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/section_header.dart';
 
 class MealEntryFormPage extends StatefulWidget {
   const MealEntryFormPage({
@@ -305,9 +307,31 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          'Meal date · ${MaterialLocalizations.of(context).formatMediumDate(stepsCalendarDate(widget.date))}',
-          style: Theme.of(context).textTheme.titleMedium,
+        Card(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.calendar_today_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Meal date · ${MaterialLocalizations.of(context).formatMediumDate(stepsCalendarDate(widget.date))}',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
         if (widget.existing != null) ...[
           const SizedBox(height: 8),
@@ -346,7 +370,13 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
               ),
             ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.lg),
+        const SectionHeader(
+          title: 'Choose a food',
+          subtitle:
+              'Select a catalog item to add its saved nutrition to this meal.',
+        ),
+        const SizedBox(height: AppSpacing.sm),
         TextField(
           controller: _search,
           onChanged: _onSearchChanged,
@@ -449,7 +479,30 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
               label: Text(_loadingMore ? 'Loading…' : 'Load more foods'),
             ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.lg),
+        const SectionHeader(
+          title: 'Meal details',
+          subtitle: 'Choose the meal category and enter the consumed amount.',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        if (_selected != null || widget.existing != null)
+          Card(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            child: ListTile(
+              leading: Icon(
+                Icons.restaurant_outlined,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              title: Text(_selected?.englishName ?? widget.existing!.foodName),
+              subtitle: Text(
+                _preservingOriginal
+                    ? 'Existing entry keeps its saved nutrition snapshot'
+                    : _selected?.nutrition == null
+                    ? 'Nutrition unavailable'
+                    : 'Selected food · ${_fmt(_selected!.nutrition!.caloriesKcal)} kcal per 100 g',
+              ),
+            ),
+          ),
         DropdownButtonFormField<MealType>(
           initialValue: _mealType,
           decoration: const InputDecoration(labelText: 'Meal'),
@@ -460,7 +513,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
           onChanged: (value) =>
               value == null ? null : setState(() => _mealType = value),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppSpacing.md),
         TextField(
           controller: _grams,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -500,11 +553,31 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    'Calories ${_fmt(_preview!.caloriesKcal)} kcal · Protein ${_fmt(_preview!.proteinG)} g',
-                  ),
-                  Text(
-                    'Carbohydrates ${_fmt(_preview!.carbohydratesG)} g · Fat ${_fmt(_preview!.fatG)} g',
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      _PreviewValue(
+                        label: 'Calories',
+                        value: _preview!.caloriesKcal,
+                        unit: 'kcal',
+                      ),
+                      _PreviewValue(
+                        label: 'Protein',
+                        value: _preview!.proteinG,
+                        unit: 'g',
+                      ),
+                      _PreviewValue(
+                        label: 'Carbs',
+                        value: _preview!.carbohydratesG,
+                        unit: 'g',
+                      ),
+                      _PreviewValue(
+                        label: 'Fat',
+                        value: _preview!.fatG,
+                        unit: 'g',
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -528,7 +601,9 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
               ),
             ),
           ),
+        const SizedBox(height: AppSpacing.sm),
         FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
           onPressed: _saving || _originalLoading ? null : _save,
           child: _saving
               ? const SizedBox.square(
@@ -576,3 +651,38 @@ String _mealError(MealRepositoryFailureKind kind) => switch (kind) {
   MealRepositoryFailureKind.unexpected =>
     'Meal could not be saved. Your changes are still here; try again.',
 };
+
+class _PreviewValue extends StatelessWidget {
+  const _PreviewValue({
+    required this.label,
+    required this.value,
+    required this.unit,
+  });
+  final String label;
+  final double? value;
+  final String unit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final displayed = value == null ? 'Not reported' : '${_fmt(value)} $unit';
+    return Semantics(
+      label: '$label $displayed',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Text(
+              '$label · $displayed',
+              style: theme.textTheme.labelMedium,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

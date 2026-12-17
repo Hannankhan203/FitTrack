@@ -1,5 +1,11 @@
 # Implementation status
 
+## Prompt 14/20 — Meals and food logging — 2026-12-18
+
+- The selected-day Meals journal now shows all four existing meal categories, making empty categories explicit while keeping unavailable retrieval distinct from an empty day. Populated categories retain saved entry counts and calorie subtotals, and daily summary totals still come only from saved meal snapshots.
+- Logged entries emphasize quantity and calories, show protein/carbohydrate/fat as wrapping nutrient values, and retain accessible edit/delete actions and the existing confirmation flow. The food form groups food selection and meal details, keeps the selected food and date visible, and presents nutrient preview values in wrapping, labeled units.
+- Existing date selection, food sources, pagination, serving semantics, quantity validation, snapshot-preserving edits, repository operations, and navigation are unchanged. See `docs/reports/FITTRACK_PROMPT_14_MEALS_AND_FOOD_LOGGING.md` for implementation and verification evidence.
+
 ## Prompt 13/20 — Nutrition dashboard and macro visualization — 2026-12-17
 
 - Daily Nutrition Overview now emphasizes calories in a dedicated feature surface with consumed/target, remaining or over-goal status, and bounded progress. Protein, carbohydrates, and fat use distinct responsive tiles with explicit consumed/target/remaining values and accessible progress semantics.

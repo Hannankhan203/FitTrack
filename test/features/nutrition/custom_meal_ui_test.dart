@@ -93,10 +93,16 @@ void main() {
     }
     expect(find.text('All categories'), findsNothing);
     expect(find.text('Breads'), findsNothing);
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Consumed quantity (g)'),
-      '50',
+    final quantityField = find.widgetWithText(
+      TextField,
+      'Consumed quantity (g)',
     );
+    await tester.scrollUntilVisible(
+      quantityField,
+      250,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    await tester.enterText(quantityField, '50');
     await tester.pump();
     await tester.scrollUntilVisible(
       find.textContaining('44.5 kcal'),
@@ -327,6 +333,8 @@ void main() {
         300,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
+      await tester.ensureVisible(find.text('Load more foods'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Load more foods'));
       await tester.pumpAndSettle();
     }
@@ -377,11 +385,11 @@ void main() {
         tester.element(find.byType(DailyMealsPage)),
       ).formatMediumDate(DateTime(2026, 12, 3));
       expect(find.text(displayedDate), findsOneWidget);
-      expect(find.text('Breakfast'), findsOneWidget);
+      expect(find.text('Breakfast'), findsNWidgets(2));
       expect(find.text('Lunch'), findsNWidgets(2));
-      expect(find.text('Dinner'), findsOneWidget);
-      expect(find.text('Snacks'), findsOneWidget);
-      expect(find.text('No foods logged for this meal.'), findsNothing);
+      expect(find.text('Dinner'), findsNWidgets(2));
+      expect(find.text('Snacks'), findsNWidgets(2));
+      expect(find.text('No foods logged for this meal.'), findsNWidgets(3));
       for (final meal in MealType.values) {
         expect(find.widgetWithText(OutlinedButton, meal.label), findsOneWidget);
       }
@@ -446,7 +454,104 @@ void main() {
     for (final meal in MealType.values) {
       expect(find.widgetWithText(OutlinedButton, meal.label), findsOneWidget);
     }
-    expect(find.text('No foods logged for this meal.'), findsNothing);
+    expect(find.text('No foods logged for this meal.'), findsNWidgets(4));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('meal entries wrap at narrow width in both FitTrack themes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.5)),
+            child: child!,
+          ),
+          home: DailyMealsPage(
+            repository: _FakeMeals()
+              ..entries.add(
+                _entry(
+                  MealType.dinner,
+                  date: DateTime(2026, 12, 3),
+                  foodName: 'A very long saved food name that should wrap across narrow screens',
+                ),
+              ),
+            foodRepository: const BuiltInFoodRepository(),
+            date: DateTime(2026, 12, 3),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('very long saved food name'), findsOneWidget);
+      expect(find.text('Protein · 0.9 g'), findsOneWidget);
+      expect(find.text('No foods logged for this meal.'), findsNWidgets(3));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('failed meal save keeps the selected food and quantity', (
+    tester,
+  ) async {
+    final meals = _FakeMeals()..failAdd = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: MealEntryFormPage(
+          date: DateTime(2026, 12, 3),
+          repository: const BuiltInFoodRepository(),
+          mealRepository: meals,
+          initialFood: pakistaniFoodCatalog.firstWhere((f) => f.id == 'banana'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
+    await tester.scrollUntilVisible(
+      quantity,
+      250,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    await tester.enterText(quantity, '175');
+    await tester.scrollUntilVisible(
+      find.text('Save meal'),
+      250,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    await tester.tap(find.text('Save meal'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('changes are still here'), findsOneWidget);
+    expect(find.text('Banana'), findsOneWidget);
+    expect(tester.widget<TextField>(quantity).controller!.text, '175');
+  });
+
+  testWidgets('meal retrieval failure stays distinct and retries', (
+    tester,
+  ) async {
+    final meals = _FakeMeals()..failList = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: DailyMealsPage(
+          repository: meals,
+          foodRepository: const BuiltInFoodRepository(),
+          date: DateTime(2026, 12, 3),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Meals are unavailable'), findsOneWidget);
+    expect(find.text('Nothing logged for this day'), findsNothing);
+    meals.failList = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing logged for this day'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
@@ -515,10 +620,15 @@ class _FakeCustomFoods implements CustomFoodRepository {
 class _FakeMeals implements MealRepository {
   final entries = <MealEntry>[];
   int deleteCalls = 0;
+  bool failAdd = false;
+  bool failList = false;
   @override
   String? get currentUserId => '123e4567-e89b-42d3-a456-426614174000';
   @override
   Future<MealRepositoryResult<MealEntry>> add(MealEntryDraft d) async {
+    if (failAdd) {
+      return const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
+    }
     final now = DateTime.now().toUtc();
     final e = MealEntry(
       id: '123e4567-e89b-42d3-a456-426614174099',
@@ -541,17 +651,19 @@ class _FakeMeals implements MealRepository {
     DateTime date, {
     MealType? mealType,
     int limit = 100,
-  }) async => MealRepositorySuccess(
-    entries
-        .where(
-          (e) =>
-              e.calendarDate.year == date.year &&
-              e.calendarDate.month == date.month &&
-              e.calendarDate.day == date.day &&
-              (mealType == null || e.mealType == mealType),
-        )
-        .toList(),
-  );
+  }) async => failList
+      ? const MealRepositoryFailure(MealRepositoryFailureKind.unavailable)
+      : MealRepositorySuccess(
+          entries
+              .where(
+                (e) =>
+                    e.calendarDate.year == date.year &&
+                    e.calendarDate.month == date.month &&
+                    e.calendarDate.day == date.day &&
+                    (mealType == null || e.mealType == mealType),
+              )
+              .toList(),
+        );
   @override
   Future<MealRepositoryResult<List<MealEntry>>> listHistory({
     required DateTime from,
@@ -597,13 +709,13 @@ class _FakeMeals implements MealRepository {
   }
 }
 
-MealEntry _entry(MealType type, {DateTime? date}) {
+MealEntry _entry(MealType type, {DateTime? date, String? foodName}) {
   final now = DateTime.now().toUtc();
   return MealEntry(
     id: '123e4567-e89b-42d3-a456-426614174099',
     ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
     foodId: 'banana',
-    foodName: 'Banana (saved name)',
+    foodName: foodName ?? 'Banana (saved name)',
     mealType: type,
     calendarDate: date ?? DateTime.now(),
     quantityGrams: 100,

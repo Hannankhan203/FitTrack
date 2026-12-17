@@ -1,5 +1,9 @@
 # FitTrack project specification
 
+## Prompt 14/20 — Meals and food logging — 2026-12-18
+
+The date-aware Meals journal presents the selected date, saved daily entry/calorie summary, and all four existing meal categories. Empty categories are identified as empty independently of a failed retrieval. Populated categories retain the saved snapshot count and calorie subtotal. Entries make quantity and calories prominent and display saved protein, carbohydrate, and fat values in responsive, accessible labels with missing values represented as not reported. Add, edit, confirmed removal, retry, food source selection, and serving/quantity flows continue to use the existing repositories and meal snapshot contracts. The logging form groups catalog selection and meal details, keeps the selected date and food visible, and presents the existing nutrition preview in a wrapping layout. No meal type, nutrition calculation, repository, persistence, or navigation contract changed. See `docs/reports/FITTRACK_PROMPT_14_MEALS_AND_FOOD_LOGGING.md`.
+
 ## Visual identity and design system — 2026-12-16
 
 The shared Material 3 foundation now uses the FitTrack navy/ivory base with blue, violet, and coral accents, contrast-paired semantic roles, Plus Jakarta Sans headings, Inter UI/body typography, variable fonts bundled locally with OFL notices, centralized surface/elevation/gradient tokens, and light/dark themes. Appearance selection and persistence are unchanged; this foundation does not redesign individual pages. See `docs/design/FITTRACK_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md` and `docs/reports/FITTRACK_PROMPT_02_NEW_VISUAL_IDENTITY_AND_DESIGN_SYSTEM.md`.
