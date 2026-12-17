@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
@@ -18,7 +19,8 @@ void main() {
     await tester.pumpWidget(_app(meals: _Meals(), goals: _Goals()));
     await tester.pumpAndSettle();
     expect(find.text('0 kcal'), findsOneWidget);
-    expect(find.text('Goal not set'), findsNWidgets(4));
+    expect(find.text('No daily goal set'), findsOneWidget);
+    expect(find.text('Target not set'), findsNWidgets(3));
     await tester.drag(find.byType(ListView).last, const Offset(0, -900));
     await tester.pumpAndSettle();
     expect(find.text('No meals logged for this date'), findsOneWidget);
@@ -42,7 +44,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('402 / 400 kcal'), findsOneWidget);
       expect(find.text('25.8 / 50.0 g'), findsOneWidget);
-      expect(find.text('Goal not set'), findsNWidgets(2));
+      expect(find.text('Target not set'), findsNWidgets(2));
       await tester.drag(find.byType(ListView).last, const Offset(0, -900));
       await tester.pumpAndSettle();
       expect(find.textContaining('2 entries'), findsNWidgets(2));
@@ -83,6 +85,46 @@ void main() {
     expect(find.text('50.0 / 240.0 g'), findsOneWidget);
     expect(find.text('3.0 / 70.0 g'), findsOneWidget);
     expect(find.text('Goal not set'), findsNothing);
+  });
+
+  testWidgets('calorie goal states show remaining and over-target amounts', (
+    tester,
+  ) async {
+    final meals = _Meals()..entries = [_entry(0, MealType.breakfast, 1200, 25)];
+    final goals = _Goals()..saved = _goal(calories: 2000);
+    await tester.pumpWidget(_app(meals: meals, goals: goals));
+    await tester.pumpAndSettle();
+    expect(find.text('800 kcal remaining'), findsOneWidget);
+    expect(find.text('1200 / 2000 kcal'), findsOneWidget);
+
+    meals.entries = [_entry(1, MealType.breakfast, 2400, 25)];
+    await tester.pumpWidget(
+      _app(meals: meals, goals: goals, refreshVersion: 1),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('400 kcal over goal'), findsOneWidget);
+    expect(find.text('120% of goal'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('goal load failure is shown as unavailable rather than unset', (
+    tester,
+  ) async {
+    final goals = _Goals()..failLoad = true;
+    await tester.pumpWidget(
+      _app(
+        meals: _Meals()..entries = [_entry(0, MealType.lunch, 350, 16)],
+        goals: goals,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Daily goals could not be loaded'), findsOneWidget);
+    expect(find.text('Manage daily goals'), findsOneWidget);
+    expect(find.text('Daily goal unavailable'), findsOneWidget);
+    expect(find.text('Target unavailable'), findsNWidgets(3));
+    expect(find.text('Target not set'), findsNothing);
+    expect(find.text('350 kcal'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
@@ -191,6 +233,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Set daily goals'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('nutrition_calorie_hero')),
+      findsOneWidget,
+    );
+    expect(find.text('Protein'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Set daily goals'));
     await tester.pumpAndSettle();
@@ -257,7 +304,7 @@ void main() {
         260,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('2 entries total'), findsOneWidget);
+      expect(find.text('2 entries across your day'), findsOneWidget);
       await tester.drag(find.byType(ListView).first, const Offset(0, -180));
       await tester.pumpAndSettle();
       expect(find.text('1 entry'), findsNWidgets(2));
@@ -272,20 +319,32 @@ Widget _app({
   required _Goals goals,
   VoidCallback? onViewMeals,
   bool dark = false,
+  int refreshVersion = 0,
 }) => MaterialApp(
-  theme: ThemeData(useMaterial3: true),
-  darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark),
+  theme: AppTheme.light,
+  darkTheme: AppTheme.dark,
   themeMode: dark ? ThemeMode.dark : ThemeMode.light,
   home: Scaffold(
-    body: _Harness(meals: meals, goals: goals, onViewMeals: onViewMeals),
+    body: _Harness(
+      meals: meals,
+      goals: goals,
+      onViewMeals: onViewMeals,
+      refreshVersion: refreshVersion,
+    ),
   ),
 );
 
 class _Harness extends StatefulWidget {
-  const _Harness({required this.meals, required this.goals, this.onViewMeals});
+  const _Harness({
+    required this.meals,
+    required this.goals,
+    this.onViewMeals,
+    this.refreshVersion = 0,
+  });
   final _Meals meals;
   final _Goals goals;
   final VoidCallback? onViewMeals;
+  final int refreshVersion;
   @override
   State<_Harness> createState() => _HarnessState();
 }
@@ -299,6 +358,7 @@ class _HarnessState extends State<_Harness> {
     mealRepository: widget.meals,
     goalsRepository: widget.goals,
     onViewMeals: widget.onViewMeals ?? () {},
+    refreshVersion: widget.refreshVersion,
   );
 }
 
@@ -382,14 +442,16 @@ class _Meals implements MealRepository {
 
 class _Goals implements NutritionGoalsRepository {
   NutritionGoals? saved;
+  bool failLoad = false;
   bool failNextSave = false;
   Completer<void>? blockSave;
   int saveCalls = 0;
   @override
   String? get currentUserId => _owner;
   @override
-  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async =>
-      NutritionGoalsSuccess(saved);
+  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async => failLoad
+      ? const NutritionGoalsFailure(NutritionGoalsFailureKind.unavailable)
+      : NutritionGoalsSuccess(saved);
   @override
   Future<NutritionGoalsResult<NutritionGoals>> save(
     NutritionGoalsDraft draft, {

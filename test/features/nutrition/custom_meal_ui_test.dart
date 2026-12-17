@@ -188,6 +188,8 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
           home: NutritionPage(
             repository: const BuiltInFoodRepository(),
             mealRepository: meals,

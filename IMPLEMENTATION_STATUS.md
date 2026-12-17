@@ -1,5 +1,11 @@
 # Implementation status
 
+## Prompt 13/20 — Nutrition dashboard and macro visualization — 2026-12-17
+
+- Daily Nutrition Overview now emphasizes calories in a dedicated feature surface with consumed/target, remaining or over-goal status, and bounded progress. Protein, carbohydrates, and fat use distinct responsive tiles with explicit consumed/target/remaining values and accessible progress semantics.
+- Goal load failure is identified as unavailable rather than shown as an unset goal. Existing summaries, targets, date navigation, meal breakdown, repositories, and calculations are unchanged. UI regressions cover goal states, over-target rendering, responsive light/dark layouts, and enlarged text.
+- See `docs/reports/FITTRACK_PROMPT_13_NUTRITION_DASHBOARD_AND_MACRO_VISUALIZATION.md` for exact verification and remaining visual-inspection limits.
+
 ## JSON Supabase configuration restoration — 2026-12-17
 
 - Supabase startup now loads only the existing Git-ignored `config/supabase.local.json` asset. Its four established fields are preserved; `.env` is no longer required or read. Asset, malformed JSON, invalid schema, missing-field, URL/key/site/redirect, storage, and SDK initialization failures remain sanitized and distinguishable.
