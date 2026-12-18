@@ -472,7 +472,9 @@ class HomeDashboardContent extends StatelessWidget {
       icon: Icons.fitness_center_outlined,
       title: 'Workout activity',
       subtitle: 'Your strength and cardio sessions today.',
-      children: [_WorkoutActivityBody(workout: workout)],
+      children: [
+        _WorkoutActivityBody(workout: workout, partial: section.isPartial),
+      ],
     );
   }
 
@@ -717,6 +719,11 @@ class HomeDashboardLoadingContent extends StatelessWidget {
                 ? math.max(0.0, constraints.maxWidth - AppSpacing.md) / columns
                 : constraints.maxWidth;
             return Wrap(
+              key: Key(
+                wide
+                    ? 'home_loading_activity_sections_wide'
+                    : 'home_loading_activity_sections_compact',
+              ),
               spacing: AppSpacing.md,
               runSpacing: AppSpacing.md,
               children: [
@@ -724,13 +731,25 @@ class HomeDashboardLoadingContent extends StatelessWidget {
                   'Workout activity',
                   'Nutrition',
                   'Hydration',
-                  'Daily Steps',
-                  'Weight Management',
+                  'Daily steps',
                 ])
                   SizedBox(
                     width: width,
-                    child: _LoadingSection(title: title, blocks: 3),
+                    child: _LoadingSection(
+                      title: title,
+                      blocks: 3,
+                      featureCard: true,
+                    ),
                   ),
+                SizedBox(
+                  key: const Key('home_loading_weight_activity_slot'),
+                  width: constraints.maxWidth,
+                  child: const _LoadingSection(
+                    title: 'Weight management',
+                    blocks: 3,
+                    featureCard: true,
+                  ),
+                ),
               ],
             );
           },
@@ -771,33 +790,48 @@ class _LoadingBlock extends StatelessWidget {
 }
 
 class _LoadingSection extends StatelessWidget {
-  const _LoadingSection({required this.title, required this.blocks});
+  const _LoadingSection({
+    required this.title,
+    required this.blocks,
+    this.featureCard = false,
+  });
 
   final String title;
   final int blocks;
+  final bool featureCard;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: AppSpacing.md),
-        for (var i = 0; i < blocks; i++) ...[
-          SizedBox(
-            height: title == 'Daily goals' ? 72 : 34,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: featureCard
+                ? theme.textTheme.titleMedium
+                : theme.textTheme.titleLarge,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          for (var i = 0; i < blocks; i++) ...[
+            SizedBox(
+              height: title == 'Daily goals' ? 72 : 34,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(
+                    featureCard ? AppRadii.compact : 8,
+                  ),
+                ),
               ),
             ),
-          ),
-          if (i != blocks - 1) const SizedBox(height: AppSpacing.sm),
+            if (i != blocks - 1) const SizedBox(height: AppSpacing.sm),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _NutritionGoalsSection extends StatelessWidget {
@@ -2111,9 +2145,10 @@ String? _weightRecencyLabel(
 }
 
 class _WorkoutActivityBody extends StatelessWidget {
-  const _WorkoutActivityBody({required this.workout});
+  const _WorkoutActivityBody({required this.workout, required this.partial});
 
   final HomeDashboardWorkoutSummary workout;
+  final bool partial;
 
   @override
   Widget build(BuildContext context) {
@@ -2195,6 +2230,7 @@ class _WorkoutActivityBody extends StatelessWidget {
             cardio.calories.hasRecordedValues);
 
     final showPartialNotice =
+        partial ||
         strengthCountSection.isPartial ||
         strengthDurationSection.isPartial ||
         recentNameSection.isPartial ||
@@ -2300,7 +2336,8 @@ class _WorkoutActivityBody extends StatelessWidget {
         if (showPartialNotice) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Partial workout records loaded.',
+            'Partial workout records loaded. Displayed workout details may be incomplete.',
+            key: const Key('home_workout_partial_notice'),
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -2360,7 +2397,7 @@ class _WorkoutSummaryTile extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Icon(icon, size: 16, color: iconColor),
+                    Icon(icon, size: 18, color: iconColor),
                     const SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
@@ -2450,7 +2487,7 @@ class _WorkoutDetailRow extends StatelessWidget {
                     children: [
                       Text(
                         label,
-                        style: theme.textTheme.labelSmall?.copyWith(
+                        style: theme.textTheme.labelMedium?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
                       ),
@@ -2606,7 +2643,7 @@ class _WorkoutCardioAggregateMetricsRow extends StatelessWidget {
                     children: [
                       Text(
                         'Cardio totals',
-                        style: theme.textTheme.labelSmall?.copyWith(
+                        style: theme.textTheme.labelMedium?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
                       ),
@@ -2747,7 +2784,12 @@ class _FeatureCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(title, style: theme.textTheme.titleMedium),
-                    Text(subtitle, style: theme.textTheme.bodySmall),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),

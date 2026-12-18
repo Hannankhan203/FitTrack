@@ -2819,6 +2819,10 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(
+        find.byKey(const Key('home_workout_partial_notice')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -3963,6 +3967,83 @@ void main() {
             );
             expect(tester.takeException(), isNull, reason: reason);
           }
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Today\'s activity loading placeholders match card order, casing, and wide Weight slot',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const titles = [
+        'Workout activity',
+        'Nutrition',
+        'Hydration',
+        'Daily steps',
+        'Weight management',
+      ];
+      const widths = <double>[320, 360, 375, 430, 768, 840, 1280];
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        for (final width in widths) {
+          tester.view.physicalSize = Size(width, 900);
+          const page = SingleChildScrollView(
+            padding: EdgeInsets.all(AppSpacing.md),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: AppSizes.pageContentWide),
+                child: HomeDashboardLoadingContent(),
+              ),
+            ),
+          );
+          final body = width >= AppBreakpoints.desktopNavigation
+              ? Row(
+                  children: [
+                    const SizedBox(width: 81),
+                    Expanded(child: page),
+                  ],
+                )
+              : page;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(body: body),
+            ),
+          );
+          await tester.pump();
+
+          final reason = '${theme.brightness.name} @ ${width.toInt()}px';
+          final offsets = <double>[];
+          for (final title in titles) {
+            final finder = find.text(title);
+            expect(finder, findsOneWidget, reason: '$title ($reason)');
+            offsets.add(tester.getTopLeft(finder).dy);
+          }
+          expect(offsets[4], greaterThan(offsets[3]), reason: reason);
+          expect(find.text('Daily Steps'), findsNothing, reason: reason);
+          expect(find.text('Weight Management'), findsNothing, reason: reason);
+
+          final wrapFinder = width >= 720
+              ? find.byKey(const Key('home_loading_activity_sections_wide'))
+              : find.byKey(const Key('home_loading_activity_sections_compact'));
+          if (wrapFinder.evaluate().isNotEmpty) {
+            final wrapRect = tester.getRect(wrapFinder);
+            final slotRect = tester.getRect(
+              find.byKey(const Key('home_loading_weight_activity_slot')),
+            );
+            expect(
+              slotRect.width,
+              closeTo(wrapRect.width, 1),
+              reason: reason,
+            );
+          }
+          expect(tester.takeException(), isNull, reason: reason);
         }
       }
       await tester.pumpWidget(const SizedBox.shrink());
