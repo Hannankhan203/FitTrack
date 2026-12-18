@@ -2318,7 +2318,10 @@ class _ProgressPageState extends State<ProgressPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Recent workouts', style: theme.textTheme.titleLarge),
+                      Text(
+                        'Recent workouts',
+                        style: theme.textTheme.titleLarge,
+                      ),
                       for (final session in summary.recentSessions)
                         ListTile(
                           key: Key('analytics_recent_${session.id}'),
