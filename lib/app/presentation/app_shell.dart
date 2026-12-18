@@ -10,6 +10,7 @@ import '../../features/nutrition/presentation/nutrition_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
 import '../../features/progress/presentation/progress_page.dart';
 import '../../features/workouts/presentation/workouts_page.dart';
+import '../../shared/widgets/fit_track_logo_mark.dart';
 
 /// Provides the persistent five-destination navigation shell for FitTrack.
 class AppShell extends StatefulWidget {
@@ -113,12 +114,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            FitTrackIcon(
-              icon: Icons.bolt_rounded,
-              role: AppIconRole.brand,
-              size: AppIconSizes.standard,
-            ),
-            const SizedBox(width: AppSpacing.sm),
+            const ExcludeSemantics(child: FitTrackLogoMark(size: 28)),
+            const SizedBox(width: 10),
             Text('FitTrack', style: theme.textTheme.titleLarge),
           ],
         ),

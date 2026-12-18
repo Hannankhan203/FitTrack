@@ -16,6 +16,7 @@ import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/shared/widgets/destination_page.dart';
+import 'package:fittrack/shared/widgets/fit_track_logo_mark.dart';
 import 'package:fittrack/core/config/supabase_environment_loader.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
@@ -697,6 +698,82 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'app shell header displays custom FT monogram mark beside FitTrack title',
+    (tester) async {
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        tester.binding.platformDispatcher.platformBrightnessTestValue =
+            brightness;
+        addTearDown(
+          tester.binding.platformDispatcher.clearPlatformBrightnessTestValue,
+        );
+
+        await _pumpAuthenticated(tester);
+
+        final appBarFinder = find.byType(AppBar);
+        expect(appBarFinder, findsOneWidget);
+        expect(
+          find.descendant(
+            of: appBarFinder,
+            matching: find.byIcon(Icons.bolt_rounded),
+          ),
+          findsNothing,
+        );
+
+        final logoFinder = find.descendant(
+          of: appBarFinder,
+          matching: find.byType(FitTrackLogoMark),
+        );
+        expect(logoFinder, findsOneWidget);
+        final logo = tester.widget<FitTrackLogoMark>(logoFinder);
+        expect(logo.size, 28);
+        expect(tester.getSize(logoFinder), const Size(28, 28));
+
+        final logoExclude = find.descendant(
+          of: appBarFinder,
+          matching: find.ancestor(
+            of: logoFinder,
+            matching: find.byType(ExcludeSemantics),
+          ),
+        );
+        expect(logoExclude, findsOneWidget);
+
+        final titleFinder = find.descendant(
+          of: appBarFinder,
+          matching: find.text('FitTrack'),
+        );
+        expect(titleFinder, findsOneWidget);
+
+        final logoRect = tester.getRect(logoFinder);
+        final titleRect = tester.getRect(titleFinder);
+        expect(titleRect.left - logoRect.right, closeTo(10, 0.5));
+        expect(logoRect.center.dy, closeTo(titleRect.center.dy, 2));
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets('FitTrackLogoMark exposes optional semantic label standalone', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const Scaffold(
+          body: Center(
+            child: FitTrackLogoMark(size: 36, semanticLabel: 'FitTrack logo'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final logoFinder = find.byType(FitTrackLogoMark);
+    expect(tester.getSize(logoFinder), const Size(36, 36));
+    expect(find.bySemanticsLabel('FitTrack logo'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 double _contrast(Color first, Color second) {
