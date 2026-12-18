@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_progress_indicator.dart';
@@ -248,7 +250,9 @@ class HomeDashboardContent extends StatelessWidget {
 
   Widget _dailyGoalsCard(BuildContext context) {
     final completion = summary.dailyGoalCompletion;
-    final nutritionChildren = _nutritionGoalRows(context);
+    final nutritionChildren = <Widget>[
+      _NutritionGoalsSection(section: summary.nutrition),
+    ];
     final hydrationChildren = _hydrationGoalRows(context);
     final stepsChildren = _stepsGoalRows(context);
     return AppCard(
@@ -312,99 +316,6 @@ class HomeDashboardContent extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  List<Widget> _nutritionGoalRows(BuildContext context) {
-    switch (summary.nutrition) {
-      case HomeDashboardUnavailable<HomeDashboardNutritionSummary>(
-        :final reason,
-      ):
-        return [Text('Nutrition data: ${_unavailableLabel(reason)}')];
-      case HomeDashboardAvailable<HomeDashboardNutritionSummary>(
-        :final value,
-        :final partial,
-      ):
-        switch (value.goals) {
-          case HomeDashboardUnavailable<NutritionGoals?>(:final reason):
-            return [Text('Nutrition goals: ${_unavailableLabel(reason)}')];
-          case HomeDashboardAvailable<NutritionGoals?>(value: null):
-            return const [Text('No nutrition targets set.')];
-          case HomeDashboardAvailable<NutritionGoals?>(value: final goals?):
-            final rows = <Widget>[];
-            void addNutritionGoal(
-              String key,
-              String label,
-              double? target,
-              double actual,
-              String unit,
-            ) {
-              if (target == null) return;
-              final progress = NutritionProgress(
-                consumed: actual,
-                target: target,
-              );
-              final recorded = value.intake.entryCount > 0;
-              rows.add(
-                _GoalProgressRow(
-                  key: Key('home_daily_goal_$key'),
-                  label: label,
-                  actualText: recorded
-                      ? '${_number(actual)} $unit'
-                      : 'Not recorded',
-                  targetText: '${_number(target)} $unit',
-                  achievedPercent: partial || !recorded
-                      ? null
-                      : progress.percentage,
-                  visualProgress: progress.visualProgress,
-                  progressAvailable: !partial && recorded,
-                  unavailableMessage: recorded
-                      ? 'Progress unavailable: intake data is incomplete.'
-                      : 'Progress unavailable: no meals logged today.',
-                  status: !recorded
-                      ? 'No meals logged today'
-                      : !partial
-                      ? progress.isOverTarget
-                            ? '${_number(actual - target)} $unit over goal'
-                            : progress.remaining == 0
-                            ? 'Goal reached'
-                            : '${_number(progress.remaining!)} $unit remaining'
-                      : 'Partial intake · progress unavailable',
-                ),
-              );
-            }
-
-            addNutritionGoal(
-              'calories',
-              'Calories',
-              goals.dailyCaloriesKcal,
-              value.intake.caloriesKcal,
-              'kcal',
-            );
-            addNutritionGoal(
-              'protein',
-              'Protein',
-              goals.dailyProteinG,
-              value.intake.proteinG,
-              'g',
-            );
-            addNutritionGoal(
-              'carbohydrates',
-              'Carbohydrates',
-              goals.dailyCarbohydratesG,
-              value.intake.carbohydratesG,
-              'g',
-            );
-            addNutritionGoal(
-              'fat',
-              'Fat',
-              goals.dailyFatG,
-              value.intake.fatG,
-              'g',
-            );
-            if (rows.isEmpty) return const [Text('No nutrition targets set.')];
-            return rows;
-        }
-    }
   }
 
   List<Widget> _hydrationGoalRows(BuildContext context) {
@@ -1030,6 +941,407 @@ class _LoadingSection extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _NutritionGoalsSection extends StatelessWidget {
+  const _NutritionGoalsSection({required this.section});
+
+  final HomeDashboardSection<HomeDashboardNutritionSummary> section;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    switch (section) {
+      case HomeDashboardUnavailable<HomeDashboardNutritionSummary>(
+        :final reason,
+      ):
+        return Text('Nutrition data: ${_unavailableLabel(reason)}');
+      case HomeDashboardAvailable<HomeDashboardNutritionSummary>(
+        :final value,
+        :final partial,
+      ):
+        switch (value.goals) {
+          case HomeDashboardUnavailable<NutritionGoals?>(:final reason):
+            return Text('Nutrition goals: ${_unavailableLabel(reason)}');
+          case HomeDashboardAvailable<NutritionGoals?>(value: null):
+            return const Text('No nutrition targets set.');
+          case HomeDashboardAvailable<NutritionGoals?>(value: final goals?):
+            final caloriesTarget = goals.dailyCaloriesKcal;
+            final macros = <_NutritionMacroGoalData>[
+              if (goals.dailyProteinG != null)
+                _NutritionMacroGoalData(
+                  keyName: 'protein',
+                  displayLabel: 'Protein',
+                  semanticsLabel: 'Protein',
+                  actual: value.intake.proteinG,
+                  target: goals.dailyProteinG!,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                ),
+              if (goals.dailyCarbohydratesG != null)
+                _NutritionMacroGoalData(
+                  keyName: 'carbohydrates',
+                  displayLabel: 'Carbs',
+                  semanticsLabel: 'Carbohydrates',
+                  actual: value.intake.carbohydratesG,
+                  target: goals.dailyCarbohydratesG!,
+                  color: isDark
+                      ? AppColors.darkSecondary
+                      : AppColors.deepViolet,
+                ),
+              if (goals.dailyFatG != null)
+                _NutritionMacroGoalData(
+                  keyName: 'fat',
+                  displayLabel: 'Fat',
+                  semanticsLabel: 'Fat',
+                  actual: value.intake.fatG,
+                  target: goals.dailyFatG!,
+                  color: isDark ? AppColors.coral : AppColors.deepCoral,
+                ),
+            ];
+            if (caloriesTarget == null && macros.isEmpty) {
+              return const Text('No nutrition targets set.');
+            }
+            final recorded = value.intake.entryCount > 0;
+            final sharedNotice = partial
+                ? 'Partial intake · progress unavailable.'
+                : !recorded
+                ? 'No meals logged today.'
+                : null;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (caloriesTarget != null)
+                  _NutritionCaloriesGoalBlock(
+                    key: const Key('home_daily_goal_calories'),
+                    actual: value.intake.caloriesKcal,
+                    target: caloriesTarget,
+                    recorded: recorded,
+                    partial: partial,
+                  ),
+                if (caloriesTarget != null && macros.isNotEmpty)
+                  const SizedBox(height: AppSpacing.sm),
+                if (macros.isNotEmpty)
+                  _NutritionMacroGoalsGrid(
+                    macros: macros,
+                    recorded: recorded,
+                    partial: partial,
+                  ),
+                if (sharedNotice != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    sharedNotice,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            );
+        }
+    }
+  }
+}
+
+class _NutritionCaloriesGoalBlock extends StatelessWidget {
+  const _NutritionCaloriesGoalBlock({
+    required this.actual,
+    required this.target,
+    required this.recorded,
+    required this.partial,
+    super.key,
+  });
+
+  final double actual;
+  final double target;
+  final bool recorded;
+  final bool partial;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final isDark = theme.brightness == Brightness.dark;
+    final progress = NutritionProgress(consumed: actual, target: target);
+    final progressAvailable = !partial && recorded;
+    final actualText = recorded ? '${_number(actual)} kcal' : 'Not recorded';
+    final targetText = '${_number(target)} kcal';
+    final semantics = progressAvailable
+        ? 'Calories: $actualText of $targetText, ${_percentage(progress.percentage!)} percent'
+        : 'Calories: $actualText of $targetText; progress unavailable';
+    final overColor = isDark ? colors.tertiary : AppColors.deepCoral;
+    final statusText = !progressAvailable
+        ? null
+        : progress.isOverTarget
+        ? '${_number(actual - target)} kcal over goal'
+        : progress.isComplete
+        ? 'Goal reached'
+        : '${_number(progress.remaining!)} kcal remaining';
+
+    return Semantics(
+      container: true,
+      label: semantics,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: surfaces?.raised ?? colors.surfaceContainer,
+          borderRadius: BorderRadius.circular(AppRadii.control),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.5),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  Text('Calories', style: theme.textTheme.titleSmall),
+                  if (!progressAvailable)
+                    Text(
+                      'Not available',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurface,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.xs,
+                runSpacing: 2,
+                children: [
+                  Text(
+                    recorded ? _number(actual) : 'Not recorded',
+                    style: recorded
+                        ? AppTypography.metricMedium(theme.brightness)
+                        : theme.textTheme.titleMedium,
+                  ),
+                  Text(
+                    '/ $targetText',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              if (progressAvailable) ...[
+                const SizedBox(height: AppSpacing.sm),
+                LinearProgressIndicator(
+                  key: const Key('home_daily_goal_progress_calories'),
+                  value: progress.visualProgress,
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  color: progress.isOverTarget ? overColor : colors.primary,
+                  backgroundColor: colors.surfaceContainerHighest,
+                  semanticsLabel: 'Calories progress',
+                  // Flutter's progress semantics value is numeric and bounded
+                  // to the indicator range; the unclamped percentage and actual
+                  // amount are available in the parent semantics label.
+                  semanticsValue: _percentage(progress.visualProgress * 100),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  '${_percentage(progress.percentage!)}% · $statusText',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: progress.isOverTarget
+                        ? overColor
+                        : colors.onSurfaceVariant,
+                    fontWeight: progress.isOverTarget
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NutritionMacroGoalData {
+  const _NutritionMacroGoalData({
+    required this.keyName,
+    required this.displayLabel,
+    required this.semanticsLabel,
+    required this.actual,
+    required this.target,
+    required this.color,
+  });
+
+  final String keyName;
+  final String displayLabel;
+  final String semanticsLabel;
+  final double actual;
+  final double target;
+  final Color color;
+}
+
+class _NutritionMacroGoalsGrid extends StatelessWidget {
+  const _NutritionMacroGoalsGrid({
+    required this.macros,
+    required this.recorded,
+    required this.partial,
+  });
+
+  final List<_NutritionMacroGoalData> macros;
+  final bool recorded;
+  final bool partial;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final textScale = MediaQuery.textScalerOf(context)
+          .scale(1.0)
+          .clamp(1.0, 3.0);
+      final effectiveWidth = constraints.maxWidth / textScale;
+      final maxColumns = effectiveWidth >= 350
+          ? 3
+          : effectiveWidth >= 240
+          ? 2
+          : 1;
+      final columns = math.min(macros.length, maxColumns);
+      final itemWidth =
+          math.max(
+            0.0,
+            constraints.maxWidth - AppSpacing.sm * (columns - 1),
+          ) /
+          columns;
+      return Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          for (final macro in macros)
+            SizedBox(
+              width: itemWidth,
+              child: _NutritionMacroGoalItem(
+                key: Key('home_daily_goal_${macro.keyName}'),
+                data: macro,
+                recorded: recorded,
+                partial: partial,
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class _NutritionMacroGoalItem extends StatelessWidget {
+  const _NutritionMacroGoalItem({
+    required this.data,
+    required this.recorded,
+    required this.partial,
+    super.key,
+  });
+
+  final _NutritionMacroGoalData data;
+  final bool recorded;
+  final bool partial;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final isDark = theme.brightness == Brightness.dark;
+    final progress = NutritionProgress(
+      consumed: data.actual,
+      target: data.target,
+    );
+    final progressAvailable = !partial && recorded;
+    final actualText = recorded ? '${_number(data.actual)} g' : 'Not recorded';
+    final targetText = '${_number(data.target)} g';
+    final semantics = progressAvailable
+        ? '${data.semanticsLabel}: $actualText of $targetText, ${_percentage(progress.percentage!)} percent'
+        : '${data.semanticsLabel}: $actualText of $targetText; progress unavailable';
+    final overColor = isDark ? colors.tertiary : AppColors.deepCoral;
+    final statusText = !progressAvailable
+        ? null
+        : progress.isOverTarget
+        ? '${_number(data.actual - data.target)} g over goal'
+        : progress.isComplete
+        ? 'Goal reached'
+        : '${_number(progress.remaining!)} g left';
+
+    return Semantics(
+      container: true,
+      label: semantics,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: surfaces?.raised ?? colors.surfaceContainer,
+          borderRadius: BorderRadius.circular(AppRadii.compact),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.5),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                data.displayLabel,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                actualText,
+                style: recorded
+                    ? AppTypography.metricSmall(theme.brightness)
+                    : theme.textTheme.titleSmall,
+              ),
+              Text(
+                'of $targetText',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              if (progressAvailable) ...[
+                const SizedBox(height: AppSpacing.xs),
+                LinearProgressIndicator(
+                  key: Key('home_daily_goal_progress_${data.keyName}'),
+                  value: progress.visualProgress,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  color: progress.isOverTarget ? overColor : data.color,
+                  backgroundColor: colors.surfaceContainerHighest,
+                  semanticsLabel: '${data.semanticsLabel} progress',
+                  // Flutter's progress semantics value is numeric and bounded
+                  // to the indicator range; the unclamped percentage and actual
+                  // amount are available in the parent semantics label.
+                  semanticsValue: _percentage(progress.visualProgress * 100),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  statusText!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: progress.isOverTarget
+                        ? overColor
+                        : colors.onSurfaceVariant,
+                    fontWeight: progress.isOverTarget
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _GoalProgressRow extends StatelessWidget {
