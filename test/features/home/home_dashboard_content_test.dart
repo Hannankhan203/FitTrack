@@ -76,7 +76,7 @@ void main() {
         (node) =>
             (node.properties.label ?? '').startsWith('Steps by day:') &&
             (node.properties.label ?? '').contains(
-              '12/7/2026 0 steps, 12/8/2026 not recorded',
+              'Dec 7, 2026 0 steps, Dec 8, 2026 not recorded',
             ),
       ),
       isTrue,
@@ -316,16 +316,25 @@ void main() {
         ),
       ),
     );
-    for (final chart in [
-      ('steps', 'Steps by day'),
-      ('hydration', 'Water by day'),
-      ('calories', 'Calories by day'),
-      ('workouts', 'Workouts by day'),
+    expect(find.byType(AppCard), findsNWidgets(5));
+    for (final entry in const [
+      ('steps', 'steps', 'Steps by day'),
+      ('hydration', 'hydration', 'Water by day'),
+      ('nutrition', 'calories', 'Calories by day'),
+      ('training', 'workouts', 'Workouts by day'),
+      ('weight', 'weight', 'Weight by day'),
     ]) {
-      final placeholder = tester.widget<Semantics>(
-        find.byKey(Key('weekly_chart_loading_${chart.$1}')),
+      final groupFinder = find.byKey(
+        Key('weekly_metric_group_loading_${entry.$1}'),
       );
-      expect(placeholder.properties.label, 'Loading ${chart.$2} chart');
+      final chartFinder = find.byKey(Key('weekly_chart_loading_${entry.$2}'));
+      expect(groupFinder, findsOneWidget);
+      expect(
+        find.descendant(of: groupFinder, matching: chartFinder),
+        findsOneWidget,
+      );
+      final placeholder = tester.widget<Semantics>(chartFinder);
+      expect(placeholder.properties.label, 'Loading ${entry.$3} chart');
     }
     expect(find.text('Retry'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -333,6 +342,401 @@ void main() {
       const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
     );
   });
+
+  testWidgets(
+    'weekly charts live inside domain cards, handle Weight range and empty states, and avoid pill legends',
+    (tester) async {
+      final from = DateTime.utc(2026, 12, 14);
+      final summary = HomeDashboardWeeklySummary(
+        from: from,
+        through: from.add(const Duration(days: 2)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: from,
+            completedStrengthWorkouts: 1,
+            cardioActivities: 0,
+            consumedCaloriesKcal: 1800,
+            hydrationMl: 1500,
+            steps: 12345,
+            weightMeasurements: 1,
+            firstWeightKg: 72,
+            latestWeightKg: 72,
+            minimumWeightKg: 72,
+            maximumWeightKg: 72,
+          ),
+          HomeDashboardWeeklyDay(date: from.add(const Duration(days: 1))),
+          HomeDashboardWeeklyDay(
+            date: from.add(const Duration(days: 2)),
+            steps: 6500,
+            weightMeasurements: 1,
+            firstWeightKg: 71.5,
+            latestWeightKg: 71.5,
+            minimumWeightKg: 71.5,
+            maximumWeightKg: 71.5,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: summary,
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Five domain AppCards total (no standalone chart cards).
+      expect(find.byType(AppCard), findsNWidgets(5));
+      for (final pair in const [
+        ('training', 'workouts'),
+        ('nutrition', 'calories'),
+        ('hydration', 'hydration'),
+        ('steps', 'steps'),
+        ('weight', 'weight'),
+      ]) {
+        expect(
+          find.descendant(
+            of: find.byKey(Key('weekly_metric_group_${pair.$1}')),
+            matching: find.byKey(Key('weekly_chart_${pair.$2}')),
+          ),
+          findsOneWidget,
+        );
+      }
+
+      // No AppRadii.pill legend badges inside weekly charts.
+      final pillBoxes = tester.widgetList<DecoratedBox>(
+        find.byType(DecoratedBox),
+      );
+      expect(
+        pillBoxes.any((box) {
+          final decoration = box.decoration;
+          return decoration is BoxDecoration &&
+              decoration.borderRadius == BorderRadius.circular(AppRadii.pill);
+        }),
+        isFalse,
+      );
+
+      // Compact label visually ('12.3k') while preserving exact value and
+      // UTC-safe localized date in Semantics and Tooltip.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('weekly_chart_steps')),
+          matching: find.text('12.3k'),
+        ),
+        findsOneWidget,
+      );
+      final stepsSemantics = tester.widget<Semantics>(
+        find.byKey(const Key('weekly_chart_steps')),
+      );
+      expect(
+        stepsSemantics.properties.label,
+        contains('Dec 14, 2026 12,345 steps'),
+      );
+      final day0Tooltip = tester.widget<Tooltip>(
+        find.ancestor(
+          of: find.byKey(const Key('weekly_chart_steps_day_0')),
+          matching: find.byType(Tooltip),
+        ),
+      );
+      expect(
+        day0Tooltip.message,
+        contains('Monday · Dec 14, 2026 · 12,345 steps'),
+      );
+
+      // Weight focused range (72 & 71.5 -> 71–72.5 kg), missing day preserved.
+      expect(find.text('Displayed range: 71–72.5 kg'), findsOneWidget);
+      final weightSemantics = tester.widget<Semantics>(
+        find.byKey(const Key('weekly_chart_weight')),
+      );
+      expect(weightSemantics.properties.label, contains('Dec 14, 2026 72 kg'));
+      expect(
+        weightSemantics.properties.label,
+        contains('Dec 15, 2026 not measured'),
+      );
+      expect(
+        weightSemantics.properties.label,
+        contains('Dec 16, 2026 Today · 71.5 kg'),
+      );
+
+      // Single measurement.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: HomeDashboardWeeklySummary(
+                  from: from,
+                  through: from,
+                  days: [
+                    HomeDashboardWeeklyDay(
+                      date: from,
+                      weightMeasurements: 1,
+                      firstWeightKg: 71.5,
+                      latestWeightKg: 71.5,
+                      minimumWeightKg: 71.5,
+                      maximumWeightKg: 71.5,
+                    ),
+                  ],
+                ),
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Displayed range: 71–72 kg'), findsOneWidget);
+      expect(
+        find.text('One measurement recorded. Add another to track change.'),
+        findsOneWidget,
+      );
+
+      // Identical measurements across multiple days.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: HomeDashboardWeeklySummary(
+                  from: from,
+                  through: from.add(const Duration(days: 1)),
+                  days: [
+                    HomeDashboardWeeklyDay(
+                      date: from,
+                      weightMeasurements: 1,
+                      firstWeightKg: 70,
+                      latestWeightKg: 70,
+                      minimumWeightKg: 70,
+                      maximumWeightKg: 70,
+                    ),
+                    HomeDashboardWeeklyDay(
+                      date: from.add(const Duration(days: 1)),
+                      weightMeasurements: 1,
+                      firstWeightKg: 70,
+                      latestWeightKg: 70,
+                      minimumWeightKg: 70,
+                      maximumWeightKg: 70,
+                    ),
+                  ],
+                ),
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Displayed range: 69.5–70.5 kg'), findsOneWidget);
+
+      // Empty vs unavailable weight chart.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: HomeDashboardWeeklySummary(
+                  from: from,
+                  through: from,
+                  days: [HomeDashboardWeeklyDay(date: from)],
+                ),
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.text('No weight was measured in this period.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('weekly_weight_chart_range')), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: HomeDashboardWeeklySummary(
+                  from: from,
+                  through: from,
+                  weightAvailable: false,
+                  days: [HomeDashboardWeeklyDay(date: from)],
+                ),
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('weekly_chart_weight')),
+          matching: find.text('This metric is unavailable for this period.'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+      );
+    },
+  );
+
+  testWidgets(
+    'workouts chart preserves available source and shows scoped partial notices',
+    (tester) async {
+      final from = DateTime(2026, 12, 14);
+
+      // Cardio unavailable: strength values (including genuine 0) remain.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: HomeDashboardWeeklySummary(
+                  from: from,
+                  through: from.add(const Duration(days: 1)),
+                  partial: true,
+                  cardioAvailable: false,
+                  stepsPartial: true,
+                  days: [
+                    HomeDashboardWeeklyDay(
+                      date: from,
+                      completedStrengthWorkouts: 0,
+                      steps: 4000,
+                    ),
+                    HomeDashboardWeeklyDay(
+                      date: from.add(const Duration(days: 1)),
+                      completedStrengthWorkouts: 2,
+                      steps: 5000,
+                    ),
+                  ],
+                ),
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.text('Showing strength only; cardio data is unavailable.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('weekly_chart_workouts_bar_0')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('weekly_chart_workouts_bar_1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('weekly_chart_partial_steps')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('weekly_chart_partial_hydration')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('weekly_chart_partial_calories')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('weekly_chart_partial_weight')),
+        findsNothing,
+      );
+
+      // Strength unavailable: cardio values remain.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: HomeDashboardWeeklySummary(
+                  from: from,
+                  through: from,
+                  partial: true,
+                  workoutsAvailable: false,
+                  days: [
+                    HomeDashboardWeeklyDay(date: from, cardioActivities: 1),
+                  ],
+                ),
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.text('Showing cardio only; strength data is unavailable.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('weekly_chart_workouts_bar_0')),
+        findsOneWidget,
+      );
+
+      // Both workout sources unavailable: empty unavailable state, no bars,
+      // no duplicate partial warning inside workouts chart.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: HomeDashboardWeeklySummary(
+                  from: from,
+                  through: from,
+                  partial: true,
+                  workoutsAvailable: false,
+                  cardioAvailable: false,
+                  days: [HomeDashboardWeeklyDay(date: from)],
+                ),
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('weekly_chart_workouts')),
+          matching: find.text('This metric is unavailable for this period.'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('weekly_chart_workouts_bar_0')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('weekly_chart_partial_workouts')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+      );
+    },
+  );
 
   testWidgets('weekly metrics remain in their five labeled groups', (
     tester,
@@ -345,6 +749,10 @@ void main() {
         completedStrengthWorkouts: 1,
         cardioActivities: 1,
         workoutDurationSeconds: 3600,
+        strengthDurationSeconds: 2400,
+        cardioDurationSeconds: 1200,
+        cardioDistanceKm: 4.25,
+        cardioDistanceRecordedActivities: 1,
         consumedCaloriesKcal: 1800,
         nutritionEntries: 2,
         proteinG: 120,
@@ -389,9 +797,31 @@ void main() {
     ]) {
       expect(find.text(group), findsWidgets);
     }
+    expect(find.text('Consistency'), findsNothing);
     expect(
       find.ancestor(
         of: find.text('Strength'),
+        matching: find.byKey(const Key('weekly_metric_group_training')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Strength duration'),
+        matching: find.byKey(const Key('weekly_metric_group_training')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Cardio duration'),
+        matching: find.byKey(const Key('weekly_metric_group_training')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Cardio distance'),
         matching: find.byKey(const Key('weekly_metric_group_training')),
       ),
       findsOneWidget,
@@ -443,8 +873,10 @@ void main() {
       'Strength:',
       'Cardio:',
       'Active days:',
-      'Consistency:',
       'Recorded strength + cardio:',
+      'Strength duration:',
+      'Cardio duration:',
+      'Cardio distance:',
       'Calories total:',
       'Nutrition days:',
       'Protein total:',
@@ -464,6 +896,10 @@ void main() {
         .widgetList<Semantics>(find.byType(Semantics))
         .map((node) => node.properties.label ?? '')
         .toList();
+    expect(
+      semanticsLabels.any((value) => value.startsWith('Consistency:')),
+      isFalse,
+    );
     for (final label in metricLabels) {
       expect(semanticsLabels.any((value) => value.startsWith(label)), isTrue);
     }
@@ -471,12 +907,189 @@ void main() {
       semanticsLabels.where(
         (value) => metricLabels.any((label) => value.startsWith(label)),
       ),
-      hasLength(19),
+      hasLength(21),
     );
+    expect(find.text('2 of 2 days'), findsOneWidget);
+    expect(find.text('2h 0m'), findsOneWidget);
+    expect(find.text('1h 20m'), findsOneWidget);
+    expect(find.text('0h 40m'), findsOneWidget);
+    expect(find.text('8.5 km'), findsOneWidget);
+    expect(find.text('3,600 kcal · avg 1,800'), findsOneWidget);
+    expect(find.text('3.6 L · avg 1.8 L'), findsOneWidget);
+    expect(find.text('13,000 · avg 6,500'), findsOneWidget);
+    expect(find.text('2 measurements'), findsOneWidget);
+    expect(find.text('-0.5 kg'), findsOneWidget);
+    expect(find.text('71.5–72 kg'), findsOneWidget);
+    expect(find.text('72 → 71.5 kg'), findsOneWidget);
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
     );
   });
+
+  testWidgets(
+    'weekly metrics format partial workout coverage, weight-change guards, unavailable states, and semantics',
+    (tester) async {
+      final from = DateTime(2026, 12, 14);
+      final singleMeasurementSummary = HomeDashboardWeeklySummary(
+        from: from,
+        through: from.add(const Duration(days: 1)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: from,
+            completedStrengthWorkouts: 1,
+            cardioActivities: 2,
+            strengthDurationSeconds: 1800,
+            cardioDurationSeconds: 900,
+            cardioDistanceKm: 4.25,
+            cardioDistanceRecordedActivities: 1,
+            weightMeasurements: 1,
+            firstWeightKg: 71.5,
+            latestWeightKg: 71.5,
+            minimumWeightKg: 71.5,
+            maximumWeightKg: 71.5,
+          ),
+          HomeDashboardWeeklyDay(date: from.add(const Duration(days: 1))),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: singleMeasurementSummary,
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('1 workout'), findsOneWidget);
+      expect(find.text('2 sessions'), findsOneWidget);
+      expect(find.text('1 of 2 days'), findsOneWidget);
+      expect(find.text('4.25 km (1 of 2 recorded)'), findsOneWidget);
+      expect(find.text('1 measurement'), findsOneWidget);
+      expect(find.text('Not enough records'), findsOneWidget);
+      expect(find.text('+0.0 kg'), findsNothing);
+      expect(find.text('71.5 kg'), findsNWidgets(2));
+      expect(find.text('Consistency'), findsNothing);
+
+      final activeDaysSemantics = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.container &&
+            (widget.properties.label ?? '').startsWith('Active days:'),
+      );
+      expect(activeDaysSemantics, findsOneWidget);
+      expect(
+        find.descendant(
+          of: activeDaysSemantics,
+          matching: find.byType(ExcludeSemantics),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.ancestor(
+          of: find.byIcon(Icons.fitness_center_outlined),
+          matching: find.byType(ExcludeSemantics),
+        ),
+        findsOneWidget,
+      );
+
+      // Equal measurements report genuine 0 kg instead of Not enough records.
+      final equalWeightSummary = HomeDashboardWeeklySummary(
+        from: from,
+        through: from.add(const Duration(days: 1)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: from,
+            cardioActivities: 1,
+            cardioDurationSeconds: 0,
+            cardioDistanceKm: 0,
+            cardioDistanceRecordedActivities: 1,
+            weightMeasurements: 1,
+            firstWeightKg: 70,
+            latestWeightKg: 70,
+            minimumWeightKg: 70,
+            maximumWeightKg: 70,
+          ),
+          HomeDashboardWeeklyDay(
+            date: from.add(const Duration(days: 1)),
+            weightMeasurements: 1,
+            firstWeightKg: 70,
+            latestWeightKg: 70,
+            minimumWeightKg: 70,
+            maximumWeightKg: 70,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: equalWeightSummary,
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('0 kg'), findsOneWidget);
+      expect(find.text('0h 0m'), findsOneWidget);
+      expect(find.text('0 km'), findsOneWidget);
+
+      // Unavailable sources stay distinct from loaded-empty sources.
+      final mixedAvailabilitySummary = HomeDashboardWeeklySummary(
+        from: from,
+        through: from,
+        workoutsAvailable: false,
+        weightAvailable: false,
+        days: [HomeDashboardWeeklyDay(date: from)],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: mixedAvailabilitySummary,
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final semanticsLabels = tester
+          .widgetList<Semantics>(find.byType(Semantics))
+          .map((node) => node.properties.label ?? '')
+          .toList();
+      expect(
+        semanticsLabels.contains('Recorded strength + cardio: Unavailable'),
+        isTrue,
+      );
+      expect(
+        semanticsLabels.contains('Strength duration: Unavailable'),
+        isTrue,
+      );
+      expect(semanticsLabels.contains('Cardio duration: Not recorded'), isTrue);
+      expect(semanticsLabels.contains('Cardio distance: Not recorded'), isTrue);
+      expect(semanticsLabels.contains('Weight change: Unavailable'), isTrue);
+      expect(semanticsLabels.contains('Weight range: Unavailable'), isTrue);
+      expect(
+        semanticsLabels.contains('Weight first → latest: Unavailable'),
+        isTrue,
+      );
+      expect(semanticsLabels.contains('Weight: Unavailable'), isTrue);
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+      );
+    },
+  );
 
   testWidgets('weekly section remains readable in dark narrow layout', (
     tester,
@@ -517,7 +1130,7 @@ void main() {
     expect(
       semantics.any(
         (node) => (node.properties.label ?? '').contains(
-          'Steps by day: 12/7/2026 unavailable',
+          'Steps by day: Dec 7, 2026 unavailable',
         ),
       ),
       isTrue,
@@ -551,12 +1164,323 @@ void main() {
       find.text('Weekly activity is unavailable right now.'),
       findsOneWidget,
     );
+    expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
     final retryButton = find.byKey(const Key('home_weekly_retry'));
     expect(retryButton, findsOneWidget);
+    expect(
+      tester.getSize(retryButton).height,
+      greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+    );
+    expect(
+      find.ancestor(of: retryButton, matching: find.byType(AppCard)),
+      findsOneWidget,
+    );
     await tester.tap(retryButton);
     expect(retried, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'weekly section uses top-level localized header, partial banner, and responsive domain AppCards',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final from = DateTime.utc(2026, 12, 7);
+      final through = DateTime.utc(2026, 12, 13);
+      final summary = HomeDashboardWeeklySummary(
+        from: from,
+        through: through,
+        partial: true,
+        days: List.generate(
+          7,
+          (i) => HomeDashboardWeeklyDay(
+            date: from.add(Duration(days: i)),
+            steps: i == 2 ? null : 3000 + i * 1800,
+            hydrationMl: 1200 + i * 200,
+            consumedCaloriesKcal: 1800 + i * 100,
+            completedStrengthWorkouts: i.isEven ? 1 : 0,
+            cardioActivities: i.isOdd ? 1 : 0,
+            weightMeasurements: i == 3 ? 0 : 1,
+            firstWeightKg: i == 3 ? null : 72 - i * 0.1,
+            latestWeightKg: i == 3 ? null : 72 - i * 0.1,
+            minimumWeightKg: i == 3 ? null : 72 - i * 0.1,
+            maximumWeightKg: i == 3 ? null : 72 - i * 0.1,
+          ),
+        ),
+      );
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        for (final contentWidth in const <double>[
+          320,
+          360,
+          390,
+          600,
+          720,
+          840,
+          1024,
+          1280,
+        ]) {
+          tester.view.physicalSize = Size(
+            contentWidth + AppSpacing.md * 2,
+            900,
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: HomeDashboardWeeklySection(
+                    summary: summary,
+                    loading: false,
+                    onRetry: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final reason = '${theme.brightness.name} @ ${contentWidth.toInt()}px';
+          expect(
+            find.ancestor(
+              of: find.text('Weekly activity'),
+              matching: find.byType(AppCard),
+            ),
+            findsNothing,
+            reason: reason,
+          );
+          final loc = MaterialLocalizations.of(
+            tester.element(find.text('Weekly activity')),
+          );
+          final expectedSubtitle =
+              '${loc.formatMediumDate(DateTime(from.year, from.month, from.day))} – '
+              '${loc.formatMediumDate(DateTime(through.year, through.month, through.day))} · Week to date';
+          expect(find.text(expectedSubtitle), findsOneWidget, reason: reason);
+          expect(
+            find.byKey(const Key('home_weekly_partial_notice')),
+            findsOneWidget,
+            reason: reason,
+          );
+
+          final wrapFinder = contentWidth >= 720
+              ? find.byKey(const Key('home_weekly_groups_wide'))
+              : find.byKey(const Key('home_weekly_groups_compact'));
+          expect(wrapFinder, findsOneWidget, reason: reason);
+          final wrapRect = tester.getRect(wrapFinder);
+          final weightSlotRect = tester.getRect(
+            find.byKey(const Key('home_weekly_weight_group_slot')),
+          );
+          expect(
+            weightSlotRect.width,
+            closeTo(wrapRect.width, 1),
+            reason: reason,
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+        }
+      }
+
+      // Live-region partial banner, excluded decorative icons, and tooltips
+      // excluded from duplicate semantics announcements.
+      final partialSemantics = tester.widget<Semantics>(
+        find
+            .ancestor(
+              of: find.byKey(const Key('home_weekly_partial_notice')),
+              matching: find.byType(Semantics),
+            )
+            .first,
+      );
+      expect(partialSemantics.properties.liveRegion, isTrue);
+      expect(
+        find.ancestor(
+          of: find.descendant(
+            of: find.byKey(const Key('home_weekly_partial_notice')),
+            matching: find.byIcon(Icons.info_outline),
+          ),
+          matching: find.byType(ExcludeSemantics),
+        ),
+        findsOneWidget,
+      );
+      final tooltips = tester.widgetList<Tooltip>(find.byType(Tooltip));
+      expect(tooltips, isNotEmpty);
+      expect(tooltips.every((tip) => tip.excludeFromSemantics == true), isTrue);
+
+      // Non-partial summary hides partial banner.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: HomeDashboardWeeklySummary(
+                  from: from,
+                  through: through,
+                  partial: false,
+                  days: List.generate(
+                    7,
+                    (i) => HomeDashboardWeeklyDay(
+                      date: from.add(Duration(days: i)),
+                    ),
+                  ),
+                ),
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('home_weekly_partial_notice')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'weekly section handles elevated text scales, loading breakpoint, and unavailable semantics',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final from = DateTime.utc(2026, 12, 14);
+      final through = from.add(const Duration(days: 6));
+      final summary = HomeDashboardWeeklySummary(
+        from: from,
+        through: through,
+        partial: true,
+        cardioAvailable: false,
+        days: List.generate(
+          7,
+          (i) => HomeDashboardWeeklyDay(
+            date: from.add(Duration(days: i)),
+            steps: 12345 - i * 1100,
+            hydrationMl: 2000,
+            consumedCaloriesKcal: 2100,
+            completedStrengthWorkouts: i.isEven ? 1 : 0,
+            weightMeasurements: 1,
+            firstWeightKg: 100.5 - i * 0.1,
+            latestWeightKg: 100.5 - i * 0.1,
+            minimumWeightKg: 100.5 - i * 0.1,
+            maximumWeightKg: 100.5 - i * 0.1,
+          ),
+        ),
+      );
+
+      for (final width in const <double>[320, 720, 1280]) {
+        for (final scale in const <double>[1.3, 1.5, 2.0]) {
+          tester.view.physicalSize = Size(width + AppSpacing.md * 2, 1200);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: HomeDashboardWeeklySection(
+                    summary: summary,
+                    loading: false,
+                    onRetry: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '${width.toInt()}px @ ${scale}x',
+          );
+        }
+      }
+
+      // Loading breakpoint switches at 720px with full-width Weight slot.
+      tester.view.physicalSize = Size(360 + AppSpacing.md * 2, 900);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: HomeDashboardWeeklySection(
+                summary: null,
+                loading: true,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.byKey(const Key('home_weekly_loading_groups_compact')),
+        findsOneWidget,
+      );
+
+      tester.view.physicalSize = Size(720 + AppSpacing.md * 2, 900);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: HomeDashboardWeeklySection(
+                summary: null,
+                loading: true,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.byKey(const Key('home_weekly_loading_groups_wide')),
+        findsOneWidget,
+      );
+      final loadingWrapRect = tester.getRect(
+        find.byKey(const Key('home_weekly_loading_groups_wide')),
+      );
+      final loadingWeightRect = tester.getRect(
+        find.byKey(const Key('home_weekly_loading_weight_group_slot')),
+      );
+      expect(loadingWeightRect.width, closeTo(loadingWrapRect.width, 1));
+
+      // Unavailable state keeps Retry >= 48x48 and excludes decorative icon.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardWeeklySection(
+                summary: null,
+                loading: false,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      final retrySize = tester.getSize(
+        find.byKey(const Key('home_weekly_retry')),
+      );
+      expect(retrySize.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+      expect(retrySize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+      expect(
+        find.ancestor(
+          of: find.byIcon(Icons.cloud_off_outlined),
+          matching: find.byType(ExcludeSemantics),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('populated overview displays real feature summaries', (
     tester,
