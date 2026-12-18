@@ -1,5 +1,12 @@
 # Development log
 
+## Prompt 18/20 — Progress history, goals, and photos — 2026-12-18
+
+- **Audit:** Confirmed existing chronological/filterable Activity history, Prompt 16 weight-history refinement, Fitness Goals and Targets forms, separate Daily Nutrition Goals route/repository, photo history paging/filtering, signed private image access, and existing upload/detail/edit/delete/comparison actions and empty/error handling.
+- **Change:** Renamed the Progress navigation jump label from “Goals” to “Goal completion”; clarified that optional calorie/macros shown in Fitness Goals are separate profile nutrition targets; adapted populated photo history to one wider column under 400 px while preserving the existing wider-screen grid. Added focused regression assertions for navigation distinction, target separation labeling, and populated narrow photo layout.
+- **Preserved:** History data and ordering, filters/paging, goal models/calculations/persistence, Nutrition goals flow, private Storage and owner access, photo operations, routes, Prompt 16/17 analytics, and the five-tab shell. No backend, SQL, storage policy, dependency, or authentication changes.
+- **Verification:** Flutter version and changed-file formatter checks stalled without output and were interrupted; required test suites/analyzer/Web build were not run after the CLI stall. `git diff --check` passed. See `docs/reports/FITTRACK_PROMPT_18_PROGRESS_HISTORY_GOALS_AND_PHOTOS.md`; visual inspection remains unverified.
+
 ## Prompt 17/20 — Activity, workout, and nutrition analytics — 2026-12-18
 
 - **Audit and change:** Existing Progress analytics already covered workout/cardio trends, nutrition snapshots, and hydration history. Clarified selected-range context across sections, added a saved-record daily step history chart, improved hydration chart behavior and goal legend for narrow layouts, identified chart series/units, used distinct theme-aware nutrition series colors, and made weekly comparison dates and zero-baseline limitations explicit. Added focused tests for step history, narrow/enlarged rendering, hydration context, workout/cardio series labels, nutrition range context, and weekly comparison dates.

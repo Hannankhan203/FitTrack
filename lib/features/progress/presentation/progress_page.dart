@@ -2005,7 +2005,10 @@ class _ProgressPageState extends State<ProgressPage> {
                   _ProgressSectionLink('Nutrition', _nutritionSectionAnchor),
                   _ProgressSectionLink('Cardio', _cardioSectionAnchor),
                   _ProgressSectionLink('History', _historySectionAnchor),
-                  _ProgressSectionLink('Goals', _goalsSectionAnchor),
+                  _ProgressSectionLink(
+                    'Goal completion',
+                    _goalsSectionAnchor,
+                  ),
                   if (_photoRepositories != null)
                     _ProgressSectionLink('Photos', _photosSectionAnchor),
                 ],

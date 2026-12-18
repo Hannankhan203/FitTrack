@@ -394,6 +394,14 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final compactGallery = screenWidth < 400;
+    final availableGalleryWidth = screenWidth - AppSpacing.md * 2;
+    final galleryColumns =
+        ((availableGalleryWidth + AppSpacing.sm) / (180 + AppSpacing.sm))
+        .floor()
+        .clamp(1, 6)
+        .toInt();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Progress photo history'),
@@ -499,13 +507,12 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
                       childCount: _photos.length,
                       addAutomaticKeepAlives: false,
                     ),
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 210,
-                          mainAxisExtent: 250,
-                          crossAxisSpacing: AppSpacing.sm,
-                          mainAxisSpacing: AppSpacing.sm,
-                        ),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: galleryColumns,
+                      mainAxisExtent: compactGallery ? 280 : 250,
+                      crossAxisSpacing: AppSpacing.sm,
+                      mainAxisSpacing: AppSpacing.sm,
+                    ),
                   ),
                 ),
                 if (_error != null)

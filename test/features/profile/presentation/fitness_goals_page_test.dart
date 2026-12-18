@@ -30,6 +30,8 @@ void main() {
       existingFitnessProfile: existingFitnessProfile(),
     );
     await _open(tester, data);
+    expect(find.text('Fitness goal'), findsOneWidget);
+    expect(find.text('Profile nutrition targets'), findsOneWidget);
     expect(
       find.textContaining(
         'Home daily nutrition progress uses separate Daily Nutrition Goals',

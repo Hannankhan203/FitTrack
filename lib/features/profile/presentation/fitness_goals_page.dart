@@ -748,12 +748,12 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  'Fitness Targets',
+                                  'Profile nutrition targets',
                                   style: Theme.of(context).textTheme.titleLarge,
                                 ),
                                 const SizedBox(height: AppSpacing.sm),
                                 Text(
-                                  'These values are stored with Fitness Targets. Home daily nutrition progress uses separate Daily Nutrition Goals, managed in Settings. Changes here do not update Home progress.',
+                                  'These optional profile targets are stored with Fitness Targets. Home daily nutrition progress uses separate Daily Nutrition Goals, managed in Settings. Changes here do not update Home progress.',
                                   style: Theme.of(context).textTheme.bodyMedium,
                                 ),
                                 const SizedBox(height: AppSpacing.sm),

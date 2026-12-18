@@ -369,6 +369,37 @@ void main() {
     expect(find.text('Progress photo history'), findsOneWidget);
   });
 
+  testWidgets('populated gallery uses readable single-column tiles at 320 px', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final metadata = _Metadata([
+      _photo(_id1, DateTime.utc(2026, 12, 1)),
+      _photo(_id2, DateTime.utc(2026, 12, 2)),
+    ]);
+    final storage = _Storage()
+      ..urlResponse = const ProgressPhotoStorageFailure(
+        ProgressPhotoFailureKind.storageFailure,
+      );
+    final repositories = ProgressPhotoRepositories(
+      metadata: metadata,
+      storage: storage,
+      authenticatedUserId: () => _owner,
+    );
+
+    await tester.pumpWidget(
+      _app(ProgressPhotoHistoryPage(repositories: repositories)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(find.byKey(ValueKey(_id2))).width, greaterThan(280));
+    expect(find.text('2026-12-02'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('deleting from details invalidates history image cache', (
     tester,
   ) async {

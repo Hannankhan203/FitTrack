@@ -1,5 +1,9 @@
 # FitTrack project specification
 
+## Prompt 18/20 — Progress history, goals, and photos — 2026-12-18
+
+Progress navigation now labels the existing read-only cross-feature summary as “Goal completion,” distinguishing that section from Profile’s Fitness Goals and Targets management flow and Settings’ Daily Nutrition Goals. Fitness-goal presentation identifies the existing optional calorie/macro values as profile nutrition targets and clarifies that they do not drive Home’s separate Daily Nutrition Goals. The private progress-photo gallery uses one wider tile column below 400 px and its existing multi-column layout at larger widths. Historical records, goal calculations and persistence, photo ownership/storage, upload/edit/delete behavior, routes, and all backend contracts are unchanged. See `docs/reports/FITTRACK_PROMPT_18_PROGRESS_HISTORY_GOALS_AND_PHOTOS.md`.
+
 ## Prompt 17/20 — Activity, workout, and nutrition analytics — 2026-12-18
 
 The Progress experience makes the selected date range explicit across daily steps, hydration, workouts, cardio, and nutrition. Step history now charts up to the latest 30 saved dates from the selected range, preserving recorded zeroes and omitting missing dates; the optional goal line is identified as the current goal because historical goal changes are not stored. Hydration history remains based on actual recorded dates and uses a horizontally scrollable chart on narrow layouts, with goal status colors and a responsive legend. Workout/cardio trends identify their metric and unit, and nutrition series use distinct theme-aware palette colors. Weekly comparisons expose the actual comparison dates and explain when a percentage cannot be computed from a zero baseline. No models, repositories, queries, calculations, date bounds, conversions, persistence, navigation, or backend behavior changed. See `docs/reports/FITTRACK_PROMPT_17_ACTIVITY_WORKOUT_NUTRITION_ANALYTICS.md`.

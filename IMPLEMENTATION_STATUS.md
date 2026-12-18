@@ -1,5 +1,13 @@
 # Implementation status
 
+## Prompt 18/20 — Progress history, goals, and photos — 2026-12-18
+
+- **Status:** Audit completed and two targeted presentation clarifications implemented; verification is incomplete because the local Flutter and Dart CLIs stalled without output.
+- Existing activity history already groups records chronologically, supports category filters, range context, load-more, source-specific partial/unavailable states, and routes records to their source. Prompt 16 already refined Weight history and remains unchanged. Fitness Goals and Targets already have explicit save/cancel, loading/error/retry, target separation, and Profile navigation; Daily Nutrition Goals remain a separate Settings flow/repository. Progress photos already use private signed URLs, chronological paging/date filtering, safe empty/error states, and existing upload/detail/edit/delete/compare flows.
+- Changed the Progress section jump-menu label from “Goals” to “Goal completion” to identify the read-only summary and avoid confusing it with Fitness Goals management. The Fitness Goals page labels its separate existing calorie/macro fields “Profile nutrition targets.” Progress photo history now uses a wider single-column tile layout below 400 px; larger layouts retain the existing grid.
+- Added navigation, fitness/nutrition separation-label, and populated 320 px photo-grid regression assertions. No domain, repository, storage, calculation, migration, authentication, or route behavior changed.
+- **Verification limitation:** `flutter --version` and the changed-file Dart formatter check stalled with no output and were interrupted (exit 1). Flutter suites, analyzer, Web build, and manual visual inspection were not run. `git diff --check` passed. See the standalone report for the exact command list and next steps.
+
 ## Prompt 17/20 — Activity, workout, and nutrition analytics — 2026-12-18
 
 - **Status:** Presentation implementation and focused regression coverage added; verification incomplete because the local Dart/Flutter CLI commands stalled without output and were interrupted.
