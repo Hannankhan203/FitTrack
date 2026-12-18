@@ -7,6 +7,7 @@ import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/home/domain/home_dashboard.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
@@ -570,7 +571,27 @@ void main() {
     expect(find.textContaining('72.50 kg'), findsWidgets);
     expect(find.text('45 min'), findsOneWidget);
     expect(find.text('Upper Body Strength'), findsOneWidget);
-    expect(find.text('1 · 30 min'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('home_strength_sessions_metric')),
+        matching: find.text('Strength sessions'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('home_cardio_activities_metric')),
+        matching: find.text('Cardio activities'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('home_cardio_activities_metric')),
+        matching: find.text('30 min'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Protein'), findsWidgets);
     expect(find.text('Carbs'), findsOneWidget);
     expect(find.text('40.5 g'), findsNWidgets(2));
@@ -720,7 +741,6 @@ void main() {
       expect(indicator.semanticsValue, '125 percent of goal');
     }
     for (final key in [
-      'home_strength_sessions_metric',
       'home_calories_consumed_metric',
       'home_hydration_intake_metric',
       'home_steps_recorded_metric',
@@ -730,6 +750,14 @@ void main() {
       expect(tile.tone, MetricTone.normal);
       expect(tile.statusLabel, isNull);
     }
+    expect(
+      find.byKey(const Key('home_strength_sessions_metric')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('home_cardio_activities_metric')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('goal indicators retain raw progress below at and above target', (
@@ -2420,6 +2448,440 @@ void main() {
     expect(find.byKey(const Key('home_daily_goal_calories')), findsNothing);
     expect(find.byKey(const Key('home_daily_goal_protein')), findsNothing);
   });
+
+  testWidgets(
+    'Workout Activity renders Strength sessions, recent workout, and cardio byType breakdown with optional metrics',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final summary = _populatedSummary(
+          strengthCount: 2,
+          strengthDuration: 5400,
+          recentWorkout: 'Push Day Hypertrophy',
+          cardioAnalytics: const CardioAnalytics(
+            activityCount: 3,
+            durationSeconds: 3600,
+            distance: CardioMetricTotal(value: 8.25, recordedCount: 2),
+            calories: CardioMetricTotal(value: 450, recordedCount: 2),
+            byType: [
+              CardioActivityTypeAnalytics(
+                activityType: CardioActivityType.running,
+                activityCount: 2,
+                durationSeconds: 2400,
+                distance: CardioMetricTotal(value: 8.25, recordedCount: 1),
+                calories: CardioMetricTotal(value: 320, recordedCount: 2),
+              ),
+              CardioActivityTypeAnalytics(
+                activityType: CardioActivityType.outdoorCycling,
+                activityCount: 1,
+                durationSeconds: 1200,
+                distance: CardioMetricTotal(value: 0, recordedCount: 0),
+                calories: CardioMetricTotal(value: 0, recordedCount: 0),
+              ),
+            ],
+          ),
+        );
+        await _pumpContent(tester, summary);
+
+        expect(
+          find.text('Your strength and cardio sessions today.'),
+          findsOneWidget,
+        );
+        expect(find.text('Completed workouts'), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_strength_sessions_metric')),
+            matching: find.text('Strength sessions'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_strength_sessions_metric')),
+            matching: find.text('2'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_strength_sessions_metric')),
+            matching: find.text('90 min'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_cardio_activities_metric')),
+            matching: find.text('3'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_cardio_activities_metric')),
+            matching: find.text('60 min'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_recent_workout_row')),
+            matching: find.text('Push Day Hypertrophy'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Cardio breakdown'), findsOneWidget);
+        final runningRow = find.byKey(const Key('home_cardio_type_running'));
+        expect(runningRow, findsOneWidget);
+        expect(
+          find.descendant(of: runningRow, matching: find.text('Running')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: runningRow,
+            matching: find.text(
+              '2 sessions · 40 min · 8.25 km (1 of 2) · 320 kcal burned',
+            ),
+          ),
+          findsOneWidget,
+        );
+        final cyclingRow = find.byKey(
+          const Key('home_cardio_type_outdoor_cycling'),
+        );
+        expect(cyclingRow, findsOneWidget);
+        expect(
+          find.descendant(
+            of: cyclingRow,
+            matching: find.text('Outdoor cycling'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: cyclingRow,
+            matching: find.text('1 session · 20 min'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('home_cardio_aggregate_metrics')),
+          findsNothing,
+        );
+        expect(
+          find.bySemanticsLabel(
+            RegExp(r'Strength sessions: 2, 90 min'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(
+            RegExp(r'Cardio activities: 3, 60 min'),
+          ),
+          findsOneWidget,
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Workout Activity falls back to aggregate cardio totals when byType is empty',
+    (tester) async {
+      final summaryWithTotals = _populatedSummary(
+        strengthCount: 0,
+        strengthDuration: 0,
+        recentWorkout: null,
+        cardioAnalytics: const CardioAnalytics(
+          activityCount: 1,
+          durationSeconds: 1800,
+          distance: CardioMetricTotal(value: 5.5, recordedCount: 1),
+          calories: CardioMetricTotal(value: 280, recordedCount: 1),
+          byType: [],
+        ),
+      );
+      await _pumpContent(tester, summaryWithTotals);
+
+      expect(find.text('Cardio breakdown'), findsNothing);
+      final totalsRow = find.byKey(const Key('home_cardio_aggregate_metrics'));
+      expect(totalsRow, findsOneWidget);
+      expect(
+        find.descendant(
+          of: totalsRow,
+          matching: find.text('5.5 km · 280 kcal burned'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_recent_workout_row')),
+          matching: find.text('No strength workout today'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          cardioAnalytics: const CardioAnalytics(
+            activityCount: 1,
+            durationSeconds: 1500,
+            distance: CardioMetricTotal(value: 0, recordedCount: 0),
+            calories: CardioMetricTotal(value: 0, recordedCount: 0),
+            byType: [],
+          ),
+        ),
+      );
+      expect(
+        find.byKey(const Key('home_cardio_aggregate_metrics')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_cardio_activities_metric')),
+          matching: find.text('25 min'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Workout Activity groups empty state and keeps strength and cardio failures independent',
+    (tester) async {
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          strengthCount: 0,
+          strengthDuration: 0,
+          recentWorkout: null,
+          cardioCount: 0,
+        ),
+      );
+      expect(
+        find.byKey(const Key('home_workout_empty_state')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('No strength or cardio sessions recorded today.'),
+        findsOneWidget,
+      );
+      expect(find.text('None today'), findsNothing);
+      expect(find.byKey(const Key('home_recent_workout_row')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          workoutsSection: HomeDashboardAvailable(
+            HomeDashboardWorkoutSummary(
+              completedStrengthSessions: const HomeDashboardUnavailable(
+                HomeDashboardUnavailableReason.unavailable,
+              ),
+              completedStrengthDurationSeconds: const HomeDashboardUnavailable(
+                HomeDashboardUnavailableReason.unavailable,
+              ),
+              recentStrengthWorkoutName: const HomeDashboardUnavailable(
+                HomeDashboardUnavailableReason.unavailable,
+              ),
+              cardio: HomeDashboardAvailable(
+                const CardioAnalytics(
+                  activityCount: 1,
+                  durationSeconds: 1200,
+                  distance: CardioMetricTotal(value: 3, recordedCount: 1),
+                  calories: CardioMetricTotal(value: 190, recordedCount: 1),
+                  byType: [
+                    CardioActivityTypeAnalytics(
+                      activityType: CardioActivityType.walking,
+                      activityCount: 1,
+                      durationSeconds: 1200,
+                      distance: CardioMetricTotal(value: 3, recordedCount: 1),
+                      calories: CardioMetricTotal(value: 190, recordedCount: 1),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            partial: true,
+          ),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_strength_sessions_metric')),
+          matching: find.text('Temporarily unavailable'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('home_cardio_type_walking')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('home_workout_empty_state')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          workoutsSection: HomeDashboardAvailable(
+            HomeDashboardWorkoutSummary(
+              completedStrengthSessions: const HomeDashboardAvailable(1),
+              completedStrengthDurationSeconds: const HomeDashboardAvailable(
+                null,
+              ),
+              recentStrengthWorkoutName: const HomeDashboardAvailable(
+                'Lower Body',
+              ),
+              cardio: const HomeDashboardUnavailable(
+                HomeDashboardUnavailableReason.permissionDenied,
+              ),
+            ),
+            partial: true,
+          ),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_strength_sessions_metric')),
+          matching: find.text('Duration not recorded'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_recent_workout_row')),
+          matching: find.text('Lower Body'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_cardio_activities_metric')),
+          matching: find.text('Access unavailable'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Workout Activity adapts summary tiles across widths, text scales, and themes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const cases = <(double width, double scale, int expectedColumns)>[
+        (320, 1.0, 1),
+        (320, 1.5, 1),
+        (320, 2.0, 1),
+        (360, 1.0, 2),
+        (360, 1.5, 1),
+        (360, 2.0, 1),
+        (375, 1.0, 2),
+        (375, 1.5, 1),
+        (375, 2.0, 1),
+        (430, 1.0, 2),
+        (430, 1.5, 1),
+        (430, 2.0, 1),
+        (768, 1.0, 2),
+        (768, 1.5, 1),
+        (768, 2.0, 1),
+        (840, 1.0, 2),
+        (840, 1.5, 1),
+        (840, 2.0, 1),
+        (1280, 1.0, 2),
+        (1280, 1.5, 1),
+        (1280, 2.0, 1),
+      ];
+
+      final summary = _populatedSummary(
+        cardioAnalytics: const CardioAnalytics(
+          activityCount: 1,
+          durationSeconds: 1800,
+          distance: CardioMetricTotal(value: 5, recordedCount: 1),
+          calories: CardioMetricTotal(value: 300, recordedCount: 1),
+          byType: [
+            CardioActivityTypeAnalytics(
+              activityType: CardioActivityType.running,
+              activityCount: 1,
+              durationSeconds: 1800,
+              distance: CardioMetricTotal(value: 5, recordedCount: 1),
+              calories: CardioMetricTotal(value: 300, recordedCount: 1),
+            ),
+          ],
+        ),
+      );
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        for (final (width, scale, expectedColumns) in cases) {
+          tester.view.physicalSize = Size(width, 900);
+          final page = SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentWide,
+                ),
+                child: HomeDashboardContent(
+                  summary: summary,
+                  onOpenWorkouts: () {},
+                  onOpenNutrition: () {},
+                  onOpenHydration: () {},
+                  onOpenSteps: () {},
+                  onOpenWeight: () {},
+                  onLogWeight: () {},
+                ),
+              ),
+            ),
+          );
+          final body = width >= AppBreakpoints.desktopNavigation
+              ? Row(
+                  children: [
+                    const SizedBox(width: 81),
+                    Expanded(child: page),
+                  ],
+                )
+              : page;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: Scaffold(body: body),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final strengthRect = tester.getRect(
+            find.byKey(const Key('home_strength_sessions_metric')),
+          );
+          final cardioRect = tester.getRect(
+            find.byKey(const Key('home_cardio_activities_metric')),
+          );
+          final reason =
+              '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
+          if (expectedColumns == 2) {
+            expect(cardioRect.top, closeTo(strengthRect.top, 1), reason: reason);
+          } else {
+            expect(
+              cardioRect.top,
+              greaterThan(strengthRect.bottom),
+              reason: reason,
+            );
+          }
+          expect(tester.takeException(), isNull, reason: reason);
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
 
 Future<void> _pumpContent(
@@ -2454,6 +2916,8 @@ HomeDashboardDailySummary _populatedSummary({
   int strengthDuration = 2700,
   String? recentWorkout = 'Upper Body Strength',
   int cardioCount = 1,
+  CardioAnalytics? cardioAnalytics,
+  HomeDashboardSection<HomeDashboardWorkoutSummary>? workoutsSection,
   int mealCount = 2,
   double calories = 620.5,
   double protein = 40.5,
@@ -2534,13 +2998,15 @@ HomeDashboardDailySummary _populatedSummary({
               createdAt: created,
               updatedAt: _now,
             ));
-  final cardios = CardioAnalytics(
-    activityCount: cardioCount,
-    durationSeconds: cardioCount * 1800,
-    distance: const CardioMetricTotal(value: 0, recordedCount: 0),
-    calories: const CardioMetricTotal(value: 0, recordedCount: 0),
-    byType: const [],
-  );
+  final cardios =
+      cardioAnalytics ??
+      CardioAnalytics(
+        activityCount: cardioCount,
+        durationSeconds: cardioCount * 1800,
+        distance: const CardioMetricTotal(value: 0, recordedCount: 0),
+        calories: const CardioMetricTotal(value: 0, recordedCount: 0),
+        byType: const [],
+      );
   final intake = DailyNutritionSummary(
     date: date,
     caloriesKcal: calories,
@@ -2553,16 +3019,18 @@ HomeDashboardDailySummary _populatedSummary({
   );
   return HomeDashboardDailySummary(
     date: date,
-    workouts: HomeDashboardAvailable(
-      HomeDashboardWorkoutSummary(
-        completedStrengthSessions: HomeDashboardAvailable(strengthCount),
-        completedStrengthDurationSeconds: HomeDashboardAvailable(
-          strengthDuration,
+    workouts:
+        workoutsSection ??
+        HomeDashboardAvailable(
+          HomeDashboardWorkoutSummary(
+            completedStrengthSessions: HomeDashboardAvailable(strengthCount),
+            completedStrengthDurationSeconds: HomeDashboardAvailable(
+              strengthDuration,
+            ),
+            recentStrengthWorkoutName: HomeDashboardAvailable(recentWorkout),
+            cardio: HomeDashboardAvailable(cardios),
+          ),
         ),
-        recentStrengthWorkoutName: HomeDashboardAvailable(recentWorkout),
-        cardio: HomeDashboardAvailable(cardios),
-      ),
-    ),
     nutrition:
         nutritionSection ??
         HomeDashboardAvailable(

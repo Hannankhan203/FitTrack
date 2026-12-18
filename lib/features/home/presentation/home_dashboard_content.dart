@@ -10,6 +10,8 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_progress_indicator.dart';
 import '../../../shared/widgets/metric_tile.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../cardio/domain/cardio_activity.dart';
+import '../../cardio/domain/cardio_analytics.dart';
 import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_values.dart';
 import '../../nutrition/domain/daily_nutrition_summary.dart';
@@ -462,49 +464,11 @@ class HomeDashboardContent extends StatelessWidget {
 
     final workout =
         (section as HomeDashboardAvailable<HomeDashboardWorkoutSummary>).value;
-    final strength = _sectionValue(workout.completedStrengthSessions);
-    final cardio = _sectionValue(workout.cardio);
     return _FeatureCard(
       icon: Icons.fitness_center_outlined,
       title: 'Workout activity',
-      subtitle: 'User-recorded strength duration and logged cardio for today.',
-      children: [
-        MetricTile(
-          key: const Key('home_strength_sessions_metric'),
-          label: 'Completed workouts',
-          value: strength == null
-              ? _sectionUnavailable(workout.completedStrengthSessions)
-              : strength == 0
-              ? 'None today'
-              : '$strength',
-          emphasis: MetricEmphasis.prominent,
-        ),
-        _DataLine(
-          label: 'Strength duration',
-          value: _strengthDurationText(
-            workout.completedStrengthDurationSeconds,
-            strength,
-          ),
-        ),
-        _DataLine(
-          label: 'Recent workout',
-          value: switch (workout.recentStrengthWorkoutName) {
-            HomeDashboardAvailable(value: final name) =>
-              name == null || name.isEmpty ? 'None today' : name,
-            HomeDashboardUnavailable(:final reason) => _unavailableLabel(
-              reason,
-            ),
-          },
-        ),
-        _DataLine(
-          label: 'Cardio activities',
-          value: cardio == null
-              ? _sectionUnavailable(workout.cardio)
-              : cardio.activityCount == 0
-              ? 'None today'
-              : '${cardio.activityCount} · ${_durationLabel(cardio.durationSeconds)}',
-        ),
-      ],
+      subtitle: 'Your strength and cardio sessions today.',
+      children: [_WorkoutActivityBody(workout: workout)],
     );
   }
 
@@ -1626,6 +1590,608 @@ class _MacroValue extends StatelessWidget {
   );
 }
 
+class _WorkoutActivityBody extends StatelessWidget {
+  const _WorkoutActivityBody({required this.workout});
+
+  final HomeDashboardWorkoutSummary workout;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final strengthCountSection = workout.completedStrengthSessions;
+    final strengthDurationSection = workout.completedStrengthDurationSeconds;
+    final recentNameSection = workout.recentStrengthWorkoutName;
+    final cardioSection = workout.cardio;
+
+    final strengthCount = _sectionValue(strengthCountSection);
+    final cardio = _sectionValue(cardioSection);
+
+    final bothConfirmedEmpty =
+        strengthCount == 0 &&
+        cardio != null &&
+        cardio.activityCount == 0 &&
+        strengthDurationSection.isAvailable &&
+        recentNameSection.isAvailable;
+
+    final strengthValue = strengthCount == null
+        ? _sectionUnavailable(strengthCountSection)
+        : '$strengthCount';
+    final strengthSubtitle = switch (strengthDurationSection) {
+      HomeDashboardUnavailable<int?>(:final reason) =>
+        strengthCount == null && _unavailableLabel(reason) == strengthValue
+            ? null
+            : _unavailableLabel(reason),
+      HomeDashboardAvailable<int?>(value: final seconds) =>
+        seconds != null
+            ? (strengthCount == 0 && seconds == 0
+                  ? 'No sessions'
+                  : _durationLabel(seconds))
+            : strengthCount == 0
+            ? 'No sessions'
+            : strengthCount == null
+            ? null
+            : 'Duration not recorded',
+    };
+    final strengthAvailable = strengthCount != null;
+
+    final cardioValue = cardio == null
+        ? _sectionUnavailable(cardioSection)
+        : '${cardio.activityCount}';
+    final cardioSubtitle = cardio == null
+        ? null
+        : cardio.activityCount == 0
+        ? 'No activities'
+        : _durationLabel(cardio.durationSeconds);
+    final cardioAvailable = cardio != null;
+
+    final hasRecentRow =
+        !bothConfirmedEmpty &&
+        (strengthCount == null ||
+            strengthCount > 0 ||
+            !recentNameSection.isAvailable);
+    final recentValue = switch (recentNameSection) {
+      HomeDashboardUnavailable<String?>(:final reason) => _unavailableLabel(
+        reason,
+      ),
+      HomeDashboardAvailable<String?>(value: final name) =>
+        name != null && name.isNotEmpty
+            ? name
+            : strengthCount == 0
+            ? 'No strength workout today'
+            : 'Name not recorded',
+    };
+    final recentMuted =
+        recentNameSection is HomeDashboardAvailable<String?> &&
+        (recentNameSection.value == null || recentNameSection.value!.isEmpty);
+
+    final hasCardioBreakdown =
+        cardio != null && cardio.activityCount > 0 && cardio.byType.isNotEmpty;
+    final hasAggregateCardioMetrics =
+        cardio != null &&
+        cardio.activityCount > 0 &&
+        cardio.byType.isEmpty &&
+        (cardio.distance.hasRecordedValues ||
+            cardio.calories.hasRecordedValues);
+
+    final showPartialNotice =
+        strengthCountSection.isPartial ||
+        strengthDurationSection.isPartial ||
+        recentNameSection.isPartial ||
+        cardioSection.isPartial;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
+                .clamp(1.0, 3.0);
+            final effectiveWidth = constraints.maxWidth / textScale;
+            final columns = effectiveWidth >= 260 ? 2 : 1;
+            final tileWidth =
+                math.max(
+                  0.0,
+                  constraints.maxWidth - AppSpacing.sm * (columns - 1),
+                ) /
+                columns;
+            return Wrap(
+              key: const Key('home_workout_summary_grid'),
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                SizedBox(
+                  width: tileWidth,
+                  child: _WorkoutSummaryTile(
+                    key: const Key('home_strength_sessions_metric'),
+                    icon: Icons.fitness_center_outlined,
+                    iconColor: strengthAvailable
+                        ? colors.primary
+                        : colors.onSurfaceVariant,
+                    label: 'Strength sessions',
+                    value: strengthValue,
+                    supportingText: strengthSubtitle,
+                    available: strengthAvailable,
+                  ),
+                ),
+                SizedBox(
+                  width: tileWidth,
+                  child: _WorkoutSummaryTile(
+                    key: const Key('home_cardio_activities_metric'),
+                    icon: Icons.directions_run_rounded,
+                    iconColor: cardioAvailable
+                        ? colors.secondary
+                        : colors.onSurfaceVariant,
+                    label: 'Cardio activities',
+                    value: cardioValue,
+                    supportingText: cardioSubtitle,
+                    available: cardioAvailable,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        if (bothConfirmedEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          _WorkoutEmptyState(
+            key: const Key('home_workout_empty_state'),
+            message: 'No strength or cardio sessions recorded today.',
+          ),
+        ] else ...[
+          if (hasRecentRow) ...[
+            const SizedBox(height: AppSpacing.md),
+            _WorkoutDetailRow(
+              key: const Key('home_recent_workout_row'),
+              icon: Icons.history_rounded,
+              iconColor: colors.primary,
+              label: 'Recent workout',
+              value: recentValue,
+              mutedValue: recentMuted || !recentNameSection.isAvailable,
+            ),
+          ],
+          if (hasCardioBreakdown) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Cardio breakdown',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            for (var index = 0; index < cardio.byType.length; index++) ...[
+              _WorkoutCardioTypeRow(
+                key: Key(
+                  'home_cardio_type_${cardio.byType[index].activityType.id}',
+                ),
+                entry: cardio.byType[index],
+              ),
+              if (index != cardio.byType.length - 1)
+                const SizedBox(height: AppSpacing.xs),
+            ],
+          ] else if (hasAggregateCardioMetrics) ...[
+            const SizedBox(height: AppSpacing.md),
+            _WorkoutCardioAggregateMetricsRow(
+              key: const Key('home_cardio_aggregate_metrics'),
+              analytics: cardio,
+            ),
+          ],
+        ],
+        if (showPartialNotice) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Partial workout records loaded.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _WorkoutSummaryTile extends StatelessWidget {
+  const _WorkoutSummaryTile({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.value,
+    required this.available,
+    this.supportingText,
+    super.key,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final String value;
+  final String? supportingText;
+  final bool available;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final semantics = [
+      '$label: $value',
+      if (supportingText != null) supportingText!,
+    ].join(', ');
+
+    return Semantics(
+      container: true,
+      label: semantics,
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: surfaces?.raised ?? colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: 0.5),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 16, color: iconColor),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  value,
+                  style: available
+                      ? AppTypography.metricMedium(theme.brightness)
+                      : theme.textTheme.titleSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                ),
+                if (supportingText != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    supportingText!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkoutDetailRow extends StatelessWidget {
+  const _WorkoutDetailRow({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.value,
+    this.mutedValue = false,
+    super.key,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final String value;
+  final bool mutedValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    return Semantics(
+      container: true,
+      label: '$label: $value',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: surfaces?.raised ?? colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + AppSpacing.xs,
+              vertical: AppSpacing.sm,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(icon, size: 18, color: iconColor),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        value,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: mutedValue
+                              ? colors.onSurfaceVariant
+                              : colors.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkoutCardioTypeRow extends StatelessWidget {
+  const _WorkoutCardioTypeRow({required this.entry, super.key});
+
+  final CardioActivityTypeAnalytics entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final countText =
+        '${entry.activityCount} ${entry.activityCount == 1 ? 'session' : 'sessions'}';
+    final durationText = _durationLabel(entry.durationSeconds);
+    final metadataParts = <String>[
+      countText,
+      durationText,
+      if (entry.distance.hasRecordedValues)
+        _cardioDistanceLabel(entry.distance, entry.activityCount),
+      if (entry.calories.hasRecordedValues)
+        _cardioCaloriesLabel(entry.calories, entry.activityCount),
+    ];
+    final metadataText = metadataParts.join(' · ');
+
+    return Semantics(
+      container: true,
+      label: '${entry.activityType.label}: $metadataText',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: surfaces?.raised ?? colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + AppSpacing.xs,
+              vertical: AppSpacing.sm,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    _cardioTypeIcon(entry.activityType),
+                    size: 18,
+                    color: colors.secondary,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        entry.activityType.label,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        metadataText,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkoutCardioAggregateMetricsRow extends StatelessWidget {
+  const _WorkoutCardioAggregateMetricsRow({
+    required this.analytics,
+    super.key,
+  });
+
+  final CardioAnalytics analytics;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final parts = <String>[
+      if (analytics.distance.hasRecordedValues)
+        _cardioDistanceLabel(analytics.distance, analytics.activityCount),
+      if (analytics.calories.hasRecordedValues)
+        _cardioCaloriesLabel(analytics.calories, analytics.activityCount),
+    ];
+    final text = parts.join(' · ');
+    return Semantics(
+      container: true,
+      label: 'Cardio totals: $text',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: surfaces?.raised ?? colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + AppSpacing.xs,
+              vertical: AppSpacing.sm,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.directions_run_rounded,
+                    size: 18,
+                    color: colors.secondary,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Cardio totals',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        text,
+                        style: AppTypography.metricSmall(theme.brightness),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkoutEmptyState extends StatelessWidget {
+  const _WorkoutEmptyState({required this.message, super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces?.raised ?? colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadii.compact),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm + AppSpacing.xs,
+          vertical: AppSpacing.sm,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                Icons.event_available_outlined,
+                size: 18,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+IconData _cardioTypeIcon(CardioActivityType type) => switch (type) {
+  CardioActivityType.running => Icons.directions_run_rounded,
+  CardioActivityType.treadmill => Icons.directions_run_outlined,
+  CardioActivityType.walking => Icons.directions_walk_rounded,
+  CardioActivityType.outdoorCycling => Icons.pedal_bike_rounded,
+  CardioActivityType.stationaryCycling => Icons.directions_bike_rounded,
+  CardioActivityType.swimming => Icons.pool_rounded,
+  CardioActivityType.elliptical => Icons.fitness_center_rounded,
+  CardioActivityType.rowing => Icons.rowing_rounded,
+  CardioActivityType.hiking => Icons.hiking_rounded,
+  CardioActivityType.stairClimbing => Icons.stairs_rounded,
+  CardioActivityType.jumpRope => Icons.sports_gymnastics_rounded,
+  CardioActivityType.other => Icons.favorite_outline_rounded,
+};
+
+String _cardioDistanceLabel(CardioMetricTotal metric, int activityCount) {
+  final base = '${_distanceNumber(metric.value)} km';
+  if (metric.isCompleteFor(activityCount)) return base;
+  return '$base (${metric.recordedCount} of $activityCount)';
+}
+
+String _cardioCaloriesLabel(CardioMetricTotal metric, int activityCount) {
+  final base = '${_number(metric.value)} kcal burned';
+  if (metric.isCompleteFor(activityCount)) return base;
+  return '$base (${metric.recordedCount} of $activityCount)';
+}
+
+String _distanceNumber(num value) {
+  if (value % 1 == 0) return _groupInteger(value.toInt());
+  final parts = value.toStringAsFixed(2).split('.');
+  var fraction = parts[1];
+  while (fraction.endsWith('0')) {
+    fraction = fraction.substring(0, fraction.length - 1);
+  }
+  final grouped = _groupInteger(int.parse(parts[0]));
+  return fraction.isEmpty ? grouped : '$grouped.$fraction';
+}
+
 class _FeatureCard extends StatelessWidget {
   const _FeatureCard({
     required this.icon,
@@ -1765,17 +2331,6 @@ String _sectionUnavailable<T>(HomeDashboardSection<T> section) =>
       HomeDashboardUnavailable<T>(:final reason) => _unavailableLabel(reason),
       HomeDashboardAvailable<T>() => 'Unavailable',
     };
-
-String _strengthDurationText(
-  HomeDashboardSection<int?> section,
-  int? completedWorkouts,
-) => switch (section) {
-  HomeDashboardUnavailable<int?>(:final reason) => _unavailableLabel(reason),
-  HomeDashboardAvailable<int?>(value: null) =>
-    completedWorkouts == 0 ? 'None today' : 'Not recorded',
-  HomeDashboardAvailable<int?>(value: final seconds) =>
-    seconds == null ? 'Not recorded' : _durationLabel(seconds),
-};
 
 String _unavailableLabel(
   HomeDashboardUnavailableReason reason,
