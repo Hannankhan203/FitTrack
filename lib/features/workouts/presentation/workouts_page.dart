@@ -1,7 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
-import '../../../shared/widgets/section_header.dart';
 import '../../cardio/presentation/cardio_repository_scope.dart';
 import '../../home/presentation/home_dashboard_repository_scope.dart';
 import '../domain/exercise.dart';
@@ -9,7 +10,6 @@ import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
 import '../domain/workout_repositories.dart';
 import '../domain/workout_models.dart';
-import 'exercise_category_icons.dart';
 import 'exercise_library_filter.dart';
 import 'exercise_form_page.dart';
 import 'exercise_repository_scope.dart';
@@ -194,10 +194,6 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   String _categoryName(String categoryId) =>
       _category(categoryId)?.displayName ?? 'Exercise';
 
-  int _countForCategory(String categoryId) => _allExercises
-      .where((exercise) => exercise.categoryId == categoryId)
-      .length;
-
   @override
   Widget build(BuildContext context) {
     if (_selectedSection == 2) {
@@ -277,32 +273,15 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                           setState(() => _selectedSection = value.single),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    const SectionHeader(
+                    _ExerciseLibraryHeader(
+                      key: const Key('exercise_library_heading'),
                       title: 'Exercise Library',
-                      prominent: true,
-                      subtitle: 'Browse movements by category or find one by name, muscle, or equipment.',
-                      key: Key('exercise_library_heading'),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      '${_exercises.length} built-in exercises available offline · ${_customExercises.length} custom',
-                      key: const Key('exercise_library_total_count'),
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
-                      children: [
-                        FilledButton.icon(
-                          key: const Key('add_custom_exercise'),
-                          onPressed: _openCreateForm,
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add exercise'),
-                        ),
-                      ],
+                      subtitle:
+                          'Browse movements by category or find one by name, muscle, or equipment.',
+                      metadata:
+                          '${_exercises.length} built-in exercises available offline · ${_customExercises.length} custom',
+                      actionLabel: 'Add exercise',
+                      onActionPressed: _openCreateForm,
                     ),
                     if (_customError case final error?) ...[
                       const SizedBox(height: AppSpacing.sm),
@@ -332,11 +311,11 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                         ],
                       ),
                     ] else if (_customLoading) ...[
-                      const SizedBox(height: AppSpacing.xs),
+                      const SizedBox(height: AppSpacing.sm),
                       Semantics(
                         label: 'Loading custom exercises',
                         liveRegion: true,
-                        child: LinearProgressIndicator(),
+                        child: const LinearProgressIndicator(),
                       ),
                     ],
                     const SizedBox(height: AppSpacing.md),
@@ -346,8 +325,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                       textInputAction: TextInputAction.search,
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
-                        labelText: 'Search the library',
-                        hintText: 'Search exercises, muscles, equipment',
+                        hintText: 'Search by name, muscle, or equipment',
                         prefixIcon: const Icon(Icons.search),
                         suffixIcon: _searchController.text.isEmpty
                             ? null
@@ -369,43 +347,34 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
           ),
         ),
         SliverToBoxAdapter(
-          child: SingleChildScrollView(
-            key: const Key('exercise_category_filters'),
-            scrollDirection: Axis.horizontal,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.xs,
-              ),
-              child: Row(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.sm),
-                    child: FilterChip(
-                      key: const Key('exercise_category_all'),
-                      label: Text('All (${_allExercises.length})'),
-                      selected: _selectedCategoryId == null,
-                      onSelected: (_) =>
-                          setState(() => _selectedCategoryId = null),
-                    ),
-                  ),
-                  for (final category in _categories)
-                    Padding(
-                      padding: const EdgeInsets.only(right: AppSpacing.sm),
-                      child: FilterChip(
-                        key: Key('exercise_category_${category.id}'),
-                        avatar: Icon(exerciseCategoryIcon(category), size: 18),
-                        label: Text(
-                          '${category.displayName} (${_countForCategory(category.id)})',
-                        ),
-                        selected: _selectedCategoryId == category.id,
-                        onSelected: (_) =>
-                            setState(() => _selectedCategoryId = category.id),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final useWrap = constraints.maxWidth >= 720;
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.xs,
+                  AppSpacing.lg,
+                  AppSpacing.xs,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: _CategoryFilterBar(
+                        key: const Key('exercise_category_filters'),
+                        categories: _categories,
+                        selectedCategoryId: _selectedCategoryId,
+                        useWrap: useWrap,
+                        onSelected: (categoryId) =>
+                            setState(() => _selectedCategoryId = categoryId),
                       ),
                     ),
-                ],
-              ),
-            ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
         SliverPadding(
@@ -419,10 +388,15 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),
-                child: Text(
-                  '${visibleExercises.length} ${visibleExercises.length == 1 ? 'exercise' : 'exercises'}',
-                  key: const Key('exercise_library_result_count'),
-                  style: theme.textTheme.labelLarge,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    '${visibleExercises.length} ${visibleExercises.length == 1 ? 'exercise' : 'exercises'}',
+                    key: const Key('exercise_library_result_count'),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -723,6 +697,297 @@ class _LibraryMessage extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ExerciseLibraryHeader extends StatelessWidget {
+  const _ExerciseLibraryHeader({
+    required this.title,
+    required this.subtitle,
+    required this.metadata,
+    required this.actionLabel,
+    required this.onActionPressed,
+    super.key,
+  });
+
+  final String title;
+  final String subtitle;
+  final String metadata;
+  final String actionLabel;
+  final VoidCallback onActionPressed;
+
+  bool _canFitInline(
+    BuildContext context,
+    ThemeData theme,
+    double maxWidth,
+  ) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final titleStyle =
+        theme.textTheme.headlineSmall ??
+        const TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+    final buttonStyle =
+        theme.textTheme.labelLarge ??
+        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+
+    final titlePainter = TextPainter(
+      text: TextSpan(text: title, style: titleStyle),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final fullTitleWidth = titlePainter.width.ceilToDouble();
+    titlePainter.dispose();
+
+    final buttonLabelPainter = TextPainter(
+      text: TextSpan(text: actionLabel, style: buttonStyle),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final estimatedButtonWidth = math.max(
+      buttonLabelPainter.width.ceilToDouble() + 16 + AppSpacing.sm + 32,
+      AppSizes.minimumTapTarget,
+    );
+    buttonLabelPainter.dispose();
+
+    return fullTitleWidth + AppSpacing.md + estimatedButtonWidth <= maxWidth;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final titleWidget = Text(
+      title,
+      style: theme.textTheme.headlineSmall,
+    );
+    final actionButton = FilledButton.icon(
+      key: const Key('add_custom_exercise'),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(AppSizes.minimumTapTarget, 36),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: AppSpacing.xs,
+        ),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      onPressed: onActionPressed,
+      icon: const Icon(Icons.add, size: 16),
+      label: Text(actionLabel),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (_canFitInline(context, theme, constraints.maxWidth)) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: titleWidget),
+                  const SizedBox(width: AppSpacing.md),
+                  actionButton,
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                titleWidget,
+                const SizedBox(height: AppSpacing.sm),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: actionButton,
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          metadata,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CategoryFilterBar extends StatefulWidget {
+  const _CategoryFilterBar({
+    required this.categories,
+    required this.selectedCategoryId,
+    required this.useWrap,
+    required this.onSelected,
+    super.key,
+  });
+
+  final List<ExerciseCategory> categories;
+  final String? selectedCategoryId;
+  final bool useWrap;
+  final ValueChanged<String?> onSelected;
+
+  @override
+  State<_CategoryFilterBar> createState() => _CategoryFilterBarState();
+}
+
+class _CategoryFilterBarState extends State<_CategoryFilterBar> {
+  final _scrollController = ScrollController();
+  bool _canScrollStart = false;
+  bool _canScrollEnd = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_syncScrollAffordance);
+    _scheduleScrollAffordanceSync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CategoryFilterBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.useWrap != widget.useWrap ||
+        oldWidget.categories.length != widget.categories.length) {
+      _scheduleScrollAffordanceSync();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_syncScrollAffordance)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _scheduleScrollAffordanceSync() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _syncScrollAffordance();
+      }
+    });
+  }
+
+  void _syncScrollAffordance() {
+    if (widget.useWrap || !_scrollController.hasClients) {
+      if (_canScrollStart || _canScrollEnd) {
+        setState(() {
+          _canScrollStart = false;
+          _canScrollEnd = false;
+        });
+      }
+      return;
+    }
+    final position = _scrollController.position;
+    final nextStart = position.pixels > 2;
+    final nextEnd = position.maxScrollExtent - position.pixels > 2;
+    if (nextStart != _canScrollStart || nextEnd != _canScrollEnd) {
+      setState(() {
+        _canScrollStart = nextStart;
+        _canScrollEnd = nextEnd;
+      });
+    }
+  }
+
+  List<Widget> _buildChips() => [
+    FilterChip(
+      key: const Key('exercise_category_all'),
+      label: const Text('All'),
+      selected: widget.selectedCategoryId == null,
+      onSelected: (_) => widget.onSelected(null),
+    ),
+    for (final category in widget.categories)
+      FilterChip(
+        key: Key('exercise_category_${category.id}'),
+        label: Text(category.displayName),
+        selected: widget.selectedCategoryId == category.id,
+        onSelected: (_) => widget.onSelected(category.id),
+      ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final chips = _buildChips();
+    if (widget.useWrap) {
+      return Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        children: chips,
+      );
+    }
+
+    final fadeColor = Theme.of(context).scaffoldBackgroundColor;
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (_) {
+        _scheduleScrollAffordanceSync();
+        return false;
+      },
+      child: Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [
+          SingleChildScrollView(
+            controller: _scrollController,
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: AppSpacing.sm,
+              children: chips,
+            ),
+          ),
+          if (_canScrollStart)
+            PositionedDirectional(
+              top: 0,
+              bottom: 0,
+              start: 0,
+              width: AppSpacing.lg,
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: DecoratedBox(
+                    key: const Key('exercise_category_scroll_affordance_start'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: AlignmentDirectional.centerStart,
+                        end: AlignmentDirectional.centerEnd,
+                        colors: [fadeColor, fadeColor.withValues(alpha: 0)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (_canScrollEnd)
+            PositionedDirectional(
+              top: 0,
+              bottom: 0,
+              end: 0,
+              width: AppSpacing.lg,
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: DecoratedBox(
+                    key: const Key('exercise_category_scroll_affordance_end'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: AlignmentDirectional.centerEnd,
+                        end: AlignmentDirectional.centerStart,
+                        colors: [fadeColor, fadeColor.withValues(alpha: 0)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

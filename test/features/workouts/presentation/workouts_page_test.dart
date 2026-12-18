@@ -705,6 +705,378 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'library header, search hint, and category chips use the refined layout',
+    (tester) async {
+      await _open(tester);
+
+      final headingFinder = find.byKey(const Key('exercise_library_heading'));
+      expect(headingFinder, findsOneWidget);
+      expect(
+        find.descendant(
+          of: headingFinder,
+          matching: find.text('Exercise Library'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: headingFinder,
+          matching: find.text(
+            'Browse movements by category or find one by name, muscle, or equipment.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: headingFinder,
+          matching: find.text('54 built-in exercises available offline · 0 custom'),
+        ),
+        findsOneWidget,
+      );
+      final buttonFinder = find.descendant(
+        of: headingFinder,
+        matching: find.byKey(const Key('add_custom_exercise')),
+      );
+      expect(buttonFinder, findsOneWidget);
+      final titleText = tester.widget<Text>(
+        find.descendant(
+          of: headingFinder,
+          matching: find.text('Exercise Library'),
+        ),
+      );
+      expect(
+        titleText.style?.fontSize,
+        Theme.of(tester.element(headingFinder)).textTheme.headlineSmall?.fontSize,
+      );
+      final buttonIcon = tester.widget<Icon>(
+        find.descendant(of: buttonFinder, matching: find.byIcon(Icons.add)),
+      );
+      expect(buttonIcon.size, 16);
+      expect(tester.getSize(buttonFinder).height, greaterThanOrEqualTo(48));
+      expect(
+        tester
+            .getSize(
+              find.descendant(
+                of: buttonFinder,
+                matching: find.byType(Material),
+              ),
+            )
+            .height,
+        36,
+      );
+
+      final searchField = tester.widget<TextField>(
+        find.byKey(const Key('exercise_search_field')),
+      );
+      expect(searchField.decoration?.labelText, isNull);
+      expect(
+        searchField.decoration?.hintText,
+        'Search by name, muscle, or equipment',
+      );
+
+      const expectedChips = <(String, String)>[
+        ('all', 'All'),
+        ('chest', 'Chest'),
+        ('back', 'Back'),
+        ('shoulders', 'Shoulders'),
+        ('biceps', 'Biceps'),
+        ('triceps', 'Triceps'),
+        ('forearms', 'Forearms'),
+        ('legs', 'Legs'),
+        ('glutes', 'Glutes'),
+        ('calves', 'Calves'),
+        ('core', 'Core'),
+        ('cardio', 'Cardio'),
+        ('full_body', 'Full Body'),
+      ];
+      for (final (id, label) in expectedChips) {
+        final chip = tester.widget<FilterChip>(
+          find.byKey(Key('exercise_category_$id')),
+        );
+        expect(chip.avatar, isNull);
+        expect((chip.label as Text).data, label);
+      }
+    },
+  );
+
+  testWidgets(
+    'library adapts category filters and alignment across responsive widths',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      const cases = <({double width, bool expectWrap})>[
+        (width: 320, expectWrap: false),
+        (width: 390, expectWrap: false),
+        (width: 719, expectWrap: false),
+        (width: 720, expectWrap: true),
+        (width: 840, expectWrap: true),
+        (width: 1280, expectWrap: true),
+      ];
+
+      for (final testCase in cases) {
+        tester.view.physicalSize = Size(testCase.width, 900);
+        await _open(tester);
+
+        final filtersFinder = find.byKey(const Key('exercise_category_filters'));
+        if (testCase.expectWrap) {
+          expect(
+            find.descendant(of: filtersFinder, matching: find.byType(Wrap)),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: filtersFinder,
+              matching: find.byType(SingleChildScrollView),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('exercise_category_scroll_affordance_end')),
+            findsNothing,
+          );
+        } else {
+          expect(
+            find.descendant(
+              of: filtersFinder,
+              matching: find.byType(SingleChildScrollView),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: filtersFinder, matching: find.byType(Wrap)),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('exercise_category_scroll_affordance_end')),
+            findsOneWidget,
+          );
+        }
+
+        final headingRect = tester.getRect(
+          find.byKey(const Key('exercise_library_heading')),
+        );
+        final searchRect = tester.getRect(
+          find.byKey(const Key('exercise_search_field')),
+        );
+        final filtersRect = tester.getRect(filtersFinder);
+        final resultCountRect = tester.getRect(
+          find.byKey(const Key('exercise_library_result_count')),
+        );
+        final firstCardRect = tester.getRect(
+          find.byKey(const Key('exercise_item_barbell_bench_press')),
+        );
+
+        expect(searchRect.left, closeTo(headingRect.left, 0.01));
+        expect(filtersRect.left, closeTo(headingRect.left, 0.01));
+        expect(resultCountRect.left, closeTo(headingRect.left, 0.01));
+        expect(firstCardRect.left, closeTo(headingRect.left, 0.01));
+        expect(headingRect.width, lessThanOrEqualTo(760.01));
+        expect(filtersRect.width, lessThanOrEqualTo(760.01));
+        expect(resultCountRect.width, lessThanOrEqualTo(760.01));
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'refined library controls handle dark theme and enlarged text cleanly',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      const matrix = <({double width, ThemeMode theme, double textScale})>[
+        (width: 320, theme: ThemeMode.dark, textScale: 2.0),
+        (width: 390, theme: ThemeMode.dark, textScale: 1.5),
+        (width: 720, theme: ThemeMode.light, textScale: 1.5),
+        (width: 840, theme: ThemeMode.dark, textScale: 2.0),
+        (width: 1280, theme: ThemeMode.light, textScale: 1.5),
+      ];
+
+      for (final entry in matrix) {
+        tester.view.physicalSize = Size(entry.width, 900);
+        await _open(
+          tester,
+          themeMode: entry.theme,
+          textScale: entry.textScale,
+        );
+        expect(
+          find.byKey(const Key('exercise_library_heading')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('exercise_search_field')), findsOneWidget);
+        expect(
+          find.byKey(const Key('exercise_category_filters')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_library_result_count')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'scroll affordances reflect scroll position and do not block chip taps',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 900);
+
+      await _open(tester);
+
+      final filtersFinder = find.byKey(const Key('exercise_category_filters'));
+      final scrollerFinder = find.descendant(
+        of: filtersFinder,
+        matching: find.byType(SingleChildScrollView),
+      );
+      final startFade = find.byKey(
+        const Key('exercise_category_scroll_affordance_start'),
+      );
+      final endFade = find.byKey(
+        const Key('exercise_category_scroll_affordance_end'),
+      );
+
+      expect(startFade, findsNothing);
+      expect(endFade, findsOneWidget);
+
+      await tester.drag(scrollerFinder, const Offset(-200, 0));
+      await tester.pumpAndSettle();
+      expect(startFade, findsOneWidget);
+      expect(endFade, findsOneWidget);
+
+      final fullBody = find.byKey(const Key('exercise_category_full_body'));
+      await tester.ensureVisible(fullBody);
+      await tester.pumpAndSettle();
+      expect(startFade, findsOneWidget);
+      expect(endFade, findsNothing);
+
+      await tester.tap(fullBody);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(fullBody).selected, isTrue);
+
+      final allChip = find.byKey(const Key('exercise_category_all'));
+      await tester.ensureVisible(allChip);
+      await tester.pumpAndSettle();
+      expect(startFade, findsNothing);
+      expect(endFade, findsOneWidget);
+
+      await tester.tap(allChip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(allChip).selected, isTrue);
+      expect(find.text('54 exercises'), findsOneWidget);
+    },
+  );
+
+  testWidgets('searches secondary muscles and selects every category chip', (
+    tester,
+  ) async {
+    await _open(tester);
+
+    await tester.enterText(
+      find.byKey(const Key('exercise_search_field')),
+      'Triceps',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Barbell Bench Press'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('exercise_search_clear')));
+    await tester.pumpAndSettle();
+
+    for (final categoryId in const [
+      'chest',
+      'back',
+      'shoulders',
+      'biceps',
+      'triceps',
+      'forearms',
+      'legs',
+      'glutes',
+      'calves',
+      'core',
+      'cardio',
+      'full_body',
+    ]) {
+      final chipFinder = find.byKey(Key('exercise_category_$categoryId'));
+      await tester.ensureVisible(chipFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(chipFinder);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(chipFinder).selected, isTrue);
+    }
+
+    final allChip = find.byKey(const Key('exercise_category_all'));
+    await tester.ensureVisible(allChip);
+    await tester.pumpAndSettle();
+    await tester.tap(allChip);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(allChip).selected, isTrue);
+    expect(find.text('54 exercises'), findsOneWidget);
+  });
+
+  testWidgets(
+    'exercise library header aligns heading and Add exercise across widths',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      const widths = <double>[320, 360, 390, 480, 600, 720, 840, 1280];
+      for (final width in widths) {
+        tester.view.physicalSize = Size(width, 900);
+        await _open(tester);
+
+        final headerRect = tester.getRect(
+          find.byKey(const Key('exercise_library_heading')),
+        );
+        final titleFinder = find.text('Exercise Library');
+        final titleRect = tester.getRect(titleFinder);
+        final buttonRect = tester.getRect(
+          find.byKey(const Key('add_custom_exercise')),
+        );
+        final subtitleRect = tester.getRect(
+          find.text(
+            'Browse movements by category or find one by name, muscle, or equipment.',
+          ),
+        );
+        final metadataRect = tester.getRect(
+          find.text('54 built-in exercises available offline · 0 custom'),
+        );
+        final titleLineHeight =
+            (tester.widget<Text>(titleFinder).style?.fontSize ?? 22) *
+            (tester.widget<Text>(titleFinder).style?.height ?? 1.28);
+
+        expect(titleRect.left, closeTo(headerRect.left, 0.01));
+        if (width >= 480) {
+          expect(titleRect.height, lessThan(titleLineHeight * 1.5));
+        }
+        if (width >= 720) {
+          expect(titleRect.right, lessThan(buttonRect.left));
+          expect(buttonRect.right, closeTo(headerRect.right, 0.01));
+          expect(
+            (buttonRect.center.dy - titleRect.center.dy).abs(),
+            lessThan(2.0),
+          );
+          expect(subtitleRect.top, greaterThanOrEqualTo(buttonRect.bottom));
+        } else {
+          expect(buttonRect.top, greaterThanOrEqualTo(titleRect.bottom));
+          expect(buttonRect.left, closeTo(headerRect.left, 0.01));
+          expect(subtitleRect.top, greaterThanOrEqualTo(buttonRect.bottom));
+        }
+        expect(subtitleRect.top, greaterThanOrEqualTo(titleRect.bottom));
+        expect(metadataRect.top, greaterThanOrEqualTo(subtitleRect.bottom));
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }
 
 Future<void> _open(
