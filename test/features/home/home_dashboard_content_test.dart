@@ -1428,7 +1428,7 @@ void main() {
     repository.dispose();
   });
 
-  testWidgets('Home featured surface renders with both application themes', (
+  testWidgets('Home Daily overview renders without outer FeatureSurface in both themes', (
     tester,
   ) async {
     final repository = HomeDashboardRepository(currentUserId: () => _owner);
@@ -1441,9 +1441,26 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final context = tester.element(find.byType(FeatureSurface));
+      expect(find.byType(FeatureSurface), findsNothing);
+      final context = tester.element(find.text('Daily overview'));
       expect(Theme.of(context).extension<AppSurfaceColors>(), isNotNull);
       expect(find.text('Daily overview'), findsOneWidget);
+      for (final label in const [
+        'Workouts',
+        'Calories',
+        'Water',
+        'Steps',
+        'Latest weight',
+      ]) {
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics &&
+                widget.properties.label?.startsWith('$label: ') == true,
+          ),
+          findsOneWidget,
+        );
+      }
       expect(tester.takeException(), isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());

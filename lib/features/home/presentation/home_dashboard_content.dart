@@ -6,7 +6,6 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_progress_indicator.dart';
-import '../../../shared/widgets/feature_surface.dart';
 import '../../../shared/widgets/metric_tile.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../hydration/domain/hydration_goal.dart';
@@ -59,61 +58,57 @@ class HomeDashboardContent extends StatelessWidget {
           prominent: true,
         ),
         const SizedBox(height: AppSpacing.sm),
-        FeatureSurface(
-          accentColor: colors.primary,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final secondaryColumns = constraints.maxWidth >= 520 ? 4 : 2;
-              final secondaryWidth =
-                  (constraints.maxWidth -
-                      AppSpacing.sm * (secondaryColumns - 1)) /
-                  secondaryColumns;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _OverviewMetric(
-                    width: constraints.maxWidth,
-                    icon: Icons.fitness_center_outlined,
-                    label: 'Workouts',
-                    value: _workoutOverview(summary.workouts),
-                    featured: true,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    children: [
-                      _OverviewMetric(
-                        width: secondaryWidth,
-                        icon: Icons.local_fire_department_outlined,
-                        label: 'Calories',
-                        value: _calorieOverview(summary.nutrition),
-                      ),
-                      _OverviewMetric(
-                        width: secondaryWidth,
-                        icon: Icons.water_drop_outlined,
-                        label: 'Water',
-                        value: _hydrationOverview(summary.hydration),
-                      ),
-                      _OverviewMetric(
-                        width: secondaryWidth,
-                        icon: Icons.directions_walk_outlined,
-                        label: 'Steps',
-                        value: _stepsOverview(summary.steps),
-                      ),
-                      _OverviewMetric(
-                        width: secondaryWidth,
-                        icon: Icons.monitor_weight_outlined,
-                        label: 'Latest weight',
-                        value: _weightOverview(summary.weight),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final secondaryColumns = constraints.maxWidth >= 520 ? 4 : 2;
+            final secondaryWidth =
+                (constraints.maxWidth -
+                    AppSpacing.sm * (secondaryColumns - 1)) /
+                secondaryColumns;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _OverviewMetric(
+                  width: constraints.maxWidth,
+                  icon: Icons.fitness_center_outlined,
+                  label: 'Workouts',
+                  value: _workoutOverview(summary.workouts),
+                  featured: true,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    _OverviewMetric(
+                      width: secondaryWidth,
+                      icon: Icons.local_fire_department_outlined,
+                      label: 'Calories',
+                      value: _calorieOverview(summary.nutrition),
+                    ),
+                    _OverviewMetric(
+                      width: secondaryWidth,
+                      icon: Icons.water_drop_outlined,
+                      label: 'Water',
+                      value: _hydrationOverview(summary.hydration),
+                    ),
+                    _OverviewMetric(
+                      width: secondaryWidth,
+                      icon: Icons.directions_walk_outlined,
+                      label: 'Steps',
+                      value: _stepsOverview(summary.steps),
+                    ),
+                    _OverviewMetric(
+                      width: secondaryWidth,
+                      icon: Icons.monitor_weight_outlined,
+                      label: 'Latest weight',
+                      value: _weightOverview(summary.weight),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
         ),
         if (summary.isPartial) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -878,36 +873,33 @@ class HomeDashboardLoadingContent extends StatelessWidget {
           subtitle: 'Today at a glance',
           prominent: true,
         ),
-        const SizedBox(height: AppSpacing.md),
-        FeatureSurface(
-          accentColor: Theme.of(context).colorScheme.primary,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 520 ? 4 : 2;
-              final width =
-                  math.max(
-                    0.0,
-                    constraints.maxWidth - AppSpacing.sm * (columns - 1),
-                  ) /
-                  columns;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const _LoadingBlock(width: double.infinity, height: 124),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    key: const Key('home_loading_overview_metrics'),
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    children: List.generate(
-                      4,
-                      (_) => _LoadingBlock(width: width, height: 96),
-                    ),
+        const SizedBox(height: AppSpacing.sm),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 520 ? 4 : 2;
+            final width =
+                math.max(
+                  0.0,
+                  constraints.maxWidth - AppSpacing.sm * (columns - 1),
+                ) /
+                columns;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _LoadingBlock(width: double.infinity, height: 124),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  key: const Key('home_loading_overview_metrics'),
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: List.generate(
+                    4,
+                    (_) => _LoadingBlock(width: width, height: 96),
                   ),
-                ],
-              );
-            },
-          ),
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: AppSpacing.md),
         const _LoadingSection(title: 'Daily goals', blocks: 3),
@@ -1168,7 +1160,7 @@ class _OverviewMetric extends StatelessWidget {
             ),
             'Steps' => (colors.secondaryContainer, colors.onSecondaryContainer),
             'Water' => (colors.primaryContainer, colors.onPrimaryContainer),
-            _ => (colors.surfaceContainerHighest, colors.onSurfaceVariant),
+            _ => (colors.surfaceContainerHighest, colors.onSurface),
           };
     return Semantics(
       container: true,
