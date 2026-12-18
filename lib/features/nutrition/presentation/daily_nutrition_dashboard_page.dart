@@ -175,156 +175,170 @@ class _DailyNutritionDashboardPageState
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppSizes.pageContentWide,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-          _dateAndGoalsCard(
-            context,
-            goals,
-            goalsAvailable:
-                goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+          _constrainDashboardWidth(
+            _dateAndGoalsCard(
+              context,
+              goals,
+              goalsAvailable:
+                  goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+            ),
           ),
           if (snapshot.connectionState != ConnectionState.done)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 36),
-              child: Center(
-                child: Column(
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: AppSpacing.md),
-                    Text('Loading daily nutrition…'),
-                  ],
+            _constrainDashboardWidth(
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 36),
+                child: Center(
+                  child: Column(
+                    children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: AppSpacing.md),
+                      Text('Loading daily nutrition…'),
+                    ],
+                  ),
                 ),
               ),
             )
           else ...[
             if (meals is MealRepositoryFailure<List<MealEntry>>)
-              _errorCard(
-                'Meal data is unavailable',
-                'The dashboard could not load meals for this date.',
-                _refresh,
+              _constrainDashboardWidth(
+                _errorCard(
+                  'Meal data is unavailable',
+                  'The dashboard could not load meals for this date.',
+                  _refresh,
+                ),
               ),
             if (goalsResult is NutritionGoalsFailure<NutritionGoals?>)
-              _errorCard(
-                'Daily goals could not be loaded',
-                'Consumed totals are still shown. Retry to load your saved targets.',
-                _refresh,
+              _constrainDashboardWidth(
+                _errorCard(
+                  'Daily goals could not be loaded',
+                  'Consumed totals are still shown. Retry to load your saved targets.',
+                  _refresh,
+                ),
               ),
             if (meals is MealRepositoryFailure<List<MealEntry>>)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Text(
-                    'Daily totals and meal breakdown are unavailable until meal data loads.',
+              _constrainDashboardWidth(
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Text(
+                      'Daily totals and meal breakdown are unavailable until meal data loads.',
+                    ),
                   ),
                 ),
               )
             else ...[
-              SectionHeader(
-                title: 'Daily energy',
-                subtitle: 'Your logged intake compared with your daily goal.',
-                leading: const FitTrackIcon(
-                  icon: Icons.local_fire_department_outlined,
-                  role: AppIconRole.nutrition,
+              _constrainDashboardWidth(
+                SectionHeader(
+                  title: 'Daily energy',
+                  subtitle: 'Your logged intake compared with your daily goal.',
+                  leading: const FitTrackIcon(
+                    icon: Icons.local_fire_department_outlined,
+                    role: AppIconRole.nutrition,
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              _CaloriesProgressCard(
-                consumed: summary.caloriesKcal,
-                target: goals?.dailyCaloriesKcal,
-                targetAvailable:
-                    goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+              _constrainDashboardWidth(
+                _CaloriesProgressCard(
+                  consumed: summary.caloriesKcal,
+                  target: goals?.dailyCaloriesKcal,
+                  targetAvailable:
+                      goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+                ),
               ),
               const SizedBox(height: AppSpacing.lg),
-              SectionHeader(
-                title: 'Macronutrients',
-                subtitle:
-                    'Daily intake and configured targets, shown separately.',
-                leading: const FitTrackIcon(
-                  icon: Icons.donut_large_outlined,
-                  role: AppIconRole.progress,
+              _constrainDashboardWidth(
+                SectionHeader(
+                  title: 'Macronutrients',
+                  subtitle:
+                      'Daily intake and configured targets, shown separately.',
+                  leading: const FitTrackIcon(
+                    icon: Icons.donut_large_outlined,
+                    role: AppIconRole.progress,
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              _MacroSummaryCard(
-                values: [
-                  _MacroValue(
-                    title: 'Protein',
-                    icon: Icons.bolt_outlined,
-                    consumed: summary.proteinG,
-                    target: goals?.dailyProteinG,
-                    targetAvailable:
-                        goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
-                    color: isDark ? AppColors.darkPrimary : AppColors.primary,
-                  ),
-                  _MacroValue(
-                    title: 'Carbohydrates',
-                    icon: Icons.grain_outlined,
-                    consumed: summary.carbohydratesG,
-                    target: goals?.dailyCarbohydratesG,
-                    targetAvailable:
-                        goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
-                    color: isDark
-                        ? AppColors.darkSecondary
-                        : AppColors.deepViolet,
-                  ),
-                  _MacroValue(
-                    title: 'Fat',
-                    icon: Icons.water_drop_outlined,
-                    consumed: summary.fatG,
-                    target: goals?.dailyFatG,
-                    targetAvailable:
-                        goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
-                    color: isDark ? AppColors.coral : AppColors.deepCoral,
-                  ),
-                ],
+              _constrainDashboardWidth(
+                _MacroSummaryCard(
+                  values: [
+                    _MacroValue(
+                      title: 'Protein',
+                      icon: Icons.bolt_outlined,
+                      consumed: summary.proteinG,
+                      target: goals?.dailyProteinG,
+                      targetAvailable:
+                          goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+                      color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                    ),
+                    _MacroValue(
+                      title: 'Carbohydrates',
+                      icon: Icons.grain_outlined,
+                      consumed: summary.carbohydratesG,
+                      target: goals?.dailyCarbohydratesG,
+                      targetAvailable:
+                          goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+                      color: isDark
+                          ? AppColors.darkSecondary
+                          : AppColors.deepViolet,
+                    ),
+                    _MacroValue(
+                      title: 'Fat',
+                      icon: Icons.water_drop_outlined,
+                      consumed: summary.fatG,
+                      target: goals?.dailyFatG,
+                      targetAvailable:
+                          goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+                      color: isDark ? AppColors.coral : AppColors.deepCoral,
+                    ),
+                  ],
+                ),
               ),
               if (summary.entryCount == 0)
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.restaurant_outlined),
-                    title: const Text('No meals logged for this date'),
-                    subtitle: const Text(
-                      'Daily totals are zero for the selected date. Add a meal whenever you are ready.',
-                    ),
-                    trailing: IconButton(
-                      tooltip: 'Open meals to log food',
-                      onPressed: widget.onViewMeals,
-                      icon: const Icon(Icons.add),
+                _constrainDashboardWidth(
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.restaurant_outlined),
+                      title: const Text('No meals logged for this date'),
+                      subtitle: const Text(
+                        'Daily totals are zero for the selected date. Add a meal whenever you are ready.',
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Open meals to log food',
+                        onPressed: widget.onViewMeals,
+                        icon: const Icon(Icons.add),
+                      ),
                     ),
                   ),
                 ),
               const SizedBox(height: AppSpacing.lg),
-              SectionHeader(
-                title: 'Meal breakdown',
-                subtitle: '${summary.entryCount} entries across your day',
-                leading: const FitTrackIcon(
-                  icon: Icons.restaurant_outlined,
-                  role: AppIconRole.nutrition,
+              _constrainDashboardWidth(
+                SectionHeader(
+                  title: 'Meal breakdown',
+                  subtitle: '${summary.entryCount} entries across your day',
+                  leading: const FitTrackIcon(
+                    icon: Icons.restaurant_outlined,
+                    role: AppIconRole.nutrition,
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              _MealBreakdownCard(
-                counts: summary.mealCounts,
-                calories: summary.mealCalories,
-                onTap: widget.onViewMeals,
+              _constrainDashboardWidth(
+                _MealBreakdownCard(
+                  counts: summary.mealCounts,
+                  calories: summary.mealCalories,
+                  onTap: widget.onViewMeals,
+                ),
               ),
-              FilledButton.tonalIcon(
-                onPressed: widget.onViewMeals,
-                icon: const Icon(Icons.add),
-                label: const Text('View meals and log food'),
+              _constrainDashboardWidth(
+                FilledButton.tonalIcon(
+                  onPressed: widget.onViewMeals,
+                  icon: const Icon(Icons.add),
+                  label: const Text('View meals and log food'),
+                ),
               ),
             ],
           ],
-                ],
-              ),
-            ),
-          ),
         ],
       );
     },
@@ -848,6 +862,13 @@ class _MealBreakdownCard extends StatelessWidget {
     );
   }
 }
+
+Widget _constrainDashboardWidth(Widget child) => Center(
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: AppSizes.pageContentWide),
+    child: SizedBox(width: double.infinity, child: child),
+  ),
+);
 
 Widget _errorCard(String title, String message, VoidCallback retry) => Card(
   child: ListTile(

@@ -33,7 +33,8 @@ class WeeklyProgressSection extends StatelessWidget {
     final data = analytics;
     final comparisonSummary = data?.previous;
     final comparisonDayCount = data?.comparisonDayCount ?? 0;
-    final comparisonThrough = comparisonSummary == null || comparisonDayCount == 0
+    final comparisonThrough =
+        comparisonSummary == null || comparisonDayCount == 0
         ? null
         : comparisonSummary.from.add(Duration(days: comparisonDayCount - 1));
     final bounds = WeeklyProgressAnalytics.bounds(selectedDate);

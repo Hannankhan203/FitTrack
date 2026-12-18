@@ -659,7 +659,9 @@ class _SourceChip extends StatelessWidget {
         child: Text(
           label,
           style: theme.textTheme.labelSmall?.copyWith(
-            color: custom ? colors.onTertiaryContainer : colors.onSurfaceVariant,
+            color: custom
+                ? colors.onTertiaryContainer
+                : colors.onSurfaceVariant,
             fontWeight: FontWeight.w600,
           ),
         ),

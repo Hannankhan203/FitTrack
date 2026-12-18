@@ -63,9 +63,8 @@ class _NutritionPageState extends State<NutritionPage> {
                 children: [
                   Text(
                     'Nutrition',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
                   Wrap(

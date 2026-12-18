@@ -399,9 +399,9 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
     final availableGalleryWidth = screenWidth - AppSpacing.md * 2;
     final galleryColumns =
         ((availableGalleryWidth + AppSpacing.sm) / (180 + AppSpacing.sm))
-        .floor()
-        .clamp(1, 6)
-        .toInt();
+            .floor()
+            .clamp(1, 6)
+            .toInt();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Progress photo history'),

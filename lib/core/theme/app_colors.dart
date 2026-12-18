@@ -30,7 +30,7 @@ abstract final class AppColors {
   static const Color lightSurfaceHighest = Color(0xFFDCE3EE);
   static const Color lightInteractive = Color(0xFFE8EEF7);
   static const Color lightDisabled = Color(0xFFE4E9F1);
-  static const Color lightDisabledContent = Color(0xFF5D6A7E);
+  static const Color lightDisabledContent = Color(0xFF5C697D);
   static const Color muted = Color(0xFF4D5B70);
   static const Color outline = Color(0xFF68758A);
   static const Color outlineVariant = Color(0xFFCFD8E6);

@@ -557,124 +557,116 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test(
-    'harmonized light and dark palettes align surfaces, typography, and contrast',
-    () {
-      expect(AppColors.electricLime, const Color(0xFFA3FF12));
+  test('harmonized light and dark palettes align surfaces, typography, and contrast', () {
+    expect(AppColors.electricLime, const Color(0xFFA3FF12));
 
-      final light = AppTheme.light;
-      final lightSurfaces = light.extension<AppSurfaceColors>()!;
-      expect(light.scaffoldBackgroundColor, const Color(0xFFF3F6FA));
-      expect(lightSurfaces.canvas, const Color(0xFFF3F6FA));
-      expect(lightSurfaces.base, const Color(0xFFFFFFFF));
-      expect(lightSurfaces.raised, const Color(0xFFEAEFF6));
-      expect(lightSurfaces.interactive, const Color(0xFFE8EEF7));
-      expect(lightSurfaces.selected, const Color(0xFFE4ECFA));
-      expect(lightSurfaces.disabled, const Color(0xFFE4E9F1));
-      expect(lightSurfaces.disabledContent, const Color(0xFF5D6A7E));
-      expect(light.colorScheme.surface, const Color(0xFFFFFFFF));
-      expect(
-        light.colorScheme.surfaceContainerLowest,
-        const Color(0xFFFFFFFF),
-      );
-      expect(light.colorScheme.surfaceContainerLow, const Color(0xFFF8FAFD));
-      expect(light.colorScheme.surfaceContainer, const Color(0xFFEAEFF6));
-      expect(light.colorScheme.surfaceContainerHigh, const Color(0xFFE3E9F2));
-      expect(
-        light.colorScheme.surfaceContainerHighest,
-        const Color(0xFFDCE3EE),
-      );
-      expect(light.colorScheme.primaryContainer, const Color(0xFFE4ECFA));
-      expect(light.colorScheme.onPrimaryContainer, const Color(0xFF1A2D50));
-      expect(light.colorScheme.onSurface, const Color(0xFF101A2C));
-      expect(light.colorScheme.onSurfaceVariant, const Color(0xFF4D5B70));
-      expect(light.colorScheme.outline, const Color(0xFF68758A));
-      expect(light.colorScheme.outlineVariant, const Color(0xFFCFD8E6));
-      expect(light.colorScheme.primary, const Color(0xFF315FC7));
-      expect(
-        AppTypography.textTheme(Brightness.light).bodyMedium?.color,
-        const Color(0xFF101A2C),
-      );
-      expect(
-        AppTypography.metricLarge(Brightness.light).color,
-        const Color(0xFF101A2C),
-      );
+    final light = AppTheme.light;
+    final lightSurfaces = light.extension<AppSurfaceColors>()!;
+    expect(light.scaffoldBackgroundColor, const Color(0xFFF3F6FA));
+    expect(lightSurfaces.canvas, const Color(0xFFF3F6FA));
+    expect(lightSurfaces.base, const Color(0xFFFFFFFF));
+    expect(lightSurfaces.raised, const Color(0xFFEAEFF6));
+    expect(lightSurfaces.interactive, const Color(0xFFE8EEF7));
+    expect(lightSurfaces.selected, const Color(0xFFE4ECFA));
+    expect(lightSurfaces.disabled, const Color(0xFFE4E9F1));
+    expect(lightSurfaces.disabledContent, const Color(0xFF5C697D));
+    expect(light.colorScheme.surface, const Color(0xFFFFFFFF));
+    expect(light.colorScheme.surfaceContainerLowest, const Color(0xFFFFFFFF));
+    expect(light.colorScheme.surfaceContainerLow, const Color(0xFFF8FAFD));
+    expect(light.colorScheme.surfaceContainer, const Color(0xFFEAEFF6));
+    expect(light.colorScheme.surfaceContainerHigh, const Color(0xFFE3E9F2));
+    expect(light.colorScheme.surfaceContainerHighest, const Color(0xFFDCE3EE));
+    expect(light.colorScheme.primaryContainer, const Color(0xFFE4ECFA));
+    expect(light.colorScheme.onPrimaryContainer, const Color(0xFF1A2D50));
+    expect(light.colorScheme.onSurface, const Color(0xFF101A2C));
+    expect(light.colorScheme.onSurfaceVariant, const Color(0xFF4D5B70));
+    expect(light.colorScheme.outline, const Color(0xFF68758A));
+    expect(light.colorScheme.outlineVariant, const Color(0xFFCFD8E6));
+    expect(light.colorScheme.primary, const Color(0xFF315FC7));
+    expect(
+      AppTypography.textTheme(Brightness.light).bodyMedium?.color,
+      const Color(0xFF101A2C),
+    );
+    expect(
+      AppTypography.metricLarge(Brightness.light).color,
+      const Color(0xFF101A2C),
+    );
 
-      final dark = AppTheme.dark;
-      final darkSurfaces = dark.extension<AppSurfaceColors>()!;
-      expect(dark.scaffoldBackgroundColor, const Color(0xFF101A2C));
-      expect(darkSurfaces.canvas, const Color(0xFF101A2C));
-      expect(darkSurfaces.base, const Color(0xFF162238));
-      expect(darkSurfaces.raised, const Color(0xFF1E2E4A));
-      expect(darkSurfaces.interactive, const Color(0xFF243554));
-      expect(darkSurfaces.selected, const Color(0xFF1D2F52));
-      expect(darkSurfaces.disabled, const Color(0xFF233047));
-      expect(darkSurfaces.disabledContent, const Color(0xFF8C99AF));
-      expect(dark.colorScheme.surface, const Color(0xFF162238));
-      expect(dark.colorScheme.surfaceContainerLowest, const Color(0xFF101A2C));
-      expect(dark.colorScheme.surfaceContainerLow, const Color(0xFF162238));
-      expect(dark.colorScheme.surfaceContainer, const Color(0xFF1E2E4A));
-      expect(dark.colorScheme.surfaceContainerHigh, const Color(0xFF243554));
-      expect(
-        dark.colorScheme.surfaceContainerHighest,
-        const Color(0xFF2B3D5E),
-      );
-      expect(dark.colorScheme.primaryContainer, const Color(0xFF1D2F52));
-      expect(dark.colorScheme.onPrimaryContainer, const Color(0xFFE6EEFF));
-      expect(dark.colorScheme.onSurface, const Color(0xFFF3F6FA));
-      expect(dark.colorScheme.onSurfaceVariant, const Color(0xFF9BA9BF));
-      expect(dark.colorScheme.outline, const Color(0xFF7E8CA4));
-      expect(dark.colorScheme.outlineVariant, const Color(0xFF2C3C59));
-      expect(dark.colorScheme.primary, const Color(0xFF9AB2FF));
-      expect(
-        AppTypography.textTheme(Brightness.dark).bodyMedium?.color,
-        const Color(0xFFF3F6FA),
-      );
-      expect(
-        AppTypography.metricLarge(Brightness.dark).color,
-        const Color(0xFFF3F6FA),
-      );
+    final dark = AppTheme.dark;
+    final darkSurfaces = dark.extension<AppSurfaceColors>()!;
+    expect(dark.scaffoldBackgroundColor, const Color(0xFF101A2C));
+    expect(darkSurfaces.canvas, const Color(0xFF101A2C));
+    expect(darkSurfaces.base, const Color(0xFF162238));
+    expect(darkSurfaces.raised, const Color(0xFF1E2E4A));
+    expect(darkSurfaces.interactive, const Color(0xFF243554));
+    expect(darkSurfaces.selected, const Color(0xFF1D2F52));
+    expect(darkSurfaces.disabled, const Color(0xFF233047));
+    expect(darkSurfaces.disabledContent, const Color(0xFF8C99AF));
+    expect(dark.colorScheme.surface, const Color(0xFF162238));
+    expect(dark.colorScheme.surfaceContainerLowest, const Color(0xFF101A2C));
+    expect(dark.colorScheme.surfaceContainerLow, const Color(0xFF162238));
+    expect(dark.colorScheme.surfaceContainer, const Color(0xFF1E2E4A));
+    expect(dark.colorScheme.surfaceContainerHigh, const Color(0xFF243554));
+    expect(dark.colorScheme.surfaceContainerHighest, const Color(0xFF2B3D5E));
+    expect(dark.colorScheme.primaryContainer, const Color(0xFF1D2F52));
+    expect(dark.colorScheme.onPrimaryContainer, const Color(0xFFE6EEFF));
+    expect(dark.colorScheme.onSurface, const Color(0xFFF3F6FA));
+    expect(dark.colorScheme.onSurfaceVariant, const Color(0xFF9BA9BF));
+    expect(dark.colorScheme.outline, const Color(0xFF7E8CA4));
+    expect(dark.colorScheme.outlineVariant, const Color(0xFF2C3C59));
+    expect(dark.colorScheme.primary, const Color(0xFF9AB2FF));
+    expect(
+      AppTypography.textTheme(Brightness.dark).bodyMedium?.color,
+      const Color(0xFFF3F6FA),
+    );
+    expect(
+      AppTypography.metricLarge(Brightness.dark).color,
+      const Color(0xFFF3F6FA),
+    );
 
-      for (final theme in [light, dark]) {
-        final surfaces = theme.extension<AppSurfaceColors>()!;
-        expect(
-          _contrast(theme.colorScheme.onSurface, surfaces.canvas),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          _contrast(theme.colorScheme.onSurface, surfaces.base),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          _contrast(theme.colorScheme.onSurfaceVariant, surfaces.canvas),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          _contrast(theme.colorScheme.onSurfaceVariant, surfaces.base),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          _contrast(
-            theme.colorScheme.onPrimaryContainer,
-            theme.colorScheme.primaryContainer,
-          ),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          _contrast(surfaces.disabledContent, surfaces.disabled),
-          greaterThanOrEqualTo(4.5),
-        );
-      }
-    },
-  );
+    for (final theme in [light, dark]) {
+      final surfaces = theme.extension<AppSurfaceColors>()!;
+      expect(
+        _contrast(theme.colorScheme.onSurface, surfaces.canvas),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(theme.colorScheme.onSurface, surfaces.base),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(theme.colorScheme.onSurfaceVariant, surfaces.canvas),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(theme.colorScheme.onSurfaceVariant, surfaces.base),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(
+          theme.colorScheme.onPrimaryContainer,
+          theme.colorScheme.primaryContainer,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(surfaces.disabledContent, surfaces.disabled),
+        greaterThanOrEqualTo(4.5),
+      );
+    }
+  });
 
   testWidgets(
     'nutrition inherits shell canvas and preserves ChoiceChip material interaction',
     (tester) async {
       await _pumpAuthenticated(tester);
 
-      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(scaffold.backgroundColor, AppSurfaceColors.light.canvas);
+      final scaffoldFinder = find.byType(Scaffold).first;
+      final scaffold = tester.widget<Scaffold>(scaffoldFinder);
+      final effectiveBackground =
+          scaffold.backgroundColor ??
+          Theme.of(tester.element(scaffoldFinder)).scaffoldBackgroundColor;
+      expect(effectiveBackground, AppSurfaceColors.light.canvas);
 
       await tester.tap(find.text('Nutrition').last);
       await tester.pumpAndSettle();
@@ -807,6 +799,25 @@ void main() {
       );
       expect(searchField.decoration?.fillColor, isNull);
       expect(searchField.decoration?.border, isNull);
+      final firstExerciseRow = find.byKey(
+        const Key('exercise_item_barbell_bench_press'),
+      );
+      await tester.scrollUntilVisible(
+        firstExerciseRow,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('exercise_library_scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(firstExerciseRow, findsOneWidget);
+      expect(
+        find.ancestor(of: firstExerciseRow, matching: find.byType(Card)),
+        findsOneWidget,
+      );
       expect(
         find.descendant(
           of: find.byType(WorkoutsPage),
@@ -854,26 +865,32 @@ void main() {
       await tester.tap(find.byKey(const Key('profile_edit')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('profile_display_name')));
-      final profileTextField = tester.widget<TextField>(
-        find
-            .descendant(
-              of: find.byKey(const Key('profile_display_name')),
-              matching: find.byType(TextField),
-            )
-            .first,
-      );
-      expect(profileTextField.decoration?.border, isNull);
+      final profileDecoratorFinder = find
+          .descendant(
+            of: find.byKey(const Key('profile_display_name')),
+            matching: find.byType(InputDecorator),
+          )
+          .first;
       final profileDecorator = tester.widget<InputDecorator>(
-        find
-            .descendant(
-              of: find.byKey(const Key('profile_display_name')),
-              matching: find.byType(InputDecorator),
-            )
-            .first,
+        profileDecoratorFinder,
+      );
+      final inputTheme = Theme.of(tester.element(profileDecoratorFinder))
+          .inputDecorationTheme;
+      expect(profileDecorator.decoration.filled, isTrue);
+      expect(profileDecorator.decoration.fillColor, inputTheme.fillColor);
+      expect(profileDecorator.decoration.border, inputTheme.border);
+      expect(
+        profileDecorator.decoration.enabledBorder,
+        inputTheme.enabledBorder,
+      );
+      expect(
+        profileDecorator.decoration.focusedBorder,
+        inputTheme.focusedBorder,
       );
       expect(profileDecorator.decoration.border, isA<OutlineInputBorder>());
       expect(
-        (profileDecorator.decoration.border! as OutlineInputBorder).borderRadius,
+        (profileDecorator.decoration.border! as OutlineInputBorder)
+            .borderRadius,
         BorderRadius.circular(AppRadii.control),
       );
       expect(tester.takeException(), isNull);

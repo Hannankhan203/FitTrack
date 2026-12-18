@@ -94,7 +94,10 @@ class NutritionProgressSection extends StatelessWidget {
                   days: analytics!.days,
                   value: (day) => day.caloriesKcal,
                   unit: 'kcal',
-                  color: _nutritionSeriesColor(context, NutritionMetric.calories),
+                  color: _nutritionSeriesColor(
+                    context,
+                    NutritionMetric.calories,
+                  ),
                   target: analytics!.goals[NutritionMetric.calories]?.target,
                 ),
                 _NutritionChartCard(
@@ -103,7 +106,10 @@ class NutritionProgressSection extends StatelessWidget {
                   days: analytics!.days,
                   value: (day) => day.proteinG,
                   unit: 'g',
-                  color: _nutritionSeriesColor(context, NutritionMetric.protein),
+                  color: _nutritionSeriesColor(
+                    context,
+                    NutritionMetric.protein,
+                  ),
                   target: analytics!.goals[NutritionMetric.protein]?.target,
                 ),
                 _NutritionChartCard(

@@ -39,7 +39,9 @@ abstract final class AppTheme {
               ? AppColors.onSoftViolet
               : AppColors.darkOnSecondaryContainer,
           tertiary: isLight ? AppColors.coral : AppColors.darkTertiary,
-          onTertiary: isLight ? AppColors.midnightNavy : AppColors.darkOnTertiary,
+          onTertiary: isLight
+              ? AppColors.midnightNavy
+              : AppColors.darkOnTertiary,
           tertiaryContainer: isLight
               ? const Color(0xFFFFE2D8)
               : AppColors.darkTertiaryContainer,
