@@ -31,6 +31,11 @@ class WeeklyProgressSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final data = analytics;
+    final comparisonSummary = data?.previous;
+    final comparisonDayCount = data?.comparisonDayCount ?? 0;
+    final comparisonThrough = comparisonSummary == null || comparisonDayCount == 0
+        ? null
+        : comparisonSummary.from.add(Duration(days: comparisonDayCount - 1));
     final bounds = WeeklyProgressAnalytics.bounds(selectedDate);
     final selectedWeekDate = DateTime(
       bounds.from.year,
@@ -226,6 +231,18 @@ class WeeklyProgressSection extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              comparisonSummary == null || comparisonThrough == null
+                  ? 'Previous-week comparison period is unavailable.'
+                  : 'Comparison period (same weekdays): '
+                        '${_date(comparisonSummary.from)} – '
+                        '${_date(comparisonThrough)}.',
+              key: const Key('weekly_comparison_context'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ],
       ),
@@ -408,6 +425,9 @@ class _Metric extends StatelessWidget {
     final deltaText =
         '${delta >= 0 ? '+' : ''}${_number(delta / spec.divisor, spec.integer)} ${spec.unit}';
     final percent = value.percentChange;
+    if (percent == null && value.previousTotal == 0) {
+      return '$deltaText vs previous week · previous total 0; percentage unavailable';
+    }
     return percent == null
         ? '$deltaText vs previous week · % unavailable'
         : '$deltaText vs previous week (${percent >= 0 ? '+' : ''}${percent.toStringAsFixed(0)}%)';

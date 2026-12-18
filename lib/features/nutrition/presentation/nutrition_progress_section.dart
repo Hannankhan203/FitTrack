@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../domain/daily_nutrition_summary.dart';
 import '../domain/meal_entry.dart';
@@ -11,6 +12,7 @@ import '../domain/nutrition_analytics.dart';
 class NutritionProgressSection extends StatelessWidget {
   const NutritionProgressSection({
     required this.loading,
+    required this.rangeLabel,
     required this.error,
     required this.analytics,
     required this.partial,
@@ -20,6 +22,7 @@ class NutritionProgressSection extends StatelessWidget {
   });
 
   final bool loading;
+  final String rangeLabel;
   final String? error;
   final NutritionRangeAnalytics? analytics;
   final bool partial;
@@ -40,7 +43,7 @@ class NutritionProgressSection extends StatelessWidget {
             Text('Nutrition trends', style: theme.textTheme.titleLarge),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Saved meal snapshots · averages use recorded nutrition days only.',
+              '$rangeLabel · saved meal snapshots · averages use recorded nutrition days only.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -91,7 +94,7 @@ class NutritionProgressSection extends StatelessWidget {
                   days: analytics!.days,
                   value: (day) => day.caloriesKcal,
                   unit: 'kcal',
-                  color: theme.colorScheme.primary,
+                  color: _nutritionSeriesColor(context, NutritionMetric.calories),
                   target: analytics!.goals[NutritionMetric.calories]?.target,
                 ),
                 _NutritionChartCard(
@@ -100,7 +103,7 @@ class NutritionProgressSection extends StatelessWidget {
                   days: analytics!.days,
                   value: (day) => day.proteinG,
                   unit: 'g',
-                  color: theme.colorScheme.tertiary,
+                  color: _nutritionSeriesColor(context, NutritionMetric.protein),
                   target: analytics!.goals[NutritionMetric.protein]?.target,
                 ),
                 _NutritionChartCard(
@@ -109,7 +112,10 @@ class NutritionProgressSection extends StatelessWidget {
                   days: analytics!.days,
                   value: (day) => day.carbohydratesG,
                   unit: 'g',
-                  color: theme.colorScheme.secondary,
+                  color: _nutritionSeriesColor(
+                    context,
+                    NutritionMetric.carbohydrates,
+                  ),
                   target:
                       analytics!.goals[NutritionMetric.carbohydrates]?.target,
                 ),
@@ -119,7 +125,7 @@ class NutritionProgressSection extends StatelessWidget {
                   days: analytics!.days,
                   value: (day) => day.fatG,
                   unit: 'g',
-                  color: theme.colorScheme.error,
+                  color: _nutritionSeriesColor(context, NutritionMetric.fat),
                   target: analytics!.goals[NutritionMetric.fat]?.target,
                 ),
                 _NutritionGoalSummary(
@@ -661,6 +667,17 @@ double _chartLabelFontSize(TextScaler textScaler) =>
 
 double _chartHeight(TextScaler textScaler) =>
     190 + (_chartLabelFontSize(textScaler) - 10) * 2;
+
+Color _nutritionSeriesColor(BuildContext context, NutritionMetric metric) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return switch (metric) {
+    NutritionMetric.calories => AppColors.electricBlue,
+    NutritionMetric.protein => dark ? AppColors.darkPrimary : AppColors.primary,
+    NutritionMetric.carbohydrates =>
+      dark ? AppColors.darkSecondary : AppColors.deepViolet,
+    NutritionMetric.fat => dark ? AppColors.coral : AppColors.deepCoral,
+  };
+}
 
 String _number(double value) => value == value.roundToDouble()
     ? value.toStringAsFixed(0)

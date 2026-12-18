@@ -121,6 +121,70 @@ void main() {
     expect(find.byType(DailyStepsHistoryPage), findsOneWidget);
   });
 
+  testWidgets('step chart plots saved dates, including zero, with current goal', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
+    final missingDate = _today().subtract(const Duration(days: 1));
+    final olderDate = _today().subtract(const Duration(days: 2));
+    final repository = FakeDailyStepsRepository()
+      ..goal = _goal(900)
+      ..records[formatStepsDate(_today())] = _record(_today(), 0, 0)
+      ..records[formatStepsDate(olderDate)] = _record(olderDate, 1200, 1);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorSchemeSeed: Colors.blue,
+          brightness: Brightness.dark,
+          useMaterial3: true,
+        ),
+        home: Scaffold(
+          body: ProgressPage(stepsRepository: repository),
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.5),
+          ),
+          child: child!,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('progress_steps_history_chart')),
+      300,
+      scrollable: _progressScrollable(),
+    );
+
+    expect(find.text('7 days'), findsOneWidget);
+    expect(find.text('Recorded steps · steps'), findsOneWidget);
+    expect(find.text('Current goal · 900 steps'), findsOneWidget);
+    final label = tester
+        .getSemantics(find.byKey(const Key('progress_steps_history_chart')))
+        .label;
+    expect(label, contains('0 steps'));
+    expect(label, contains('1200 steps'));
+    final chartContext = tester.element(
+      find.byKey(const Key('progress_steps_history_chart')),
+    );
+    final missingDateLabel = MaterialLocalizations.of(
+      chartContext,
+    ).formatFullDate(missingDate);
+    expect(
+      label,
+      isNot(contains(missingDateLabel)),
+    );
+    expect(label, contains('historical target settings are not stored'));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('all-history progress uses bounded pages and exclusive cursors', (
     tester,
   ) async {

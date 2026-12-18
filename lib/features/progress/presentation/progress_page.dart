@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../home/domain/home_dashboard.dart';
@@ -2095,9 +2097,11 @@ class _ProgressPageState extends State<ProgressPage> {
           ],
           if (_stepsRepository != null) ...[
             _DailyStepProgressSection(
+              rangeLabel: _rangeLabels[_range]!,
               loading: _stepsLoading,
               error: _stepsError,
               summary: _stepsSummary,
+              records: _stepsRecords,
               partial: _stepsPartial,
               goal: _stepsGoal,
               goalUnavailable: _stepsGoalUnavailable,
@@ -2108,6 +2112,7 @@ class _ProgressPageState extends State<ProgressPage> {
           ],
           if (_hydrationRepository != null) ...[
             _HydrationProgressSection(
+              rangeLabel: _rangeLabels[_range]!,
               loading: _hydrationLoading,
               error: _hydrationError,
               summary: _hydrationSummary,
@@ -2121,9 +2126,20 @@ class _ProgressPageState extends State<ProgressPage> {
           ],
           KeyedSubtree(
             key: _workoutSectionAnchor,
-            child: Text(
-              'Workout analysis',
-              style: theme.textTheme.headlineSmall,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Workout analysis',
+                  style: theme.textTheme.headlineSmall,
+                ),
+                Text(
+                  'Completed workout records · ${_rangeLabels[_range]} selected',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -2175,6 +2191,7 @@ class _ProgressPageState extends State<ProgressPage> {
                 points: summary.frequency,
                 color: theme.colorScheme.primary,
                 unit: 'workouts',
+                seriesLabel: 'Completed workouts',
                 integer: true,
               ),
             ),
@@ -2185,6 +2202,7 @@ class _ProgressPageState extends State<ProgressPage> {
                 points: summary.volume,
                 color: theme.colorScheme.tertiary,
                 unit: 'kg × reps',
+                seriesLabel: 'Completed weighted-set volume',
               ),
             ),
             _ChartCard(
@@ -2215,6 +2233,7 @@ class _ProgressPageState extends State<ProgressPage> {
             key: _nutritionSectionAnchor,
             child: NutritionProgressSection(
               loading: _nutritionLoading,
+              rangeLabel: _rangeLabels[_range]!,
               error: _nutritionError,
               analytics: _nutritionAnalytics,
               partial: _nutritionPartial,
@@ -2226,6 +2245,7 @@ class _ProgressPageState extends State<ProgressPage> {
           KeyedSubtree(
             key: _cardioSectionAnchor,
             child: _CardioProgressSection(
+              rangeLabel: _rangeLabels[_range]!,
               loading: _cardioLoading,
               error: _cardioError,
               summary: _cardioSummary,
@@ -2356,6 +2376,7 @@ class _ProgressPageState extends State<ProgressPage> {
                     points: selected.trend,
                     color: theme.colorScheme.secondary,
                     unit: 'kg',
+                    seriesLabel: 'Estimated 1RM',
                   ),
                 )
               else
@@ -2456,9 +2477,11 @@ class _ProgressSectionNavigation extends StatelessWidget {
 
 class _DailyStepProgressSection extends StatelessWidget {
   const _DailyStepProgressSection({
+    required this.rangeLabel,
     required this.loading,
     required this.error,
     required this.summary,
+    required this.records,
     required this.partial,
     required this.goal,
     required this.goalUnavailable,
@@ -2466,9 +2489,11 @@ class _DailyStepProgressSection extends StatelessWidget {
     required this.onOpenHistory,
   });
 
+  final String rangeLabel;
   final bool loading;
   final String? error;
   final DailyStepsAnalytics? summary;
+  final List<DailyStepRecord> records;
   final bool partial;
   final StepGoal? goal;
   final bool goalUnavailable;
@@ -2489,7 +2514,7 @@ class _DailyStepProgressSection extends StatelessWidget {
             Text('Daily step progress', style: theme.textTheme.titleLarge),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Manually recorded entries · Missing dates are not counted as zero.',
+              '$rangeLabel · manually recorded entries · missing dates are not counted as zero.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -2573,6 +2598,14 @@ class _DailyStepProgressSection extends StatelessWidget {
                   'No recorded step days in this range.',
                   key: Key('progress_steps_empty'),
                 ),
+              if (records.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                _StepHistoryChart(
+                  records: records,
+                  goal: goal,
+                  rangeLabel: rangeLabel,
+                ),
+              ],
               if (goalUnavailable)
                 const Text(
                   'Daily goal data is unavailable.',
@@ -2631,8 +2664,338 @@ class _StepMetricTile extends StatelessWidget {
   );
 }
 
+class _StepHistoryChart extends StatelessWidget {
+  const _StepHistoryChart({
+    required this.records,
+    required this.goal,
+    required this.rangeLabel,
+  });
+
+  final List<DailyStepRecord> records;
+  final StepGoal? goal;
+  final String rangeLabel;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final points = records.take(30).toList().reversed.toList();
+      final hasMultipleYears =
+          points.first.calendarDate.year != points.last.calendarDate.year;
+      final theme = Theme.of(context);
+      final labelFontSize = MediaQuery.textScalerOf(context)
+          .scale(10)
+          .clamp(10.0, 18.0)
+          .toDouble();
+      final minimumPointWidth = hasMultipleYears ? 54.0 : 44.0;
+      final scaledPointWidth = labelFontSize * (hasMultipleYears ? 5.4 : 4.2);
+      final pointWidth = scaledPointWidth > minimumPointWidth
+          ? scaledPointWidth
+          : minimumPointWidth;
+      final axisInset = (labelFontSize * 5.8).clamp(58.0, 104.0).toDouble();
+      final chartWidth =
+          constraints.maxWidth > points.length * pointWidth
+              ? constraints.maxWidth
+              : points.length * pointWidth;
+      final localizations = MaterialLocalizations.of(context);
+      final values = points
+          .map(
+            (record) =>
+                '${localizations.formatFullDate(record.calendarDate)}: ${record.stepCount} steps',
+          )
+          .join('; ');
+      final goalDescription = goal == null
+          ? ''
+          : ' Current configured target: ${goal!.dailyTarget} steps; historical target settings are not stored.';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Step history', style: theme.textTheme.titleMedium),
+          Text(
+            'Latest ${points.length} recorded dates in $rangeLabel · gaps are omitted.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.xs,
+            children: [
+              _ChartLegendItem(
+                color: theme.colorScheme.primary,
+                label: 'Recorded steps · steps',
+              ),
+              if (goal != null)
+                _ChartLegendItem(
+                  color: theme.colorScheme.tertiary,
+                  label: 'Current goal · ${goal!.dailyTarget} steps',
+                  line: true,
+                  dashed: true,
+                ),
+            ],
+          ),
+          if (goal != null)
+            Text(
+              'The target line uses your current configured goal; historical target changes are not stored.',
+              style: theme.textTheme.bodySmall,
+            ),
+          const SizedBox(height: AppSpacing.xs),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Semantics(
+              key: const Key('progress_steps_history_chart'),
+              label:
+                  'Step history chart. $rangeLabel. Recorded daily steps: $values.$goalDescription',
+              child: ExcludeSemantics(
+                child: CustomPaint(
+                  size: Size(chartWidth, 176 + (labelFontSize - 10) * 2),
+                  painter: _StepHistoryPainter(
+                    records: points,
+                    goal: goal?.dailyTarget,
+                    color: theme.colorScheme.primary,
+                    targetColor: theme.colorScheme.tertiary,
+                    labelColor: theme.colorScheme.onSurfaceVariant,
+                    textStyle: theme.textTheme.labelSmall,
+                    yearLabels: hasMultipleYears,
+                    axisInset: axisInset,
+                    labelFontSize: labelFontSize,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class _StepHistoryPainter extends CustomPainter {
+  const _StepHistoryPainter({
+    required this.records,
+    required this.goal,
+    required this.color,
+    required this.targetColor,
+    required this.labelColor,
+    required this.textStyle,
+    required this.yearLabels,
+    required this.axisInset,
+    required this.labelFontSize,
+  });
+
+  final List<DailyStepRecord> records;
+  final int? goal;
+  final Color color;
+  final Color targetColor;
+  final Color labelColor;
+  final TextStyle? textStyle;
+  final bool yearLabels;
+  final double axisInset;
+  final double labelFontSize;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final left = axisInset;
+    const right = 8.0, top = 12.0;
+    final bottom = labelFontSize + 20;
+    final width = size.width - left - right;
+    final height = size.height - top - bottom;
+    if (records.isEmpty || width <= 0 || height <= 0) return;
+    final scaledTextStyle = textStyle?.copyWith(fontSize: labelFontSize);
+    final maxValue = records.fold<int>(
+      goal ?? 0,
+      (highest, row) => row.stepCount > highest ? row.stepCount : highest,
+    );
+    final scale = maxValue == 0 ? 1.0 : maxValue * 1.1;
+    final grid = Paint()
+      ..color = labelColor.withValues(alpha: .22)
+      ..strokeWidth = 1;
+    for (var index = 0; index <= 3; index++) {
+      final y = top + height * index / 3;
+      canvas.drawLine(Offset(left, y), Offset(left + width, y), grid);
+      final amount = (scale * (1 - index / 3)).round();
+      _paintChartText(
+        canvas,
+        amount.toString(),
+        Offset(0, y - 7),
+        labelColor,
+        scaledTextStyle,
+        left - 5,
+        TextAlign.right,
+      );
+    }
+    final slot = width / records.length;
+    final barWidth = (slot * .54).clamp(3.0, 18.0).toDouble();
+    for (var index = 0; index < records.length; index++) {
+      final record = records[index];
+      final barHeight = record.stepCount == 0
+          ? 2.0
+          : record.stepCount / scale * height;
+      final centerX = left + slot * (index + .5);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(
+            centerX - barWidth / 2,
+            top + height - barHeight,
+            barWidth,
+            barHeight,
+          ),
+          const Radius.circular(3),
+        ),
+        Paint()..color = color,
+      );
+    }
+    if (goal != null) {
+      final y = top + height - goal! / scale * height;
+      final paint = Paint()
+        ..color = targetColor
+        ..strokeWidth = 2;
+      for (var x = left; x < left + width; x += 10) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset((x + 5).clamp(left, left + width).toDouble(), y),
+          paint,
+        );
+      }
+    }
+    final labelCount = records.length.clamp(1, 6);
+    for (var index = 0; index < labelCount; index++) {
+      final recordIndex = labelCount == 1
+          ? records.length - 1
+          : (index * (records.length - 1) / (labelCount - 1)).round();
+      final date = records[recordIndex].calendarDate;
+      final label = yearLabels
+          ? '${date.month}/${date.day}/${date.year % 100}'
+          : '${date.month}/${date.day}';
+      final x = left + slot * (recordIndex + .5);
+      final labelWidth = slot.clamp(48.0, 104.0).toDouble();
+      _paintChartText(
+        canvas,
+        label,
+        Offset(x - labelWidth / 2, top + height + 7),
+        labelColor,
+        scaledTextStyle,
+        labelWidth,
+        TextAlign.center,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StepHistoryPainter oldDelegate) =>
+      oldDelegate.records != records ||
+      oldDelegate.goal != goal ||
+      oldDelegate.color != color ||
+      oldDelegate.targetColor != targetColor ||
+      oldDelegate.labelColor != labelColor ||
+      oldDelegate.textStyle != textStyle ||
+      oldDelegate.yearLabels != yearLabels ||
+      oldDelegate.axisInset != axisInset ||
+      oldDelegate.labelFontSize != labelFontSize;
+}
+
+void _paintChartText(
+  Canvas canvas,
+  String text,
+  Offset offset,
+  Color color,
+  TextStyle? baseStyle,
+  double maxWidth,
+  TextAlign align,
+) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: baseStyle?.copyWith(color: color),
+    ),
+    textDirection: TextDirection.ltr,
+    textAlign: align,
+    maxLines: 1,
+  )..layout(maxWidth: maxWidth);
+  painter.paint(canvas, offset);
+}
+
+class _ChartLegendItem extends StatelessWidget {
+  const _ChartLegendItem({
+    required this.color,
+    required this.label,
+    this.line = false,
+    this.dashed = false,
+  });
+
+  final Color color;
+  final String label;
+  final bool line;
+  final bool dashed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    child: ExcludeSemantics(
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpacing.xs,
+        children: [
+          SizedBox(
+            width: 22,
+            height: 12,
+            child: CustomPaint(
+              painter: _ProgressLegendMarkPainter(
+                color: color,
+                line: line,
+                dashed: dashed,
+              ),
+            ),
+          ),
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ProgressLegendMarkPainter extends CustomPainter {
+  const _ProgressLegendMarkPainter({
+    required this.color,
+    required this.line,
+    required this.dashed,
+  });
+
+  final Color color;
+  final bool line;
+  final bool dashed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = line ? 2 : 1;
+    final centerY = size.height / 2;
+    if (!line) {
+      canvas.drawCircle(Offset(size.width / 2, centerY), 4, paint);
+    } else if (dashed) {
+      for (var x = 0.0; x < size.width; x += 7) {
+        canvas.drawLine(
+          Offset(x, centerY),
+          Offset((x + 4).clamp(0.0, size.width).toDouble(), centerY),
+          paint,
+        );
+      }
+    } else {
+      canvas.drawLine(Offset(0, centerY), Offset(size.width, centerY), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ProgressLegendMarkPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.line != line ||
+      oldDelegate.dashed != dashed;
+}
+
 class _CardioProgressSection extends StatelessWidget {
   const _CardioProgressSection({
+    required this.rangeLabel,
     required this.loading,
     required this.error,
     required this.summary,
@@ -2644,6 +3007,7 @@ class _CardioProgressSection extends StatelessWidget {
     required this.onOpenHistory,
   });
 
+  final String rangeLabel;
   final bool loading;
   final String? error;
   final CardioAnalytics? summary;
@@ -2664,6 +3028,12 @@ class _CardioProgressSection extends StatelessWidget {
           'Cardio progress',
           key: const Key('cardio_progress_heading'),
           style: theme.textTheme.headlineSmall,
+        ),
+        Text(
+          '$rangeLabel selected · recorded cardio sessions and optional metrics',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
         if (loading)
@@ -2736,6 +3106,7 @@ class _CardioProgressSection extends StatelessWidget {
                 points: trends!.activities,
                 color: theme.colorScheme.primary,
                 unit: 'sessions',
+                seriesLabel: 'Recorded cardio sessions',
                 integer: true,
               ),
             ),
@@ -2749,6 +3120,7 @@ class _CardioProgressSection extends StatelessWidget {
                 ],
                 color: theme.colorScheme.tertiary,
                 unit: 'minutes',
+                seriesLabel: 'Recorded duration',
               ),
             ),
             if (trends!.distanceKm.length >= 2)
@@ -2760,6 +3132,7 @@ class _CardioProgressSection extends StatelessWidget {
                   points: trends!.distanceKm,
                   color: theme.colorScheme.secondary,
                   unit: 'km',
+                  seriesLabel: 'Recorded distance',
                 ),
               ),
           ] else if (trends != null)
@@ -2920,6 +3293,7 @@ String _cardioDuration(int seconds) {
 
 class _HydrationProgressSection extends StatelessWidget {
   const _HydrationProgressSection({
+    required this.rangeLabel,
     required this.loading,
     required this.error,
     required this.summary,
@@ -2929,6 +3303,7 @@ class _HydrationProgressSection extends StatelessWidget {
     required this.onRetry,
     required this.onSelectDay,
   });
+  final String rangeLabel;
   final bool loading, goalUnavailable;
   final String? error;
   final HydrationPeriodAnalytics? summary;
@@ -2949,6 +3324,12 @@ class _HydrationProgressSection extends StatelessWidget {
             Text(
               'Hydration progress',
               style: Theme.of(context).textTheme.titleLarge,
+            ),
+            Text(
+              '$rangeLabel selected · recorded intake only; missing dates are omitted.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             if (loading)
               const LinearProgressIndicator(
@@ -2975,6 +3356,16 @@ class _HydrationProgressSection extends StatelessWidget {
               Text(
                 '${value.recordedDays} days with intake · ${goal == null ? (goalUnavailable ? 'Goal unavailable' : 'Goal not set') : '${value.goalAchievedDays} goal-achieved days'}',
               ),
+              if (goal != null)
+                Text(
+                  'Current configured goal: ${goal!.targetMl} ml/day. Historical goal changes are not stored.',
+                  key: const Key('progress_hydration_goal_context'),
+                ),
+              if (goal == null && goalUnavailable)
+                const Text(
+                  'The configured hydration goal could not be loaded; goal status is unavailable.',
+                  key: Key('progress_hydration_goal_unavailable'),
+                ),
               if (value.days.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(12),
@@ -2984,7 +3375,33 @@ class _HydrationProgressSection extends StatelessWidget {
                   ),
                 ),
               if (value.days.isNotEmpty) ...[
-                _HydrationBars(days: value.days.take(30).toList()),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    if (goal == null)
+                      _ChartLegendItem(
+                        color: Theme.of(context).colorScheme.primary,
+                        label: 'Recorded intake · ml',
+                      )
+                    else ...[
+                      _ChartLegendItem(
+                        color: Theme.of(context).colorScheme.primary,
+                        label: 'Below current goal',
+                      ),
+                      _ChartLegendItem(
+                        color:
+                            Theme.of(context)
+                                .extension<AppSemanticColors>()
+                                ?.success ??
+                            Theme.of(context).colorScheme.tertiary,
+                        label: 'Current goal met',
+                      ),
+                    ],
+                  ],
+                ),
+                _HydrationBars(days: value.days),
                 for (final day in value.days.reversed.take(7))
                   ListTile(
                     key: Key(
@@ -3018,54 +3435,100 @@ class _HydrationProgressSection extends StatelessWidget {
 class _HydrationBars extends StatelessWidget {
   const _HydrationBars({required this.days});
   final List<HydrationDailyAnalytics> days;
+
   @override
-  Widget build(BuildContext context) {
-    final max = days.map((d) => d.totalMl).reduce((a, b) => a > b ? a : b);
-    return Semantics(
-      label: 'Daily hydration intake. Missing dates are not shown as zero.',
-      child: SizedBox(
-        height: 110,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (final day in days)
-              Expanded(
-                child: Tooltip(
-                  message:
-                      '${MaterialLocalizations.of(context).formatShortDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${day.totalMl} ml',
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Container(
-                              height: (day.totalMl / max * 70).clamp(2.0, 70.0),
-                              decoration: BoxDecoration(
-                                color: day.goalAchieved == true
-                                    ? Theme.of(context).colorScheme.tertiary
-                                    : Theme.of(context).colorScheme.primary,
-                                borderRadius: BorderRadius.circular(3),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final points = days.reversed.take(30).toList().reversed.toList();
+      final crossesYear = points.first.date.year != points.last.date.year;
+      final widthPerDay = crossesYear ? 54.0 : 44.0;
+      final chartWidth = constraints.maxWidth > points.length * widthPerDay
+          ? constraints.maxWidth
+          : points.length * widthPerDay;
+      final maximum = points
+          .map((day) => day.totalMl)
+          .reduce((a, b) => a > b ? a : b);
+      final theme = Theme.of(context);
+      final values = points
+          .map(
+            (day) =>
+                '${MaterialLocalizations.of(context).formatFullDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${day.totalMl} ml, ${day.entryCount} entries${day.goalMl == null ? '' : day.goalAchieved! ? ', current goal met' : ', current goal not met'}',
+          )
+          .join('; ');
+      final success =
+          theme.extension<AppSemanticColors>()?.success ??
+          theme.colorScheme.tertiary;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(
+              'Latest ${points.length} recorded dates · no missing-day values are filled.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Semantics(
+              key: const Key('progress_hydration_history_chart'),
+              label: 'Daily hydration history. $values',
+              child: ExcludeSemantics(
+                child: SizedBox(
+                  width: chartWidth,
+                  height: 112,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (final day in points)
+                        SizedBox(
+                          width: chartWidth / points.length,
+                          child: Tooltip(
+                            message:
+                                '${MaterialLocalizations.of(context).formatFullDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${day.totalMl} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}',
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  Expanded(
+                                    child: Align(
+                                      alignment: Alignment.bottomCenter,
+                                      child: Container(
+                                        height: maximum == 0
+                                            ? 2
+                                            : (day.totalMl / maximum * 70)
+                                                  .clamp(2.0, 70.0)
+                                                  .toDouble(),
+                                        decoration: BoxDecoration(
+                                          color: day.goalAchieved == true
+                                              ? success
+                                              : theme.colorScheme.primary,
+                                          borderRadius: BorderRadius.circular(3),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${day.date.month}/${day.date.day}${crossesYear ? '/${day.date.year % 100}' : ''}',
+                                    style: theme.textTheme.labelSmall,
+                                    maxLines: 1,
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ),
-                        Text(
-                          '${day.date.month}/${day.date.day}',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
               ),
-          ],
-        ),
-      ),
-    );
-  }
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 const _rangeLabels = {
@@ -3184,11 +3647,13 @@ class _TrendChart extends StatelessWidget {
     required this.points,
     required this.color,
     required this.unit,
+    required this.seriesLabel,
     this.integer = false,
   });
   final List<WorkoutMetricPoint> points;
   final Color color;
   final String unit;
+  final String seriesLabel;
   final bool integer;
   @override
   Widget build(BuildContext context) {
@@ -3199,16 +3664,30 @@ class _TrendChart extends StatelessWidget {
       );
     }
     final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final axisInset = (42 * textScale).clamp(42.0, 84.0).toDouble();
+    final crossesYear = points.first.date.toLocal().year !=
+        points.last.date.toLocal().year;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          children: [
+            _ChartLegendItem(
+              color: color,
+              label: '$seriesLabel · $unit',
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
         Semantics(
           container: true,
           explicitChildNodes: true,
           label:
-              'Trend chart with ${points.length} recorded data ${points.length == 1 ? 'point' : 'points'}. Individual dates and values follow.',
+              '$seriesLabel trend in $unit with ${points.length} recorded ${points.length == 1 ? 'point' : 'points'}. Individual dates and values follow.',
           child: SizedBox(
-            height: 210,
+            height: 210 + ((textScale - 1).clamp(0.0, 1.0) * 28),
             width: double.infinity,
             child: CustomPaint(
               painter: _TrendPainter(
@@ -3217,6 +3696,7 @@ class _TrendChart extends StatelessWidget {
                 Theme.of(context).colorScheme.onSurfaceVariant,
                 integer,
                 textScale,
+                axisInset,
               ),
             ),
           ),
@@ -3240,7 +3720,7 @@ class _TrendChart extends StatelessWidget {
                         child: Chip(
                           visualDensity: VisualDensity.compact,
                           label: Text(
-                            '${point.date.toLocal().month}/${point.date.toLocal().day} · ${integer ? point.value.toInt() : point.value.toStringAsFixed(1)} $unit',
+                            '${point.date.toLocal().month}/${point.date.toLocal().day}${crossesYear ? '/${point.date.toLocal().year % 100}' : ''} · ${integer ? point.value.toInt() : point.value.toStringAsFixed(1)} $unit',
                           ),
                         ),
                       ),
@@ -3262,14 +3742,17 @@ class _TrendPainter extends CustomPainter {
     this.labelColor,
     this.integer,
     this.textScale,
+    this.axisInset,
   );
   final List<WorkoutMetricPoint> points;
   final Color color, labelColor;
   final bool integer;
   final double textScale;
+  final double axisInset;
   @override
   void paint(Canvas canvas, Size size) {
-    const left = 42.0, right = 8.0, top = 12.0, bottom = 28.0;
+    final left = axisInset;
+    const right = 8.0, top = 12.0, bottom = 28.0;
     final w = size.width - left - right, h = size.height - top - bottom;
     final maxValue = points
         .map((p) => p.value)
@@ -3338,7 +3821,11 @@ class _TrendPainter extends CustomPainter {
     }
     for (final i in {0, points.length - 1}) {
       final text = points[i].date.toLocal();
-      final label = '${text.month}/${text.day}';
+      final hasYearChange = points.first.date.toLocal().year !=
+          points.last.date.toLocal().year;
+      final label = hasYearChange
+          ? '${text.month}/${text.day}/${text.year % 100}'
+          : '${text.month}/${text.day}';
       final tp = TextPainter(
         text: TextSpan(text: label, style: textStyle),
         textDirection: TextDirection.ltr,
@@ -3355,7 +3842,8 @@ class _TrendPainter extends CustomPainter {
       old.points != points ||
       old.color != color ||
       old.labelColor != labelColor ||
-      old.textScale != textScale;
+      old.textScale != textScale ||
+      old.axisInset != axisInset;
 }
 
 class _CategoryChart extends StatelessWidget {

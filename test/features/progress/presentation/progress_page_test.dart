@@ -299,6 +299,9 @@ void main() {
       expect(find.text('Hydration progress'), findsOneWidget);
       expect(find.textContaining('Total 650 ml'), findsOneWidget);
       expect(find.textContaining('1 goal-achieved days'), findsOneWidget);
+      expect(find.textContaining('Current configured goal:'), findsOneWidget);
+      expect(find.text('Below current goal'), findsOneWidget);
+      expect(find.text('Current goal met'), findsOneWidget);
       expect(
         find.byKey(Key('progress_hydration_day_$todayKey')),
         findsOneWidget,
@@ -324,6 +327,10 @@ void main() {
       expect(find.text('Progress'), findsOneWidget);
       await _jumpToProgressSection(tester, 'Workouts');
       expect(find.text('Completed workouts'), findsOneWidget);
+      expect(
+        find.text('Completed workout records · 30 days selected'),
+        findsOneWidget,
+      );
       expect(find.text('Average recorded duration'), findsOneWidget);
       expect(find.text('Active workout days'), findsOneWidget);
       for (
@@ -349,7 +356,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(exercise.name), findsWidgets);
       expect(find.textContaining('Estimated 1RM · Epley:'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('Trend chart with')), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('trend in .* with')), findsWidgets);
       final pointLabels = tester
           .widgetList<Semantics>(find.byType(Semantics))
           .map((semantics) => semantics.properties.label)
@@ -361,6 +368,10 @@ void main() {
               label.contains('December 1, 2026') && label.contains('kg × reps'),
         ),
         isTrue,
+      );
+      expect(
+        find.text('Completed weighted-set volume · kg × reps'),
+        findsOneWidget,
       );
       expect(tester.takeException(), isNull);
     },
@@ -619,6 +630,7 @@ void main() {
               _cardio(
                 '123e4567-e89b-42d3-a456-426614174103',
                 CardioActivityType.swimming,
+                date: DateTime.utc(2026, 12, 6, 10),
                 distance: 1.25,
                 calories: 80,
               ),
@@ -648,11 +660,19 @@ void main() {
             .first,
       );
       expect(find.text('Cardio progress'), findsOneWidget);
+      expect(
+        find.text(
+          '30 days selected · recorded cardio sessions and optional metrics',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Recorded activities'), findsOneWidget);
       expect(find.text('3'), findsWidgets);
       expect(find.textContaining('1 missing'), findsWidgets);
       expect(find.textContaining('1.25 km'), findsWidgets);
       expect(find.textContaining('80 kcal'), findsWidgets);
+      expect(find.text('Recorded cardio sessions · sessions'), findsOneWidget);
+      expect(find.text('Recorded duration · minutes'), findsOneWidget);
       expect(cardio.listQueries.single.limit, 100);
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(
@@ -872,13 +892,14 @@ CardioAnalytics _summary(int count) => CardioAnalytics(
 CardioActivity _cardio(
   String id,
   CardioActivityType type, {
+  DateTime? date,
   double? distance,
   int? calories,
 }) => CardioActivity(
   id: id,
   ownerUserId: cardioTestOwner,
   activityType: type,
-  activityAt: DateTime.utc(2026, 12, 7, 10),
+  activityAt: date ?? DateTime.utc(2026, 12, 7, 10),
   durationSeconds: 600,
   distanceKm: distance,
   caloriesBurnedKcal: calories,

@@ -1,5 +1,13 @@
 # Implementation status
 
+## Prompt 17/20 — Activity, workout, and nutrition analytics — 2026-12-18
+
+- **Status:** Presentation implementation and focused regression coverage added; verification incomplete because the local Dart/Flutter CLI commands stalled without output and were interrupted.
+- Progress now states the selected range for step, hydration, workout, cardio, and nutrition activity. The step chart uses saved records only, includes recorded zero values, omits missing dates, and labels the current configured goal without implying historical goal data. Hydration charts show actual recorded days in a horizontally scrollable layout and distinguish current-goal status. Workout/cardio charts identify series and units; nutrition chart series use distinct theme-aware colors. Weekly comparisons show their date interval and explain zero-baseline percentage unavailability.
+- Existing calculation/data contracts, date bounds, owner-scoped repositories, models, persistence, navigation, and the Prompt 16 weight experience are unchanged.
+- **Verification limitation:** Offline `flutter pub get`, the focused Progress tests, full serial suite, `flutter analyze`, and Dart formatter each produced no output while running and were manually interrupted (tool exit 1). `git diff --check` passed. These commands are not reported as passed. Manual visual review was not performed.
+- See `docs/reports/FITTRACK_PROMPT_17_ACTIVITY_WORKOUT_NUTRITION_ANALYTICS.md` for the exact files, checks, and remaining verification.
+
 ## Prompt 16/20 — Progress dashboard and weight analytics — 2026-12-18
 
 - **Status:** Implemented. The original Prompt 16 run recorded passing tests, analyzer, formatting, and Web build; the fresh verification recheck documented in the standalone report stalled before output, so that recheck remains incomplete.

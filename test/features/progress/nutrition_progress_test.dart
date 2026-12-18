@@ -28,6 +28,8 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(360, 800));
     await tester.pumpWidget(_app(meals, goals));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+    await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
       find.byKey(const Key('progress_nutrition_section')),
@@ -35,6 +37,10 @@ void main() {
       scrollable: _progressScrollable(),
     );
     expect(find.byKey(const Key('progress_nutrition_section')), findsOneWidget);
+    expect(
+      find.textContaining('7 days · saved meal snapshots'),
+      findsOneWidget,
+    );
     expect(find.text('Recorded calories'), findsOneWidget);
     expect(find.text('1000 kcal'), findsOneWidget);
     expect(find.text('Avg per recorded day'), findsOneWidget);

@@ -183,6 +183,62 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
+  testWidgets('weekly comparison names its dates and explains a zero baseline', (
+    tester,
+  ) async {
+    final start = DateTime.utc(2025, 1, 6);
+    final current = _summary(
+      start,
+      List.generate(
+        7,
+        (index) => _day(start.add(Duration(days: index)), steps: 1000),
+      ),
+      through: start.add(const Duration(days: 6)),
+    );
+    final previousStart = start.subtract(const Duration(days: 7));
+    final previous = _summary(
+      previousStart,
+      List.generate(
+        7,
+        (index) => _day(previousStart.add(Duration(days: index)), steps: 0),
+      ),
+      through: start.subtract(const Duration(days: 1)),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: WeeklyProgressSection(
+              analytics: WeeklyProgressAnalytics(
+                current: current,
+                previous: previous,
+                comparisonDayCount: 7,
+              ),
+              selectedDate: DateTime(2025, 1, 8),
+              currentWeekStart: start,
+              loading: false,
+              error: null,
+              onPrevious: () {},
+              onNext: () {},
+              onRetry: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Comparison period (same weekdays): 12/30/2024 – 1/5/2025.'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('previous total 0; percentage unavailable'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'all weekly measures are grouped and adapt to narrow enlarged layouts',
     (tester) async {

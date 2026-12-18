@@ -1,5 +1,11 @@
 # Development log
 
+## Prompt 17/20 — Activity, workout, and nutrition analytics — 2026-12-18
+
+- **Audit and change:** Existing Progress analytics already covered workout/cardio trends, nutrition snapshots, and hydration history. Clarified selected-range context across sections, added a saved-record daily step history chart, improved hydration chart behavior and goal legend for narrow layouts, identified chart series/units, used distinct theme-aware nutrition series colors, and made weekly comparison dates and zero-baseline limitations explicit. Added focused tests for step history, narrow/enlarged rendering, hydration context, workout/cardio series labels, nutrition range context, and weekly comparison dates.
+- **Preserved:** Prompt 16 weight features, models, repositories, queries, calculations, date bounds, unit conversion, persistence, navigation, and backend behavior. No SQL, Supabase, migration, or dependency changes.
+- **Verification:** `git diff --check` passed. Offline `flutter pub get`, Dart formatting, focused Progress tests, `flutter analyze`, and full serial tests stalled without output and were interrupted; see `docs/reports/FITTRACK_PROMPT_17_ACTIVITY_WORKOUT_NUTRITION_ANALYTICS.md`. No manual Chrome/device visual verification was performed.
+
 ## Prompt 15/20 — Food Library and Nutrition Trends — 2026-12-18
 
 - **Audit:** Confirmed the three offline built-in fruit records, the All Foods/Fruits/Custom Foods source contract, 30-result Food Library paging, substring matching over English/local names and aliases, debounce/stale-result protection, and owner-scoped custom-food operations. Progress uses its existing 7/30/90-day or all-history range and saved `MealEntry` snapshots; aggregation omits dates without records, preserves recorded zeros, uses chronological dates, and compares against current configured targets only.
