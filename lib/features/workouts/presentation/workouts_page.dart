@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_surface_colors.dart';
 import '../../cardio/presentation/cardio_repository_scope.dart';
 import '../../home/presentation/home_dashboard_repository_scope.dart';
 import '../domain/exercise.dart';
@@ -238,7 +239,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
-            AppSpacing.lg,
+            AppSpacing.md,
             AppSpacing.lg,
             AppSpacing.sm,
           ),
@@ -249,28 +250,11 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SegmentedButton<int>(
+                    _WorkoutSectionSwitcher(
                       key: const Key('workout_section_switcher'),
-                      segments: const [
-                        ButtonSegment(
-                          value: 0,
-                          label: Text('Library'),
-                          icon: Icon(Icons.fitness_center_outlined),
-                        ),
-                        ButtonSegment(
-                          value: 1,
-                          label: Text('Log Workout'),
-                          icon: Icon(Icons.edit_note_outlined),
-                        ),
-                        ButtonSegment(
-                          value: 2,
-                          label: Text('Templates'),
-                          icon: Icon(Icons.view_list_outlined),
-                        ),
-                      ],
-                      selected: {_selectedSection},
-                      onSelectionChanged: (value) =>
-                          setState(() => _selectedSection = value.single),
+                      selectedSection: _selectedSection,
+                      onSelected: (value) =>
+                          setState(() => _selectedSection = value),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     _ExerciseLibraryHeader(
@@ -500,78 +484,97 @@ class _ExerciseListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final exerciseCategory = category;
-    final categoryName = exerciseCategory?.displayName ?? 'Exercise';
-    final meta = <String>[
-      categoryName,
+    final colors = theme.colorScheme;
+    final categoryName = category?.displayName.trim();
+    final normalizedCategory = categoryName?.toLowerCase();
+    final categoryDuplicatesPrimary =
+        normalizedCategory != null &&
+        exercise.primaryMuscles.any((muscle) {
+          final normalizedMuscle = muscle.trim().toLowerCase();
+          return normalizedMuscle == normalizedCategory ||
+              normalizedMuscle.contains(normalizedCategory);
+        });
+    final inlineMetadata = <String>[
+      if (categoryName != null &&
+          categoryName.isNotEmpty &&
+          !categoryDuplicatesPrimary)
+        categoryName,
       if (exercise.primaryMuscles.isNotEmpty)
         'Targets ${exercise.primaryMuscles.join(', ')}',
       exerciseDifficultyLabel(exercise.difficulty),
       if (exercise.equipment.isNotEmpty)
         exercise.equipment.map(exerciseEquipmentLabel).join(', '),
+      if (exercise.source == ExerciseSource.builtIn) 'Built-in',
     ];
+    final metadataStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: Key('exercise_item_${exercise.id}'),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.md,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          exercise.name,
-                          key: Key('exercise_name_${exercise.id}'),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+      child: Semantics(
+        container: true,
+        button: true,
+        child: InkWell(
+          key: Key('exercise_item_${exercise.id}'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.md,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        exercise.name,
+                        key: Key('exercise_name_${exercise.id}'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          exercise.description,
-                          key: Key('exercise_description_${exercise.id}'),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        exercise.description,
+                        key: Key('exercise_description_${exercise.id}'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (exercise.source == ExerciseSource.custom)
+                            _CustomSourceBadge(
+                              hasFollowingMetadata: inlineMetadata.isNotEmpty,
+                            ),
+                          for (var i = 0; i < inlineMetadata.length; i++)
+                            _InlineMetadataItem(
+                              label: inlineMetadata[i],
+                              style: metadataStyle,
+                              showSeparator: i < inlineMetadata.length - 1,
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Icon(
-                    Icons.chevron_right,
-                    color: theme.colorScheme.onSurfaceVariant,
-                    semanticLabel: 'Open ${exercise.name}',
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.xs,
-                runSpacing: AppSpacing.xs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (exercise.source == ExerciseSource.custom)
-                    _SourceChip(label: 'Custom', custom: true)
-                  else
-                    const _SourceChip(label: 'Built-in'),
-                  for (final item in meta) _ExerciseMetaChip(label: item),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Icon(
+                  Icons.chevron_right,
+                  color: colors.onSurfaceVariant,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -579,67 +582,87 @@ class _ExerciseListRow extends StatelessWidget {
   }
 }
 
-class _ExerciseMetaChip extends StatelessWidget {
-  const _ExerciseMetaChip({required this.label});
+class _CustomSourceBadge extends StatelessWidget {
+  const _CustomSourceBadge({required this.hasFollowingMetadata});
 
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs,
-        ),
-        child: Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SourceChip extends StatelessWidget {
-  const _SourceChip({required this.label, this.custom = false});
-
-  final String label;
-  final bool custom;
+  final bool hasFollowingMetadata;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return DecoratedBox(
+    final badge = DecoratedBox(
       decoration: BoxDecoration(
-        color: custom
-            ? colors.tertiaryContainer
-            : colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
+        color: colors.tertiaryContainer,
+        borderRadius: BorderRadius.circular(AppRadii.compact),
+        border: Border.all(
+          color: colors.tertiary.withValues(alpha: 0.25),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs,
+          vertical: 2,
         ),
         child: Text(
-          label,
+          'Custom',
           style: theme.textTheme.labelSmall?.copyWith(
-            color: custom
-                ? colors.onTertiaryContainer
-                : colors.onSurfaceVariant,
+            color: colors.onTertiaryContainer,
             fontWeight: FontWeight.w600,
           ),
         ),
       ),
+    );
+    if (!hasFollowingMetadata) return badge;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        badge,
+        ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.only(left: AppSpacing.xs),
+            child: Text(
+              '·',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _InlineMetadataItem extends StatelessWidget {
+  const _InlineMetadataItem({
+    required this.label,
+    required this.style,
+    required this.showSeparator,
+  });
+
+  final String label;
+  final TextStyle? style;
+  final bool showSeparator;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!showSeparator) {
+      return Text(label, style: style);
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Flexible(child: Text(label, style: style)),
+        ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.only(left: AppSpacing.xs),
+            child: Text('·', style: style),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -699,6 +722,238 @@ class _LibraryMessage extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _WorkoutSectionSwitcher extends StatelessWidget {
+  const _WorkoutSectionSwitcher({
+    required this.selectedSection,
+    required this.onSelected,
+    super.key,
+  });
+
+  final int selectedSection;
+  final ValueChanged<int> onSelected;
+
+  static const _sections = <({int value, String label})>[
+    (value: 0, label: 'Library'),
+    (value: 1, label: 'Log Workout'),
+    (value: 2, label: 'Templates'),
+  ];
+
+  static const double _desktopMaxWidth = 460;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final trackColor = surfaces?.base ?? colors.surface;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final baseLabelStyle =
+        theme.textTheme.labelLarge ??
+        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+    final selectedTextStyle = baseLabelStyle.copyWith(
+      color: colors.onPrimaryContainer,
+      fontWeight: FontWeight.w700,
+    );
+    final unselectedTextStyle = baseLabelStyle.copyWith(
+      color: colors.onSurfaceVariant,
+      fontWeight: FontWeight.w500,
+    );
+
+    final labelWidths = <double>[
+      for (final section in _sections)
+        _measureLabelWidth(
+          section.label,
+          selectedTextStyle,
+          textDirection,
+          textScaler,
+        ),
+    ];
+    final totalLabelWidth = labelWidths.fold<double>(0, (a, b) => a + b);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompactViewport = constraints.maxWidth < 540;
+        final trackMaxWidth = isCompactViewport
+            ? constraints.maxWidth
+            : math.min(constraints.maxWidth, _desktopMaxWidth);
+        const horizontalChrome = AppSpacing.xs * 4 + 2;
+        final innerAvailableWidth = trackMaxWidth - horizontalChrome;
+        const minHorizontalPaddingPerSide = 7.0;
+        final minRequiredSingleRowWidth =
+            totalLabelWidth + _sections.length * minHorizontalPaddingPerSide * 2;
+        final fitsSingleRow = minRequiredSingleRowWidth <= innerAvailableWidth;
+
+        Widget buildSegment({
+          required ({int value, String label}) section,
+          required EdgeInsetsGeometry textPadding,
+          required bool fillCellWidth,
+        }) {
+          final isSelected = selectedSection == section.value;
+          final pill = DecoratedBox(
+            decoration: BoxDecoration(
+              color: isSelected ? colors.primaryContainer : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppRadii.compact),
+              border: isSelected
+                  ? Border.all(color: colors.primary.withValues(alpha: 0.25))
+                  : null,
+            ),
+            child: Padding(
+              padding: textPadding,
+              child: Center(
+                widthFactor: fillCellWidth ? null : 1,
+                child: Text(
+                  section.label,
+                  maxLines: fitsSingleRow ? 1 : null,
+                  softWrap: !fitsSingleRow,
+                  textAlign: TextAlign.center,
+                  style: isSelected ? selectedTextStyle : unselectedTextStyle,
+                ),
+              ),
+            ),
+          );
+
+          return Semantics(
+            container: true,
+            button: true,
+            selected: isSelected,
+            inMutuallyExclusiveGroup: true,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadii.compact),
+                onTap: () => onSelected(section.value),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: AppSizes.minimumTapTarget,
+                    minHeight: AppSizes.minimumTapTarget,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: pill,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        final Widget content;
+        if (!fitsSingleRow) {
+          content = Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xs,
+              vertical: AppSpacing.xs,
+            ),
+            child: Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final section in _sections)
+                  buildSegment(
+                    section: section,
+                    textPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.xs,
+                    ),
+                    fillCellWidth: false,
+                  ),
+              ],
+            ),
+          );
+        } else if (isCompactViewport) {
+          content = Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            child: Row(
+              children: [
+                for (var i = 0; i < _sections.length; i++) ...[
+                  if (i > 0) const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    flex: (labelWidths[i] + 16).round(),
+                    child: buildSegment(
+                      section: _sections[i],
+                      textPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.xs,
+                        vertical: AppSpacing.xs,
+                      ),
+                      fillCellWidth: true,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        } else {
+          final horizontalSidePadding =
+              ((innerAvailableWidth - totalLabelWidth) /
+                      (_sections.length * 2))
+                  .clamp(minHorizontalPaddingPerSide, AppSpacing.md);
+          content = Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < _sections.length; i++) ...[
+                  if (i > 0) const SizedBox(width: AppSpacing.xs),
+                  buildSegment(
+                    section: _sections[i],
+                    textPadding: EdgeInsets.symmetric(
+                      horizontal: horizontalSidePadding,
+                      vertical: AppSpacing.xs,
+                    ),
+                    fillCellWidth: false,
+                  ),
+                ],
+              ],
+            ),
+          );
+        }
+
+        final track = DecoratedBox(
+          decoration: BoxDecoration(
+            color: trackColor,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: 0.7),
+            ),
+          ),
+          child: content,
+        );
+
+        if (isCompactViewport) {
+          return track;
+        }
+        return Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _desktopMaxWidth),
+            child: track,
+          ),
+        );
+      },
+    );
+  }
+
+  static double _measureLabelWidth(
+    String text,
+    TextStyle style,
+    TextDirection textDirection,
+    TextScaler textScaler,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
   }
 }
 

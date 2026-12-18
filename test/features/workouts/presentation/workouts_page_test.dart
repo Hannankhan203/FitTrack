@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_repository_scope.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/data/custom_exercise_gateway.dart';
@@ -1077,6 +1079,559 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'workout section switcher uses refined tonal control without icons or SegmentedButton',
+    (tester) async {
+      await _open(tester);
+
+      final switcher = find.byKey(const Key('workout_section_switcher'));
+      final heading = find.byKey(const Key('exercise_library_heading'));
+      expect(switcher, findsOneWidget);
+      expect(heading, findsOneWidget);
+
+      expect(
+        find.descendant(
+          of: switcher,
+          matching: find.byType(SegmentedButton<int>),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: switcher, matching: find.byType(Icon)),
+        findsNothing,
+      );
+
+      final theme = Theme.of(tester.element(switcher));
+      for (final label in const ['Library', 'Log Workout', 'Templates']) {
+        final labelFinder = find.descendant(
+          of: switcher,
+          matching: find.text(label),
+        );
+        expect(labelFinder, findsOneWidget);
+
+        final inkWellFinder = find.descendant(
+          of: switcher,
+          matching: find.ancestor(
+            of: labelFinder,
+            matching: find.byType(InkWell),
+          ),
+        );
+        final tapTargetSize = tester.getSize(inkWellFinder);
+        expect(tapTargetSize.width, greaterThanOrEqualTo(48));
+        expect(tapTargetSize.height, greaterThanOrEqualTo(48));
+
+        final pillFinder = find.ancestor(
+          of: labelFinder,
+          matching: find.byType(DecoratedBox),
+        );
+        final pillDecoration =
+            tester.widget<DecoratedBox>(pillFinder.first).decoration
+                as BoxDecoration;
+        final textStyle = tester.widget<Text>(labelFinder).style;
+        if (label == 'Library') {
+          expect(pillDecoration.color, theme.colorScheme.primaryContainer);
+          expect(textStyle?.color, theme.colorScheme.onPrimaryContainer);
+          expect(textStyle?.fontWeight, FontWeight.w700);
+        } else {
+          expect(pillDecoration.color, Colors.transparent);
+          expect(textStyle?.color, theme.colorScheme.onSurfaceVariant);
+          expect(textStyle?.fontWeight, FontWeight.w500);
+        }
+      }
+
+      final switcherRect = tester.getRect(switcher);
+      final headingRect = tester.getRect(heading);
+      expect(headingRect.top - switcherRect.bottom, closeTo(16, 0.01));
+    },
+  );
+
+  testWidgets(
+    'workout section switcher exposes button semantics and navigates cleanly',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await _open(tester);
+
+        final switcher = find.byKey(const Key('workout_section_switcher'));
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Library',
+          expectedSelected: true,
+        );
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Log Workout',
+          expectedSelected: false,
+        );
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Templates',
+          expectedSelected: false,
+        );
+
+        await tester.tap(
+          find.descendant(
+            of: switcher,
+            matching: find.text('Log Workout'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('workout_logging_scroll')), findsOneWidget);
+        expect(find.text('Strength exercise'), findsOneWidget);
+
+        final loggingBack = find.byKey(const Key('logging_back_to_library'));
+        await tester.ensureVisible(loggingBack);
+        await tester.pumpAndSettle();
+        await tester.tap(loggingBack);
+        await tester.pumpAndSettle();
+        expect(switcher, findsOneWidget);
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Library',
+          expectedSelected: true,
+        );
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Log Workout',
+          expectedSelected: false,
+        );
+
+        await tester.tap(
+          find.descendant(
+            of: switcher,
+            matching: find.text('Templates'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('workout_templates_heading')),
+          findsOneWidget,
+        );
+
+        final templatesBack = find.byKey(
+          const Key('templates_back_to_library'),
+        );
+        await tester.ensureVisible(templatesBack);
+        await tester.pumpAndSettle();
+        await tester.tap(templatesBack);
+        await tester.pumpAndSettle();
+        expect(switcher, findsOneWidget);
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Library',
+          expectedSelected: true,
+        );
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Templates',
+          expectedSelected: false,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'workout section switcher adapts across responsive widths without overflow',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      const widths = <double>[320, 360, 390, 480, 600, 720, 840, 1280];
+      for (final width in widths) {
+        tester.view.physicalSize = Size(width, 900);
+        await _open(tester);
+
+        final switcher = find.byKey(const Key('workout_section_switcher'));
+        final heading = find.byKey(const Key('exercise_library_heading'));
+        expect(switcher, findsOneWidget);
+
+        final switcherRect = tester.getRect(switcher);
+        final headingRect = tester.getRect(heading);
+        expect(switcherRect.left, closeTo(headingRect.left, 0.01));
+
+        final segmentCentersY = <double>[];
+        for (final label in const ['Library', 'Log Workout', 'Templates']) {
+          final labelFinder = find.descendant(
+            of: switcher,
+            matching: find.text(label),
+          );
+          expect(labelFinder, findsOneWidget);
+          final inkWellFinder = find.descendant(
+            of: switcher,
+            matching: find.ancestor(
+              of: labelFinder,
+              matching: find.byType(InkWell),
+            ),
+          );
+          final tapSize = tester.getSize(inkWellFinder);
+          expect(tapSize.width, greaterThanOrEqualTo(48));
+          expect(tapSize.height, greaterThanOrEqualTo(48));
+          segmentCentersY.add(tester.getRect(inkWellFinder).center.dy);
+        }
+
+        if (width >= 600) {
+          expect(switcherRect.width, lessThanOrEqualTo(460.01));
+          expect(
+            (segmentCentersY[0] - segmentCentersY[1]).abs(),
+            lessThan(1.0),
+          );
+          expect(
+            (segmentCentersY[1] - segmentCentersY[2]).abs(),
+            lessThan(1.0),
+          );
+        } else {
+          expect(switcherRect.width, lessThanOrEqualTo(headingRect.width + 0.01));
+        }
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'workout section switcher handles dark theme and enlarged text cleanly',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      const matrix = <({double width, ThemeMode theme, double textScale})>[
+        (width: 320, theme: ThemeMode.dark, textScale: 1.5),
+        (width: 320, theme: ThemeMode.light, textScale: 2.0),
+        (width: 390, theme: ThemeMode.dark, textScale: 2.0),
+        (width: 600, theme: ThemeMode.light, textScale: 1.5),
+        (width: 840, theme: ThemeMode.dark, textScale: 2.0),
+        (width: 1280, theme: ThemeMode.light, textScale: 2.0),
+      ];
+
+      for (final entry in matrix) {
+        tester.view.physicalSize = Size(entry.width, 900);
+        await _open(
+          tester,
+          themeMode: entry.theme,
+          textScale: entry.textScale,
+        );
+
+        final switcher = find.byKey(const Key('workout_section_switcher'));
+        expect(switcher, findsOneWidget);
+        expect(
+          Theme.of(tester.element(switcher)).brightness,
+          entry.theme == ThemeMode.dark ? Brightness.dark : Brightness.light,
+        );
+
+        for (final label in const ['Library', 'Log Workout', 'Templates']) {
+          final labelFinder = find.descendant(
+            of: switcher,
+            matching: find.text(label),
+          );
+          expect(labelFinder, findsOneWidget);
+          final inkWellFinder = find.descendant(
+            of: switcher,
+            matching: find.ancestor(
+              of: labelFinder,
+              matching: find.byType(InkWell),
+            ),
+          );
+          final tapSize = tester.getSize(inkWellFinder);
+          expect(tapSize.width, greaterThanOrEqualTo(48));
+          expect(tapSize.height, greaterThanOrEqualTo(48));
+        }
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'exercise cards use inline dot-separated metadata without pill clutter or duplicate category',
+    (tester) async {
+      final repository = LocalExerciseRepository(
+        customGateway: _LibraryGateway(),
+      );
+      await _open(tester, repository: repository);
+
+      final benchRow = find.byKey(
+        const Key('exercise_item_barbell_bench_press'),
+      );
+      expect(benchRow, findsOneWidget);
+      expect(
+        find.descendant(of: benchRow, matching: find.text('Targets Chest')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: benchRow, matching: find.text('Intermediate')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: benchRow, matching: find.text('Barbell, Bench')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: benchRow, matching: find.text('Built-in')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: benchRow, matching: find.text('·')),
+        findsNWidgets(3),
+      );
+      // Category 'Chest' duplicates 'Targets Chest' and must not repeat.
+      expect(
+        find.descendant(of: benchRow, matching: find.text('Chest')),
+        findsNothing,
+      );
+      // No pill chips or boxed badges for built-in rows.
+      expect(
+        find.descendant(of: benchRow, matching: find.byType(DecoratedBox)),
+        findsNothing,
+      );
+
+      // Distinct category and primary muscle remain visible together.
+      await tester.enterText(
+        find.byKey(const Key('exercise_search_field')),
+        'Lat Pulldown',
+      );
+      await tester.pumpAndSettle();
+      final latRow = find.byKey(const Key('exercise_item_lat_pulldown'));
+      expect(latRow, findsOneWidget);
+      expect(
+        find.descendant(of: latRow, matching: find.text('Back')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: latRow, matching: find.text('Targets Lats')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: latRow, matching: find.text('Beginner')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: latRow, matching: find.text('Cable Machine')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: latRow, matching: find.text('Built-in')),
+        findsOneWidget,
+      );
+
+      // Custom exercise keeps compact tertiary badge and omits duplicate Biceps category.
+      await tester.enterText(
+        find.byKey(const Key('exercise_search_field')),
+        'Kneeling Cable Curl',
+      );
+      await tester.pumpAndSettle();
+      final customRow = find.byKey(
+        const Key('exercise_item_223e4567-e89b-42d3-a456-426614174001'),
+      );
+      expect(customRow, findsOneWidget);
+      expect(
+        find.descendant(of: customRow, matching: find.text('Custom')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: customRow, matching: find.text('Built-in')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: customRow, matching: find.text('Biceps')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: customRow, matching: find.text('Targets Biceps')),
+        findsOneWidget,
+      );
+
+      final customBadges = tester.widgetList<DecoratedBox>(
+        find.descendant(of: customRow, matching: find.byType(DecoratedBox)),
+      );
+      expect(customBadges.length, 1);
+      final badgeDecoration = customBadges.single.decoration as BoxDecoration;
+      final theme = Theme.of(tester.element(customRow));
+      expect(badgeDecoration.color, theme.colorScheme.tertiaryContainer);
+      expect(
+        badgeDecoration.borderRadius,
+        BorderRadius.circular(AppRadii.compact),
+      );
+    },
+  );
+
+  testWidgets(
+    'exercise cards center chevron, expose button semantics without duplicate label, and navigate',
+    (tester) async {
+      Exercise? selected;
+      final semantics = tester.ensureSemantics();
+      try {
+        await _open(
+          tester,
+          onExerciseSelected: (exercise) async => selected = exercise,
+        );
+
+        final row = find.byKey(const Key('exercise_item_barbell_bench_press'));
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+
+        final chevronFinder = find.descendant(
+          of: row,
+          matching: find.byIcon(Icons.chevron_right),
+        );
+        expect(chevronFinder, findsOneWidget);
+        expect(tester.widget<Icon>(chevronFinder).semanticLabel, isNull);
+        expect(
+          (tester.getRect(chevronFinder).center.dy -
+                  tester.getRect(row).center.dy)
+              .abs(),
+          lessThan(1.0),
+        );
+
+        final semanticsData = tester.getSemantics(row).getSemanticsData();
+        expect(semanticsData.flagsCollection.isButton, isTrue);
+        expect(semanticsData.hasAction(SemanticsAction.tap), isTrue);
+        expect(semanticsData.label, isNot(contains('Open Barbell Bench Press')));
+        expect(
+          RegExp('Barbell Bench Press').allMatches(semanticsData.label).length,
+          1,
+        );
+        expect(semanticsData.label, contains('Targets Chest'));
+        expect(semanticsData.label, isNot(contains('·')));
+
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('exercise_library_result_count')))
+              .data,
+          '54 exercises',
+        );
+
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(selected?.id, 'barbell_bench_press');
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'exercise results and inline metadata handle responsive widths, dark mode, and enlarged text',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      const cases = <({double width, ThemeMode theme, double textScale})>[
+        (width: 320, theme: ThemeMode.light, textScale: 1.0),
+        (width: 320, theme: ThemeMode.dark, textScale: 2.0),
+        (width: 390, theme: ThemeMode.light, textScale: 1.5),
+        (width: 720, theme: ThemeMode.dark, textScale: 1.5),
+        (width: 840, theme: ThemeMode.light, textScale: 2.0),
+        (width: 1280, theme: ThemeMode.dark, textScale: 2.0),
+      ];
+
+      final repository = LocalExerciseRepository(
+        customGateway: _LibraryGateway(),
+      );
+
+      for (final testCase in cases) {
+        tester.view.physicalSize = Size(testCase.width, 900);
+        await _open(
+          tester,
+          repository: repository,
+          themeMode: testCase.theme,
+          textScale: testCase.textScale,
+        );
+
+        final countFinder = find.byKey(
+          const Key('exercise_library_result_count'),
+        );
+        expect(countFinder, findsOneWidget);
+        expect(
+          Theme.of(tester.element(countFinder)).brightness,
+          testCase.theme == ThemeMode.dark ? Brightness.dark : Brightness.light,
+        );
+        final countRect = tester.getRect(countFinder);
+
+        final benchRow = find.byKey(
+          const Key('exercise_item_barbell_bench_press'),
+        );
+        await tester.scrollUntilVisible(
+          benchRow,
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const Key('exercise_library_scroll')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
+        expect(benchRow, findsOneWidget);
+        expect(
+          find.descendant(
+            of: benchRow,
+            matching: find.byType(SingleChildScrollView),
+          ),
+          findsNothing,
+        );
+
+        final cardRect = tester.getRect(benchRow);
+        expect(cardRect.left, closeTo(countRect.left, 0.01));
+        expect(cardRect.width, lessThanOrEqualTo(760.01));
+        expect(cardRect.height, greaterThanOrEqualTo(48));
+        expect(
+          find.descendant(of: benchRow, matching: find.text('Targets Chest')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: benchRow, matching: find.text('Built-in')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+}
+
+void _expectSwitcherSegmentSemantics(
+  WidgetTester tester,
+  Finder switcher,
+  String label, {
+  required bool expectedSelected,
+}) {
+  final labelFinder = find.descendant(of: switcher, matching: find.text(label));
+  expect(labelFinder, findsOneWidget);
+
+  final semanticsWidget = tester.widget<Semantics>(
+    find.descendant(
+      of: switcher,
+      matching: find.ancestor(
+        of: labelFinder,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.inMutuallyExclusiveGroup == true,
+        ),
+      ),
+    ),
+  );
+  expect(semanticsWidget.container, isTrue);
+  expect(semanticsWidget.properties.button, isTrue);
+  expect(semanticsWidget.properties.selected, expectedSelected);
+  expect(semanticsWidget.properties.inMutuallyExclusiveGroup, isTrue);
+
+  final semanticsData = tester.getSemantics(labelFinder).getSemanticsData();
+  expect(semanticsData.label, label);
+  expect(semanticsData.flagsCollection.isButton, isTrue);
+  expect(semanticsData.flagsCollection.isInMutuallyExclusiveGroup, isTrue);
+  expect(semanticsData.hasAction(SemanticsAction.tap), isTrue);
 }
 
 Future<void> _open(

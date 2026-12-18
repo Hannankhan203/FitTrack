@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -188,8 +190,8 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
     final canEdit = exercise != null && repository.canManageExercise(exercise);
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          exercise?.name ?? 'Exercise details',
+        title: const Text(
+          'Exercise details',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -277,24 +279,27 @@ class _ExerciseDetailsContent extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
+          constraints: const BoxConstraints(
+            maxWidth: AppSizes.pageContentReading,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Icon(
-                      exerciseCategoryIcon(category),
-                      color: theme.colorScheme.onPrimaryContainer,
-                      semanticLabel: '${category.displayName} category',
+                  ExcludeSemantics(
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(AppRadii.button),
+                      ),
+                      child: Icon(
+                        exerciseCategoryIcon(category),
+                        color: theme.colorScheme.onPrimaryContainer,
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
@@ -302,24 +307,38 @@ class _ExerciseDetailsContent extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          exercise.name,
-                          key: const Key('exercise_details_name'),
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                        Semantics(
+                          container: true,
+                          header: true,
+                          label: exercise.name,
+                          child: ExcludeSemantics(
+                            child: Text(
+                              exercise.name,
+                              key: const Key('exercise_details_name'),
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Wrap(
                           spacing: AppSpacing.sm,
                           runSpacing: AppSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            _Tag(label: category.displayName),
-                            _Tag(
-                              label: exercise.source == ExerciseSource.custom
-                                  ? 'Custom'
-                                  : 'Built-in',
+                            _CategoryTag(
+                              key: const Key('exercise_details_category'),
+                              label: category.displayName,
                             ),
+                            if (exercise.source == ExerciseSource.custom)
+                              const _CustomSourceBadge(
+                                key: Key('exercise_details_source'),
+                              )
+                            else
+                              const _BuiltInSourceLabel(
+                                key: Key('exercise_details_source'),
+                              ),
                           ],
                         ),
                       ],
@@ -330,28 +349,45 @@ class _ExerciseDetailsContent extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final width = (constraints.maxWidth - AppSpacing.sm) / 2;
-                  return Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    children: [
-                      SizedBox(
-                        width: width,
-                        child: _ExerciseAttribute(
-                          label: 'Difficulty',
-                          value: exerciseDifficultyLabel(exercise.difficulty),
-                          icon: Icons.signal_cellular_alt_outlined,
-                        ),
-                      ),
-                      SizedBox(
-                        width: width,
-                        child: _ExerciseAttribute(
-                          label: 'Exercise type',
-                          value: _typeLabel(exercise.type),
-                          icon: Icons.category_outlined,
-                        ),
-                      ),
-                    ],
+                  final textScale = math.max(
+                    1.0,
+                    MediaQuery.textScalerOf(context).scale(14) / 14,
+                  );
+                  final minTwoColumnWidth =
+                      2 * (60 + 100 * textScale) + AppSpacing.sm;
+                  final useTwoColumns =
+                      constraints.maxWidth >= minTwoColumnWidth;
+                  final difficultyAttribute = _ExerciseAttribute(
+                    label: 'Difficulty',
+                    value: exerciseDifficultyLabel(exercise.difficulty),
+                    icon: Icons.signal_cellular_alt_outlined,
+                  );
+                  final typeAttribute = _ExerciseAttribute(
+                    label: 'Exercise type',
+                    value: _typeLabel(exercise.type),
+                    icon: Icons.category_outlined,
+                  );
+                  if (!useTwoColumns) {
+                    return Column(
+                      key: const Key('exercise_attributes_stacked'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        difficultyAttribute,
+                        const SizedBox(height: AppSpacing.sm),
+                        typeAttribute,
+                      ],
+                    );
+                  }
+                  return IntrinsicHeight(
+                    key: const Key('exercise_attributes_two_column'),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: difficultyAttribute),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: typeAttribute),
+                      ],
+                    ),
                   );
                 },
               ),
@@ -375,12 +411,14 @@ class _ExerciseDetailsContent extends StatelessWidget {
                       title: 'Primary muscles',
                       muscles: exercise.primaryMuscles,
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                    _MuscleGroup(
-                      key: const Key('exercise_secondary_muscles'),
-                      title: 'Secondary muscles',
-                      muscles: exercise.secondaryMuscles,
-                    ),
+                    if (exercise.secondaryMuscles.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _MuscleGroup(
+                        key: const Key('exercise_secondary_muscles'),
+                        title: 'Secondary muscles',
+                        muscles: exercise.secondaryMuscles,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -392,10 +430,21 @@ class _ExerciseDetailsContent extends StatelessWidget {
                         exercise.equipment.every(
                           (equipment) => equipment == Equipment.none,
                         )
-                    ? const ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.self_improvement_outlined),
-                        title: Text('No equipment required'),
+                    ? Row(
+                        children: [
+                          Icon(
+                            Icons.self_improvement_outlined,
+                            size: 20,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              'No equipment required',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ),
+                        ],
                       )
                     : Wrap(
                         spacing: AppSpacing.sm,
@@ -425,6 +474,7 @@ class _ExerciseDetailsContent extends StatelessWidget {
                         key: Key('exercise_instruction_${index + 1}'),
                         number: index + 1,
                         text: exercise.instructions[index],
+                        isLast: index == exercise.instructions.length - 1,
                       ),
                   ],
                 ),
@@ -506,8 +556,8 @@ IconData _equipmentIcon(Equipment equipment) => switch (equipment) {
   Equipment.medicineBall => Icons.sports_baseball_outlined,
 };
 
-class _Tag extends StatelessWidget {
-  const _Tag({required this.label});
+class _CategoryTag extends StatelessWidget {
+  const _CategoryTag({required this.label, super.key});
 
   final String label;
 
@@ -517,18 +567,66 @@ class _Tag extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.secondaryContainer,
-        borderRadius: BorderRadius.circular(100),
+        borderRadius: BorderRadius.circular(AppRadii.compact),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
+          horizontal: AppSpacing.sm,
           vertical: AppSpacing.xs,
         ),
         child: Text(
           label,
-          style: Theme.of(context).textTheme.labelMedium
-              ?.copyWith(color: colors.onSecondaryContainer),
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: colors.onSecondaryContainer,
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _CustomSourceBadge extends StatelessWidget {
+  const _CustomSourceBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.tertiaryContainer,
+        borderRadius: BorderRadius.circular(AppRadii.compact),
+        border: Border.all(
+          color: colors.tertiary.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs,
+        ),
+        child: Text(
+          'Custom',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: colors.onTertiaryContainer,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BuiltInSourceLabel extends StatelessWidget {
+  const _BuiltInSourceLabel({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      'Built-in',
+      style: theme.textTheme.labelMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
       ),
     );
   }
@@ -549,10 +647,17 @@ class _DetailsSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+            Semantics(
+              container: true,
+              header: true,
+              label: title,
+              child: ExcludeSemantics(
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -574,7 +679,14 @@ class _MuscleGroup extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: Theme.of(context).textTheme.labelLarge),
+      Semantics(
+        container: true,
+        header: true,
+        label: title,
+        child: ExcludeSemantics(
+          child: Text(title, style: Theme.of(context).textTheme.labelLarge),
+        ),
+      ),
       const SizedBox(height: AppSpacing.xs),
       Text(
         muscles.isEmpty ? 'None listed' : muscles.join(', '),
@@ -585,44 +697,67 @@ class _MuscleGroup extends StatelessWidget {
 }
 
 class _InstructionStep extends StatelessWidget {
-  const _InstructionStep({required this.number, required this.text, super.key});
+  const _InstructionStep({
+    required this.number,
+    required this.text,
+    required this.isLast,
+    super.key,
+  });
 
   final int number;
   final String text;
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: colors.primaryContainer,
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              '$number',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: colors.onPrimaryContainer,
-                fontWeight: FontWeight.w700,
+      padding: EdgeInsets.only(bottom: isLast ? 0 : AppSpacing.md),
+      child: Semantics(
+        container: true,
+        label: 'Step $number: $text',
+        child: ExcludeSemantics(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xs,
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: Text(
+                        '$number',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colors.onPrimaryContainer,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  text,
+                  style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(height: 1.5),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

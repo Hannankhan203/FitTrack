@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
@@ -191,6 +192,409 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.lookupCount, 2);
   });
+
+  testWidgets(
+    'displays representative barbell bench press details and catalog steps',
+    (tester) async {
+      final catalogBench = const LocalExerciseRepository()
+          .getBuiltInExerciseById('barbell_bench_press')!;
+      await _openDetails(tester, 'barbell_bench_press');
+
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Exercise details'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('exercise_details_name'))).data,
+        'Barbell Bench Press',
+      );
+      // Exercise name is not duplicated inside the AppBar.
+      expect(find.text('Barbell Bench Press'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('exercise_details_category')),
+          matching: find.text('Chest'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('exercise_details_source')),
+          matching: find.text('Built-in'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Intermediate'), findsOneWidget);
+      expect(find.text('Strength'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('exercise_primary_muscles')),
+          matching: find.text('Chest'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('exercise_secondary_muscles')),
+          matching: find.text('Triceps'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Barbell'), findsOneWidget);
+      expect(find.text('Bench'), findsOneWidget);
+
+      for (var i = 0; i < catalogBench.instructions.length; i++) {
+        final stepFinder = find.byKey(Key('exercise_instruction_${i + 1}'));
+        expect(stepFinder, findsOneWidget);
+        expect(
+          find.descendant(
+            of: stepFinder,
+            matching: find.text(catalogBench.instructions[i]),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.byKey(
+          Key('exercise_instruction_${catalogBench.instructions.length + 1}'),
+        ),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'adapts difficulty and exercise type attributes across viewports and text scales',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      final adaptiveExercise = Exercise(
+        id: 'adaptive_test_exercise',
+        name: 'Single-Leg Bulgarian Split Squat Bodyweight Progression',
+        categoryId: 'legs',
+        description:
+            'A challenging single-leg movement with longer attribute labels.',
+        instructions: const ['Set up beside a bench.', 'Lower under control.'],
+        primaryMuscles: const ['Quadriceps'],
+        secondaryMuscles: const ['Glutes'],
+        equipment: const [Equipment.none],
+        difficulty: ExerciseDifficulty.intermediate,
+        type: ExerciseType.bodyweight,
+        source: ExerciseSource.builtIn,
+      );
+
+      const cases = <({
+        double width,
+        double textScale,
+        bool expectTwoColumns,
+      })>[
+        (width: 320, textScale: 1.0, expectTwoColumns: false),
+        (width: 320, textScale: 1.5, expectTwoColumns: false),
+        (width: 320, textScale: 2.0, expectTwoColumns: false),
+        (width: 390, textScale: 1.0, expectTwoColumns: true),
+        (width: 390, textScale: 1.5, expectTwoColumns: false),
+        (width: 390, textScale: 2.0, expectTwoColumns: false),
+        (width: 720, textScale: 1.0, expectTwoColumns: true),
+        (width: 720, textScale: 1.5, expectTwoColumns: true),
+        (width: 720, textScale: 2.0, expectTwoColumns: true),
+        (width: 1024, textScale: 1.0, expectTwoColumns: true),
+        (width: 1024, textScale: 2.0, expectTwoColumns: true),
+      ];
+
+      final fake = _FakeExerciseRepository(exercise: adaptiveExercise);
+      for (final testCase in cases) {
+        tester.view.physicalSize = Size(testCase.width, 900);
+        await _openDetails(
+          tester,
+          adaptiveExercise.id,
+          repository: fake,
+          textScale: testCase.textScale,
+        );
+
+        expect(find.text('Intermediate'), findsOneWidget);
+        expect(find.text('Bodyweight'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        final difficultyPos = tester.getTopLeft(find.text('Difficulty'));
+        final typePos = tester.getTopLeft(find.text('Exercise type'));
+
+        if (testCase.expectTwoColumns) {
+          expect(
+            find.byKey(const Key('exercise_attributes_two_column')),
+            findsOneWidget,
+          );
+          expect(difficultyPos.dy, closeTo(typePos.dy, 1.0));
+          expect(difficultyPos.dx, lessThan(typePos.dx));
+          final containerRect = tester.getRect(
+            find.byKey(const Key('exercise_attributes_two_column')),
+          );
+          expect(
+            containerRect.width,
+            lessThanOrEqualTo(AppSizes.pageContentReading + 0.01),
+          );
+        } else {
+          expect(
+            find.byKey(const Key('exercise_attributes_stacked')),
+            findsOneWidget,
+          );
+          expect(difficultyPos.dy, lessThan(typePos.dy));
+          expect(difficultyPos.dx, closeTo(typePos.dx, 1.0));
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'scales double-digit instruction badges at 2.0x text scale without trailing padding',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+
+      final multiStepExercise = Exercise(
+        id: 'multi_step_exercise',
+        name: 'Twelve Step Complex',
+        categoryId: 'full_body',
+        description: 'Structured multi-step movement sequence.',
+        instructions: [
+          for (var i = 1; i <= 11; i++) 'Complete phase $i under control.',
+          'Hold the final lockout cleanly before lowering the bar back down to the rack with steady breathing.',
+        ],
+        primaryMuscles: const ['Quadriceps'],
+        difficulty: ExerciseDifficulty.intermediate,
+        type: ExerciseType.strength,
+        source: ExerciseSource.builtIn,
+      );
+
+      await _openDetails(
+        tester,
+        multiStepExercise.id,
+        repository: _FakeExerciseRepository(exercise: multiStepExercise),
+        textScale: 2.0,
+      );
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('exercise_instruction_12')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('exercise_details_scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('exercise_instruction_10')), findsOneWidget);
+      expect(find.byKey(const Key('exercise_instruction_12')), findsOneWidget);
+      expect(find.text('10'), findsOneWidget);
+      expect(find.text('12'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final firstStepPadding = tester.widget<Padding>(
+        find
+            .descendant(
+              of: find.byKey(const Key('exercise_instruction_1')),
+              matching: find.byType(Padding),
+            )
+            .first,
+      );
+      expect(
+        firstStepPadding.padding,
+        const EdgeInsets.only(bottom: AppSpacing.md),
+      );
+
+      final lastStepPadding = tester.widget<Padding>(
+        find
+            .descendant(
+              of: find.byKey(const Key('exercise_instruction_12')),
+              matching: find.byType(Padding),
+            )
+            .first,
+      );
+      expect(lastStepPadding.padding, EdgeInsets.zero);
+    },
+  );
+
+  testWidgets('differentiates built-in and custom source presentation', (
+    tester,
+  ) async {
+    await _openDetails(tester, 'barbell_bench_press');
+    final builtInSource = find.byKey(const Key('exercise_details_source'));
+    expect(builtInSource, findsOneWidget);
+    expect(
+      find.descendant(of: builtInSource, matching: find.text('Built-in')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: builtInSource, matching: find.byType(DecoratedBox)),
+      findsNothing,
+    );
+
+    final custom = Exercise(
+      id: '223e4567-e89b-42d3-a456-426614174002',
+      name: 'Custom Incline Press',
+      categoryId: 'chest',
+      description: 'Saved custom chest exercise.',
+      instructions: const ['Set bench angle.', 'Press evenly.'],
+      primaryMuscles: const ['Chest'],
+      difficulty: ExerciseDifficulty.intermediate,
+      type: ExerciseType.strength,
+      source: ExerciseSource.custom,
+      ownerUserId: _ownerId,
+    );
+    await _openDetails(
+      tester,
+      custom.id,
+      repository: _FakeExerciseRepository(exercise: custom, ownsExercise: true),
+    );
+    final customSource = find.byKey(const Key('exercise_details_source'));
+    expect(customSource, findsOneWidget);
+    final badgeBox = tester.widget<DecoratedBox>(
+      find.descendant(of: customSource, matching: find.byType(DecoratedBox)),
+    );
+    final decoration = badgeBox.decoration as BoxDecoration;
+    final theme = Theme.of(tester.element(customSource));
+    expect(decoration.color, theme.colorScheme.tertiaryContainer);
+    expect(decoration.borderRadius, BorderRadius.circular(AppRadii.compact));
+  });
+
+  testWidgets(
+    'exposes semantic headings, grouped instruction steps, and no duplicate category icon label',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final bench = const LocalExerciseRepository()
+            .getBuiltInExerciseById('barbell_bench_press')!;
+        final custom = Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174003',
+          name: bench.name,
+          categoryId: bench.categoryId,
+          description: bench.description,
+          instructions: bench.instructions,
+          primaryMuscles: bench.primaryMuscles,
+          secondaryMuscles: bench.secondaryMuscles,
+          equipment: bench.equipment,
+          difficulty: bench.difficulty,
+          type: bench.type,
+          source: ExerciseSource.custom,
+          ownerUserId: _ownerId,
+        );
+        await _openDetails(
+          tester,
+          custom.id,
+          repository: _FakeExerciseRepository(
+            exercise: custom,
+            ownsExercise: true,
+          ),
+        );
+
+        expect(
+          tester
+              .getSemantics(find.byKey(const Key('exercise_details_name')))
+              .getSemanticsData()
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+        for (final heading in [
+          'About this exercise',
+          'Muscles worked',
+          'Equipment',
+          'Instructions',
+          'Primary muscles',
+          'Secondary muscles',
+        ]) {
+          expect(
+            tester
+                .getSemantics(find.text(heading))
+                .getSemanticsData()
+                .flagsCollection
+                .isHeader,
+            isTrue,
+          );
+        }
+
+        expect(find.bySemanticsLabel('Chest category'), findsNothing);
+        expect(find.bySemanticsLabel('1'), findsNothing);
+
+        final step1Semantics = tester
+            .getSemantics(find.byKey(const Key('exercise_instruction_1')))
+            .getSemanticsData();
+        expect(step1Semantics.label, 'Step 1: ${bench.instructions.first}');
+
+        final editButton = find.byKey(const Key('edit_custom_exercise'));
+        final deleteButton = find.byKey(const Key('delete_custom_exercise'));
+        expect(find.byTooltip('Edit custom exercise'), findsOneWidget);
+        expect(find.byTooltip('Delete custom exercise'), findsOneWidget);
+        expect(
+          tester.getSize(editButton).width,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          tester.getSize(editButton).height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          tester.getSize(deleteButton).width,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          tester.getSize(deleteButton).height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'omits secondary muscles when empty and uses compact no-equipment row',
+    (tester) async {
+      await _openDetails(tester, 'leg_extension');
+      expect(find.byKey(const Key('exercise_primary_muscles')), findsOneWidget);
+      expect(find.text('Quadriceps'), findsOneWidget);
+      expect(find.byKey(const Key('exercise_secondary_muscles')), findsNothing);
+      expect(find.text('Secondary muscles'), findsNothing);
+      expect(find.text('None listed'), findsNothing);
+
+      await _openDetails(tester, 'push_up');
+      expect(find.text('No equipment required'), findsOneWidget);
+      expect(find.byType(ListTile), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      final emptyEquipmentExercise = Exercise(
+        id: 'empty_equipment_exercise',
+        name: 'Shadow Boxing',
+        categoryId: 'cardio',
+        description: 'Aerobic boxing conditioning without equipment.',
+        instructions: const [
+          'Adopt a balanced stance.',
+          'Throw controlled combinations.',
+        ],
+        primaryMuscles: const ['Shoulders'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+        source: ExerciseSource.builtIn,
+      );
+      await _openDetails(
+        tester,
+        emptyEquipmentExercise.id,
+        repository: _FakeExerciseRepository(exercise: emptyEquipmentExercise),
+      );
+      expect(find.text('No equipment required'), findsOneWidget);
+      expect(find.byType(ListTile), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<void> _openDetails(
