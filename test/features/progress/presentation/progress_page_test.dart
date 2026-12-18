@@ -808,7 +808,7 @@ void main() {
     await tester.pumpAndSettle();
     first.complete(CardioSuccess(_summary(1)));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Recorded activities'), 400);
+    await _scrollProgressUntil(tester, find.text('Recorded activities'));
     expect(find.text('2'), findsWidgets);
     expect(cardio.analyticsQueries, hasLength(2));
   });

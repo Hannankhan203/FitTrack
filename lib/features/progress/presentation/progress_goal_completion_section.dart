@@ -254,14 +254,13 @@ class _DailyGoalRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
                   children: [
-                    Expanded(
-                      child: Text(
-                        metric.label,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                    ),
+                    Text(metric.label, style: theme.textTheme.titleSmall),
                     if (!targetUnavailable && target != null)
                       Text('Target: $number ${metric.unit}'),
                     if (!targetUnavailable && target == null)
