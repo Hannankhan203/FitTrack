@@ -7,7 +7,6 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
-import '../../../shared/widgets/metric_tile.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_analytics.dart';
@@ -175,7 +174,11 @@ class HomeDashboardContent extends StatelessWidget {
                 SizedBox(width: width, child: _nutritionCard(context)),
                 SizedBox(width: width, child: _hydrationCard(context)),
                 SizedBox(width: width, child: _stepsCard(context)),
-                SizedBox(width: width, child: _weightCard(context)),
+                SizedBox(
+                  key: const Key('home_weight_activity_slot'),
+                  width: constraints.maxWidth,
+                  child: _weightCard(context),
+                ),
               ],
             );
           },
@@ -600,52 +603,23 @@ class HomeDashboardContent extends StatelessWidget {
     )) {
       return _UnavailableCard(
         icon: Icons.monitor_weight_outlined,
-        title: 'Weight Management',
+        title: 'Weight management',
         message: _unavailableLabel(reason),
       );
     }
     final weight =
         (section as HomeDashboardAvailable<HomeDashboardWeightSummary>).value;
-    final latest = weight.latest;
-    final goalState = weight.goal;
-    final goal = switch (goalState) {
-      HomeDashboardAvailable(value: final value) => value,
-      _ => null,
-    };
-    final latestLabel = latest == null
-        ? 'No measurement recorded'
-        : '${latest.weightKg.toStringAsFixed(2)} kg';
-    final latestDateLabel = latest == null
-        ? null
-        : MaterialLocalizations.of(context).formatMediumDate(latest.measuredOn);
-    final goalLabel = switch (goalState) {
-      HomeDashboardAvailable(value: final value) =>
-        value == null
-            ? 'Not set'
-            : '${goal!.targetWeightKg.toStringAsFixed(2)} kg',
-      HomeDashboardUnavailable(:final reason) => _unavailableLabel(reason),
-    };
     return _FeatureCard(
       icon: Icons.monitor_weight_outlined,
-      title: 'Weight Management',
-      subtitle: 'Long-term weight goal · latest saved measurement and target.',
-      secondaryActionLabel: 'Log a measurement',
-      onSecondaryAction: onLogWeight,
-      secondaryActionKey: const Key('home_log_weight'),
+      title: 'Weight management',
+      subtitle: 'Your latest recorded measurement.',
       children: [
-        MetricTile(
-          key: const Key('home_weight_latest_metric'),
-          label: 'Latest weight',
-          value: latestLabel,
-          supportingText: latestDateLabel,
-          emphasis: MetricEmphasis.prominent,
+        _WeightActivityBody(
+          weight: weight,
+          referenceDate: summary.date,
+          partial: section.isPartial,
+          onLogWeight: onLogWeight,
         ),
-        _DataLine(label: 'Weight goal', value: goalLabel),
-        if (latest != null && goal != null)
-          _DataLine(
-            label: 'Difference',
-            value: _weightDifference(latest.weightKg, goal.targetWeightKg),
-          ),
       ],
     );
   }
@@ -1824,6 +1798,317 @@ String? _stepSourceLabel(StepRecordingSource? source) => switch (source) {
   StepRecordingSource.healthIntegration => 'Health integration',
   null => null,
 };
+
+class _WeightActivityBody extends StatelessWidget {
+  const _WeightActivityBody({
+    required this.weight,
+    required this.referenceDate,
+    required this.partial,
+    required this.onLogWeight,
+  });
+
+  final HomeDashboardWeightSummary weight;
+  final DateTime referenceDate;
+  final bool partial;
+  final VoidCallback onLogWeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final latest = weight.latest;
+    final goalState = weight.goal;
+    final goal = switch (goalState) {
+      HomeDashboardAvailable(value: final value) => value,
+      _ => null,
+    };
+    final latestLabel = latest == null
+        ? 'No measurement recorded'
+        : '${latest.weightKg.toStringAsFixed(2)} kg';
+    final recencyLabel = latest == null
+        ? null
+        : _weightRecencyLabel(
+            context,
+            measuredOn: latest.measuredOn,
+            referenceDate: referenceDate,
+          );
+    final isMeasuredToday =
+        latest != null && _isSameCalendarDate(latest.measuredOn, referenceDate);
+    final goalLabel = switch (goalState) {
+      HomeDashboardAvailable(value: final value) =>
+        value == null ? 'Not set' : '${value.targetWeightKg.toStringAsFixed(2)} kg',
+      HomeDashboardUnavailable(:final reason) => _unavailableLabel(reason),
+    };
+    final goalAvailable = goal != null;
+    final hasDifference = latest != null && goal != null;
+    final differenceLabel = hasDifference
+        ? _weightDifference(latest.weightKg, goal.targetWeightKg)
+        : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _WeightLatestTile(
+          key: const Key('home_weight_latest_metric'),
+          value: latestLabel,
+          hasMeasurement: latest != null,
+          recencyLabel: recencyLabel,
+          isMeasuredToday: isMeasuredToday,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
+                .clamp(1.0, 3.0);
+            final effectiveWidth = constraints.maxWidth / textScale;
+            final columns = hasDifference && effectiveWidth >= 280 ? 2 : 1;
+            final itemWidth =
+                math.max(
+                  0.0,
+                  constraints.maxWidth - AppSpacing.sm * (columns - 1),
+                ) /
+                columns;
+            return Wrap(
+              key: const Key('home_weight_goal_grid'),
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                SizedBox(
+                  width: itemWidth,
+                  child: _WeightSummaryBlock(
+                    key: const Key('home_weight_goal_metric'),
+                    label: 'Weight goal',
+                    value: goalLabel,
+                    available: goalAvailable,
+                  ),
+                ),
+                if (hasDifference)
+                  SizedBox(
+                    width: itemWidth,
+                    child: _WeightSummaryBlock(
+                      key: const Key('home_weight_difference_metric'),
+                      label: 'Difference',
+                      value: differenceLabel!,
+                      available: true,
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        if (partial) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Partial weight records loaded. Displayed details may be incomplete.',
+            key: const Key('home_weight_partial_notice'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const Divider(height: AppSpacing.lg),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('home_log_weight'),
+            onPressed: onLogWeight,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(
+                AppSizes.minimumTapTarget,
+                AppSizes.minimumTapTarget,
+              ),
+            ),
+            icon: const Icon(Icons.add),
+            label: const Text('Log a measurement'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _WeightLatestTile extends StatelessWidget {
+  const _WeightLatestTile({
+    required this.value,
+    required this.hasMeasurement,
+    this.recencyLabel,
+    this.isMeasuredToday = false,
+    super.key,
+  });
+
+  final String value;
+  final bool hasMeasurement;
+  final String? recencyLabel;
+  final bool isMeasuredToday;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final semantics = [
+      'Latest weight: $value',
+      if (recencyLabel != null) recencyLabel!,
+    ].join(', ');
+
+    return Semantics(
+      container: true,
+      label: semantics,
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: surfaces?.raised ?? colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: 0.5),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.monitor_weight_outlined,
+                      size: 18,
+                      color: hasMeasurement
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        'Latest weight',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  value,
+                  style: hasMeasurement
+                      ? AppTypography.metricLarge(theme.brightness)
+                      : theme.textTheme.titleSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                ),
+                if (recencyLabel != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: [
+                      Icon(
+                        isMeasuredToday
+                            ? Icons.today_outlined
+                            : Icons.calendar_today_outlined,
+                        size: 14,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          recencyLabel!,
+                          key: const Key('home_weight_recency_label'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WeightSummaryBlock extends StatelessWidget {
+  const _WeightSummaryBlock({
+    required this.label,
+    required this.value,
+    required this.available,
+    super.key,
+  });
+
+  final String label;
+  final String value;
+  final bool available;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    return Semantics(
+      container: true,
+      label: '$label: $value',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: surfaces?.raised ?? colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + AppSpacing.xs,
+              vertical: AppSpacing.sm,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: available
+                      ? AppTypography.metricSmall(theme.brightness)
+                      : theme.textTheme.titleSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+bool _isSameCalendarDate(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+String? _weightRecencyLabel(
+  BuildContext context, {
+  required DateTime? measuredOn,
+  required DateTime referenceDate,
+}) {
+  if (measuredOn == null || measuredOn.year < 1900 || measuredOn.year > 9999) {
+    return null;
+  }
+  if (_isSameCalendarDate(measuredOn, referenceDate)) {
+    return 'Measured today';
+  }
+  final formatted = MaterialLocalizations.of(context).formatMediumDate(
+    DateTime(measuredOn.year, measuredOn.month, measuredOn.day),
+  );
+  return 'Last recorded $formatted';
+}
 
 class _WorkoutActivityBody extends StatelessWidget {
   const _WorkoutActivityBody({required this.workout});

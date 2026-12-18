@@ -26,7 +26,6 @@ import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/feature_surface.dart';
-import 'package:fittrack/shared/widgets/metric_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -780,11 +779,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const Key('home_steps_recorded_metric')), findsOneWidget);
-    final weightTile = tester.widget<MetricTile>(
+    expect(
       find.byKey(const Key('home_weight_latest_metric')),
+      findsOneWidget,
     );
-    expect(weightTile.tone, MetricTone.normal);
-    expect(weightTile.statusLabel, isNull);
     expect(
       find.byKey(const Key('home_strength_sessions_metric')),
       findsOneWidget,
@@ -1274,7 +1272,7 @@ void main() {
         controller.offset,
         closeTo(controller.position.maxScrollExtent, 1),
       );
-      expect(find.text('Weight Management'), findsOneWidget);
+      expect(find.text('Weight management'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       expect(controller.hasClients, isFalse);
@@ -1648,7 +1646,7 @@ void main() {
     expect(find.text('Nutrition'), findsWidgets);
     expect(find.text('Hydration'), findsWidgets);
     expect(find.text('Daily steps'), findsOneWidget);
-    expect(find.text('Weight Management'), findsOneWidget);
+    expect(find.text('Weight management'), findsOneWidget);
   });
 
   testWidgets('Home supporting sections adapt to mobile tablet and desktop', (
@@ -3661,6 +3659,315 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'Weight management distinguishes Measured today vs Last recorded date and renders goal and difference',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final today = DateTime.utc(_today.year, _today.month, _today.day);
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            latestWeight: WeightRecord(
+              id: _id1,
+              ownerUserId: _owner,
+              weightKg: 72.5,
+              measuredOn: today,
+              createdAt: _now,
+              updatedAt: _now,
+            ),
+            weightGoal: _weightGoal(70),
+          ),
+        );
+
+        final card = find.ancestor(
+          of: find.byKey(const Key('home_weight_latest_metric')),
+          matching: find.byType(AppCard),
+        );
+        expect(card, findsOneWidget);
+        expect(
+          find.descendant(of: card, matching: find.text('Weight management')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.text('Your latest recorded measurement.'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_weight_latest_metric')),
+            matching: find.text('72.50 kg'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_weight_recency_label')),
+            matching: find.text('Measured today'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_weight_goal_metric')),
+            matching: find.text('70.00 kg'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_weight_difference_metric')),
+            matching: find.text('2.50 kg above target'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(
+            RegExp(r'Latest weight: 72\.50 kg, Measured today'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(RegExp(r'Weight goal: 70\.00 kg')),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(RegExp(r'Difference: 2\.50 kg above target')),
+          findsOneWidget,
+        );
+
+        // Older measurement shows actual recorded date, not Measured today.
+        final olderDate = today.subtract(const Duration(days: 5));
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            latestWeight: WeightRecord(
+              id: _id1,
+              ownerUserId: _owner,
+              weightKg: 68.4,
+              measuredOn: olderDate,
+              createdAt: _now.subtract(const Duration(days: 5)),
+              updatedAt: _now.subtract(const Duration(days: 5)),
+            ),
+            weightGoal: _weightGoal(70),
+          ),
+        );
+        final formattedOlder = MaterialLocalizations.of(
+          tester.element(find.byKey(const Key('home_weight_recency_label'))),
+        ).formatMediumDate(DateTime(olderDate.year, olderDate.month, olderDate.day));
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_weight_recency_label')),
+            matching: find.text('Last recorded $formattedOlder'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Measured today'), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_weight_difference_metric')),
+            matching: find.text('1.60 kg below target'),
+          ),
+          findsOneWidget,
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Weight management handles missing goal, empty measurement, partial, unavailable, and log action callback',
+    (tester) async {
+      final actions = <String>[];
+      final today = DateTime.utc(_today.year, _today.month, _today.day);
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          weightSection: HomeDashboardAvailable(
+            HomeDashboardWeightSummary(
+              latest: WeightRecord(
+                id: _id1,
+                ownerUserId: _owner,
+                weightKg: 74.0,
+                measuredOn: today,
+                createdAt: _now,
+                updatedAt: _now,
+              ),
+              goal: const HomeDashboardUnavailable(
+                HomeDashboardUnavailableReason.unavailable,
+              ),
+            ),
+            partial: true,
+          ),
+        ),
+        onOpen: actions.add,
+      );
+      expect(
+        find.byKey(const Key('home_weight_difference_metric')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_weight_goal_metric')),
+          matching: find.text('Temporarily unavailable'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('home_weight_partial_notice')),
+        findsOneWidget,
+      );
+      final logButton = find.byKey(const Key('home_log_weight'));
+      expect(logButton, findsOneWidget);
+      final buttonSize = tester.getSize(logButton);
+      expect(buttonSize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+      await tester.ensureVisible(logButton);
+      await tester.tap(logButton);
+      await tester.pump();
+      expect(actions, ['logWeight']);
+
+      // Empty measurement with target still set omits Difference.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          weightSection: HomeDashboardAvailable(
+            HomeDashboardWeightSummary(
+              latest: null,
+              goal: HomeDashboardAvailable(_weightGoal(70)),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_weight_latest_metric')),
+          matching: find.text('No measurement recorded'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('home_weight_recency_label')), findsNothing);
+      expect(
+        find.byKey(const Key('home_weight_difference_metric')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_weight_goal_metric')),
+          matching: find.text('70.00 kg'),
+        ),
+        findsOneWidget,
+      );
+
+      // Entire section unavailable.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          weightSection: const HomeDashboardUnavailable(
+            HomeDashboardUnavailableReason.permissionDenied,
+          ),
+        ),
+      );
+      expect(
+        find.byKey(const Key('home_weight_latest_metric')),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('home_log_weight')), findsNothing);
+      expect(find.text('Access unavailable'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'Weight management spans full width at wide breakpoints and adapts across widths, text scales, and themes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const widths = <double>[320, 360, 375, 430, 768, 840, 1280];
+      const scales = <double>[1.0, 1.5, 2.0];
+      final summary = _populatedSummary();
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        for (final width in widths) {
+          for (final scale in scales) {
+            tester.view.physicalSize = Size(width, 900);
+            final page = SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppSizes.pageContentWide,
+                  ),
+                  child: HomeDashboardContent(
+                    summary: summary,
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
+                    onLogWeight: () {},
+                  ),
+                ),
+              ),
+            );
+            final body = width >= AppBreakpoints.desktopNavigation
+                ? Row(
+                    children: [
+                      const SizedBox(width: 81),
+                      Expanded(child: page),
+                    ],
+                  )
+                : page;
+
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  child: child!,
+                ),
+                home: Scaffold(body: body),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final reason =
+                '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
+            final slotRect = tester.getRect(
+              find.byKey(const Key('home_weight_activity_slot')),
+            );
+            final wrapFinder = width >= 720
+                ? find.byKey(const Key('home_activity_sections_wide'))
+                : find.byKey(const Key('home_activity_sections_compact'));
+            if (wrapFinder.evaluate().isNotEmpty) {
+              final wrapRect = tester.getRect(wrapFinder);
+              expect(
+                slotRect.width,
+                closeTo(wrapRect.width, 1),
+                reason: reason,
+              );
+            }
+            expect(
+              find.byKey(const Key('home_weight_latest_metric')),
+              findsOneWidget,
+              reason: reason,
+            );
+            expect(tester.takeException(), isNull, reason: reason);
+          }
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
 
 Future<void> _pumpContent(
@@ -3718,6 +4025,7 @@ HomeDashboardDailySummary _populatedSummary({
   WeightRecord? latestWeight,
   WeightGoal? weightGoal,
   HomeDashboardSection<HomeDashboardHydrationSummary>? hydrationSection,
+  HomeDashboardSection<HomeDashboardWeightSummary>? weightSection,
 }) {
   final date = DateTime.utc(_today.year, _today.month, _today.day);
   final created = _now.subtract(const Duration(days: 5));
@@ -3837,12 +4145,14 @@ HomeDashboardDailySummary _populatedSummary({
             goal: HomeDashboardAvailable(stepsGoal),
           ),
         ),
-    weight: HomeDashboardAvailable(
-      HomeDashboardWeightSummary(
-        latest: latest,
-        goal: HomeDashboardAvailable(goal),
-      ),
-    ),
+    weight:
+        weightSection ??
+        HomeDashboardAvailable(
+          HomeDashboardWeightSummary(
+            latest: latest,
+            goal: HomeDashboardAvailable(goal),
+          ),
+        ),
     fitnessTargets: HomeDashboardAvailable(FitnessTargets(userId: _owner)),
   );
 }
