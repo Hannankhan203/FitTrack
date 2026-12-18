@@ -1,5 +1,11 @@
 # Implementation status
 
+## Prompt 19/20 — Profile, Settings, and account UI — 2026-12-18
+
+- Profile now presents the existing saved identity in a responsive header with a color-scheme-aware initials avatar, a generic icon when profile name data is missing, and a directly accessible edit action. The previous bottom-of-page edit action was moved into the header; edit/save/cancel logic is unchanged.
+- Existing Settings hierarchy and route destinations were inspected and retained: Privacy, app appearance, local notification preferences, account security, personal data, profile, Fitness Goals and Targets, Daily Nutrition Goals, and Weight Management. Fitness goals remain separate from Daily Nutrition Goals. Theme persistence, reminder preference persistence/disclosures, account controls, and confirmation behavior are unchanged.
+- Added Profile presentation tests for the populated and incomplete identity headers and 320 px dark/enlarged-text rendering. Flutter SDK startup stalled before verification could run; see the Prompt 19 report for exact outcomes. `git diff --check` passed.
+
 ## Prompt 18/20 — Progress history, goals, and photos — 2026-12-18
 
 - **Status:** Audit completed and two targeted presentation clarifications implemented; verification is incomplete because the local Flutter and Dart CLIs stalled without output.

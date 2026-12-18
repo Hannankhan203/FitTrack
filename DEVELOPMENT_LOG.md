@@ -1,5 +1,10 @@
 # Development log
 
+## Prompt 19/20 — Profile, Settings, and account UI — 2026-12-18
+
+- Refined the Profile identity header with the saved name/email, a theme-aware initials avatar or generic fallback, and a header-level shortcut to the existing profile editor. Added populated, incomplete-data, and narrow dark/enlarged-text coverage. Existing Settings groups, routes, preference persistence, account controls, and distinct Fitness Goals versus Daily Nutrition Goals remain unchanged.
+- Verification limitation: `flutter --version` and Dart formatter each produced no output for 30 seconds and were interrupted with exit code 1; to avoid launching overlapping Flutter processes, focused/full tests, analyze, and Web build were not attempted. `git diff --check` passed. Chrome/device visual inspection was not performed. See `docs/reports/FITTRACK_PROMPT_19_PROFILE_SETTINGS_AND_ACCOUNT_UI.md`.
+
 ## Prompt 18/20 — Progress history, goals, and photos — 2026-12-18
 
 - **Audit:** Confirmed existing chronological/filterable Activity history, Prompt 16 weight-history refinement, Fitness Goals and Targets forms, separate Daily Nutrition Goals route/repository, photo history paging/filtering, signed private image access, and existing upload/detail/edit/delete/comparison actions and empty/error handling.

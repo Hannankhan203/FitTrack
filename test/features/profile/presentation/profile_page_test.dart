@@ -28,6 +28,9 @@ void main() {
     await _openProfile(tester, auth, data);
     expect(find.text('alex@example.com'), findsOneWidget);
     expect(find.text('Alex Morgan'), findsWidgets);
+    expect(find.byKey(const Key('profile_header_avatar')), findsOneWidget);
+    expect(find.text('AM'), findsOneWidget);
+    expect(find.byTooltip('Edit profile'), findsOneWidget);
     expect(find.text('180 cm'), findsOneWidget);
     expect(find.text('75 kg'), findsOneWidget);
     expect(find.text('Moderately active'), findsOneWidget);
@@ -214,6 +217,9 @@ void main() {
       theme: ThemeData.dark(useMaterial3: true),
       textScale: 2,
     );
+    expect(find.byKey(const Key('profile_header_avatar')), findsOneWidget);
+    expect(find.byTooltip('Edit profile'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await _tapEdit(tester);
     await tester.ensureVisible(find.byKey(const Key('profile_display_name')));
     await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
@@ -492,6 +498,18 @@ void main() {
     final data = FakeProfileRepositories();
     await _openProfile(tester, auth, data);
     expect(find.text('Not provided'), findsWidgets);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('profile_header_name'))).data,
+      'Profile',
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('profile_header_avatar')),
+        matching: find.byIcon(Icons.person_outline_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Email address unavailable.'), findsOneWidget);
     await _tapEdit(tester);
     expect(find.byKey(const Key('profile_display_name')), findsOneWidget);
     expect(find.byKey(const Key('profile_height_unit')), findsOneWidget);

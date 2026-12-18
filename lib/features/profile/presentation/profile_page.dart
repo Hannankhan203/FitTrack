@@ -1066,15 +1066,51 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _profile?.fullName ?? 'Profile',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      _email?.isNotEmpty == true
-                          ? _email!
-                          : 'Email address unavailable.',
+                    Row(
+                      children: [
+                        _ProfileAvatar(name: _profile?.fullName),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _profile?.fullName.trim().isNotEmpty == true
+                                    ? _profile!.fullName.trim()
+                                    : 'Profile',
+                                key: const Key('profile_header_name'),
+                                style: Theme.of(context).textTheme.headlineSmall,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                _email?.isNotEmpty == true
+                                    ? _email!
+                                    : 'Email address unavailable.',
+                                key: const Key('profile_header_email'),
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!_editing) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          IconButton.filledTonal(
+                            key: const Key('profile_edit'),
+                            tooltip: 'Edit profile',
+                            onPressed: _beginEdit,
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),
@@ -1340,13 +1376,6 @@ class _ProfilePageState extends State<ProfilePage> {
                     );
                   },
                 )
-              else
-                FilledButton.icon(
-                  key: const Key('profile_edit'),
-                  onPressed: _beginEdit,
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Edit profile'),
-                ),
               const SizedBox(height: AppSpacing.md),
               OutlinedButton.icon(
                 key: const Key('profile_sign_out'),
@@ -1362,6 +1391,44 @@ class _ProfilePageState extends State<ProfilePage> {
             ],
           ),
   );
+}
+
+class _ProfileAvatar extends StatelessWidget {
+  const _ProfileAvatar({required this.name});
+
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = name?.trim().split(RegExp(r'\s+')) ?? const <String>[];
+    final initials = words
+        .where((word) => word.isNotEmpty)
+        .take(2)
+        .map((word) => String.fromCharCode(word.runes.first).toUpperCase())
+        .join();
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      key: const Key('profile_header_avatar'),
+      image: true,
+      label: initials.isEmpty ? 'Profile avatar' : 'Profile avatar, $initials',
+      child: ExcludeSemantics(
+        child: CircleAvatar(
+          radius: 28,
+          backgroundColor: colors.primaryContainer,
+          foregroundColor: colors.onPrimaryContainer,
+          child: initials.isEmpty
+              ? const Icon(Icons.person_outline_rounded, size: 28)
+              : Text(
+                  initials,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: colors.onPrimaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ProfileUiFailure implements Exception {

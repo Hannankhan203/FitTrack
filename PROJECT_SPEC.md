@@ -1,5 +1,9 @@
 # FitTrack project specification
 
+## Prompt 19/20 — Profile, Settings, and account UI — 2026-12-18
+
+The Profile identity header now pairs the saved display name and account email with a theme-aware initials avatar (or a generic profile icon when a name is unavailable). The existing Profile editor is directly accessible from this header. Settings retains its existing grouped Privacy, App preferences, Notification preferences, Account security, Personal data, and Personal settings sections. Theme and device-local reminder persistence, account controls, and the separate Fitness Goals and Daily Nutrition Goals routes are unchanged. See `docs/reports/FITTRACK_PROMPT_19_PROFILE_SETTINGS_AND_ACCOUNT_UI.md` for implementation evidence and verification limits.
+
 ## Prompt 18/20 — Progress history, goals, and photos — 2026-12-18
 
 Progress navigation now labels the existing read-only cross-feature summary as “Goal completion,” distinguishing that section from Profile’s Fitness Goals and Targets management flow and Settings’ Daily Nutrition Goals. Fitness-goal presentation identifies the existing optional calorie/macro values as profile nutrition targets and clarifies that they do not drive Home’s separate Daily Nutrition Goals. The private progress-photo gallery uses one wider tile column below 400 px and its existing multi-column layout at larger widths. Historical records, goal calculations and persistence, photo ownership/storage, upload/edit/delete behavior, routes, and all backend contracts are unchanged. See `docs/reports/FITTRACK_PROMPT_18_PROGRESS_HISTORY_GOALS_AND_PHOTOS.md`.
