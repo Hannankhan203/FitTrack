@@ -1,7 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
+import 'package:fittrack/features/workouts/domain/exercise.dart';
+import 'package:fittrack/features/workouts/domain/exercise_category.dart';
+import 'package:fittrack/features/workouts/domain/exercise_repository.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_form_page.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 
@@ -30,18 +36,25 @@ void main() {
       'A description entered by the user.',
     );
     await tester.ensureVisible(
-      find.byKey(const Key('custom_exercise_instructions')),
-    );
-    await tester.enterText(
-      find.byKey(const Key('custom_exercise_instructions')),
-      'Set up carefully.\nMove with control.',
-    );
-    await tester.ensureVisible(
       find.byKey(const Key('custom_exercise_primary_muscles')),
     );
     await tester.enterText(
       find.byKey(const Key('custom_exercise_primary_muscles')),
       'Chest',
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('custom_exercise_instruction_1')),
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_exercise_instruction_1')),
+      'Set up carefully.',
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('custom_exercise_instruction_2')),
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_exercise_instruction_2')),
+      'Move with control.',
     );
     await tester.ensureVisible(find.byKey(const Key('custom_exercise_save')));
     await tester.tap(find.byKey(const Key('custom_exercise_save')));
@@ -63,18 +76,930 @@ void main() {
     );
     expect(find.textContaining('Your changes are still here'), findsOneWidget);
   });
+
+  testWidgets('renders all five structured sections and required/optional labels', (
+    tester,
+  ) async {
+    await _open(tester);
+
+    expect(find.text('Add exercise'), findsOneWidget);
+    expect(
+      find.byKey(const Key('exercise_form_section_basic')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('exercise_form_section_classification')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('exercise_form_section_muscles')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('exercise_form_section_equipment')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('exercise_form_section_instructions')),
+      findsOneWidget,
+    );
+
+    expect(find.text('Basic details'), findsOneWidget);
+    expect(find.text('Classification'), findsOneWidget);
+    expect(find.text('Muscles targeted'), findsOneWidget);
+    expect(find.text('Equipment'), findsOneWidget);
+    expect(find.text('Instructions'), findsOneWidget);
+
+    expect(find.text('Exercise name *'), findsOneWidget);
+    expect(find.text('Description *'), findsOneWidget);
+    expect(find.text('Category *'), findsOneWidget);
+    expect(find.text('Difficulty *'), findsOneWidget);
+    expect(find.text('Exercise type *'), findsOneWidget);
+    expect(find.text('Primary muscles *'), findsOneWidget);
+    expect(find.text('Secondary muscles (optional)'), findsOneWidget);
+    expect(find.text('Create exercise'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+  });
+
+  testWidgets(
+    'regression: submits valid default category without manually changing dropdown and pops true',
+    (tester) async {
+      final repo = _FakeFormExerciseRepository();
+      bool? routeResult;
+
+      await _openInRoute(
+        tester,
+        repository: repo,
+        onResult: (value) => routeResult = value,
+      );
+
+      await _fillMinimumValidForm(tester);
+      await tester.ensureVisible(find.byKey(const Key('custom_exercise_save')));
+      await tester.tap(find.byKey(const Key('custom_exercise_save')));
+      await tester.pumpAndSettle();
+
+      expect(repo.createCalls, 1);
+      expect(
+        repo.lastCreatedDraft?.categoryId,
+        const LocalExerciseRepository().categories.first.id,
+      );
+      expect(repo.lastCreatedDraft?.secondaryMuscles, isEmpty);
+      expect(find.text('Exercise created.'), findsOneWidget);
+      expect(routeResult, isTrue);
+    },
+  );
+
+  testWidgets(
+    'hydrates and edits existing custom exercise while preserving category and instructions',
+    (tester) async {
+      final existing = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174010',
+        name: 'Custom Landmine Press',
+        categoryId: 'shoulders',
+        description: 'Angled shoulder press using a barbell sleeve.',
+        instructions: const [
+          'Brace your core and hold the sleeve at shoulder height.',
+          'Press smoothly upward and forward along the arc.',
+          'Lower under control without leaning back.',
+        ],
+        primaryMuscles: const ['Front Deltoids'],
+        secondaryMuscles: const ['Upper Chest', 'Triceps'],
+        equipment: const [Equipment.barbell, Equipment.weightPlate],
+        difficulty: ExerciseDifficulty.intermediate,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+      );
+      final repo = _FakeFormExerciseRepository();
+      bool? routeResult;
+
+      await _openInRoute(
+        tester,
+        repository: repo,
+        initialExercise: existing,
+        onResult: (value) => routeResult = value,
+      );
+
+      expect(find.text('Edit exercise'), findsOneWidget);
+      expect(find.text('Save changes'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('custom_exercise_name')))
+            .controller!
+            .text,
+        'Custom Landmine Press',
+      );
+      expect(find.text('Shoulders'), findsOneWidget);
+      expect(find.text('Intermediate'), findsOneWidget);
+      expect(find.text('Strength'), findsOneWidget);
+      expect(find.text('Front Deltoids'), findsWidgets);
+      expect(find.text('Upper Chest'), findsWidgets);
+      expect(find.text('Triceps'), findsWidgets);
+      expect(find.text('3 / 20 steps'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('custom_exercise_instruction_3')),
+            )
+            .controller!
+            .text,
+        'Lower under control without leaning back.',
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_instruction_2')),
+        '   Press smoothly upward and slightly forward.   ',
+      );
+      await tester.ensureVisible(find.byKey(const Key('custom_exercise_save')));
+      await tester.tap(find.byKey(const Key('custom_exercise_save')));
+      await tester.pumpAndSettle();
+
+      expect(repo.updateCalls, 1);
+      expect(repo.lastUpdatedExercise?.categoryId, 'shoulders');
+      expect(repo.lastUpdatedExercise?.instructions, [
+        'Brace your core and hold the sleeve at shoulder height.',
+        'Press smoothly upward and slightly forward.',
+        'Lower under control without leaning back.',
+      ]);
+      expect(find.text('Exercise updated.'), findsOneWidget);
+      expect(routeResult, isTrue);
+    },
+  );
+
+  testWidgets('blocks editing custom exercise not owned by active user', (
+    tester,
+  ) async {
+    final otherUsersExercise = Exercise(
+      id: '223e4567-e89b-42d3-a456-426614174011',
+      name: 'Other User Movement',
+      categoryId: 'chest',
+      description: 'Owned by someone else.',
+      instructions: const ['Step one.', 'Step two.'],
+      primaryMuscles: const ['Chest'],
+      difficulty: ExerciseDifficulty.beginner,
+      type: ExerciseType.strength,
+      source: ExerciseSource.custom,
+      ownerUserId: '999e4567-e89b-42d3-a456-426614174099',
+    );
+    await _open(
+      tester,
+      repository: _FakeFormExerciseRepository(),
+      initialExercise: otherUsersExercise,
+    );
+    expect(find.text('Exercise unavailable'), findsOneWidget);
+    expect(
+      find.text('Only your own custom exercises can be edited.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'supports muscle suggestion chips, custom entries, removal, and case-insensitive duplicate prevention',
+    (tester) async {
+      await _open(tester);
+
+      final primaryInput = find.byKey(
+        const Key('custom_exercise_primary_muscles'),
+      );
+      await tester.ensureVisible(primaryInput);
+      await tester.enterText(primaryInput, 'Serratus Anterior');
+      await tester.tap(find.byKey(const Key('add_primary_muscle')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.widgetWithText(InputChip, 'Serratus Anterior'),
+        findsOneWidget,
+      );
+      expect(find.text('Required · 1 of 10 selected'), findsOneWidget);
+
+      // Case-insensitive duplicate is blocked cleanly.
+      await tester.enterText(primaryInput, 'serratus anterior');
+      await tester.tap(find.byKey(const Key('add_primary_muscle')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('“serratus anterior” is already added.'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(InputChip, 'Serratus Anterior'),
+        findsOneWidget,
+      );
+
+      // Selecting a suggestion chip adds it and removes it from suggestions.
+      final chestSuggestion = find.descendant(
+        of: find.byKey(const Key('exercise_form_section_muscles')),
+        matching: find.widgetWithText(ActionChip, 'Chest'),
+      ).first;
+      await tester.ensureVisible(chestSuggestion);
+      await tester.tap(chestSuggestion);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(InputChip, 'Chest'), findsOneWidget);
+      expect(find.text('Required · 2 of 10 selected'), findsOneWidget);
+
+      // Removing a chip decreases the selected count.
+      final chip = tester.widget<InputChip>(
+        find.widgetWithText(InputChip, 'Serratus Anterior'),
+      );
+      chip.onDeleted!();
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(InputChip, 'Serratus Anterior'), findsNothing);
+      expect(find.text('Required · 1 of 10 selected'), findsOneWidget);
+    },
+  );
+
+  testWidgets('enforces Equipment.none mutual exclusivity with other equipment', (
+    tester,
+  ) async {
+    final repo = _FakeFormExerciseRepository();
+    await _open(tester, repository: repo);
+
+    final noneChip = find.byKey(const Key('equipment_chip_none'));
+    final barbellChip = find.byKey(const Key('equipment_chip_barbell'));
+    final benchChip = find.byKey(const Key('equipment_chip_bench'));
+
+    expect(find.text('No equipment'), findsOneWidget);
+    expect(tester.widget<FilterChip>(noneChip).selected, isTrue);
+
+    await tester.ensureVisible(barbellChip);
+    await tester.tap(barbellChip);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(barbellChip).selected, isTrue);
+    expect(tester.widget<FilterChip>(noneChip).selected, isFalse);
+
+    await tester.ensureVisible(benchChip);
+    await tester.tap(benchChip);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(benchChip).selected, isTrue);
+
+    await tester.ensureVisible(noneChip);
+    await tester.tap(noneChip);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(noneChip).selected, isTrue);
+    expect(tester.widget<FilterChip>(barbellChip).selected, isFalse);
+    expect(tester.widget<FilterChip>(benchChip).selected, isFalse);
+  });
+
+  testWidgets(
+    'instruction builder starts with 2 steps, adds/removes steps, enforces 2-20 bounds, and blocks blank steps',
+    (tester) async {
+      final repo = _FakeFormExerciseRepository();
+      await _open(tester, repository: repo);
+
+      expect(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('custom_exercise_instruction_2')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('custom_exercise_instruction_3')), findsNothing);
+      expect(find.text('2 / 20 steps'), findsOneWidget);
+
+      // Remove buttons disabled at minimum of 2 steps.
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byKey(const Key('remove_instruction_step_1')),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      // Add up to 20 steps and verify Add step disables at 20.
+      final addStepButton = find.byKey(const Key('add_instruction_step'));
+      for (var step = 3; step <= 20; step++) {
+        await tester.ensureVisible(addStepButton);
+        await tester.tap(addStepButton);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('20 / 20 steps'), findsOneWidget);
+      expect(
+        find.byKey(const Key('custom_exercise_instruction_20')),
+        findsOneWidget,
+      );
+      expect(tester.widget<OutlinedButton>(addStepButton).onPressed, isNull);
+      expect(find.text('Maximum of 20 steps reached.'), findsOneWidget);
+
+      // Removing a step drops back down and re-enables Add step.
+      final remove20 = find.byKey(const Key('remove_instruction_step_20'));
+      await tester.ensureVisible(remove20);
+      await tester.tap(remove20);
+      await tester.pumpAndSettle();
+      expect(find.text('19 / 20 steps'), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(addStepButton).onPressed, isNotNull);
+
+      // Fill basic required fields + step 1 only; blank remaining steps block save.
+      await _fillBasicAndPrimaryMuscle(tester);
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+        'Step one only.',
+      );
+      await tester.ensureVisible(find.byKey(const Key('custom_exercise_save')));
+      await tester.tap(find.byKey(const Key('custom_exercise_save')));
+      await tester.pumpAndSettle();
+
+      expect(repo.createCalls, 0);
+      expect(
+        find.byKey(const Key('custom_exercise_instructions_error')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'prevents duplicate submissions while saving and preserves values on persistence errors',
+    (tester) async {
+      final completer = Completer<ExerciseRepositoryResult<Exercise>>();
+      final delayedRepo = _FakeFormExerciseRepository(pendingCreate: completer);
+
+      await _open(tester, repository: delayedRepo);
+      await _fillMinimumValidForm(tester);
+
+      final saveFinder = find.byKey(const Key('custom_exercise_save'));
+      await tester.ensureVisible(saveFinder);
+      await tester.tap(saveFinder);
+      await tester.pump();
+
+      expect(find.text('Saving…'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(saveFinder).onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(find.byKey(const Key('custom_exercise_cancel')))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(saveFinder, warnIfMissed: false);
+      await tester.pump();
+      expect(delayedRepo.createCalls, 1);
+
+      completer.complete(
+        const ExerciseRepositoryFailure(
+          ExerciseRepositoryFailureKind.duplicateName,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('You already have a custom exercise with this name.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('custom_exercise_name')))
+            .controller!
+            .text,
+        'Custom Press Variation',
+      );
+    },
+  );
+
+  testWidgets('cancel returns false without calling repository', (tester) async {
+    final repo = _FakeFormExerciseRepository();
+    bool? routeResult;
+
+    await _openInRoute(
+      tester,
+      repository: repo,
+      onResult: (value) => routeResult = value,
+    );
+    await tester.ensureVisible(find.byKey(const Key('custom_exercise_cancel')));
+    await tester.tap(find.byKey(const Key('custom_exercise_cancel')));
+    await tester.pumpAndSettle();
+
+    expect(repo.createCalls, 0);
+    expect(routeResult, isFalse);
+  });
+
+  testWidgets(
+    'supports narrow viewports, wide reading constraints, dark mode, enlarged text, and accessibility semantics',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      const cases = <({double width, ThemeMode theme, double textScale})>[
+        (width: 320, theme: ThemeMode.light, textScale: 1.0),
+        (width: 320, theme: ThemeMode.dark, textScale: 2.0),
+        (width: 390, theme: ThemeMode.light, textScale: 1.5),
+        (width: 720, theme: ThemeMode.dark, textScale: 1.5),
+        (width: 1024, theme: ThemeMode.light, textScale: 2.0),
+      ];
+
+      for (final testCase in cases) {
+        tester.view.physicalSize = Size(testCase.width, 900);
+        await _open(
+          tester,
+          themeMode: testCase.theme,
+          textScale: testCase.textScale,
+        );
+
+        expect(tester.takeException(), isNull);
+        final cardRect = tester.getRect(
+          find.byKey(const Key('exercise_form_section_basic')),
+        );
+        expect(
+          cardRect.width,
+          lessThanOrEqualTo(AppSizes.pageContentReading + 0.01),
+        );
+      }
+
+      // Verify accessibility semantics for section headings, live error, and targets.
+      tester.view.physicalSize = const Size(390, 900);
+      final semantics = tester.ensureSemantics();
+      try {
+        await _open(tester);
+        for (final heading in [
+          'Basic details',
+          'Classification',
+          'Muscles targeted',
+          'Equipment',
+          'Instructions',
+          'Primary muscles *',
+          'Secondary muscles (optional)',
+        ]) {
+          expect(
+            tester
+                .getSemantics(find.text(heading))
+                .getSemanticsData()
+                .flagsCollection
+                .isHeader,
+            isTrue,
+          );
+        }
+
+        final saveButton = find.byKey(const Key('custom_exercise_save'));
+        final cancelButton = find.byKey(const Key('custom_exercise_cancel'));
+        await tester.ensureVisible(saveButton);
+        expect(
+          tester.getSize(saveButton).height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          tester.getSize(cancelButton).height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+
+        await tester.tap(saveButton);
+        await tester.pumpAndSettle();
+
+        final stepError = find.byKey(
+          const Key('custom_exercise_instructions_error'),
+        );
+        expect(stepError, findsOneWidget);
+        expect(
+          tester
+              .getSemantics(stepError)
+              .getSemanticsData()
+              .flagsCollection
+              .isLiveRegion,
+          isTrue,
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'regression: new Add Exercise builds primary and secondary muscle suggestions up to limit without error',
+    (tester) async {
+      await _open(tester);
+
+      expect(tester.takeException(), isNull);
+
+      final primary = _suggestionLabels(
+        tester,
+        const Key('primary_muscle_suggestions'),
+      );
+      final secondary = _suggestionLabels(
+        tester,
+        const Key('secondary_muscle_suggestions'),
+      );
+
+      expect(primary, hasLength(8));
+      expect(secondary, hasLength(8));
+      expect(primary, [
+        'Chest',
+        'Triceps',
+        'Upper Chest',
+        'Shoulders',
+        'Core',
+        'Front Deltoids',
+        'Lats',
+        'Biceps',
+      ]);
+      expect(secondary, primary);
+    },
+  );
+
+  testWidgets(
+    'regression: edit mode builds suggestions and excludes preselected primary and secondary muscles',
+    (tester) async {
+      final existing = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174020',
+        name: 'Custom Shoulder Press',
+        categoryId: 'shoulders',
+        description: 'Overhead pressing pattern for shoulder strength.',
+        instructions: const [
+          'Hold weights just above shoulder height.',
+          'Press smoothly overhead without arching.',
+        ],
+        primaryMuscles: const ['front deltoids'],
+        secondaryMuscles: const ['UPPER CHEST', 'triceps'],
+        equipment: const [Equipment.dumbbell],
+        difficulty: ExerciseDifficulty.intermediate,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+      );
+
+      await _open(
+        tester,
+        repository: _FakeFormExerciseRepository(),
+        initialExercise: existing,
+      );
+
+      expect(tester.takeException(), isNull);
+
+      final primary = _suggestionLabels(
+        tester,
+        const Key('primary_muscle_suggestions'),
+      );
+      final secondary = _suggestionLabels(
+        tester,
+        const Key('secondary_muscle_suggestions'),
+      );
+
+      expect(primary, hasLength(8));
+      expect(secondary, hasLength(8));
+
+      expect(
+        primary.map((m) => m.toLowerCase()),
+        isNot(contains('front deltoids')),
+      );
+      expect(
+        secondary.map((m) => m.toLowerCase()),
+        isNot(anyOf(
+          contains('front deltoids'),
+          contains('upper chest'),
+          contains('triceps'),
+        )),
+      );
+    },
+  );
+
+  testWidgets(
+    'regression: muscle suggestions exclude selected primary and secondary muscles case-insensitively',
+    (tester) async {
+      await _open(tester);
+
+      final primaryInput = find.byKey(
+        const Key('custom_exercise_primary_muscles'),
+      );
+      await tester.ensureVisible(primaryInput);
+      await tester.enterText(primaryInput, '  chest  ');
+      await tester.tap(find.byKey(const Key('add_primary_muscle')));
+      await tester.pumpAndSettle();
+
+      var primary = _suggestionLabels(
+        tester,
+        const Key('primary_muscle_suggestions'),
+      );
+      var secondary = _suggestionLabels(
+        tester,
+        const Key('secondary_muscle_suggestions'),
+      );
+
+      expect(primary, hasLength(8));
+      expect(secondary, hasLength(8));
+      expect(primary.map((m) => m.toLowerCase()), isNot(contains('chest')));
+      expect(secondary.map((m) => m.toLowerCase()), isNot(contains('chest')));
+      expect(primary, contains('Triceps'));
+      expect(secondary, contains('Triceps'));
+
+      final secondaryInput = find.byKey(
+        const Key('custom_exercise_secondary_muscles'),
+      );
+      await tester.ensureVisible(secondaryInput);
+      await tester.enterText(secondaryInput, 'TRICEPS');
+      await tester.tap(find.byKey(const Key('add_secondary_muscle')));
+      await tester.pumpAndSettle();
+
+      primary = _suggestionLabels(
+        tester,
+        const Key('primary_muscle_suggestions'),
+      );
+      secondary = _suggestionLabels(
+        tester,
+        const Key('secondary_muscle_suggestions'),
+      );
+
+      expect(primary, hasLength(8));
+      expect(secondary, hasLength(8));
+      expect(primary, contains('Triceps'));
+      expect(secondary.map((m) => m.toLowerCase()), isNot(contains('triceps')));
+      expect(secondary.map((m) => m.toLowerCase()), isNot(contains('chest')));
+    },
+  );
+
+  testWidgets(
+    'regression: muscle suggestions deduplicate across capitalization, preserve category-first ordering, and cap at limit',
+    (tester) async {
+      final repo = _FakeFormExerciseRepository(
+        builtInExercises: [
+          Exercise(
+            id: 'test_chest_one',
+            name: 'Test Chest Press',
+            categoryId: 'chest',
+            description: 'First chest movement for suggestion ordering.',
+            instructions: const ['Set position.', 'Press steadily.'],
+            primaryMuscles: const ['Chest'],
+            secondaryMuscles: const ['Triceps', 'Upper Chest'],
+            difficulty: ExerciseDifficulty.beginner,
+            type: ExerciseType.strength,
+            source: ExerciseSource.builtIn,
+          ),
+          Exercise(
+            id: 'test_chest_two',
+            name: 'Test Chest Fly',
+            categoryId: 'chest',
+            description: 'Second chest movement with case duplicates.',
+            instructions: const ['Open arms.', 'Bring hands together.'],
+            primaryMuscles: const ['CHEST', 'upper chest'],
+            secondaryMuscles: const ['triceps', 'Serratus'],
+            difficulty: ExerciseDifficulty.beginner,
+            type: ExerciseType.strength,
+            source: ExerciseSource.builtIn,
+          ),
+          Exercise(
+            id: 'test_back_one',
+            name: 'Test Back Row',
+            categoryId: 'back',
+            description: 'Back movement supplying overflow suggestions.',
+            instructions: const ['Hinge hips.', 'Pull toward torso.'],
+            primaryMuscles: const ['Lats', 'Rhomboids'],
+            secondaryMuscles: const ['Biceps', 'Rear Delts', 'Traps'],
+            difficulty: ExerciseDifficulty.intermediate,
+            type: ExerciseType.strength,
+            source: ExerciseSource.builtIn,
+          ),
+          Exercise(
+            id: 'test_back_two',
+            name: 'Test Back Extension',
+            categoryId: 'back',
+            description: 'Extra back movement beyond suggestion limit.',
+            instructions: const ['Brace trunk.', 'Extend spine smoothly.'],
+            primaryMuscles: const ['Lower Back'],
+            secondaryMuscles: const ['Glutes'],
+            difficulty: ExerciseDifficulty.beginner,
+            type: ExerciseType.strength,
+            source: ExerciseSource.builtIn,
+          ),
+        ],
+      );
+
+      await _open(tester, repository: repo);
+
+      final primary = _suggestionLabels(
+        tester,
+        const Key('primary_muscle_suggestions'),
+      );
+
+      expect(primary, [
+        'Chest',
+        'Triceps',
+        'Upper Chest',
+        'Serratus',
+        'Lats',
+        'Rhomboids',
+        'Biceps',
+        'Rear Delts',
+      ]);
+      expect(primary, hasLength(8));
+      expect(primary, isNot(contains('Traps')));
+      expect(primary, isNot(contains('Lower Back')));
+    },
+  );
 }
 
-Future<void> _open(WidgetTester tester) async {
+Future<void> _fillBasicAndPrimaryMuscle(WidgetTester tester) async {
+  await tester.ensureVisible(find.byKey(const Key('custom_exercise_name')));
+  await tester.enterText(
+    find.byKey(const Key('custom_exercise_name')),
+    'Custom Press Variation',
+  );
+  await tester.ensureVisible(
+    find.byKey(const Key('custom_exercise_description')),
+  );
+  await tester.enterText(
+    find.byKey(const Key('custom_exercise_description')),
+    'A controlled pressing movement for upper-body strength.',
+  );
+  await tester.ensureVisible(
+    find.byKey(const Key('custom_exercise_primary_muscles')),
+  );
+  await tester.enterText(
+    find.byKey(const Key('custom_exercise_primary_muscles')),
+    'Chest',
+  );
+}
+
+Future<void> _fillMinimumValidForm(WidgetTester tester) async {
+  await _fillBasicAndPrimaryMuscle(tester);
+  await tester.ensureVisible(
+    find.byKey(const Key('custom_exercise_instruction_1')),
+  );
+  await tester.enterText(
+    find.byKey(const Key('custom_exercise_instruction_1')),
+    'Set shoulders down and brace trunk.',
+  );
+  await tester.ensureVisible(
+    find.byKey(const Key('custom_exercise_instruction_2')),
+  );
+  await tester.enterText(
+    find.byKey(const Key('custom_exercise_instruction_2')),
+    'Press steadily and return under control.',
+  );
+}
+
+Future<void> _open(
+  WidgetTester tester, {
+  ExerciseRepository? repository,
+  Exercise? initialExercise,
+  ThemeMode themeMode = ThemeMode.light,
+  double textScale = 1.0,
+}) async {
+  await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpWidget(
     ExerciseRepositoryScope(
-      repository: const LocalExerciseRepository(),
+      repository: repository ?? const LocalExerciseRepository(),
       child: MaterialApp(
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
-        home: const ExerciseFormPage(),
+        themeMode: themeMode,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: ExerciseFormPage(initialExercise: initialExercise),
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
+
+Future<void> _openInRoute(
+  WidgetTester tester, {
+  required ExerciseRepository repository,
+  required ValueChanged<bool?> onResult,
+  Exercise? initialExercise,
+}) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pumpWidget(
+    ExerciseRepositoryScope(
+      repository: repository,
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: FilledButton(
+                onPressed: () async {
+                  final result = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) =>
+                          ExerciseFormPage(initialExercise: initialExercise),
+                    ),
+                  );
+                  onResult(result);
+                },
+                child: const Text('Open form'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open form'));
+  await tester.pumpAndSettle();
+}
+
+List<String> _suggestionLabels(WidgetTester tester, Key wrapKey) {
+  final wrapFinder = find.byKey(wrapKey);
+  if (tester.widgetList(wrapFinder).isEmpty) return const <String>[];
+  return tester
+      .widgetList<ActionChip>(
+        find.descendant(of: wrapFinder, matching: find.byType(ActionChip)),
+      )
+      .map((chip) => (chip.label as Text).data ?? '')
+      .toList(growable: false);
+}
+
+class _FakeFormExerciseRepository implements ExerciseRepository {
+  _FakeFormExerciseRepository({this.pendingCreate, this.builtInExercises});
+
+  final Completer<ExerciseRepositoryResult<Exercise>>? pendingCreate;
+  final List<Exercise>? builtInExercises;
+  ExerciseDraft? lastCreatedDraft;
+  Exercise? lastUpdatedExercise;
+  int createCalls = 0;
+  int updateCalls = 0;
+
+  @override
+  bool get canManageCustomExercises => true;
+
+  @override
+  bool canManageExercise(Exercise exercise) =>
+      exercise.source == ExerciseSource.custom &&
+      exercise.ownerUserId == _ownerId;
+
+  @override
+  List<ExerciseCategory> get categories =>
+      const LocalExerciseRepository().categories;
+
+  @override
+  List<Exercise> getAllBuiltInExercises() =>
+      builtInExercises ?? const LocalExerciseRepository().getAllBuiltInExercises();
+
+  @override
+  List<Exercise> getBuiltInExercisesByCategory(String categoryId) =>
+      builtInExercises == null
+      ? const LocalExerciseRepository().getBuiltInExercisesByCategory(
+          categoryId,
+        )
+      : builtInExercises!
+            .where((exercise) => exercise.categoryId == categoryId)
+            .toList(growable: false);
+
+  @override
+  Exercise? getBuiltInExerciseById(String exerciseId) {
+    if (builtInExercises == null) {
+      return const LocalExerciseRepository().getBuiltInExerciseById(exerciseId);
+    }
+    for (final exercise in builtInExercises!) {
+      if (exercise.id == exerciseId) return exercise;
+    }
+    return null;
+  }
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise?>> getExerciseById(
+    String exerciseId,
+  ) async => const ExerciseRepositorySuccess(null);
+
+  @override
+  Future<ExerciseRepositoryResult<List<Exercise>>> getCustomExercises() async =>
+      const ExerciseRepositorySuccess([]);
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise>> createCustomExercise(
+    ExerciseDraft draft,
+  ) async {
+    createCalls++;
+    lastCreatedDraft = draft;
+    if (pendingCreate != null) return pendingCreate!.future;
+    return ExerciseRepositorySuccess(
+      Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174099',
+        name: draft.name,
+        categoryId: draft.categoryId,
+        description: draft.description,
+        instructions: draft.instructions,
+        primaryMuscles: draft.primaryMuscles,
+        secondaryMuscles: draft.secondaryMuscles,
+        equipment: draft.equipment,
+        difficulty: draft.difficulty,
+        type: draft.type,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+      ),
+    );
+  }
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise>> updateCustomExercise(
+    Exercise exercise,
+  ) async {
+    updateCalls++;
+    lastUpdatedExercise = exercise;
+    return ExerciseRepositorySuccess(exercise);
+  }
+
+  @override
+  Future<ExerciseRepositoryResult<void>> deleteCustomExercise(
+    String id,
+  ) async => const ExerciseRepositorySuccess(null);
+}
+
+const _ownerId = '123e4567-e89b-42d3-a456-426614174000';
