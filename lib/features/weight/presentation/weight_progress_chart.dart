@@ -40,11 +40,19 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
     final record = widget.records[selected];
     final date = MaterialLocalizations.of(context)
         .formatMediumDate(record.measuredOn);
+    final firstDate = MaterialLocalizations.of(context)
+        .formatMediumDate(widget.records.first.measuredOn);
+    final lastDate = MaterialLocalizations.of(context)
+        .formatMediumDate(widget.records.last.measuredOn);
     final theme = Theme.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final axisInset = _axisInset(textScaler);
     final summary =
-        'Weight history chart. Dates are horizontal, kilograms are vertical. '
+        'Weight history chart from $firstDate to $lastDate. Dates are horizontal; '
+        'the vertical axis is a labeled focused scale in kilograms. '
         'Only saved measurements are shown, with no interpolated values. '
-        '${widget.records.length} measurements. Selected $date, ${record.weightKg.toStringAsFixed(2)} kilograms.';
+        '${widget.records.length} measurements. Tap a point to inspect it. '
+        'Selected $date, ${record.weightKg.toStringAsFixed(2)} kilograms.';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -60,7 +68,11 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
                 : (details) {
                     final box = context.findRenderObject() as RenderBox;
                     final local = box.globalToLocal(details.globalPosition);
-                    final index = _nearestIndex(local.dx, box.size.width);
+                    final index = _nearestIndex(
+                      local.dx,
+                      box.size.width,
+                      axisInset,
+                    );
                     setState(() => _selectedIndex = index);
                   },
             child: SizedBox(
@@ -71,6 +83,8 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
                   selectedIndex: selected,
                   color: theme.colorScheme.primary,
                   gridColor: theme.colorScheme.outlineVariant,
+                  axisInset: axisInset,
+                  textScaler: textScaler,
                   textStyle: theme.textTheme.labelSmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -100,7 +114,10 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.xs),
           child: Text(
-            'Each dot is a saved measurement. No values are interpolated between dates.',
+            widget.records.length > 1
+                ? 'Each dot is a saved measurement. Tap the chart to inspect a point; no values are interpolated between dates.'
+                : 'Each dot is a saved measurement. No values are interpolated between dates.',
+            key: const Key('weight_chart_guidance'),
             style: theme.textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
@@ -109,11 +126,16 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
     );
   }
 
-  int _nearestIndex(double x, double width) {
+  double _axisInset(TextScaler scaler) =>
+      (46 * (scaler.scale(11) / 11)).clamp(46.0, 92.0).toDouble();
+
+  int _nearestIndex(double x, double width, double axisInset) {
     if (widget.records.length < 2) return 0;
-    const left = 46.0;
     const right = 12.0;
-    final fraction = ((x - left) / (width - left - right)).clamp(0.0, 1.0);
+    final fraction = ((x - axisInset) / (width - axisInset - right)).clamp(
+      0.0,
+      1.0,
+    );
     final first = widget.records.first.measuredOn;
     final duration = widget.records.last.measuredOn.difference(first).inDays;
     if (duration <= 0) return (fraction * (widget.records.length - 1)).round();
@@ -138,6 +160,8 @@ class _WeightChartPainter extends CustomPainter {
     required this.selectedIndex,
     required this.color,
     required this.gridColor,
+    required this.axisInset,
+    required this.textScaler,
     required this.textStyle,
   });
 
@@ -145,17 +169,18 @@ class _WeightChartPainter extends CustomPainter {
   final int selectedIndex;
   final Color color;
   final Color gridColor;
+  final double axisInset;
+  final TextScaler textScaler;
   final TextStyle? textStyle;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (records.isEmpty || size.width <= 0 || size.height <= 0) return;
-    const left = 46.0;
     const right = 12.0;
     const top = 12.0;
     const bottom = 24.0;
     final plot = Rect.fromLTRB(
-      left,
+      axisInset,
       top,
       size.width - right,
       size.height - bottom,
@@ -178,7 +203,7 @@ class _WeightChartPainter extends CustomPainter {
         canvas,
         '${(high - (high - low) * line / 2).toStringAsFixed(1)} kg',
         Offset(0, y - 7),
-        maxWidth: left - 4,
+        maxWidth: axisInset - 4,
         align: TextAlign.right,
       );
     }
@@ -219,7 +244,13 @@ class _WeightChartPainter extends CustomPainter {
     );
   }
 
-  String _shortDate(DateTime value) => '${value.month}/${value.day}';
+  String _shortDate(DateTime value) {
+    final includeYear =
+        records.first.measuredOn.year != records.last.measuredOn.year;
+    return includeYear
+        ? '${value.month}/${value.day}/${value.year % 100}'
+        : '${value.month}/${value.day}';
+  }
 
   void _drawText(
     Canvas canvas,
@@ -232,6 +263,7 @@ class _WeightChartPainter extends CustomPainter {
       text: TextSpan(text: text, style: textStyle),
       textDirection: TextDirection.ltr,
       textAlign: align,
+      textScaler: textScaler,
       maxLines: 1,
     )..layout(maxWidth: maxWidth);
     painter.paint(canvas, offset);
@@ -243,5 +275,7 @@ class _WeightChartPainter extends CustomPainter {
       oldDelegate.selectedIndex != selectedIndex ||
       oldDelegate.color != color ||
       oldDelegate.gridColor != gridColor ||
+      oldDelegate.axisInset != axisInset ||
+      oldDelegate.textScaler != textScaler ||
       oldDelegate.textStyle != textStyle;
 }

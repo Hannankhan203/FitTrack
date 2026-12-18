@@ -160,6 +160,7 @@ class _ProgressPageState extends State<ProgressPage> {
   WeightHistoryAnalytics? _weightAnalytics;
   WeightGoal? _weightGoal;
   double? _latestWeightKg;
+  DateTime? _latestWeightMeasuredOn;
   bool _weightLoading = true;
   bool _weightGoalUnavailable = false;
   bool _latestWeightUnavailable = false;
@@ -242,6 +243,7 @@ class _ProgressPageState extends State<ProgressPage> {
       );
       _weightGoalHistoryUnavailable = false;
       _latestWeightKg = null;
+      _latestWeightMeasuredOn = null;
       _weightError = null;
       _weightLoading = false;
       _weightGoalUnavailable = false;
@@ -981,6 +983,65 @@ class _ProgressPageState extends State<ProgressPage> {
     ProgressAnalyticsRange.allHistory => WeightHistoryRange.allHistory,
   };
 
+  ({WeightGoalContextStatus status, String label}) get _weightGoalContext {
+    final tracking = _weightGoalTracking;
+    if (_weightGoalUnavailable ||
+        _weightGoalHistoryUnavailable ||
+        tracking.isPartial ||
+        tracking.baselineUnavailable) {
+      return (
+        status: WeightGoalContextStatus.unavailable,
+        label: 'Goal direction is unavailable from the saved history.',
+      );
+    }
+    if (_weightGoal == null) {
+      return (
+        status: WeightGoalContextStatus.neutral,
+        label: 'Weight movement is shown neutrally because no target is set.',
+      );
+    }
+    if (tracking.direction == WeightGoalDirection.undetermined ||
+        tracking.amountAchievedKg == null) {
+      return (
+        status: WeightGoalContextStatus.neutral,
+        label: 'There is not enough saved history to classify movement toward the target.',
+      );
+    }
+    if (tracking.targetReached) {
+      return (
+        status: WeightGoalContextStatus.neutral,
+        label: 'The latest saved measurement has reached the configured target; further movement is not classified.',
+      );
+    }
+    if (tracking.amountAchievedKg!.abs() < 0.005) {
+      return (
+        status: WeightGoalContextStatus.unchanged,
+        label: 'No measurable movement toward the configured target yet.',
+      );
+    }
+    final direction = tracking.direction == WeightGoalDirection.gain
+        ? 'weight-gain'
+        : 'weight-loss';
+    if (tracking.amountAchievedKg! > 0) {
+      return (
+        status: WeightGoalContextStatus.toward,
+        label:
+            'Saved measurements since this goal began are moving toward your $direction target.',
+      );
+    }
+    return (
+      status: WeightGoalContextStatus.away,
+      label: 'Saved measurements since this goal began are moving away from your configured target.',
+    );
+  }
+
+  bool get _latestWeightOutsideSelectedRange {
+    final measuredOn = _latestWeightMeasuredOn;
+    if (measuredOn == null) return false;
+    final (from, through) = _weightRange.bounds();
+    return measuredOn.isBefore(from) || measuredOn.isAfter(through);
+  }
+
   Future<void> _loadWeight() async {
     final expectedRequest = _weightRequest + 1;
     try {
@@ -1007,6 +1068,7 @@ class _ProgressPageState extends State<ProgressPage> {
         );
         _weightGoalHistoryUnavailable = true;
         _latestWeightKg = null;
+        _latestWeightMeasuredOn = null;
         _weightGoalUnavailable = false;
         _latestWeightUnavailable = false;
         _weightLoading = false;
@@ -1025,6 +1087,7 @@ class _ProgressPageState extends State<ProgressPage> {
         );
         _weightGoalHistoryUnavailable = false;
         _latestWeightKg = null;
+        _latestWeightMeasuredOn = null;
         _weightError = null;
         _weightGoalUnavailable = false;
         _latestWeightUnavailable = false;
@@ -1046,6 +1109,7 @@ class _ProgressPageState extends State<ProgressPage> {
         _weightAnalytics = null;
         _weightGoal = null;
         _latestWeightKg = null;
+        _latestWeightMeasuredOn = null;
         _weightLoading = false;
         _weightGoalUnavailable = false;
         _latestWeightUnavailable = false;
@@ -1068,6 +1132,7 @@ class _ProgressPageState extends State<ProgressPage> {
         _weightAnalytics = null;
         _weightGoal = null;
         _latestWeightKg = null;
+        _latestWeightMeasuredOn = null;
         _weightLoading = false;
         _weightGoalUnavailable = false;
         _latestWeightUnavailable = false;
@@ -1097,6 +1162,7 @@ class _ProgressPageState extends State<ProgressPage> {
         );
         _weightGoalHistoryUnavailable = true;
         _latestWeightKg = null;
+        _latestWeightMeasuredOn = null;
         _weightLoading = false;
         _weightGoalUnavailable = false;
         _latestWeightUnavailable = false;
@@ -1131,6 +1197,7 @@ class _ProgressPageState extends State<ProgressPage> {
           );
           _weightGoalHistoryUnavailable = false;
           _latestWeightKg = null;
+          _latestWeightMeasuredOn = null;
           _weightLoading = false;
           _weightGoalUnavailable = false;
           _latestWeightUnavailable = false;
@@ -1164,6 +1231,9 @@ class _ProgressPageState extends State<ProgressPage> {
     setState(() {
       _weightAnalytics = analytics;
       _latestWeightKg = analytics?.latestWeightKg ?? latestRecord?.weightKg;
+      _latestWeightMeasuredOn =
+          analytics?.recordsChronological.lastOrNull?.measuredOn ??
+          latestRecord?.measuredOn;
       _latestWeightUnavailable = latestResult is WeightFailure<WeightRecord?>;
       _weightGoal = goal is WeightSuccess<WeightGoal?> ? goal.value : null;
       _weightGoalUnavailable = goal is WeightFailure<WeightGoal?>;
@@ -1963,13 +2033,9 @@ class _ProgressPageState extends State<ProgressPage> {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          Text('Long-term progress', style: theme.textTheme.headlineSmall),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Choose a calendar range for workout, cardio, nutrition, hydration, steps, weight, and goal history. Charts show recorded dates only.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+          const SectionHeader(
+            title: 'Long-term progress',
+            subtitle: 'Choose a calendar range for workout, cardio, nutrition, hydration, steps, weight, and goal history. Charts show recorded dates only.',
           ),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
@@ -2001,8 +2067,12 @@ class _ProgressPageState extends State<ProgressPage> {
                 rangeLabel: _weightRange.label,
                 analytics: _weightAnalytics,
                 latestWeightKg: _latestWeightKg,
+                latestMeasuredOn: _latestWeightMeasuredOn,
+                latestOutsideRange: _latestWeightOutsideSelectedRange,
                 latestUnavailable: _latestWeightUnavailable,
                 goal: _weightGoal,
+                goalContextStatus: _weightGoalContext.status,
+                goalContextLabel: _weightGoalContext.label,
                 loading: _weightLoading,
                 goalUnavailable: _weightGoalUnavailable,
                 error: _weightError,

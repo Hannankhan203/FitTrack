@@ -1,5 +1,14 @@
 # Implementation status
 
+## Prompt 16/20 — Progress dashboard and weight analytics — 2026-12-18
+
+- **Status:** Implemented. The original Prompt 16 run recorded passing tests, analyzer, formatting, and Web build; the fresh verification recheck documented in the standalone report stalled before output, so that recheck remains incomplete.
+- Progress weight overview separates the current saved measurement/date, the existing explicit target and progress, selected-period statistics, and a goal-aware trend context. It identifies when the latest saved measurement is outside the selected window and keeps unavailable target reads separate from an unset target.
+- Weight history retains its existing 7/30/90-day and all-history filters, paging, actual chronological records, chart, editing, and deletion. Labels clarify date range, saved-measurement context, and expansion actions. The chart keeps saved points and its labeled scale, adds full date-range semantics and chart guidance, and adapts its axis-label inset to enlarged text.
+- Gain/loss context is classified only from existing goal tracking. No-goal, unavailable/partial baseline, and unchanged states are neutral; no health judgment or recommendation is inferred. Weight records have no notes field and require positive values, so no note fields or zero-weight records were introduced.
+- Verification: focused weight-history/Progress tests **23 passed**; complete Weight suite **61 passed**; Progress suite **65 passed**; Home weight regressions **10 passed**; full serial suite **838 passed**; analyzer clean; formatter checked **319 Dart files, 0 changed**; Web debug build succeeded with existing dependency Wasm lint notices; `git diff --check` result is in the report.
+- No model, repository, calculation, persistence, authentication, navigation, Supabase, database, migration, dependency, or design-system changes. Manual Chrome/device visual inspection was not performed. See `docs/reports/FITTRACK_PROMPT_16_PROGRESS_DASHBOARD_AND_WEIGHT_ANALYTICS.md`.
+
 ## Prompt 15/20 — Food Library and Nutrition Trends — 2026-12-18
 
 - Refined the existing Food Library hierarchy and 840 px reading width, clarified source/search sections and result/empty messages, and redesigned result cards around the actual per-100 g energy and macro data. Custom-food creation, owner-scoped edit/delete controls, source filtering, debounce, pagination, retry, and existing detail navigation remain unchanged.

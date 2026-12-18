@@ -404,6 +404,11 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(AppSpacing.lg),
             children: [
+              const SectionHeader(
+                title: 'History range',
+                subtitle: 'The selected range filters the summary, chart, and measurements below.',
+              ),
+              const SizedBox(height: AppSpacing.sm),
               Wrap(
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,
@@ -445,7 +450,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
                     const Expanded(
                       child: SectionHeader(
                         title: 'Measurements',
-                        subtitle: 'Newest first · measured values in kilograms',
+                        subtitle: 'Newest first · kilograms. Expand a measurement to review details and actions.',
                       ),
                     ),
                     IconButton(
@@ -552,7 +557,8 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         children: [
           SectionHeader(
             title: 'Period summary',
-            subtitle: '${_range.label} · actual saved measurements only',
+            subtitle:
+                '${_range.label} · actual saved measurements only · no missing dates are filled in',
           ),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
@@ -560,17 +566,17 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
             runSpacing: AppSpacing.sm,
             children: [
               Text(
-                'First: ${analytics.startingWeightKg!.toStringAsFixed(2)} kg',
+                'First saved: ${analytics.startingWeightKg!.toStringAsFixed(2)} kg',
               ),
               Text(
-                'Latest: ${analytics.latestWeightKg!.toStringAsFixed(2)} kg',
+                'Latest in period: ${analytics.latestWeightKg!.toStringAsFixed(2)} kg',
               ),
               Text(
-                'Change: ${change > 0 ? '+' : ''}${change.toStringAsFixed(2)} kg',
+                'Change in period: ${change > 0 ? '+' : ''}${change.toStringAsFixed(2)} kg',
               ),
               if (analytics.changePercent case final percent?)
                 Text(
-                  'Change: ${percent > 0 ? '+' : ''}${percent.toStringAsFixed(1)}%',
+                  'Change in period: ${percent > 0 ? '+' : ''}${percent.toStringAsFixed(1)}%',
                 ),
               Text(
                 'Lowest: ${analytics.lowestWeightKg!.toStringAsFixed(2)} kg',
@@ -667,20 +673,23 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
     );
   }
 
-  Widget _chartCard(BuildContext context, List<WeightRecord> records) =>
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SectionHeader(
-              title: 'Weight trend',
-              subtitle: '${_range.label} · weight (kg) by measurement date',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            WeightProgressChart(records: records),
-          ],
+  Widget _chartCard(
+    BuildContext context,
+    List<WeightRecord> records,
+  ) => AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title: 'Weight trend',
+          subtitle:
+              '${_range.label} · saved weights (kg) by date · labeled focused scale',
         ),
-      );
+        const SizedBox(height: AppSpacing.md),
+        WeightProgressChart(records: records),
+      ],
+    ),
+  );
 
   Widget _recordCard(BuildContext context, WeightRecord record, int index) {
     final older = index + 1 < _records.length ? _records[index + 1] : null;
@@ -703,7 +712,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         tilePadding: EdgeInsets.zero,
         title: Text('${record.weightKg.toStringAsFixed(2)} kg'),
         subtitle: Text(
-          '${_date(record.measuredOn)}${change == null ? '' : ' · ${change > 0 ? '+' : ''}${change.toStringAsFixed(2)} kg vs previous'}',
+          '${_date(record.measuredOn)}${change == null ? '' : ' · ${change > 0 ? '+' : ''}${change.toStringAsFixed(2)} kg change vs previous saved measurement'}',
         ),
         children: [
           Align(

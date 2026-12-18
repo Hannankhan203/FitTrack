@@ -1,4 +1,6 @@
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
+import 'package:fittrack/core/theme/app_semantic_colors.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
@@ -238,7 +240,19 @@ void main() {
         scrollable: _scrollableFor(const Key('weight_history_scroll')),
       );
       expect(find.text('80.00 kg'), findsOneWidget);
-      expect(find.textContaining('kg vs previous'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(
+            const Key(
+              'weight_history_record_123e4567-e89b-42d3-a456-100000000000',
+            ),
+          ),
+          matching: find.textContaining(
+            'kg change vs previous saved measurement',
+          ),
+        ),
+        findsOneWidget,
+      );
       await tester.scrollUntilVisible(
         find.byKey(const Key('weight_history_show_more')),
         400,
@@ -456,9 +470,12 @@ void main() {
               brightness: Brightness.dark,
               colorSchemeSeed: Colors.teal,
             ),
-            home: Scaffold(
-              body: WeightProgressChart(
-                records: [_record(10, 82), _record(0, 75)],
+            home: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+              child: Scaffold(
+                body: WeightProgressChart(
+                  records: [_record(10, 82), _record(0, 75)],
+                ),
               ),
             ),
           ),
@@ -474,8 +491,9 @@ void main() {
           tester
               .getSemantics(find.byKey(const Key('weight_chart_semantics')))
               .label,
-          contains('kilograms'),
+          allOf(contains('kilograms'), contains('focused scale')),
         );
+        expect(find.byKey(const Key('weight_chart_guidance')), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -513,10 +531,12 @@ void main() {
     testWidgets(
       'Progress shows goal and period summary, opens history, and filters',
       (tester) async {
+        final goalDate = _today.subtract(const Duration(days: 2));
         final repo = _FakeWeightRecords([_record(0, 75), _record(2, 80)])
-          ..goal = _goal(70);
+          ..goal = _goal(70, date: goalDate);
         await tester.pumpWidget(
           MaterialApp(
+            theme: AppTheme.light,
             home: WeightRepositoryScope(
               repositories: repo.bundle,
               child: const Scaffold(body: ProgressPage()),
@@ -526,6 +546,21 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Weight progress'), findsOneWidget);
         expect(find.textContaining('Chosen target: 70.00 kg'), findsOneWidget);
+        expect(
+          find.textContaining('moving toward your weight-loss target'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('progress_weight_latest_date')),
+          findsOneWidget,
+        );
+        final goalContext = tester.widget<Container>(
+          find.byKey(const Key('progress_weight_goal_context')),
+        );
+        expect(
+          (goalContext.decoration! as BoxDecoration).color,
+          AppSemanticColors.light.successContainer,
+        );
         expect(
           find.byKey(const Key('progress_weight_goal_indicator')),
           findsOneWidget,
@@ -571,6 +606,221 @@ void main() {
       expect(find.text('Set a weight target'), findsOneWidget);
       expect(find.text('No measurements in this period.'), findsOneWidget);
     });
+
+    testWidgets('Progress identifies a latest measurement outside the range', (
+      tester,
+    ) async {
+      final older = _today.subtract(const Duration(days: 60));
+      final repo = _FakeWeightRecords([_record(61, 76, date: older)]);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WeightRepositoryScope(
+            repositories: repo.bundle,
+            child: const Scaffold(body: ProgressPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('76.00 kg'), findsOneWidget);
+      expect(
+        find.byKey(const Key('progress_weight_latest_outside_range')),
+        findsOneWidget,
+      );
+      expect(find.text('No measurements in this period.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Progress keeps goal movement neutral without a target', (
+      tester,
+    ) async {
+      final repo = _FakeWeightRecords([_record(0, 75), _record(2, 80)]);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WeightRepositoryScope(
+            repositories: repo.bundle,
+            child: const Scaffold(body: ProgressPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('shown neutrally because no target is set'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Progress treats unchanged weight as neutral for a goal', (
+      tester,
+    ) async {
+      final goalDate = _today.subtract(const Duration(days: 3));
+      final repo = _FakeWeightRecords([
+        _record(0, 80, date: _today),
+        _record(3, 80, date: goalDate),
+      ])..goal = _goal(90, date: goalDate);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WeightRepositoryScope(
+            repositories: repo.bundle,
+            child: const Scaffold(body: ProgressPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'No measurable movement toward the configured target',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Progress identifies movement toward a weight-gain target', (
+      tester,
+    ) async {
+      final goalDate = _today.subtract(const Duration(days: 3));
+      final repo = _FakeWeightRecords([
+        _record(0, 85, date: _today),
+        _record(3, 80, date: goalDate),
+      ])..goal = _goal(90, date: goalDate);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WeightRepositoryScope(
+            repositories: repo.bundle,
+            child: const Scaffold(body: ProgressPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('moving toward your weight-gain target'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Progress distinguishes an unavailable goal from unset', (
+      tester,
+    ) async {
+      final repo = _FakeWeightRecords([_record(0, 75)])
+        ..goalFailure = WeightFailureKind.unavailable;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WeightRepositoryScope(
+            repositories: repo.bundle,
+            child: const Scaffold(body: ProgressPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('progress_weight_goal_unavailable')),
+        findsOneWidget,
+      );
+      expect(find.text('Weight target: Not set'), findsNothing);
+      repo.goalFailure = null;
+      await tester.scrollUntilVisible(
+        find.text('Retry goal'),
+        200,
+        scrollable: _scrollableFor(const Key('progress_analytics_list')),
+      );
+      await tester.ensureVisible(find.text('Retry goal'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retry goal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Weight target: Not set'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Progress reports movement away from a weight-gain target', (
+      tester,
+    ) async {
+      final goalDate = _today.subtract(const Duration(days: 3));
+      for (final (theme, expectedColor) in [
+        (AppTheme.light, AppSemanticColors.light.warningContainer),
+        (AppTheme.dark, AppSemanticColors.dark.warningContainer),
+      ]) {
+        final repo = _FakeWeightRecords([
+          _record(0, 75, date: _today),
+          _record(3, 80, date: goalDate),
+        ])..goal = _goal(90, date: goalDate);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: WeightRepositoryScope(
+              repositories: repo.bundle,
+              child: const Scaffold(body: ProgressPage()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('moving away from your configured target'),
+          findsOneWidget,
+        );
+        final goalContext = tester.widget<Container>(
+          find.byKey(const Key('progress_weight_goal_context')),
+        );
+        expect((goalContext.decoration! as BoxDecoration).color, expectedColor);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('Progress weight layout fits narrow enlarged-text screens', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final goalDate = _today.subtract(const Duration(days: 3));
+      final repo = _FakeWeightRecords([
+        _record(0, 75, date: _today),
+        _record(3, 80, date: goalDate),
+      ])..goal = _goal(90, date: goalDate);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: WeightRepositoryScope(
+              repositories: repo.bundle,
+              child: const Scaffold(body: ProgressPage()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('progress_weight_snapshot')),
+        220,
+        scrollable: _scrollableFor(const Key('progress_analytics_list')),
+      );
+      expect(find.byKey(const Key('progress_weight_snapshot')), findsOneWidget);
+      expect(
+        find.byKey(const Key('progress_weight_goal_context')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: WeightHistoryPage(
+              repositories: repo.bundle,
+              initialRange: WeightHistoryRange.allHistory,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('History range'), findsOneWidget);
+      expect(find.byKey(const Key('weight_history_scroll')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
 
@@ -602,6 +852,7 @@ class _FakeWeightRecords implements WeightRecordRepository {
   final List<WeightRecord> values;
   final requests = <_HistoryRequest>[];
   WeightGoal? goal;
+  WeightFailureKind? goalFailure;
   int calls = 0;
   int? failOnCall;
   DateTime? lastExpectedUpdate;
@@ -692,7 +943,9 @@ class _FakeWeightGoals implements WeightGoalRepository {
 
   @override
   Future<WeightResult<WeightGoal?>> getCurrent() async =>
-      WeightSuccess(records.goal);
+      records.goalFailure == null
+      ? WeightSuccess(records.goal)
+      : WeightFailure(records.goalFailure!);
 
   @override
   Future<WeightResult<WeightGoal>> create(WeightGoalDraft draft) async {
