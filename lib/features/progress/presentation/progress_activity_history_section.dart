@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../data/progress_activity_history_repository.dart';
 import '../domain/activity_history.dart';
 import '../domain/progress_analytics_range.dart';
@@ -350,7 +351,13 @@ class _HistoryNotice extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: Theme.of(context).colorScheme.tertiary),
+        Icon(
+          icon,
+          size: 18,
+          color: Theme.of(context).brightness == Brightness.dark
+              ? Theme.of(context).colorScheme.tertiary
+              : AppColors.deepCoral,
+        ),
         const SizedBox(width: AppSpacing.xs),
         Expanded(child: Text(text)),
       ],
@@ -375,13 +382,17 @@ IconData _categoryIcon(ProgressActivityCategory category) => switch (category) {
 };
 
 Color _categoryColor(BuildContext context, ProgressActivityCategory category) {
-  final scheme = Theme.of(context).colorScheme;
+  final theme = Theme.of(context);
+  final scheme = theme.colorScheme;
+  final coral = theme.brightness == Brightness.dark
+      ? scheme.tertiary
+      : AppColors.deepCoral;
   return switch (category) {
     ProgressActivityCategory.all => scheme.primary,
     ProgressActivityCategory.workouts => scheme.primary,
-    ProgressActivityCategory.cardio => scheme.tertiary,
+    ProgressActivityCategory.cardio => coral,
     ProgressActivityCategory.steps => scheme.secondary,
-    ProgressActivityCategory.hydration => scheme.tertiary,
+    ProgressActivityCategory.hydration => coral,
     ProgressActivityCategory.nutrition => scheme.primary,
     ProgressActivityCategory.weight => scheme.error,
     ProgressActivityCategory.photos => scheme.secondary,

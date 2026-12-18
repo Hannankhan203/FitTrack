@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/section_header.dart';
@@ -2059,6 +2060,14 @@ class _ProgressPageState extends State<ProgressPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSizes.pageContentWide,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -2191,17 +2200,10 @@ class _ProgressPageState extends State<ProgressPage> {
           ],
           KeyedSubtree(
             key: _workoutSectionAnchor,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Workout analysis', style: theme.textTheme.headlineSmall),
-                Text(
+            child: SectionHeader(
+              title: 'Workout analysis',
+              subtitle:
                   'Completed workout records · ${_rangeLabels[_range]} selected',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -2262,7 +2264,9 @@ class _ProgressPageState extends State<ProgressPage> {
               subtitle: 'Completed weighted sets only · kg × reps; zero-weight sets excluded',
               child: _TrendChart(
                 points: summary.volume,
-                color: theme.colorScheme.tertiary,
+                color: theme.brightness == Brightness.dark
+                    ? theme.colorScheme.tertiary
+                    : AppColors.deepCoral,
                 unit: 'kg × reps',
                 seriesLabel: 'Completed weighted-set volume',
               ),
@@ -2279,18 +2283,30 @@ class _ProgressPageState extends State<ProgressPage> {
               _topExercises(summary, theme),
             _exercisePerformanceCard(summary, theme),
             const SizedBox(height: AppSpacing.md),
-            Text('Recent workouts', style: theme.textTheme.titleLarge),
-            for (final session in summary.recentSessions)
-              ListTile(
-                key: Key('analytics_recent_${session.id}'),
-                leading: const Icon(Icons.check_circle_outline),
-                title: Text(session.name),
-                subtitle: Text(
-                  '${_date(session.startedAt)} · ${_duration(session)}',
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Recent workouts', style: theme.textTheme.titleLarge),
+                    for (final session in summary.recentSessions)
+                      ListTile(
+                        key: Key('analytics_recent_${session.id}'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.check_circle_outline),
+                        title: Text(session.name),
+                        subtitle: Text(
+                          '${_date(session.startedAt)} · ${_duration(session)}',
+                        ),
+                        trailing: const Text('Completed'),
+                      ),
+                  ],
                 ),
-                trailing: const Text('Completed'),
               ),
+            ),
           ],
+          const SizedBox(height: AppSpacing.md),
           KeyedSubtree(
             key: _nutritionSectionAnchor,
             child: NutritionProgressSection(
@@ -2303,7 +2319,7 @@ class _ProgressPageState extends State<ProgressPage> {
               onRetry: _loadNutrition,
             ),
           ),
-          const SizedBox(height: AppSpacing.xl),
+          const SizedBox(height: AppSpacing.sm),
           KeyedSubtree(
             key: _cardioSectionAnchor,
             child: _CardioProgressSection(
@@ -2342,6 +2358,10 @@ class _ProgressPageState extends State<ProgressPage> {
               ),
             ),
           ],
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -2379,9 +2399,9 @@ class _ProgressPageState extends State<ProgressPage> {
               enableFilter: true,
               enableSearch: true,
               label: const Text('Exercise'),
-              inputDecorationTheme: const InputDecorationTheme(
-                border: OutlineInputBorder(),
-              ),
+              inputDecorationTheme: theme.inputDecorationTheme.border != null
+                  ? theme.inputDecorationTheme
+                  : const InputDecorationTheme(border: OutlineInputBorder()),
               dropdownMenuEntries: [
                 for (final entry in entries)
                   DropdownMenuEntry(
@@ -2782,7 +2802,9 @@ class _StepHistoryChart extends StatelessWidget {
               ),
               if (goal != null)
                 _ChartLegendItem(
-                  color: theme.colorScheme.tertiary,
+                  color: theme.brightness == Brightness.dark
+                      ? theme.colorScheme.tertiary
+                      : AppColors.deepCoral,
                   label: 'Current goal · ${goal!.dailyTarget} steps',
                   line: true,
                   dashed: true,
@@ -2808,7 +2830,9 @@ class _StepHistoryChart extends StatelessWidget {
                     records: points,
                     goal: goal?.dailyTarget,
                     color: theme.colorScheme.primary,
-                    targetColor: theme.colorScheme.tertiary,
+                    targetColor: theme.brightness == Brightness.dark
+                        ? theme.colorScheme.tertiary
+                        : AppColors.deepCoral,
                     labelColor: theme.colorScheme.onSurfaceVariant,
                     textStyle: theme.textTheme.labelSmall,
                     yearLabels: hasMultipleYears,
@@ -3079,16 +3103,11 @@ class _CardioProgressSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Cardio progress',
+        SectionHeader(
           key: const Key('cardio_progress_heading'),
-          style: theme.textTheme.headlineSmall,
-        ),
-        Text(
-          '$rangeLabel selected · recorded cardio sessions and optional metrics',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          title: 'Cardio progress',
+          subtitle:
+              '$rangeLabel selected · recorded cardio sessions and optional metrics',
         ),
         const SizedBox(height: AppSpacing.sm),
         if (loading)
@@ -3173,7 +3192,9 @@ class _CardioProgressSection extends StatelessWidget {
                   for (final point in trends!.durationSeconds)
                     WorkoutMetricPoint(point.date, point.value / 60),
                 ],
-                color: theme.colorScheme.tertiary,
+                color: theme.brightness == Brightness.dark
+                    ? theme.colorScheme.tertiary
+                    : AppColors.deepCoral,
                 unit: 'minutes',
                 seriesLabel: 'Recorded duration',
               ),

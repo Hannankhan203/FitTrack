@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../domain/goal_completion_analytics.dart';
 import '../domain/progress_analytics_range.dart';
 
@@ -274,7 +275,11 @@ class _DailyGoalRow extends StatelessWidget {
                   LinearProgressIndicator(
                     key: Key('goal_completion_${metric.name}_indicator'),
                     value: ratio,
-                    color: completed ? theme.colorScheme.tertiary : null,
+                    color: completed
+                        ? (theme.brightness == Brightness.dark
+                              ? theme.colorScheme.tertiary
+                              : AppColors.deepCoral)
+                        : null,
                     semanticsLabel: '${metric.label} progress',
                     semanticsValue: _format(ratio * 100),
                   ),
@@ -381,7 +386,9 @@ class _WeightGoalGroup extends StatelessWidget {
                     key: const Key('goal_completion_weight_indicator'),
                     value: progress.progressFraction,
                     color: progress.targetReached
-                        ? theme.colorScheme.tertiary
+                        ? (theme.brightness == Brightness.dark
+                              ? theme.colorScheme.tertiary
+                              : AppColors.deepCoral)
                         : null,
                   ),
                 ),

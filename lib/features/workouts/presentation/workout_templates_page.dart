@@ -198,42 +198,50 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
               AppSpacing.lg,
               AppSpacing.sm,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SectionHeader(
-                  key: const Key('workout_templates_heading'),
-                  title: 'Workout Templates',
-                  prominent: true,
-                  subtitle: 'Saved plans for recording completed workouts. Templates do not start a live session.',
-                  action: FilledButton.icon(
-                    key: const Key('create_workout_template'),
-                    onPressed: _repository == null ? null : () => _edit(),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Create'),
-                  ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentWide,
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TextButton.icon(
-                      key: const Key('templates_back_to_library'),
-                      onPressed: widget.onLibraryPressed,
-                      icon: const Icon(Icons.arrow_back),
-                      label: const Text('Library'),
-                    ),
-                    if (widget.onLogPressed != null)
-                      TextButton.icon(
-                        key: const Key('templates_open_logging'),
-                        onPressed: widget.onLogPressed,
-                        icon: const Icon(Icons.edit_note_outlined),
-                        label: const Text('Log Workout'),
+                    SectionHeader(
+                      key: const Key('workout_templates_heading'),
+                      title: 'Workout Templates',
+                      prominent: true,
+                      subtitle:
+                          'Saved plans for recording completed workouts. Templates do not start a live session.',
+                      action: FilledButton.icon(
+                        key: const Key('create_workout_template'),
+                        onPressed: _repository == null ? null : () => _edit(),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Create'),
                       ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        TextButton.icon(
+                          key: const Key('templates_back_to_library'),
+                          onPressed: widget.onLibraryPressed,
+                          icon: const Icon(Icons.arrow_back),
+                          label: const Text('Library'),
+                        ),
+                        if (widget.onLogPressed != null)
+                          TextButton.icon(
+                            key: const Key('templates_open_logging'),
+                            onPressed: widget.onLogPressed,
+                            icon: const Icon(Icons.edit_note_outlined),
+                            label: const Text('Log Workout'),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -300,10 +308,15 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate((context, index) {
                 final template = _templates[index];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: Card(
-                    key: Key('workout_template_${template.id}'),
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppSizes.pageContentWide,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Card(
+                        key: Key('workout_template_${template.id}'),
                     child: Padding(
                       padding: const EdgeInsets.all(AppSpacing.md),
                       child: Column(
@@ -444,7 +457,9 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                       ),
                     ),
                   ),
-                );
+                ),
+                ),
+              );
               }, childCount: _templates.length),
             ),
           ),

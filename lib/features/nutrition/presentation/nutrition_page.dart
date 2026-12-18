@@ -53,33 +53,41 @@ class _NutritionPageState extends State<NutritionPage> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              'Nutrition',
-              style: Theme.of(context).textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w700),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSizes.pageContentWide,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Nutrition',
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final item in [
+                        (0, 'Overview', Icons.insights),
+                        (1, 'Foods', Icons.restaurant_menu),
+                        (2, 'Meals', Icons.event_note),
+                      ])
+                        ChoiceChip(
+                          avatar: Icon(item.$3, size: 18),
+                          label: Text(item.$2),
+                          selected: _section == item.$1,
+                          onSelected: (_) => setState(() => _section = item.$1),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final item in [
-                (0, 'Overview', Icons.insights),
-                (1, 'Foods', Icons.restaurant_menu),
-                (2, 'Meals', Icons.event_note),
-              ])
-                ChoiceChip(
-                  avatar: Icon(item.$3, size: 18),
-                  label: Text(item.$2),
-                  selected: _section == item.$1,
-                  onSelected: (_) => setState(() => _section = item.$1),
-                ),
-            ],
           ),
         ),
         Expanded(

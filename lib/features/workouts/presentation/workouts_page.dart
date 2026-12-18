@@ -360,25 +360,6 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                                 },
                                 icon: const Icon(Icons.close),
                               ),
-                        filled: true,
-                        fillColor: theme.colorScheme.surfaceContainerLow,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadii.control),
-                          borderSide: BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadii.control),
-                          borderSide: BorderSide(
-                            color: theme.colorScheme.outlineVariant,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadii.control),
-                          borderSide: BorderSide(
-                            color: theme.colorScheme.primary,
-                            width: 1.5,
-                          ),
-                        ),
                       ),
                     ),
                   ],
@@ -555,12 +536,7 @@ class _ExerciseListRow extends StatelessWidget {
       if (exercise.equipment.isNotEmpty)
         exercise.equipment.map(exerciseEquipmentLabel).join(', '),
     ];
-    return Material(
-      color: theme.colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        side: BorderSide(color: theme.colorScheme.outlineVariant),
-      ),
+    return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('exercise_item_${exercise.id}'),
@@ -666,16 +642,27 @@ class _SourceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Chip(
-      label: Text(label),
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      backgroundColor: custom
-          ? colors.tertiaryContainer
-          : colors.surfaceContainerHighest,
-      labelStyle: TextStyle(
-        color: custom ? colors.onTertiaryContainer : colors.onSurfaceVariant,
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: custom
+            ? colors.tertiaryContainer
+            : colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs,
+        ),
+        child: Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: custom ? colors.onTertiaryContainer : colors.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
     );
   }
@@ -710,7 +697,7 @@ class _LibraryMessage extends StatelessWidget {
                 height: 56,
                 decoration: BoxDecoration(
                   color: theme.colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(AppRadii.card),
+                  borderRadius: BorderRadius.circular(AppRadii.button),
                 ),
                 child: Icon(
                   icon,

@@ -171,9 +171,18 @@ class _DailyNutritionDashboardPageState
       final goals = goalsResult is NutritionGoalsSuccess<NutritionGoals?>
           ? goalsResult.value
           : null;
+      final isDark = Theme.of(context).brightness == Brightness.dark;
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSizes.pageContentWide,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
           _dateAndGoalsCard(
             context,
             goals,
@@ -251,7 +260,7 @@ class _DailyNutritionDashboardPageState
                     target: goals?.dailyProteinG,
                     targetAvailable:
                         goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
-                    color: AppColors.electricBlue,
+                    color: isDark ? AppColors.darkPrimary : AppColors.primary,
                   ),
                   _MacroValue(
                     title: 'Carbohydrates',
@@ -260,7 +269,9 @@ class _DailyNutritionDashboardPageState
                     target: goals?.dailyCarbohydratesG,
                     targetAvailable:
                         goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
-                    color: AppColors.violet,
+                    color: isDark
+                        ? AppColors.darkSecondary
+                        : AppColors.deepViolet,
                   ),
                   _MacroValue(
                     title: 'Fat',
@@ -269,7 +280,7 @@ class _DailyNutritionDashboardPageState
                     target: goals?.dailyFatG,
                     targetAvailable:
                         goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
-                    color: AppColors.coral,
+                    color: isDark ? AppColors.coral : AppColors.deepCoral,
                   ),
                 ],
               ),
@@ -310,6 +321,10 @@ class _DailyNutritionDashboardPageState
               ),
             ],
           ],
+                ],
+              ),
+            ),
+          ),
         ],
       );
     },
@@ -588,7 +603,9 @@ class _CaloriesProgressCard extends StatelessWidget {
                   value: progress.visualProgress,
                   minHeight: 10,
                   color: progress.isOverTarget
-                      ? theme.colorScheme.tertiary
+                      ? (theme.brightness == Brightness.dark
+                            ? theme.colorScheme.tertiary
+                            : AppColors.deepCoral)
                       : theme.colorScheme.primary,
                   backgroundColor: theme.colorScheme.surfaceContainerHighest,
                 ),

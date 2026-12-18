@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/safe_integer.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/feature_surface.dart';
 import '../../../shared/widgets/metric_tile.dart';
@@ -1226,7 +1227,9 @@ class _ActivitySummary extends StatelessWidget {
                             '${entry.activityCount} ${entry.activityCount == 1 ? 'activity' : 'activities'} · ${_duration(entry.durationSeconds)}',
                         leading: Icon(
                           Icons.directions_run_outlined,
-                          color: theme.colorScheme.tertiary,
+                          color: theme.brightness == Brightness.dark
+                              ? theme.colorScheme.tertiary
+                              : AppColors.deepCoral,
                           size: 20,
                         ),
                         isLast:
@@ -1351,7 +1354,9 @@ class _ActivitySummary extends StatelessWidget {
                       label: 'Recorded strength',
                     ),
                     _Legend(
-                      color: theme.colorScheme.tertiary,
+                      color: theme.brightness == Brightness.dark
+                          ? theme.colorScheme.tertiary
+                          : AppColors.deepCoral,
                       label: 'Recorded cardio',
                     ),
                   ],
@@ -1447,7 +1452,9 @@ class _DailyBars extends StatelessWidget {
                               theme.colorScheme.surfaceContainerHighest,
                           color: index == 0
                               ? theme.colorScheme.primary
-                              : theme.colorScheme.tertiary,
+                              : theme.brightness == Brightness.dark
+                              ? theme.colorScheme.tertiary
+                              : AppColors.deepCoral,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.xs),

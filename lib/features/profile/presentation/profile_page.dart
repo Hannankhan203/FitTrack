@@ -681,10 +681,7 @@ class _ProfilePageState extends State<ProfilePage> {
         : (context, {required currentLength, required isFocused, maxLength}) =>
               null,
     onChanged: onChanged,
-    decoration: InputDecoration(
-      labelText: label,
-      border: const OutlineInputBorder(),
-    ),
+    decoration: InputDecoration(labelText: label),
   );
 
   DropdownMenuItem<T> _item<T>(T value, String label) =>
@@ -699,10 +696,7 @@ class _ProfilePageState extends State<ProfilePage> {
     key: keyName == null ? null : Key(keyName),
     initialValue: value,
     isExpanded: true,
-    decoration: InputDecoration(
-      labelText: label,
-      border: const OutlineInputBorder(),
-    ),
+    decoration: InputDecoration(labelText: label),
     items: items,
     onChanged: onChanged,
   );

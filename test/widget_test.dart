@@ -21,6 +21,8 @@ import 'package:fittrack/core/config/supabase_environment_loader.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
+import 'package:fittrack/features/progress/presentation/progress_page.dart';
+import 'package:fittrack/features/workouts/presentation/workouts_page.dart';
 import 'package:fittrack/main.dart' as fittrack_entry;
 
 import 'fakes/fake_auth_repository.dart';
@@ -774,6 +776,109 @@ void main() {
     expect(find.bySemanticsLabel('FitTrack logo'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'cross-tab polish keeps input theme inheritance, wide constraints, card surfaces, and coral contrast',
+    (tester) async {
+      expect(
+        _contrast(AppColors.deepCoral, AppSurfaceColors.light.base),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(AppColors.deepCoral, AppColors.lightSurfaceLow),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(AppColors.coral, AppSurfaceColors.dark.base),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(AppColors.darkTertiary, AppSurfaceColors.dark.base),
+        greaterThanOrEqualTo(4.5),
+      );
+
+      await _pumpAuthenticated(tester);
+
+      // Workouts: library search inherits AppTheme.inputDecorationTheme and rows use Card.
+      await tester.tap(find.text('Workouts').last);
+      await tester.pumpAndSettle();
+      final searchField = tester.widget<TextField>(
+        find.byKey(const Key('exercise_search_field')),
+      );
+      expect(searchField.decoration?.fillColor, isNull);
+      expect(searchField.decoration?.border, isNull);
+      expect(
+        find.descendant(
+          of: find.byType(WorkoutsPage),
+          matching: find.byType(Card),
+        ),
+        findsAtLeastNWidgets(1),
+      );
+
+      // Nutrition: header bar and tabs are constrained to AppSizes.pageContentWide.
+      await tester.tap(find.text('Nutrition').last);
+      await tester.pumpAndSettle();
+      final nutritionConstrained = tester.widgetList<ConstrainedBox>(
+        find.descendant(
+          of: find.byType(NutritionPage),
+          matching: find.byType(ConstrainedBox),
+        ),
+      );
+      expect(
+        nutritionConstrained.any(
+          (box) => box.constraints.maxWidth == AppSizes.pageContentWide,
+        ),
+        isTrue,
+      );
+
+      // Progress: analytics list content is constrained to AppSizes.pageContentWide.
+      await tester.tap(find.text('Progress').last);
+      await tester.pumpAndSettle();
+      final progressConstrained = tester.widgetList<ConstrainedBox>(
+        find.descendant(
+          of: find.byType(ProgressPage),
+          matching: find.byType(ConstrainedBox),
+        ),
+      );
+      expect(
+        progressConstrained.any(
+          (box) => box.constraints.maxWidth == AppSizes.pageContentWide,
+        ),
+        isTrue,
+      );
+
+      // Profile: edit fields inherit AppTheme.inputDecorationTheme (14 px radius, not raw OutlineInputBorder).
+      await tester.tap(find.text('Profile').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('profile_edit')));
+      await tester.tap(find.byKey(const Key('profile_edit')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('profile_display_name')));
+      final profileTextField = tester.widget<TextField>(
+        find
+            .descendant(
+              of: find.byKey(const Key('profile_display_name')),
+              matching: find.byType(TextField),
+            )
+            .first,
+      );
+      expect(profileTextField.decoration?.border, isNull);
+      final profileDecorator = tester.widget<InputDecorator>(
+        find
+            .descendant(
+              of: find.byKey(const Key('profile_display_name')),
+              matching: find.byType(InputDecorator),
+            )
+            .first,
+      );
+      expect(profileDecorator.decoration.border, isA<OutlineInputBorder>());
+      expect(
+        (profileDecorator.decoration.border! as OutlineInputBorder).borderRadius,
+        BorderRadius.circular(AppRadii.control),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 double _contrast(Color first, Color second) {
