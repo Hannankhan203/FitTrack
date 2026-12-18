@@ -521,7 +521,10 @@ class HomeDashboardContent extends StatelessWidget {
         ],
       ),
       const SizedBox(height: AppSpacing.xs),
-      ...children,
+      for (var i = 0; i < children.length; i++) ...[
+        children[i],
+        if (i != children.length - 1) const SizedBox(height: AppSpacing.md),
+      ],
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
@@ -1058,75 +1061,71 @@ class _GoalProgressRow extends StatelessWidget {
     final semantics = percent == null
         ? '$label: $actualText of $targetText; progress unavailable'
         : '$label: $actualText of $targetText, ${_percentage(percent)} percent';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Semantics(
-        container: true,
-        label: semantics,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
+    return Semantics(
+      container: true,
+      label: semantics,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              Text(label, style: Theme.of(context).textTheme.titleSmall),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: percent == null
+                      ? Theme.of(context).colorScheme.surfaceContainerHighest
+                      : Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.xs,
+                  ),
                   child: Text(
-                    label,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: percent == null
-                        ? Theme.of(context).colorScheme.surfaceContainerHighest
-                        : Theme.of(context).colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.xs,
-                    ),
-                    child: Text(
-                      percent == null
-                          ? 'Not available'
-                          : '${_percentage(percent)}%',
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: percent == null
-                            ? Theme.of(context).colorScheme.onSurfaceVariant
-                            : Theme.of(context).colorScheme.onPrimaryContainer,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    percent == null
+                        ? 'Not available'
+                        : '${_percentage(percent)}%',
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: percent == null
+                          ? Theme.of(context).colorScheme.onSurface
+                          : Theme.of(context).colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text('$actualText of $targetText'),
-            const SizedBox(height: AppSpacing.xs),
-            if (progressAvailable)
-              LinearProgressIndicator(
-                key: Key(
-                  'home_daily_goal_progress_${label.toLowerCase().replaceAll(' ', '_')}',
-                ),
-                value: visualProgress,
-                minHeight: 8,
-                borderRadius: BorderRadius.circular(999),
-                backgroundColor: Theme.of(context)
-                    .colorScheme
-                    .surfaceContainerHighest,
-                semanticsLabel: '$label progress',
-                // Flutter's progress semantics value is numeric and bounded
-                // to the indicator range; the unclamped percentage and actual
-                // amount are available in the parent semantics label.
-                semanticsValue: _percentage(visualProgress * 100),
-              )
-            else
-              Text(unavailableMessage),
-            const SizedBox(height: AppSpacing.xs),
-            Text(status),
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text('$actualText of $targetText'),
+          const SizedBox(height: AppSpacing.xs),
+          if (progressAvailable)
+            LinearProgressIndicator(
+              key: Key(
+                'home_daily_goal_progress_${label.toLowerCase().replaceAll(' ', '_')}',
+              ),
+              value: visualProgress,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(999),
+              backgroundColor: Theme.of(context)
+                  .colorScheme
+                  .surfaceContainerHighest,
+              semanticsLabel: '$label progress',
+              // Flutter's progress semantics value is numeric and bounded
+              // to the indicator range; the unclamped percentage and actual
+              // amount are available in the parent semantics label.
+              semanticsValue: _percentage(visualProgress * 100),
+            )
+          else
+            Text(unavailableMessage),
+          const SizedBox(height: AppSpacing.xs),
+          Text(status),
+        ],
       ),
     );
   }

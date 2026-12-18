@@ -21,6 +21,7 @@ import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/feature_surface.dart';
 import 'package:fittrack/shared/widgets/app_progress_indicator.dart';
 import 'package:fittrack/shared/widgets/metric_tile.dart';
@@ -1596,6 +1597,80 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'Daily goals keep outer AppCard, wrap unavailable pills at 320 px / 200%, and use onSurface foreground',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: HomeDashboardContent(
+                  summary: _populatedSummary(
+                    partialNutrition: true,
+                    hydrationMl: 0,
+                  ),
+                  onOpenWorkouts: () {},
+                  onOpenNutrition: () {},
+                  onOpenHydration: () {},
+                  onOpenSteps: () {},
+                  onOpenWeight: () {},
+                  onLogWeight: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.ancestor(
+            of: find.text('Daily goals'),
+            matching: find.byType(AppCard),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Calories and macronutrients'), findsOneWidget);
+        expect(find.text('Hydration'), findsWidgets);
+        expect(find.text('Steps'), findsWidgets);
+        expect(
+          find.byKey(const Key('home_manage_nutrition_goals')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('home_manage_hydration_goal')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('home_manage_steps_goal')),
+          findsOneWidget,
+        );
+        expect(find.text('Carbohydrates'), findsOneWidget);
+        expect(find.text('No water logged today'), findsOneWidget);
+        expect(find.text('Not available'), findsWidgets);
+
+        final unavailablePill = tester.widget<Text>(
+          find.text('Not available').first,
+        );
+        expect(unavailablePill.style?.color, theme.colorScheme.onSurface);
+        expect(tester.takeException(), isNull);
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('available profile name refreshes when account changes', (
     tester,
