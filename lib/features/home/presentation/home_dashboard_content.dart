@@ -15,6 +15,7 @@ import '../../cardio/domain/cardio_analytics.dart';
 import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_values.dart';
 import '../../nutrition/domain/daily_nutrition_summary.dart';
+import '../../nutrition/domain/meal_entry.dart';
 import '../../nutrition/domain/nutrition_goals.dart';
 import '../../steps/domain/step_goal.dart';
 import '../../steps/domain/step_goal_progress.dart';
@@ -486,52 +487,14 @@ class HomeDashboardContent extends StatelessWidget {
     final nutrition =
         (section as HomeDashboardAvailable<HomeDashboardNutritionSummary>)
             .value;
-    final intake = nutrition.intake;
-    final target = switch (nutrition.goals) {
-      HomeDashboardAvailable(value: final goals) => goals?.dailyCaloriesKcal,
-      _ => null,
-    };
-    final goalLabel = switch (nutrition.goals) {
-      HomeDashboardAvailable(value: final goals) =>
-        goals?.dailyCaloriesKcal == null
-            ? 'Not set'
-            : '${_number(goals!.dailyCaloriesKcal!)} kcal',
-      HomeDashboardUnavailable(:final reason) => _unavailableLabel(reason),
-    };
-    final calorieLabel = intake.entryCount == 0
-        ? 'No meals logged'
-        : '${_number(intake.caloriesKcal)} kcal';
-    final calorieDifference = target == null
-        ? null
-        : target - intake.caloriesKcal;
     return _FeatureCard(
       icon: Icons.restaurant_outlined,
       title: 'Nutrition',
-      subtitle:
-          'Saved meal snapshots for ${intake.entryCount} ${intake.entryCount == 1 ? 'entry' : 'entries'}.',
+      subtitle: 'Meals recorded today.',
       children: [
-        MetricTile(
-          key: const Key('home_calories_consumed_metric'),
-          label: 'Calories consumed',
-          value: calorieLabel,
-          emphasis: MetricEmphasis.prominent,
-        ),
-        _DataLine(label: 'Daily calorie target', value: goalLabel),
-        if (calorieDifference != null && intake.entryCount > 0)
-          _DataLine(
-            label: calorieDifference >= 0 ? 'Remaining' : 'Over target',
-            value: '${_number(calorieDifference.abs())} kcal',
-          ),
-        _MacroSummary(
-          protein: intake.entryCount == 0
-              ? 'No meals logged'
-              : '${_number(intake.proteinG)} g',
-          carbohydrates: intake.entryCount == 0
-              ? 'No meals logged'
-              : '${_number(intake.carbohydratesG)} g',
-          fat: intake.entryCount == 0
-              ? 'No meals logged'
-              : '${_number(intake.fatG)} g',
+        _NutritionActivityBody(
+          intake: nutrition.intake,
+          partial: section.isPartial,
         ),
       ],
     );
@@ -1504,81 +1467,160 @@ class _OverviewMetric extends StatelessWidget {
   }
 }
 
-class _MacroSummary extends StatelessWidget {
-  const _MacroSummary({
-    required this.protein,
-    required this.carbohydrates,
-    required this.fat,
-  });
+class _NutritionActivityBody extends StatelessWidget {
+  const _NutritionActivityBody({required this.intake, required this.partial});
 
-  final String protein;
-  final String carbohydrates;
-  final String fat;
+  final DailyNutritionSummary intake;
+  final bool partial;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 390 ? 3 : 2;
-      final width =
-          (constraints.maxWidth - AppSpacing.sm * (columns - 1)) / columns;
-      return Wrap(
-        key: const Key('home_nutrition_macro_summary'),
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
-        children: [
-          _MacroValue(width: width, label: 'Protein', value: protein),
-          _MacroValue(
-            width: width,
-            label: 'Carbohydrates',
-            value: carbohydrates,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final recordedMeals =
+        <({MealType meal, int count, double? calories})>[
+          for (final meal in MealType.values)
+            if ((intake.mealCounts[meal] ?? 0) > 0)
+              (
+                meal: meal,
+                count: intake.mealCounts[meal]!,
+                calories: _validMealCalories(intake.mealCalories[meal]),
+              ),
+        ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (recordedMeals.isNotEmpty)
+          Column(
+            key: const Key('home_nutrition_meal_list'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < recordedMeals.length; index++) ...[
+                _NutritionMealRow(
+                  key: Key(
+                    'home_nutrition_meal_${recordedMeals[index].meal.id}',
+                  ),
+                  meal: recordedMeals[index].meal,
+                  count: recordedMeals[index].count,
+                  calories: recordedMeals[index].calories,
+                ),
+                if (index != recordedMeals.length - 1)
+                  const SizedBox(height: AppSpacing.xs),
+              ],
+            ],
+          )
+        else if (intake.entryCount > 0)
+          _NutritionFallbackRow(
+            key: const Key('home_nutrition_meal_fallback'),
+            entryCount: intake.entryCount,
+          )
+        else
+          const _NutritionEmptyState(
+            key: Key('home_nutrition_empty_state'),
+            message: 'No meals logged today.',
           ),
-          _MacroValue(width: width, label: 'Fat', value: fat),
+        if (partial) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Partial meal records loaded. Displayed meal details may be incomplete.',
+            key: const Key('home_nutrition_partial_notice'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
         ],
-      );
-    },
-  );
+      ],
+    );
+  }
 }
 
-class _MacroValue extends StatelessWidget {
-  const _MacroValue({
-    required this.width,
-    required this.label,
-    required this.value,
+class _NutritionMealRow extends StatelessWidget {
+  const _NutritionMealRow({
+    required this.meal,
+    required this.count,
+    this.calories,
+    super.key,
   });
 
-  final double width;
-  final String label;
-  final String value;
+  final MealType meal;
+  final int count;
+  final double? calories;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    label: '$label: $value',
-    child: ExcludeSemantics(
-      child: SizedBox(
-        width: width,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final isDark = theme.brightness == Brightness.dark;
+    final accentColor = isDark ? colors.tertiary : AppColors.deepCoral;
+    final countText = '$count ${count == 1 ? 'entry' : 'entries'}';
+    final caloriesText = calories == null ? null : '${_number(calories!)} kcal';
+    final semantics = [
+      '${meal.label}: $countText',
+      if (caloriesText != null) caloriesText,
+    ].join(', ');
+
+    return Semantics(
+      container: true,
+      label: semantics,
+      child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            color: surfaces?.raised ?? colors.surfaceContainer,
             borderRadius: BorderRadius.circular(AppRadii.compact),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            child: Column(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + AppSpacing.xs,
+              vertical: AppSpacing.sm,
+            ),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  label,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    _mealTypeIcon(meal),
+                    size: 18,
+                    color: accentColor,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  value,
-                  style: AppTypography.metricCompact(
-                    Theme.of(context).brightness,
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.sm,
+                        runSpacing: 2,
+                        children: [
+                          Text(meal.label, style: theme.textTheme.titleSmall),
+                          if (caloriesText != null)
+                            Text(
+                              caloriesText,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        countText,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -1586,9 +1628,131 @@ class _MacroValue extends StatelessWidget {
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
+
+class _NutritionFallbackRow extends StatelessWidget {
+  const _NutritionFallbackRow({required this.entryCount, super.key});
+
+  final int entryCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final countText = '$entryCount ${entryCount == 1 ? 'entry' : 'entries'}';
+    final semantics = 'Recorded meals: $countText, Meal breakdown unavailable.';
+
+    return Semantics(
+      container: true,
+      label: semantics,
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: surfaces?.raised ?? colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + AppSpacing.xs,
+              vertical: AppSpacing.sm,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.restaurant_outlined,
+                    size: 18,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Recorded meals', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$countText · Meal breakdown unavailable.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NutritionEmptyState extends StatelessWidget {
+  const _NutritionEmptyState({required this.message, super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces?.raised ?? colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadii.compact),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm + AppSpacing.xs,
+          vertical: AppSpacing.sm,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                Icons.restaurant_outlined,
+                size: 18,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+IconData _mealTypeIcon(MealType meal) => switch (meal) {
+  MealType.breakfast => Icons.wb_sunny_outlined,
+  MealType.lunch => Icons.lunch_dining_outlined,
+  MealType.dinner => Icons.dinner_dining_outlined,
+  MealType.snacks => Icons.cookie_outlined,
+};
+
+double? _validMealCalories(double? value) =>
+    value != null && value.isFinite && value >= 0 ? value : null;
 
 class _WorkoutActivityBody extends StatelessWidget {
   const _WorkoutActivityBody({required this.workout});

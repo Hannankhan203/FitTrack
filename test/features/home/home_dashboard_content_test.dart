@@ -16,6 +16,7 @@ import 'package:fittrack/features/home/presentation/home_dashboard_weekly_sectio
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/nutrition/domain/daily_nutrition_summary.dart';
+import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
 import 'package:fittrack/features/profile/domain/fitness_targets.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
@@ -594,7 +595,7 @@ void main() {
     );
     expect(find.text('Protein'), findsWidgets);
     expect(find.text('Carbs'), findsOneWidget);
-    expect(find.text('40.5 g'), findsNWidgets(2));
+    expect(find.text('40.5 g'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const Key('home_daily_goal_calories')),
@@ -626,7 +627,7 @@ void main() {
     expect(find.text('1.25 L'), findsOneWidget);
     expect(find.text('4,000 steps'), findsOneWidget);
     expect(find.text('2.50 kg above target'), findsOneWidget);
-    expect(find.text('1,379.5 kcal'), findsOneWidget);
+    expect(find.text('1,379.5 kcal'), findsNothing);
     expect(find.text('0 of 6 configured daily goals achieved'), findsOneWidget);
     expect(
       find.byKey(const Key('home_daily_goal_progress_calories')),
@@ -654,6 +655,15 @@ void main() {
     );
     expect(
       find.byKey(const Key('home_calories_consumed_metric')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('home_nutrition_macro_summary')),
+      findsNothing,
+    );
+    expect(find.text('Meals recorded today.'), findsOneWidget);
+    expect(
+      find.byKey(const Key('home_nutrition_meal_fallback')),
       findsOneWidget,
     );
     expect(
@@ -741,7 +751,6 @@ void main() {
       expect(indicator.semanticsValue, '125 percent of goal');
     }
     for (final key in [
-      'home_calories_consumed_metric',
       'home_hydration_intake_metric',
       'home_steps_recorded_metric',
       'home_weight_latest_metric',
@@ -961,7 +970,14 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('No meals logged today.'), findsOneWidget);
+      expect(find.text('No meals logged today.'), findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_nutrition_empty_state')),
+          matching: find.text('No meals logged today.'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Not recorded of 2 L'), findsOneWidget);
       expect(find.text('No water logged today'), findsWidgets);
       expect(find.text('0 steps of 10,000 steps'), findsOneWidget);
@@ -1774,7 +1790,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('home_manage_steps_goal')), findsOneWidget);
-        expect(find.text('Carbohydrates'), findsOneWidget);
+        expect(find.text('Carbs'), findsOneWidget);
         expect(find.text('No water logged today'), findsOneWidget);
         expect(find.text('Not available'), findsWidgets);
 
@@ -1927,7 +1943,23 @@ void main() {
           ),
         ),
       );
-      expect(find.text('No meals logged today.'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Daily goals'),
+            matching: find.byType(AppCard),
+          ),
+          matching: find.text('No meals logged today.'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_nutrition_empty_state')),
+          matching: find.text('No meals logged today.'),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const Key('home_daily_goal_progress_calories')),
         findsNothing,
@@ -2882,6 +2914,395 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'Nutrition card shows chronological meal breakdown without duplicating Daily Goals',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            mealCount: 5,
+            calories: 1650.5,
+            mealCounts: const {
+              MealType.snacks: 2,
+              MealType.dinner: 1,
+              MealType.lunch: 0,
+              MealType.breakfast: 2,
+            },
+            mealCalories: const {
+              MealType.snacks: 250.5,
+              MealType.dinner: 680,
+              MealType.breakfast: 720,
+            },
+          ),
+        );
+
+        expect(find.text('Meals recorded today.'), findsOneWidget);
+        expect(find.text('Daily calorie target'), findsNothing);
+        expect(find.text('Calories consumed'), findsNothing);
+        expect(
+          find.byKey(const Key('home_calories_consumed_metric')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('home_nutrition_macro_summary')),
+          findsNothing,
+        );
+        // Daily Goals and Daily Overview stay intact.
+        expect(
+          find.byKey(const Key('home_daily_goal_calories')),
+          findsOneWidget,
+        );
+        expect(find.text('1,650.5 kcal'), findsWidgets);
+
+        final breakfast = find.byKey(
+          const Key('home_nutrition_meal_breakfast'),
+        );
+        final lunch = find.byKey(const Key('home_nutrition_meal_lunch'));
+        final dinner = find.byKey(const Key('home_nutrition_meal_dinner'));
+        final snacks = find.byKey(const Key('home_nutrition_meal_snacks'));
+        expect(breakfast, findsOneWidget);
+        expect(lunch, findsNothing);
+        expect(dinner, findsOneWidget);
+        expect(snacks, findsOneWidget);
+
+        expect(
+          tester.getTopLeft(breakfast).dy,
+          lessThan(tester.getTopLeft(dinner).dy),
+        );
+        expect(
+          tester.getTopLeft(dinner).dy,
+          lessThan(tester.getTopLeft(snacks).dy),
+        );
+
+        expect(
+          find.descendant(of: breakfast, matching: find.text('Breakfast')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: breakfast, matching: find.text('2 entries')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: breakfast, matching: find.text('720 kcal')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: breakfast,
+            matching: find.byIcon(Icons.wb_sunny_outlined),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: dinner, matching: find.text('1 entry')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: dinner, matching: find.text('680 kcal')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: dinner,
+            matching: find.byIcon(Icons.dinner_dining_outlined),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: snacks, matching: find.text('250.5 kcal')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: snacks,
+            matching: find.byIcon(Icons.cookie_outlined),
+          ),
+          findsOneWidget,
+        );
+
+        expect(
+          find.bySemanticsLabel(RegExp(r'Breakfast: 2 entries, 720 kcal')),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(RegExp(r'Dinner: 1 entry, 680 kcal')),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(RegExp(r'Snacks: 2 entries, 250\.5 kcal')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('home_nutrition_partial_notice')),
+          findsNothing,
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Nutrition card handles single category, missing mealCalories, and genuine zero calories',
+    (tester) async {
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 1,
+          calories: 420,
+          mealCounts: const {MealType.lunch: 1},
+          mealCalories: const {MealType.lunch: 420},
+        ),
+      );
+      expect(
+        find.byKey(const Key('home_nutrition_meal_lunch')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('home_nutrition_meal_breakfast')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_nutrition_meal_lunch')),
+          matching: find.byIcon(Icons.lunch_dining_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_nutrition_meal_lunch')),
+          matching: find.text('1 entry'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_nutrition_meal_lunch')),
+          matching: find.text('420 kcal'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 2,
+          calories: 0,
+          mealCounts: const {MealType.breakfast: 1, MealType.dinner: 1},
+          mealCalories: const {MealType.breakfast: 0},
+        ),
+      );
+      final breakfast = find.byKey(const Key('home_nutrition_meal_breakfast'));
+      final dinner = find.byKey(const Key('home_nutrition_meal_dinner'));
+      expect(
+        find.descendant(of: breakfast, matching: find.text('0 kcal')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dinner, matching: find.textContaining('kcal')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: dinner, matching: find.text('1 entry')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Nutrition card falls back gracefully when entryCount is positive and meal maps are empty',
+    (tester) async {
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 3,
+          calories: 900,
+          mealCounts: const {},
+          mealCalories: const {},
+        ),
+      );
+      expect(find.byKey(const Key('home_nutrition_meal_list')), findsNothing);
+      final fallback = find.byKey(const Key('home_nutrition_meal_fallback'));
+      expect(fallback, findsOneWidget);
+      expect(
+        find.descendant(of: fallback, matching: find.text('Recorded meals')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: fallback,
+          matching: find.text('3 entries · Meal breakdown unavailable.'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: fallback, matching: find.textContaining('kcal')),
+        findsNothing,
+      );
+      expect(find.text('Breakfast'), findsNothing);
+      expect(find.text('Lunch'), findsNothing);
+      expect(find.text('Dinner'), findsNothing);
+      expect(find.text('Snacks'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Nutrition card shows single empty notice and surfaces partial data notice',
+    (tester) async {
+      await _pumpContent(
+        tester,
+        _populatedSummary(mealCount: 0, noNutritionGoal: true),
+      );
+      expect(
+        find.byKey(const Key('home_nutrition_empty_state')),
+        findsOneWidget,
+      );
+      expect(find.text('No meals logged today.'), findsOneWidget);
+      expect(
+        find.byKey(const Key('home_nutrition_partial_notice')),
+        findsNothing,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 1,
+          partialNutrition: true,
+          mealCounts: const {MealType.breakfast: 1},
+          mealCalories: const {MealType.breakfast: 310},
+        ),
+      );
+      expect(
+        find.byKey(const Key('home_nutrition_meal_breakfast')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('home_nutrition_partial_notice')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Partial meal records loaded. Displayed meal details may be incomplete.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 0,
+          partialNutrition: true,
+          noNutritionGoal: true,
+        ),
+      );
+      expect(
+        find.byKey(const Key('home_nutrition_empty_state')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('home_nutrition_partial_notice')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Nutrition card adapts cleanly across widths, text scales, and themes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const widths = <double>[320, 360, 375, 430, 768, 840, 1280];
+      const scales = <double>[1.0, 1.5, 2.0];
+      final summary = _populatedSummary(
+        mealCount: 4,
+        calories: 1580.5,
+        mealCounts: const {
+          MealType.breakfast: 1,
+          MealType.lunch: 1,
+          MealType.dinner: 1,
+          MealType.snacks: 1,
+        },
+        mealCalories: const {
+          MealType.breakfast: 380,
+          MealType.lunch: 540.5,
+          MealType.dinner: 510,
+          MealType.snacks: 150,
+        },
+      );
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final expectedIconColor = theme.brightness == Brightness.dark
+            ? theme.colorScheme.tertiary
+            : AppColors.deepCoral;
+        for (final width in widths) {
+          for (final scale in scales) {
+            tester.view.physicalSize = Size(width, 900);
+            final page = SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppSizes.pageContentWide,
+                  ),
+                  child: HomeDashboardContent(
+                    summary: summary,
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
+                    onLogWeight: () {},
+                  ),
+                ),
+              ),
+            );
+            final body = width >= AppBreakpoints.desktopNavigation
+                ? Row(
+                    children: [
+                      const SizedBox(width: 81),
+                      Expanded(child: page),
+                    ],
+                  )
+                : page;
+
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  child: child!,
+                ),
+                home: Scaffold(body: body),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final icon = tester.widget<Icon>(
+              find.descendant(
+                of: find.byKey(const Key('home_nutrition_meal_breakfast')),
+                matching: find.byIcon(Icons.wb_sunny_outlined),
+              ),
+            );
+            final reason =
+                '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
+            expect(icon.color, expectedIconColor, reason: reason);
+            expect(tester.takeException(), isNull, reason: reason);
+          }
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
 
 Future<void> _pumpContent(
@@ -2923,6 +3344,8 @@ HomeDashboardDailySummary _populatedSummary({
   double protein = 40.5,
   double carbohydrates = 72,
   double fat = 18,
+  Map<MealType, int> mealCounts = const {},
+  Map<MealType, double> mealCalories = const {},
   NutritionGoals? nutritionGoal,
   bool noNutritionGoal = false,
   bool noHydrationGoal = false,
@@ -3014,8 +3437,8 @@ HomeDashboardDailySummary _populatedSummary({
     carbohydratesG: carbohydrates,
     fatG: fat,
     entryCount: mealCount,
-    mealCounts: const {},
-    mealCalories: const {},
+    mealCounts: mealCounts,
+    mealCalories: mealCalories,
   );
   return HomeDashboardDailySummary(
     date: date,
