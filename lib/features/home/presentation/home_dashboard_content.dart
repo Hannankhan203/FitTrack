@@ -1199,9 +1199,10 @@ class _NutritionMacroGoalsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final textScale = MediaQuery.textScalerOf(context)
-          .scale(1.0)
-          .clamp(1.0, 3.0);
+      final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+        1.0,
+        3.0,
+      );
       final effectiveWidth = constraints.maxWidth / textScale;
       final maxColumns = effectiveWidth >= 350
           ? 3
