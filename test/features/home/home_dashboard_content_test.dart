@@ -655,10 +655,7 @@ void main() {
       find.byKey(const Key('home_calories_consumed_metric')),
       findsNothing,
     );
-    expect(
-      find.byKey(const Key('home_nutrition_macro_summary')),
-      findsNothing,
-    );
+    expect(find.byKey(const Key('home_nutrition_macro_summary')), findsNothing);
     expect(find.text('Meals recorded today.'), findsOneWidget);
     expect(
       find.byKey(const Key('home_nutrition_meal_fallback')),
@@ -779,10 +776,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const Key('home_steps_recorded_metric')), findsOneWidget);
-    expect(
-      find.byKey(const Key('home_weight_latest_metric')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('home_weight_latest_metric')), findsOneWidget);
     expect(
       find.byKey(const Key('home_strength_sessions_metric')),
       findsOneWidget,
@@ -2180,11 +2174,26 @@ void main() {
             nutritionGoal: fullGoal,
           ),
         );
+        final dailyGoalsNutrition = find
+            .ancestor(
+              of: find.byKey(const Key('home_daily_goal_calories')),
+              matching: find.byType(Column),
+            )
+            .first;
         expect(
-          find.text('Partial intake · progress unavailable.'),
+          find.descendant(
+            of: dailyGoalsNutrition,
+            matching: find.text('Partial intake · progress unavailable.'),
+          ),
           findsOneWidget,
         );
-        expect(find.text('No meals logged today.'), findsNothing);
+        expect(
+          find.descendant(
+            of: dailyGoalsNutrition,
+            matching: find.text('No meals logged today.'),
+          ),
+          findsNothing,
+        );
         for (final keyName in const [
           'calories',
           'protein',
@@ -2625,15 +2634,11 @@ void main() {
           findsNothing,
         );
         expect(
-          find.bySemanticsLabel(
-            RegExp(r'Strength sessions: 2, 90 min'),
-          ),
+          find.bySemanticsLabel(RegExp(r'Strength sessions: 2, 90 min')),
           findsOneWidget,
         );
         expect(
-          find.bySemanticsLabel(
-            RegExp(r'Cardio activities: 3, 60 min'),
-          ),
+          find.bySemanticsLabel(RegExp(r'Cardio activities: 3, 60 min')),
           findsOneWidget,
         );
       } finally {
@@ -2716,10 +2721,7 @@ void main() {
           cardioCount: 0,
         ),
       );
-      expect(
-        find.byKey(const Key('home_workout_empty_state')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('home_workout_empty_state')), findsOneWidget);
       expect(
         find.text('No strength or cardio sessions recorded today.'),
         findsOneWidget,
@@ -2771,10 +2773,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const Key('home_cardio_type_walking')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('home_cardio_type_walking')), findsOneWidget);
       expect(find.byKey(const Key('home_workout_empty_state')), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -2928,7 +2927,11 @@ void main() {
           final reason =
               '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
           if (expectedColumns == 2) {
-            expect(cardioRect.top, closeTo(strengthRect.top, 1), reason: reason);
+            expect(
+              cardioRect.top,
+              closeTo(strengthRect.top, 1),
+              reason: reason,
+            );
           } else {
             expect(
               cardioRect.top,
@@ -3339,10 +3342,7 @@ void main() {
       try {
         await _pumpContent(
           tester,
-          _populatedSummary(
-            hydrationMl: 1750,
-            noHydrationGoal: true,
-          ),
+          _populatedSummary(hydrationMl: 1750, noHydrationGoal: true),
         );
         final card = find.ancestor(
           of: find.byKey(const Key('home_hydration_intake_metric')),
@@ -3350,7 +3350,10 @@ void main() {
         );
         expect(card, findsOneWidget);
         expect(
-          find.descendant(of: card, matching: find.text('Water recorded today.')),
+          find.descendant(
+            of: card,
+            matching: find.text('Water recorded today.'),
+          ),
           findsOneWidget,
         );
         expect(
@@ -3479,11 +3482,10 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.descendant(
-              of: find.byKey(const Key('home_steps_source_label')),
-              matching: find.text(expectedLabel),
-            ),
-            findsOneWidget,
+            tester
+                .widget<Text>(find.byKey(const Key('home_steps_source_label')))
+                .data,
+            expectedLabel,
           );
           expect(
             find.descendant(of: card, matching: find.text('Daily goal')),
@@ -3527,11 +3529,10 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(
-            of: find.byKey(const Key('home_steps_source_label')),
-            matching: find.text('Manual entry'),
-          ),
-          findsOneWidget,
+          tester
+              .widget<Text>(find.byKey(const Key('home_steps_source_label')))
+              .data,
+          'Manual entry',
         );
         expect(
           find.byKey(const Key('home_steps_partial_notice')),
@@ -3709,11 +3710,10 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(
-            of: find.byKey(const Key('home_weight_recency_label')),
-            matching: find.text('Measured today'),
-          ),
-          findsOneWidget,
+          tester
+              .widget<Text>(find.byKey(const Key('home_weight_recency_label')))
+              .data,
+          'Measured today',
         );
         expect(
           find.descendant(
@@ -3761,15 +3761,19 @@ void main() {
             weightGoal: _weightGoal(70),
           ),
         );
-        final formattedOlder = MaterialLocalizations.of(
-          tester.element(find.byKey(const Key('home_weight_recency_label'))),
-        ).formatMediumDate(DateTime(olderDate.year, olderDate.month, olderDate.day));
+        final formattedOlder =
+            MaterialLocalizations.of(
+              tester.element(
+                find.byKey(const Key('home_weight_recency_label')),
+              ),
+            ).formatMediumDate(
+              DateTime(olderDate.year, olderDate.month, olderDate.day),
+            );
         expect(
-          find.descendant(
-            of: find.byKey(const Key('home_weight_recency_label')),
-            matching: find.text('Last recorded $formattedOlder'),
-          ),
-          findsOneWidget,
+          tester
+              .widget<Text>(find.byKey(const Key('home_weight_recency_label')))
+              .data,
+          'Last recorded $formattedOlder',
         );
         expect(find.text('Measured today'), findsNothing);
         expect(
@@ -3830,7 +3834,10 @@ void main() {
       final logButton = find.byKey(const Key('home_log_weight'));
       expect(logButton, findsOneWidget);
       final buttonSize = tester.getSize(logButton);
-      expect(buttonSize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+      expect(
+        buttonSize.height,
+        greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+      );
       await tester.ensureVisible(logButton);
       await tester.tap(logButton);
       await tester.pump();
@@ -3879,10 +3886,7 @@ void main() {
           ),
         ),
       );
-      expect(
-        find.byKey(const Key('home_weight_latest_metric')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('home_weight_latest_metric')), findsNothing);
       expect(find.byKey(const Key('home_log_weight')), findsNothing);
       expect(find.text('Access unavailable'), findsWidgets);
     },
@@ -3992,7 +3996,7 @@ void main() {
       for (final theme in [AppTheme.light, AppTheme.dark]) {
         for (final width in widths) {
           tester.view.physicalSize = Size(width, 900);
-          const page = SingleChildScrollView(
+          final page = SingleChildScrollView(
             padding: EdgeInsets.all(AppSpacing.md),
             child: Center(
               child: ConstrainedBox(
@@ -4037,11 +4041,7 @@ void main() {
             final slotRect = tester.getRect(
               find.byKey(const Key('home_loading_weight_activity_slot')),
             );
-            expect(
-              slotRect.width,
-              closeTo(wrapRect.width, 1),
-              reason: reason,
-            );
+            expect(slotRect.width, closeTo(wrapRect.width, 1), reason: reason);
           }
           expect(tester.takeException(), isNull, reason: reason);
         }

@@ -539,9 +539,8 @@ class HomeDashboardContent extends StatelessWidget {
           Text(
             'Partial hydration records loaded. Displayed total may be incomplete.',
             key: const Key('home_hydration_partial_notice'),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: colors.onSurfaceVariant),
           ),
         ],
       ],
@@ -589,9 +588,8 @@ class HomeDashboardContent extends StatelessWidget {
           Text(
             'Partial step records loaded. Displayed count may be incomplete.',
             key: const Key('home_steps_partial_notice'),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: colors.onSurfaceVariant),
           ),
         ],
       ],
@@ -1441,16 +1439,15 @@ class _NutritionActivityBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final recordedMeals =
-        <({MealType meal, int count, double? calories})>[
-          for (final meal in MealType.values)
-            if ((intake.mealCounts[meal] ?? 0) > 0)
-              (
-                meal: meal,
-                count: intake.mealCounts[meal]!,
-                calories: _validMealCalories(intake.mealCalories[meal]),
-              ),
-        ];
+    final recordedMeals = <({MealType meal, int count, double? calories})>[
+      for (final meal in MealType.values)
+        if ((intake.mealCounts[meal] ?? 0) > 0)
+          (
+            meal: meal,
+            count: intake.mealCounts[meal]!,
+            calories: _validMealCalories(intake.mealCalories[meal]),
+          ),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1520,10 +1517,7 @@ class _NutritionMealRow extends StatelessWidget {
     final accentColor = isDark ? colors.tertiary : AppColors.deepCoral;
     final countText = '$count ${count == 1 ? 'entry' : 'entries'}';
     final caloriesText = calories == null ? null : '${_number(calories!)} kcal';
-    final semantics = [
-      '${meal.label}: $countText',
-      if (caloriesText != null) caloriesText,
-    ].join(', ');
+    final semantics = ['${meal.label}: $countText', ?caloriesText].join(', ');
 
     return Semantics(
       container: true,
@@ -1746,10 +1740,7 @@ class _ActivityHighlightTile extends StatelessWidget {
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
     final formattedValue = unit == null ? value : '$value $unit';
-    final semantics = [
-      '$label: $formattedValue',
-      if (supportingText != null) supportingText!,
-    ].join(', ');
+    final semantics = ['$label: $formattedValue', ?supportingText].join(', ');
 
     return Semantics(
       container: true,
@@ -1870,7 +1861,9 @@ class _WeightActivityBody extends StatelessWidget {
         latest != null && _isSameCalendarDate(latest.measuredOn, referenceDate);
     final goalLabel = switch (goalState) {
       HomeDashboardAvailable(value: final value) =>
-        value == null ? 'Not set' : '${value.targetWeightKg.toStringAsFixed(2)} kg',
+        value == null
+            ? 'Not set'
+            : '${value.targetWeightKg.toStringAsFixed(2)} kg',
       HomeDashboardUnavailable(:final reason) => _unavailableLabel(reason),
     };
     final goalAvailable = goal != null;
@@ -1980,10 +1973,7 @@ class _WeightLatestTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
-    final semantics = [
-      'Latest weight: $value',
-      if (recencyLabel != null) recencyLabel!,
-    ].join(', ');
+    final semantics = ['Latest weight: $value', ?recencyLabel].join(', ');
 
     return Semantics(
       container: true,
@@ -2200,11 +2190,7 @@ class _WorkoutActivityBody extends StatelessWidget {
         : _durationLabel(cardio.durationSeconds);
     final cardioAvailable = cardio != null;
 
-    final hasRecentRow =
-        !bothConfirmedEmpty &&
-        (strengthCount == null ||
-            strengthCount > 0 ||
-            !recentNameSection.isAvailable);
+    final hasRecentRow = !bothConfirmedEmpty;
     final recentValue = switch (recentNameSection) {
       HomeDashboardUnavailable<String?>(:final reason) => _unavailableLabel(
         reason,
@@ -2371,10 +2357,7 @@ class _WorkoutSummaryTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
-    final semantics = [
-      '$label: $value',
-      if (supportingText != null) supportingText!,
-    ].join(', ');
+    final semantics = ['$label: $value', ?supportingText].join(', ');
 
     return Semantics(
       container: true,
@@ -2591,10 +2574,7 @@ class _WorkoutCardioTypeRow extends StatelessWidget {
 }
 
 class _WorkoutCardioAggregateMetricsRow extends StatelessWidget {
-  const _WorkoutCardioAggregateMetricsRow({
-    required this.analytics,
-    super.key,
-  });
+  const _WorkoutCardioAggregateMetricsRow({required this.analytics, super.key});
 
   final CardioAnalytics analytics;
 
@@ -2755,18 +2735,12 @@ class _FeatureCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.children,
-    this.secondaryActionLabel,
-    this.onSecondaryAction,
-    this.secondaryActionKey,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final List<Widget> children;
-  final String? secondaryActionLabel;
-  final VoidCallback? onSecondaryAction;
-  final Key? secondaryActionKey;
 
   @override
   Widget build(BuildContext context) {
@@ -2797,19 +2771,6 @@ class _FeatureCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           ...children,
-          if (secondaryActionLabel != null && onSecondaryAction != null) ...[
-            const Divider(height: AppSpacing.lg),
-            const SizedBox(height: AppSpacing.xs),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: secondaryActionKey,
-                onPressed: onSecondaryAction,
-                icon: const Icon(Icons.add),
-                label: Text(secondaryActionLabel!),
-              ),
-            ),
-          ],
         ],
       ),
     );
