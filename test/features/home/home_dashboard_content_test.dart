@@ -779,9 +779,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.bySemanticsLabel(
-          RegExp(r'Protein: 40 g of 40 g, 100 percent'),
-        ),
+        find.bySemanticsLabel(RegExp(r'Protein: 40 g of 40 g, 100 percent')),
         findsOneWidget,
       );
       expect(
@@ -974,10 +972,7 @@ void main() {
         ),
       ),
     );
-    expect(
-      find.text('Partial intake · progress unavailable.'),
-      findsOneWidget,
-    );
+    expect(find.text('Partial intake · progress unavailable.'), findsOneWidget);
     expect(find.textContaining('50%'), findsNothing);
     expect(
       tester
@@ -1524,44 +1519,45 @@ void main() {
     repository.dispose();
   });
 
-  testWidgets('Home Daily overview renders without outer FeatureSurface in both themes', (
-    tester,
-  ) async {
-    final repository = HomeDashboardRepository(currentUserId: () => _owner);
-    for (final theme in [AppTheme.light, AppTheme.dark]) {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: theme,
-          darkTheme: theme,
-          home: Scaffold(body: HomePage(dashboardRepository: repository)),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byType(FeatureSurface), findsNothing);
-      final context = tester.element(find.text('Daily overview'));
-      expect(Theme.of(context).extension<AppSurfaceColors>(), isNotNull);
-      expect(find.text('Daily overview'), findsOneWidget);
-      for (final label in const [
-        'Workouts',
-        'Calories',
-        'Water',
-        'Steps',
-        'Latest weight',
-      ]) {
-        expect(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is Semantics &&
-                widget.properties.label?.startsWith('$label: ') == true,
+  testWidgets(
+    'Home Daily overview renders without outer FeatureSurface in both themes',
+    (tester) async {
+      final repository = HomeDashboardRepository(currentUserId: () => _owner);
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            darkTheme: theme,
+            home: Scaffold(body: HomePage(dashboardRepository: repository)),
           ),
-          findsOneWidget,
         );
+        await tester.pumpAndSettle();
+        expect(find.byType(FeatureSurface), findsNothing);
+        final context = tester.element(find.text('Daily overview'));
+        expect(Theme.of(context).extension<AppSurfaceColors>(), isNotNull);
+        expect(find.text('Daily overview'), findsOneWidget);
+        for (final label in const [
+          'Workouts',
+          'Calories',
+          'Water',
+          'Steps',
+          'Latest weight',
+        ]) {
+          expect(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics &&
+                  widget.properties.label?.startsWith('$label: ') == true,
+            ),
+            findsOneWidget,
+          );
+        }
+        expect(tester.takeException(), isNull);
       }
-      expect(tester.takeException(), isNull);
-    }
-    await tester.pumpWidget(const SizedBox.shrink());
-    repository.dispose();
-  });
+      await tester.pumpWidget(const SizedBox.shrink());
+      repository.dispose();
+    },
+  );
 
   testWidgets('Home sections follow the editorial hierarchy', (tester) async {
     await _pumpContent(tester, _populatedSummary());
@@ -1716,6 +1712,7 @@ void main() {
                   summary: _populatedSummary(
                     partialNutrition: true,
                     hydrationMl: 0,
+                    hydrationGoal: _hydrationGoal(2000),
                   ),
                   onOpenWorkouts: () {},
                   onOpenNutrition: () {},
@@ -1748,10 +1745,7 @@ void main() {
           find.byKey(const Key('home_manage_hydration_goal')),
           findsOneWidget,
         );
-        expect(
-          find.byKey(const Key('home_manage_steps_goal')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('home_manage_steps_goal')), findsOneWidget);
         expect(find.text('Carbohydrates'), findsOneWidget);
         expect(find.text('No water logged today'), findsOneWidget);
         expect(find.text('Not available'), findsWidgets);
@@ -1851,9 +1845,7 @@ void main() {
     (tester) async {
       await _pumpContent(
         tester,
-        _populatedSummary(
-          nutritionGoal: _nutritionGoal(calories: 1800),
-        ),
+        _populatedSummary(nutritionGoal: _nutritionGoal(calories: 1800)),
       );
       expect(find.byKey(const Key('home_daily_goal_calories')), findsOneWidget);
       expect(find.byKey(const Key('home_daily_goal_protein')), findsNothing);
@@ -1866,9 +1858,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await _pumpContent(
         tester,
-        _populatedSummary(
-          nutritionGoal: _nutritionGoal(protein: 100, fat: 60),
-        ),
+        _populatedSummary(nutritionGoal: _nutritionGoal(protein: 100, fat: 60)),
       );
       expect(find.byKey(const Key('home_daily_goal_calories')), findsNothing);
       expect(find.byKey(const Key('home_daily_goal_protein')), findsOneWidget);
@@ -1887,10 +1877,7 @@ void main() {
       );
 
       await tester.pumpWidget(const SizedBox.shrink());
-      await _pumpContent(
-        tester,
-        _populatedSummary(noNutritionGoal: true),
-      );
+      await _pumpContent(tester, _populatedSummary(noNutritionGoal: true));
       expect(find.text('No nutrition targets set.'), findsOneWidget);
       expect(find.byKey(const Key('home_daily_goal_calories')), findsNothing);
       expect(find.byKey(const Key('home_daily_goal_protein')), findsNothing);
@@ -2056,10 +2043,7 @@ void main() {
           final fatBar = tester.widget<LinearProgressIndicator>(
             find.byKey(const Key('home_daily_goal_progress_fat')),
           );
-          expect(
-            {proteinBar.color, carbsBar.color, fatBar.color}.length,
-            3,
-          );
+          expect({proteinBar.color, carbsBar.color, fatBar.color}.length, 3);
 
           final proteinRect = tester.getRect(
             find.byKey(const Key('home_daily_goal_protein')),
@@ -2070,7 +2054,8 @@ void main() {
           final fatRect = tester.getRect(
             find.byKey(const Key('home_daily_goal_fat')),
           );
-          final label = '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
+          final label =
+              '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
           if (expectedColumns == 3) {
             expect(carbsRect.top, closeTo(proteinRect.top, 1), reason: label);
             expect(fatRect.top, closeTo(proteinRect.top, 1), reason: label);
@@ -2405,9 +2390,7 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.bySemanticsLabel(
-              RegExp(r'Fat: 85 g of 70 g, 121\.4 percent'),
-            ),
+            find.bySemanticsLabel(RegExp(r'Fat: 85 g of 70 g, 121\.4 percent')),
             findsOneWidget,
           );
           expect(tester.takeException(), isNull);
@@ -2419,25 +2402,24 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Daily Goals Nutrition preserves unavailable data message',
-    (tester) async {
-      await _pumpContent(
-        tester,
-        _populatedSummary(
-          nutritionSection: const HomeDashboardUnavailable(
-            HomeDashboardUnavailableReason.unavailable,
-          ),
+  testWidgets('Daily Goals Nutrition preserves unavailable data message', (
+    tester,
+  ) async {
+    await _pumpContent(
+      tester,
+      _populatedSummary(
+        nutritionSection: const HomeDashboardUnavailable(
+          HomeDashboardUnavailableReason.unavailable,
         ),
-      );
-      expect(
-        find.text('Nutrition data: Temporarily unavailable'),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('home_daily_goal_calories')), findsNothing);
-      expect(find.byKey(const Key('home_daily_goal_protein')), findsNothing);
-    },
-  );
+      ),
+    );
+    expect(
+      find.text('Nutrition data: Temporarily unavailable'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('home_daily_goal_calories')), findsNothing);
+    expect(find.byKey(const Key('home_daily_goal_protein')), findsNothing);
+  });
 }
 
 Future<void> _pumpContent(

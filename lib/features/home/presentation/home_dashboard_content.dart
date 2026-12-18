@@ -1211,10 +1211,7 @@ class _NutritionMacroGoalsGrid extends StatelessWidget {
           : 1;
       final columns = math.min(macros.length, maxColumns);
       final itemWidth =
-          math.max(
-            0.0,
-            constraints.maxWidth - AppSpacing.sm * (columns - 1),
-          ) /
+          math.max(0.0, constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
           columns;
       return Wrap(
         spacing: AppSpacing.sm,
