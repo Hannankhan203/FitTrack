@@ -26,7 +26,6 @@ import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/feature_surface.dart';
-import 'package:fittrack/shared/widgets/app_progress_indicator.dart';
 import 'package:fittrack/shared/widgets/metric_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -624,8 +623,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('1.25 L'), findsOneWidget);
-    expect(find.text('4,000 steps'), findsOneWidget);
+    expect(find.text('1.25 L'), findsNothing);
+    expect(find.text('4,000 steps'), findsNothing);
     expect(find.text('2.50 kg above target'), findsOneWidget);
     expect(find.text('1,379.5 kcal'), findsNothing);
     expect(find.text('0 of 6 configured daily goals achieved'), findsOneWidget);
@@ -691,16 +690,33 @@ void main() {
       ),
     );
 
-    final hydration = tester.widget<AppProgressIndicator>(
+    expect(
       find.byKey(const Key('home_hydration_goal_indicator')),
+      findsNothing,
     );
-    final steps = tester.widget<AppProgressIndicator>(
-      find.byKey(const Key('home_steps_goal_indicator')),
+    expect(find.byKey(const Key('home_steps_goal_indicator')), findsNothing);
+    expect(
+      find.byKey(const Key('home_daily_goal_progress_water')),
+      findsOneWidget,
     );
-    expect(hydration.progress, 0.5);
-    expect(hydration.semanticsValue, '50 percent of goal');
-    expect(steps.progress, 0.5);
-    expect(steps.semanticsValue, '50 percent of goal');
+    expect(
+      find.byKey(const Key('home_daily_goal_progress_steps')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('home_hydration_intake_metric')),
+        matching: find.text('1 L'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('home_steps_recorded_metric')),
+        matching: find.text('5,000'),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -723,6 +739,20 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const Key('home_steps_goal_indicator')), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('home_hydration_intake_metric')),
+        matching: find.text('0 ml'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('home_hydration_intake_metric')),
+        matching: find.text('No water logged today.'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('No water logged'), findsWidgets);
     expect(find.text('Not recorded'), findsWidgets);
     expect(tester.takeException(), isNull);
@@ -740,25 +770,21 @@ void main() {
         stepGoal: _stepGoal(10000),
       ),
     );
-    for (final key in [
-      'home_hydration_goal_indicator',
-      'home_steps_goal_indicator',
-    ]) {
-      final indicator = tester.widget<AppProgressIndicator>(
-        find.byKey(Key(key)),
-      );
-      expect(indicator.progress, 1);
-      expect(indicator.semanticsValue, '125 percent of goal');
-    }
-    for (final key in [
-      'home_hydration_intake_metric',
-      'home_steps_recorded_metric',
-      'home_weight_latest_metric',
-    ]) {
-      final tile = tester.widget<MetricTile>(find.byKey(Key(key)));
-      expect(tile.tone, MetricTone.normal);
-      expect(tile.statusLabel, isNull);
-    }
+    expect(
+      find.byKey(const Key('home_hydration_goal_indicator')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('home_steps_goal_indicator')), findsNothing);
+    expect(
+      find.byKey(const Key('home_hydration_intake_metric')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('home_steps_recorded_metric')), findsOneWidget);
+    final weightTile = tester.widget<MetricTile>(
+      find.byKey(const Key('home_weight_latest_metric')),
+    );
+    expect(weightTile.tone, MetricTone.normal);
+    expect(weightTile.statusLabel, isNull);
     expect(
       find.byKey(const Key('home_strength_sessions_metric')),
       findsOneWidget,
@@ -1621,7 +1647,7 @@ void main() {
     }
     expect(find.text('Nutrition'), findsWidgets);
     expect(find.text('Hydration'), findsWidgets);
-    expect(find.text('Daily Steps'), findsOneWidget);
+    expect(find.text('Daily steps'), findsOneWidget);
     expect(find.text('Weight Management'), findsOneWidget);
   });
 
@@ -3303,6 +3329,338 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'Hydration card focuses on recorded intake and handles zero, missing goal, partial, and unavailable states',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            hydrationMl: 1750,
+            noHydrationGoal: true,
+          ),
+        );
+        final card = find.ancestor(
+          of: find.byKey(const Key('home_hydration_intake_metric')),
+          matching: find.byType(AppCard),
+        );
+        expect(card, findsOneWidget);
+        expect(
+          find.descendant(of: card, matching: find.text('Water recorded today.')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: card, matching: find.text('Water consumed')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: card, matching: find.text('1.75 L')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: card, matching: find.text('Daily goal')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: card, matching: find.text('Remaining')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('home_hydration_goal_indicator')),
+          findsNothing,
+        );
+        expect(
+          find.bySemanticsLabel(RegExp(r'Water consumed: 1\.75 L')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('home_hydration_partial_notice')),
+          findsNothing,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            hydrationSection: const HomeDashboardAvailable(
+              HomeDashboardHydrationSummary(
+                consumedMl: 0,
+                goal: HomeDashboardAvailable(null),
+              ),
+              partial: true,
+            ),
+          ),
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_hydration_intake_metric')),
+            matching: find.text('0 ml'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_hydration_intake_metric')),
+            matching: find.text('No water logged today.'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('home_hydration_partial_notice')),
+          findsOneWidget,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            hydrationSection: const HomeDashboardUnavailable(
+              HomeDashboardUnavailableReason.unavailable,
+            ),
+          ),
+        );
+        expect(
+          find.byKey(const Key('home_hydration_intake_metric')),
+          findsNothing,
+        );
+        expect(find.text('Temporarily unavailable'), findsWidgets);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Daily steps card shows grouped count, dynamic recording source, confirmed zero, missing record, partial, and unavailable states',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        for (final (source, expectedLabel) in const [
+          (StepRecordingSource.manual, 'Manual entry'),
+          (StepRecordingSource.device, 'Device recorded'),
+          (StepRecordingSource.healthIntegration, 'Health integration'),
+        ]) {
+          await _pumpContent(
+            tester,
+            _populatedSummary(
+              stepRecord: _stepRecord(12345, source: source),
+              stepGoal: _stepGoal(10000),
+            ),
+          );
+          final card = find.ancestor(
+            of: find.byKey(const Key('home_steps_recorded_metric')),
+            matching: find.byType(AppCard),
+          );
+          expect(
+            find.descendant(of: card, matching: find.text('Daily steps')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: card,
+              matching: find.text('Steps recorded today.'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: card, matching: find.text('Steps recorded')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: card, matching: find.text('12,345')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: card, matching: find.text('steps')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('home_steps_source_label')),
+              matching: find.text(expectedLabel),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: card, matching: find.text('Daily goal')),
+            findsNothing,
+          );
+          expect(
+            find.descendant(of: card, matching: find.text('Goal status')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('home_steps_goal_indicator')),
+            findsNothing,
+          );
+          expect(
+            find.bySemanticsLabel(
+              RegExp('Steps recorded: 12,345 steps, $expectedLabel'),
+            ),
+            findsOneWidget,
+          );
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+
+        // Confirmed zero steps keeps numeric 0 and source.
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            stepsSection: HomeDashboardAvailable(
+              HomeDashboardStepsSummary(
+                record: _stepRecord(0, source: StepRecordingSource.manual),
+                goal: const HomeDashboardAvailable(null),
+              ),
+              partial: true,
+            ),
+          ),
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_steps_recorded_metric')),
+            matching: find.text('0'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_steps_source_label')),
+            matching: find.text('Manual entry'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('home_steps_partial_notice')),
+          findsOneWidget,
+        );
+
+        // Missing record shows Not recorded with no source claim.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            stepsSection: const HomeDashboardAvailable(
+              HomeDashboardStepsSummary(
+                record: null,
+                goal: HomeDashboardAvailable(null),
+              ),
+            ),
+          ),
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_steps_recorded_metric')),
+            matching: find.text('Not recorded'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('home_steps_source_label')), findsNothing);
+        expect(find.text('Manual entry'), findsNothing);
+
+        // Unavailable steps section shows no fabricated count.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            stepsSection: const HomeDashboardUnavailable(
+              HomeDashboardUnavailableReason.permissionDenied,
+            ),
+          ),
+        );
+        expect(
+          find.byKey(const Key('home_steps_recorded_metric')),
+          findsNothing,
+        );
+        expect(find.text('Access unavailable'), findsWidgets);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Hydration and Daily steps cards adapt cleanly across widths, text scales, and themes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const widths = <double>[320, 360, 375, 430, 768, 840, 1280];
+      const scales = <double>[1.0, 1.5, 2.0];
+      final summary = _populatedSummary(
+        hydrationMl: 2250,
+        stepRecord: _stepRecord(
+          14820,
+          source: StepRecordingSource.healthIntegration,
+        ),
+      );
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        for (final width in widths) {
+          for (final scale in scales) {
+            tester.view.physicalSize = Size(width, 900);
+            final page = SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppSizes.pageContentWide,
+                  ),
+                  child: HomeDashboardContent(
+                    summary: summary,
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
+                    onLogWeight: () {},
+                  ),
+                ),
+              ),
+            );
+            final body = width >= AppBreakpoints.desktopNavigation
+                ? Row(
+                    children: [
+                      const SizedBox(width: 81),
+                      Expanded(child: page),
+                    ],
+                  )
+                : page;
+
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  child: child!,
+                ),
+                home: Scaffold(body: body),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final reason =
+                '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
+            expect(
+              find.byKey(const Key('home_hydration_intake_metric')),
+              findsOneWidget,
+              reason: reason,
+            );
+            expect(
+              find.byKey(const Key('home_steps_recorded_metric')),
+              findsOneWidget,
+              reason: reason,
+            );
+            expect(tester.takeException(), isNull, reason: reason);
+          }
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
 
 Future<void> _pumpContent(
@@ -3558,12 +3916,15 @@ HomeDashboardWeeklySummary _populatedWeeklySummary() {
   );
 }
 
-DailyStepRecord _stepRecord(int count) => DailyStepRecord(
+DailyStepRecord _stepRecord(
+  int count, {
+  StepRecordingSource source = StepRecordingSource.manual,
+}) => DailyStepRecord(
   id: _id3,
   ownerUserId: _owner,
   calendarDate: DateTime.utc(_today.year, _today.month, _today.day),
   stepCount: count,
-  source: StepRecordingSource.manual,
+  source: source,
   createdAt: _now,
   updatedAt: _now,
 );

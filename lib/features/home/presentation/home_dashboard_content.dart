@@ -7,7 +7,6 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
-import '../../../shared/widgets/app_progress_indicator.dart';
 import '../../../shared/widgets/metric_tile.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../cardio/domain/cardio_activity.dart';
@@ -17,6 +16,7 @@ import '../../hydration/domain/hydration_values.dart';
 import '../../nutrition/domain/daily_nutrition_summary.dart';
 import '../../nutrition/domain/meal_entry.dart';
 import '../../nutrition/domain/nutrition_goals.dart';
+import '../../steps/domain/daily_step_record.dart';
 import '../../steps/domain/step_goal.dart';
 import '../../steps/domain/step_goal_progress.dart';
 import '../domain/home_dashboard.dart';
@@ -515,55 +515,30 @@ class HomeDashboardContent extends StatelessWidget {
         (section as HomeDashboardAvailable<HomeDashboardHydrationSummary>)
             .value;
     final consumed = hydration.consumedMl;
-    final goalState = hydration.goal;
-    final goal = switch (goalState) {
-      HomeDashboardAvailable(value: final value) => value,
-      _ => null,
-    };
-    final goalLabel = switch (goalState) {
-      HomeDashboardAvailable(value: final value) =>
-        value == null ? 'Not set' : _water(goal!.targetMl),
-      HomeDashboardUnavailable(:final reason) => _unavailableLabel(reason),
-    };
-    final remaining = goal == null ? null : goal.targetMl - consumed;
-    final progress = goal == null
-        ? null
-        : HydrationGoalProgress.calculate(
-            consumedMl: consumed,
-            targetMl: goal.targetMl,
-          );
+    final colors = Theme.of(context).colorScheme;
     return _FeatureCard(
       icon: Icons.water_drop_outlined,
       title: 'Hydration',
       subtitle: 'Water recorded today.',
       children: [
-        MetricTile(
+        _ActivityHighlightTile(
           key: const Key('home_hydration_intake_metric'),
+          icon: Icons.water_drop_outlined,
+          iconColor: colors.primary,
           label: 'Water consumed',
-          value: consumed == 0 ? 'No water logged' : _water(consumed),
-          emphasis: MetricEmphasis.prominent,
+          value: _water(consumed),
+          supportingText: consumed == 0 ? 'No water logged today.' : null,
         ),
-        if (progress != null && consumed > 0) ...[
-          const SizedBox(height: AppSpacing.md),
-          AppProgressIndicator(
-            key: const Key('home_hydration_goal_indicator'),
-            semanticsLabel: 'Hydration goal progress',
-            progress: progress.visualProgress,
-            valueLabel: '${_percentage(progress.achievedPercent!)}% of goal',
-            semanticsValue:
-                '${_percentage(progress.achievedPercent!)} percent of goal',
+        if (section.isPartial) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Partial hydration records loaded. Displayed total may be incomplete.',
+            key: const Key('home_hydration_partial_notice'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
         ],
-        _DataLine(label: 'Daily goal', value: goalLabel),
-        if (remaining != null)
-          _DataLine(
-            label: remaining > 0 ? 'Remaining' : 'Goal status',
-            value: remaining > 0
-                ? _water(remaining)
-                : remaining == 0
-                ? 'Goal reached'
-                : '${_water(remaining.abs())} over goal',
-          ),
       ],
     );
   }
@@ -575,64 +550,45 @@ class HomeDashboardContent extends StatelessWidget {
     )) {
       return _UnavailableCard(
         icon: Icons.directions_walk_outlined,
-        title: 'Daily Steps',
+        title: 'Daily steps',
         message: _unavailableLabel(reason),
       );
     }
     final steps =
         (section as HomeDashboardAvailable<HomeDashboardStepsSummary>).value;
-    final goalState = steps.goal;
-    final goal = switch (goalState) {
-      HomeDashboardAvailable(value: final value) => value,
-      _ => null,
-    };
-    final goalLabel = switch (goalState) {
-      HomeDashboardAvailable(value: final value) =>
-        value == null ? 'Not set' : '${goal!.dailyTarget} steps',
-      HomeDashboardUnavailable(:final reason) => _unavailableLabel(reason),
-    };
-    final remaining = steps.record == null || goal == null
-        ? null
-        : goal.dailyTarget - steps.record!.stepCount;
-    final progress = StepGoalProgress.calculate(
-      recordedSteps: steps.record?.stepCount,
-      goal: goal?.dailyTarget,
-    );
+    final record = steps.record;
+    final sourceLabel = _stepSourceLabel(record?.source);
+    final colors = Theme.of(context).colorScheme;
     return _FeatureCard(
       icon: Icons.directions_walk_outlined,
-      title: 'Daily Steps',
-      subtitle: 'Today’s manually recorded activity.',
+      title: 'Daily steps',
+      subtitle: 'Steps recorded today.',
       children: [
-        MetricTile(
+        _ActivityHighlightTile(
           key: const Key('home_steps_recorded_metric'),
-          label: 'Recorded steps',
-          value: steps.record == null
+          icon: Icons.directions_walk_outlined,
+          iconColor: colors.secondary,
+          label: 'Steps recorded',
+          value: record == null
               ? 'Not recorded'
-              : _groupInteger(steps.record!.stepCount),
-          unit: steps.record == null ? null : 'steps',
-          emphasis: MetricEmphasis.prominent,
+              : _groupInteger(record.stepCount),
+          unit: record == null ? null : 'steps',
+          supportingText: sourceLabel,
+          supportingTextKey: sourceLabel == null
+              ? null
+              : const Key('home_steps_source_label'),
+          recorded: record != null,
         ),
-        if (progress.hasRecord && progress.hasGoal) ...[
-          const SizedBox(height: AppSpacing.md),
-          AppProgressIndicator(
-            key: const Key('home_steps_goal_indicator'),
-            semanticsLabel: 'Steps goal progress',
-            progress: progress.visualProgress,
-            valueLabel: '${_percentage(progress.achievedPercent!)}% of goal',
-            semanticsValue:
-                '${_percentage(progress.achievedPercent!)} percent of goal',
+        if (section.isPartial) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Partial step records loaded. Displayed count may be incomplete.',
+            key: const Key('home_steps_partial_notice'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
         ],
-        _DataLine(label: 'Daily goal', value: goalLabel),
-        if (remaining != null)
-          _DataLine(
-            label: remaining > 0 ? 'Remaining' : 'Goal status',
-            value: remaining > 0
-                ? '${_groupInteger(remaining)} steps'
-                : remaining == 0
-                ? 'Goal reached'
-                : '${_groupInteger(remaining.abs())} steps over goal',
-          ),
       ],
     );
   }
@@ -1753,6 +1709,121 @@ IconData _mealTypeIcon(MealType meal) => switch (meal) {
 
 double? _validMealCalories(double? value) =>
     value != null && value.isFinite && value >= 0 ? value : null;
+
+class _ActivityHighlightTile extends StatelessWidget {
+  const _ActivityHighlightTile({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.value,
+    this.unit,
+    this.supportingText,
+    this.supportingTextKey,
+    this.recorded = true,
+    super.key,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final String value;
+  final String? unit;
+  final String? supportingText;
+  final Key? supportingTextKey;
+  final bool recorded;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final formattedValue = unit == null ? value : '$value $unit';
+    final semantics = [
+      '$label: $formattedValue',
+      if (supportingText != null) supportingText!,
+    ].join(', ');
+
+    return Semantics(
+      container: true,
+      label: semantics,
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: surfaces?.raised ?? colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: 0.5),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 18, color: iconColor),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  spacing: AppSpacing.xs,
+                  runSpacing: 2,
+                  children: [
+                    Text(
+                      value,
+                      style: recorded
+                          ? AppTypography.metricMedium(theme.brightness)
+                          : theme.textTheme.titleSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                    ),
+                    if (unit != null)
+                      Text(
+                        unit!,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+                if (supportingText != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    supportingText!,
+                    key: supportingTextKey,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String? _stepSourceLabel(StepRecordingSource? source) => switch (source) {
+  StepRecordingSource.manual => 'Manual entry',
+  StepRecordingSource.device => 'Device recorded',
+  StepRecordingSource.healthIntegration => 'Health integration',
+  null => null,
+};
 
 class _WorkoutActivityBody extends StatelessWidget {
   const _WorkoutActivityBody({required this.workout});
