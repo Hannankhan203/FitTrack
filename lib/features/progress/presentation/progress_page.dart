@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/section_header.dart';
@@ -107,6 +107,7 @@ class ProgressPage extends StatefulWidget {
 }
 
 class _ProgressPageState extends State<ProgressPage> {
+  final _progressScrollController = ScrollController();
   final _weeklySectionAnchor = GlobalKey();
   final _weightSectionAnchor = GlobalKey();
   final _dailyActivitySectionAnchor = GlobalKey();
@@ -374,6 +375,7 @@ class _ProgressPageState extends State<ProgressPage> {
     _weeklyRequest++;
     if (_ownsWeeklyRepository) _weeklyRepository?.dispose();
     _activityRefreshVersion++;
+    _progressScrollController.dispose();
     super.dispose();
   }
 
@@ -1860,6 +1862,67 @@ class _ProgressPageState extends State<ProgressPage> {
     return entries.first.key;
   }
 
+  Future<void> _navigateToProgressSection(
+    _ProgressSectionLink selected,
+    List<_ProgressSectionLink> sections,
+  ) async {
+    if (!_progressScrollController.hasClients) return;
+
+    final selectedIndex = sections.indexWhere(
+      (section) => section.anchor == selected.anchor,
+    );
+    if (selectedIndex < 0) return;
+
+    while (mounted && selected.anchor.currentContext == null) {
+      final position = _progressScrollController.position;
+      final viewportDimension = position.viewportDimension;
+      if (viewportDimension <= 0) return;
+
+      var nearestSectionIndex = -1;
+      var nearestDistance = double.infinity;
+      for (var index = 0; index < sections.length; index++) {
+        final sectionContext = sections[index].anchor.currentContext;
+        final renderObject = sectionContext?.findRenderObject();
+        final viewport = RenderAbstractViewport.maybeOf(renderObject);
+        if (renderObject == null || viewport == null) continue;
+
+        final sectionOffset = viewport
+            .getOffsetToReveal(renderObject, 0)
+            .offset;
+        final distance = (sectionOffset - position.pixels).abs();
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearestSectionIndex = index;
+        }
+      }
+      if (nearestSectionIndex < 0) return;
+
+      final direction = selectedIndex.compareTo(nearestSectionIndex).sign;
+      if (direction == 0) return;
+      final nextOffset = (position.pixels + direction * viewportDimension * 0.8)
+          .clamp(position.minScrollExtent, position.maxScrollExtent)
+          .toDouble();
+      if ((nextOffset - position.pixels).abs() < 0.5) return;
+
+      await _progressScrollController.animateTo(
+        nextOffset,
+        duration: const Duration(milliseconds: 80),
+        curve: Curves.linear,
+      );
+      await WidgetsBinding.instance.endOfFrame;
+    }
+
+    if (!mounted) return;
+    final target = selected.anchor.currentContext;
+    if (target == null || !target.mounted) return;
+    await Scrollable.ensureVisible(
+      target,
+      alignment: 0.04,
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1974,10 +2037,25 @@ class _ProgressPageState extends State<ProgressPage> {
         onManage: _weightRepositories == null ? null : _manageWeightGoal,
       ),
     );
+    final sectionLinks = [
+      _ProgressSectionLink('This week', _weeklySectionAnchor),
+      if (_weightRepositories != null)
+        _ProgressSectionLink('Weight', _weightSectionAnchor),
+      if (_stepsRepository != null || _hydrationRepository != null)
+        _ProgressSectionLink('Daily activity', _dailyActivitySectionAnchor),
+      _ProgressSectionLink('Workouts', _workoutSectionAnchor),
+      _ProgressSectionLink('Nutrition', _nutritionSectionAnchor),
+      _ProgressSectionLink('Cardio', _cardioSectionAnchor),
+      _ProgressSectionLink('History', _historySectionAnchor),
+      _ProgressSectionLink('Goal completion', _goalsSectionAnchor),
+      if (_photoRepositories != null)
+        _ProgressSectionLink('Photos', _photosSectionAnchor),
+    ];
     return RefreshIndicator(
       onRefresh: _refreshAll,
       child: ListView(
         key: const Key('progress_analytics_list'),
+        controller: _progressScrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
@@ -1992,26 +2070,10 @@ class _ProgressPageState extends State<ProgressPage> {
                 ),
               ),
               _ProgressSectionNavigation(
-                sections: [
-                  _ProgressSectionLink('This week', _weeklySectionAnchor),
-                  if (_weightRepositories != null)
-                    _ProgressSectionLink('Weight', _weightSectionAnchor),
-                  if (_stepsRepository != null || _hydrationRepository != null)
-                    _ProgressSectionLink(
-                      'Daily activity',
-                      _dailyActivitySectionAnchor,
-                    ),
-                  _ProgressSectionLink('Workouts', _workoutSectionAnchor),
-                  _ProgressSectionLink('Nutrition', _nutritionSectionAnchor),
-                  _ProgressSectionLink('Cardio', _cardioSectionAnchor),
-                  _ProgressSectionLink('History', _historySectionAnchor),
-                  _ProgressSectionLink(
-                    'Goal completion',
-                    _goalsSectionAnchor,
-                  ),
-                  if (_photoRepositories != null)
-                    _ProgressSectionLink('Photos', _photosSectionAnchor),
-                ],
+                sections: sectionLinks,
+                onSelected: (section) => unawaited(
+                  _navigateToProgressSection(section, sectionLinks),
+                ),
               ),
             ],
           ),
@@ -2132,10 +2194,7 @@ class _ProgressPageState extends State<ProgressPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Workout analysis',
-                  style: theme.textTheme.headlineSmall,
-                ),
+                Text('Workout analysis', style: theme.textTheme.headlineSmall),
                 Text(
                   'Completed workout records · ${_rangeLabels[_range]} selected',
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -2437,34 +2496,20 @@ class _ProgressSectionLink {
 }
 
 class _ProgressSectionNavigation extends StatelessWidget {
-  const _ProgressSectionNavigation({required this.sections});
+  const _ProgressSectionNavigation({
+    required this.sections,
+    required this.onSelected,
+  });
 
   final List<_ProgressSectionLink> sections;
+  final ValueChanged<_ProgressSectionLink> onSelected;
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<_ProgressSectionLink>(
     key: const Key('progress_jump_to_section'),
     tooltip: 'Jump to a progress section',
     padding: const EdgeInsets.all(AppSpacing.xs),
-    child: const Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.tune_rounded),
-        SizedBox(width: AppSpacing.xs),
-        Text('Sections'),
-      ],
-    ),
-    onSelected: (section) {
-      final target = section.anchor.currentContext;
-      if (target != null) {
-        Scrollable.ensureVisible(
-          target,
-          alignment: 0.04,
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-        );
-      }
-    },
+    onSelected: onSelected,
     itemBuilder: (context) => [
       for (final section in sections)
         PopupMenuItem<_ProgressSectionLink>(
@@ -2475,6 +2520,14 @@ class _ProgressSectionNavigation extends StatelessWidget {
           child: Text(section.label),
         ),
     ],
+    child: const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.tune_rounded),
+        SizedBox(width: AppSpacing.xs),
+        Text('Sections'),
+      ],
+    ),
   );
 }
 
@@ -2695,10 +2748,9 @@ class _StepHistoryChart extends StatelessWidget {
           ? scaledPointWidth
           : minimumPointWidth;
       final axisInset = (labelFontSize * 5.8).clamp(58.0, 104.0).toDouble();
-      final chartWidth =
-          constraints.maxWidth > points.length * pointWidth
-              ? constraints.maxWidth
-              : points.length * pointWidth;
+      final chartWidth = constraints.maxWidth > points.length * pointWidth
+          ? constraints.maxWidth
+          : points.length * pointWidth;
       final localizations = MaterialLocalizations.of(context);
       final values = points
           .map(
@@ -3455,7 +3507,11 @@ class _HydrationBars extends StatelessWidget {
       final values = points
           .map(
             (day) =>
-                '${MaterialLocalizations.of(context).formatFullDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${day.totalMl} ml, ${day.entryCount} entries${day.goalMl == null ? '' : day.goalAchieved! ? ', current goal met' : ', current goal not met'}',
+                '${MaterialLocalizations.of(context).formatFullDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${day.totalMl} ml, ${day.entryCount} entries${day.goalMl == null
+                    ? ''
+                    : day.goalAchieved!
+                    ? ', current goal met'
+                    : ', current goal not met'}',
           )
           .join('; ');
       final success =
@@ -3490,7 +3546,9 @@ class _HydrationBars extends StatelessWidget {
                             message:
                                 '${MaterialLocalizations.of(context).formatFullDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${day.totalMl} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}',
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 3,
+                              ),
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
@@ -3507,7 +3565,9 @@ class _HydrationBars extends StatelessWidget {
                                           color: day.goalAchieved == true
                                               ? success
                                               : theme.colorScheme.primary,
-                                          borderRadius: BorderRadius.circular(3),
+                                          borderRadius: BorderRadius.circular(
+                                            3,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -3668,8 +3728,8 @@ class _TrendChart extends StatelessWidget {
     }
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final axisInset = (42 * textScale).clamp(42.0, 84.0).toDouble();
-    final crossesYear = points.first.date.toLocal().year !=
-        points.last.date.toLocal().year;
+    final crossesYear =
+        points.first.date.toLocal().year != points.last.date.toLocal().year;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3677,10 +3737,7 @@ class _TrendChart extends StatelessWidget {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.xs,
           children: [
-            _ChartLegendItem(
-              color: color,
-              label: '$seriesLabel · $unit',
-            ),
+            _ChartLegendItem(color: color, label: '$seriesLabel · $unit'),
           ],
         ),
         const SizedBox(height: AppSpacing.xs),
@@ -3824,8 +3881,8 @@ class _TrendPainter extends CustomPainter {
     }
     for (final i in {0, points.length - 1}) {
       final text = points[i].date.toLocal();
-      final hasYearChange = points.first.date.toLocal().year !=
-          points.last.date.toLocal().year;
+      final hasYearChange =
+          points.first.date.toLocal().year != points.last.date.toLocal().year;
       final label = hasYearChange
           ? '${text.month}/${text.day}/${text.year % 100}'
           : '${text.month}/${text.day}';

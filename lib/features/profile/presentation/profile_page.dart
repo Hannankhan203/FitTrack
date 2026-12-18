@@ -1079,7 +1079,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                     ? _profile!.fullName.trim()
                                     : 'Profile',
                                 key: const Key('profile_header_name'),
-                                style: Theme.of(context).textTheme.headlineSmall,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineSmall,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -1091,9 +1093,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                 key: const Key('profile_header_email'),
                                 style: Theme.of(context).textTheme.bodyMedium
                                     ?.copyWith(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
                                     ),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
@@ -1375,7 +1377,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       ],
                     );
                   },
-                )
+                ),
               const SizedBox(height: AppSpacing.md),
               OutlinedButton.icon(
                 key: const Key('profile_sign_out'),

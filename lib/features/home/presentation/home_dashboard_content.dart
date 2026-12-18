@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -883,7 +885,10 @@ class HomeDashboardLoadingContent extends StatelessWidget {
             builder: (context, constraints) {
               final columns = constraints.maxWidth >= 520 ? 4 : 2;
               final width =
-                  (constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
+                  math.max(
+                    0.0,
+                    constraints.maxWidth - AppSpacing.sm * (columns - 1),
+                  ) /
                   columns;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -891,6 +896,7 @@ class HomeDashboardLoadingContent extends StatelessWidget {
                   const _LoadingBlock(width: double.infinity, height: 124),
                   const SizedBox(height: AppSpacing.sm),
                   Wrap(
+                    key: const Key('home_loading_overview_metrics'),
                     spacing: AppSpacing.sm,
                     runSpacing: AppSpacing.sm,
                     children: List.generate(
@@ -919,7 +925,10 @@ class HomeDashboardLoadingContent extends StatelessWidget {
                 ? 2
                 : 1;
             final width =
-                (constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
+                math.max(
+                  0.0,
+                  constraints.maxWidth - AppSpacing.sm * (columns - 1),
+                ) /
                 columns;
             return Wrap(
               spacing: AppSpacing.sm,
@@ -942,7 +951,7 @@ class HomeDashboardLoadingContent extends StatelessWidget {
             final wide = constraints.maxWidth >= 720;
             final columns = wide ? 2 : 1;
             final width = wide
-                ? (constraints.maxWidth - AppSpacing.md) / columns
+                ? math.max(0.0, constraints.maxWidth - AppSpacing.md) / columns
                 : constraints.maxWidth;
             return Wrap(
               spacing: AppSpacing.md,

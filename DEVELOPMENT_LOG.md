@@ -1,5 +1,11 @@
 # Development log
 
+## Prompt 20/20 — Home loading layout defect correction — 2026-12-18
+
+- Corrected the Home loading placeholder width calculation so subtracting responsive gutters cannot yield a negative `SizedBox` width. Added controlled loading-state coverage at 320, 360, 375, and 430 logical px, including positive placeholder dimensions, absence of layout exceptions, and transition into loaded content.
+- Verification: focused regression **1 passed**; Home feature suite **59 passed**; post-fix full serial suite **842 passed, 0 failed, 0 skipped** (5m53s); analyzer reported no issues; Web debug and release builds passed; `git diff --check` passed. Formatter verification reported 0 changed files but exited 1 after denied access to an external Dart telemetry-session file. Existing Chrome was minimized/unavailable via the browser bridge, so post-fix browser verification remains outstanding; scrollbar-thumb behavior remains unresolved.
+- Report: `docs/reports/FITTRACK_PROMPT_20_HOME_LOADING_LAYOUT_DEFECT_FIX.md`.
+
 ## Prompt 19/20 — Profile, Settings, and account UI — 2026-12-18
 
 - Refined the Profile identity header with the saved name/email, a theme-aware initials avatar or generic fallback, and a header-level shortcut to the existing profile editor. Added populated, incomplete-data, and narrow dark/enlarged-text coverage. Existing Settings groups, routes, preference persistence, account controls, and distinct Fitness Goals versus Daily Nutrition Goals remain unchanged.

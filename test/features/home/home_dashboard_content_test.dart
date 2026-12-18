@@ -970,6 +970,66 @@ void main() {
   });
 
   testWidgets(
+    'Home loading placeholders stay valid at narrow viewport widths',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final daily = Completer<DailyStepsResult<DailyStepRecord?>>();
+      final weekly = Completer<DailyStepsResult<List<DailyStepRecord>>>();
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _owner,
+        steps: _GatedSteps(daily, weeklyPending: weekly),
+      );
+
+      for (final width in [320.0, 360.0, 375.0, 430.0]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            home: Scaffold(body: HomePage(dashboardRepository: repository)),
+          ),
+        );
+        await tester.pump();
+
+        expect(
+          find.byKey(const Key('home_dashboard_loading_content')),
+          findsOneWidget,
+          reason:
+              'Home should remain in the controlled loading state at $width px',
+        );
+        final metricsWrap = find.byKey(
+          const Key('home_loading_overview_metrics'),
+        );
+        expect(metricsWrap, findsOneWidget);
+        final placeholderFinder = find.descendant(
+          of: metricsWrap,
+          matching: find.byType(SizedBox),
+        );
+        final placeholders = tester.widgetList<SizedBox>(placeholderFinder);
+        expect(placeholders, hasLength(4));
+        for (final placeholder in placeholders) {
+          final size = tester.getSize(find.byWidget(placeholder));
+          expect(size.width, greaterThan(0), reason: 'at $width px');
+          expect(size.height, 96, reason: 'at $width px');
+        }
+        expect(tester.takeException(), isNull, reason: 'at $width px');
+      }
+
+      daily.complete(const DailyStepsSuccess(null));
+      weekly.complete(const DailyStepsSuccess(<DailyStepRecord>[]));
+      await tester.pumpAndSettle();
+      expect(find.text('Daily overview'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      repository.dispose();
+    },
+  );
+
+  testWidgets(
     'first-load layout preserves scroll position across daily and weekly completion',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);

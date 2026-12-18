@@ -501,12 +501,7 @@ void main() {
       final workoutHeading = tester.getRect(find.text('Workout analysis'));
       expect(workoutHeading.top, greaterThanOrEqualTo(0));
       expect(workoutHeading.top, lessThan(tester.view.physicalSize.height));
-      await tester.tap(find.byKey(const Key('progress_jump_to_section')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('progress_jump_goal_completion')),
-      );
-      await tester.pumpAndSettle();
+      await _jumpToProgressSection(tester, 'Goal completion');
       final goalSection = tester.getRect(
         find.byKey(const Key('progress_goal_completion')),
       );

@@ -494,6 +494,7 @@ void main() {
   ) async {
     final auth = FakeAuthRepository(
       initialStatus: AuthSessionStatus.authenticated,
+      accountProfile: const AuthAccountProfile(email: '', fullName: ''),
     );
     final data = FakeProfileRepositories();
     await _openProfile(tester, auth, data);

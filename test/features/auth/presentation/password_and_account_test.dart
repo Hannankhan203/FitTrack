@@ -209,6 +209,7 @@ void main() {
         find.byKey(const Key('profile_display_name')),
         '  Alex M.  ',
       );
+      await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
       await tester.tap(find.byKey(const Key('profile_save_name')));
       await tester.pumpAndSettle();
       expect(repo.updatedName, 'Alex M.');
@@ -236,6 +237,7 @@ void main() {
         find.byKey(const Key('profile_display_name')),
         'Alex M.',
       );
+      await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
       await tester.tap(find.byKey(const Key('profile_save_name')));
       await tester.pumpAndSettle();
       expect(
