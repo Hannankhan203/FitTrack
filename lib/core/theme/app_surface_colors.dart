@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_colors.dart';
+
 /// App-specific surface roles for cards and future feature-level compositions.
 @immutable
 class AppSurfaceColors extends ThemeExtension<AppSurfaceColors> {
@@ -22,23 +24,23 @@ class AppSurfaceColors extends ThemeExtension<AppSurfaceColors> {
   final Color disabledContent;
 
   static const light = AppSurfaceColors(
-    canvas: Color(0xFFF7F5F0),
-    base: Color(0xFFFFFEFB),
-    raised: Color(0xFFF1EFEA),
-    interactive: Color(0xFFF4F6FB),
-    selected: Color(0xFFDCE7FF),
-    disabled: Color(0xFFE9E8E4),
-    disabledContent: Color(0xFF737B87),
+    canvas: AppColors.lightCanvas,
+    base: AppColors.lightSurface,
+    raised: AppColors.lightSurfaceRaised,
+    interactive: AppColors.lightInteractive,
+    selected: AppColors.softBlue,
+    disabled: AppColors.lightDisabled,
+    disabledContent: AppColors.lightDisabledContent,
   );
 
   static const dark = AppSurfaceColors(
-    canvas: Color(0xFF101A2C),
-    base: Color(0xFF17243A),
-    raised: Color(0xFF202E47),
-    interactive: Color(0xFF263550),
-    selected: Color(0xFF283F72),
-    disabled: Color(0xFF2A3548),
-    disabledContent: Color(0xFFAAB4C3),
+    canvas: AppColors.darkBackground,
+    base: AppColors.darkSurface,
+    raised: AppColors.darkSurfaceElevated,
+    interactive: AppColors.darkInteractive,
+    selected: AppColors.darkPrimaryContainer,
+    disabled: AppColors.darkDisabled,
+    disabledContent: AppColors.darkDisabledContent,
   );
 
   @override

@@ -48,7 +48,7 @@ class _NutritionPageState extends State<NutritionPage> {
       widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
   @override
   Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surface,
+    type: MaterialType.transparency,
     child: Column(
       children: [
         Padding(

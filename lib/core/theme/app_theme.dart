@@ -14,7 +14,7 @@ abstract final class AppTheme {
   static ThemeData _buildTheme(Brightness brightness) {
     final isLight = brightness == Brightness.light;
     final surfaces = isLight ? AppSurfaceColors.light : AppSurfaceColors.dark;
-    final text = isLight ? AppColors.deepNavy : AppColors.darkText;
+    final text = isLight ? AppColors.midnightNavy : AppColors.darkText;
     final muted = isLight ? AppColors.muted : AppColors.darkMuted;
     final scheme =
         ColorScheme.fromSeed(
@@ -39,7 +39,7 @@ abstract final class AppTheme {
               ? AppColors.onSoftViolet
               : AppColors.darkOnSecondaryContainer,
           tertiary: isLight ? AppColors.coral : AppColors.darkTertiary,
-          onTertiary: isLight ? AppColors.deepNavy : AppColors.darkOnTertiary,
+          onTertiary: isLight ? AppColors.midnightNavy : AppColors.darkOnTertiary,
           tertiaryContainer: isLight
               ? const Color(0xFFFFE2D8)
               : AppColors.darkTertiaryContainer,
@@ -56,28 +56,28 @@ abstract final class AppTheme {
               : AppColors.darkOnErrorContainer,
           surface: surfaces.base,
           onSurface: text,
-          surfaceContainerLowest: isLight
-              ? AppColors.paper
-              : AppColors.darkBackground,
+          surfaceContainerLowest: isLight ? surfaces.base : surfaces.canvas,
           surfaceContainerLow: isLight
-              ? const Color(0xFFFAF9F5)
-              : AppColors.darkSurface,
+              ? AppColors.lightSurfaceLow
+              : surfaces.base,
           surfaceContainer: surfaces.raised,
           surfaceContainerHigh: isLight
-              ? const Color(0xFFECEAE5)
-              : AppColors.darkSurfaceElevated,
+              ? AppColors.lightSurfaceHigh
+              : surfaces.interactive,
           surfaceContainerHighest: isLight
-              ? const Color(0xFFE6E5E0)
-              : const Color(0xFF2B3952),
+              ? AppColors.lightSurfaceHighest
+              : AppColors.darkSurfaceHighest,
           onSurfaceVariant: muted,
           outline: isLight ? AppColors.outline : AppColors.darkOutline,
           outlineVariant: isLight
               ? AppColors.outlineVariant
               : AppColors.darkOutlineVariant,
           inverseSurface: isLight
-              ? AppColors.deepNavy
-              : const Color(0xFFE3E7F0),
-          onInverseSurface: isLight ? Colors.white : AppColors.midnightNavy,
+              ? AppColors.midnightNavy
+              : AppColors.lightSurfaceHigh,
+          onInverseSurface: isLight
+              ? AppColors.darkText
+              : AppColors.midnightNavy,
           inversePrimary: isLight ? AppColors.darkPrimary : AppColors.primary,
           surfaceTint: isLight ? AppColors.primary : AppColors.darkPrimary,
         );

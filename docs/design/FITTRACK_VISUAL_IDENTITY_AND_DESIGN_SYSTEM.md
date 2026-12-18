@@ -5,27 +5,31 @@
 
 ## Identity
 
-FitTrack uses a calm, high-contrast midnight navy and warm ivory foundation, with blue as its primary interactive color and violet/coral as expressive accents. Light and dark Material 3 themes share the same semantic roles. Bright accent colors are not automatically treated as text colors: the theme supplies foreground pairings for primary, secondary, tertiary, and semantic surfaces.
+FitTrack uses a calm, high-contrast Midnight Navy (`#101A2C`) and cool slate (`#F3F6FA`) foundation, paired with crisp white and Electric Lime (`#A3FF12`) brand accents from the FitTrack launcher icon, blue as its primary interactive color, and violet/coral as expressive accents. Light and dark Material 3 themes share the same semantic roles. Bright accent colors are not automatically treated as text colors: the theme supplies foreground pairings for primary, secondary, tertiary, and semantic surfaces. Electric Lime is reserved strictly for approved brand marks and must not be placed on light surfaces for text or thin icons.
 
 ## Color roles
 
-Canonical definitions live in `lib/core/theme/app_colors.dart`; `AppTheme` maps them into Material 3 `ColorScheme` roles. Do not define feature-local brand colors.
+Canonical definitions live in `lib/core/theme/app_colors.dart`; `AppTheme` and `AppSurfaceColors` map them into Material 3 `ColorScheme` roles without conflicting surface values. Do not define feature-local brand colors.
 
 | Role | Light value | Dark value / use |
 | --- | --- | --- |
-| Midnight canvas | `#F7F5F0` | `#101A2C` |
-| Base surface | `#FFFEFB` | `#17243A` |
-| Raised surface | `#F1EFEA` | `#202E47` |
-| Main text | `#142033` | `#F3F5FA` |
-| Muted text | `#596678` | `#AAB4C3` |
+| Canvas | `#F3F6FA` | `#101A2C` |
+| Base surface / cards | `#FFFFFF` | `#162238` |
+| Raised surface | `#EAEFF6` | `#1E2E4A` |
+| Interactive surface | `#E8EEF7` | `#243554` |
+| Primary container | `#E4ECFA` (`onPrimaryContainer`: `#1A2D50`) | `#1D2F52` (`onPrimaryContainer`: `#E6EEFF`) |
+| Main text | `#101A2C` | `#F3F6FA` |
+| Muted text | `#4D5B70` | `#9BA9BF` |
+| Outline / variant | `#68758A` / `#CFD8E6` | `#7E8CA4` / `#2C3C59` |
 | Primary interactive blue | `#315FC7` | `#9AB2FF` |
 | Electric-blue accent | `#4778E8` | Use on dark surfaces or as decoration |
+| Electric-lime brand token | `AppColors.electricLime` (`#A3FF12`) | Brand emblem accent only (not on light text/icons) |
 | Violet accent | `#9474DB` | Primary secondary role is `#C0A9F2` |
 | Coral accent | `#F28B68` | Primary tertiary role is `#FFB394` |
 | Success / warning / info | Dark foreground-capable tones and pale containers | Light semantic tones and dark containers |
 | Error | `#B3261E` | `#F2B8B5` |
 
-The prompt's electric blue was retained as an accent, while interactive light-theme primary uses the slightly deeper `#315FC7` so white foreground text reaches approximately **5.85:1** contrast. Dark primary, secondary, and tertiary pairings are approximately **7.20:1**, **7.06:1**, and **8.18:1** respectively. The main muted text against ivory is approximately **5.36:1**. These are color-pair calculations, not a rendered-page accessibility audit. Use dark navy text on bright coral, and do not place white text directly over electric blue, violet, or semantic accent colors unless the foreground/background pair has been separately checked.
+The prompt's electric blue was retained as an accent, while interactive light-theme primary uses `#315FC7` so white foreground text reaches **5.85:1** contrast. Primary text reaches **16.06:1** on Light canvas (`#101A2C` on `#F3F6FA`) and **16.06:1** on Dark canvas (`#F3F6FA` on `#101A2C`), while muted text reaches **6.36:1** on Light canvas and **7.31:1** on Dark canvas. Dark primary, secondary, and tertiary pairings reach **7.20:1**, **7.06:1**, and **8.18:1** respectively. These are color-pair calculations, not a rendered-page accessibility audit. Use `#101A2C` dark navy text on bright coral, and do not place white text directly over electric blue, violet, electric lime, or semantic accent colors unless the foreground/background pair has been separately checked.
 
 Semantic status values remain available as `AppSemanticColors` and align with the central palette. Prefer the provided `onSuccess`, `onWarning`, `onInfo`, and container pairs instead of guessing a foreground. Disabled and selected surface roles are in the `AppSurfaceColors` theme extension.
 

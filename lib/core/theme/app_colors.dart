@@ -7,12 +7,12 @@ import 'package:flutter/material.dart';
 /// [primary] is dark enough for white text and controls.
 abstract final class AppColors {
   static const Color midnightNavy = Color(0xFF101A2C);
-  static const Color deepNavy = Color(0xFF142033);
+  static const Color electricLime = Color(0xFFA3FF12);
 
   static const Color electricBlue = Color(0xFF4778E8);
   static const Color primary = Color(0xFF315FC7);
-  static const Color softBlue = Color(0xFFDCE7FF);
-  static const Color onSoftBlue = Color(0xFF122B5A);
+  static const Color softBlue = Color(0xFFE4ECFA);
+  static const Color onSoftBlue = Color(0xFF1A2D50);
 
   static const Color violet = Color(0xFF9474DB);
   static const Color deepViolet = Color(0xFF6B4AA5);
@@ -22,19 +22,30 @@ abstract final class AppColors {
   static const Color coral = Color(0xFFF28B68);
   static const Color deepCoral = Color(0xFFB74727);
 
-  static const Color ivory = Color(0xFFF7F5F0);
-  static const Color paper = Color(0xFFFFFEFB);
-  static const Color muted = Color(0xFF596678);
-  static const Color outline = Color(0xFF7A8493);
-  static const Color outlineVariant = Color(0xFFD5D9E0);
+  static const Color lightCanvas = Color(0xFFF3F6FA);
+  static const Color lightSurface = Color(0xFFFFFFFF);
+  static const Color lightSurfaceLow = Color(0xFFF8FAFD);
+  static const Color lightSurfaceRaised = Color(0xFFEAEFF6);
+  static const Color lightSurfaceHigh = Color(0xFFE3E9F2);
+  static const Color lightSurfaceHighest = Color(0xFFDCE3EE);
+  static const Color lightInteractive = Color(0xFFE8EEF7);
+  static const Color lightDisabled = Color(0xFFE4E9F1);
+  static const Color lightDisabledContent = Color(0xFF5D6A7E);
+  static const Color muted = Color(0xFF4D5B70);
+  static const Color outline = Color(0xFF68758A);
+  static const Color outlineVariant = Color(0xFFCFD8E6);
 
   static const Color darkBackground = midnightNavy;
-  static const Color darkSurface = Color(0xFF17243A);
-  static const Color darkSurfaceElevated = Color(0xFF202E47);
-  static const Color darkText = Color(0xFFF3F5FA);
-  static const Color darkMuted = Color(0xFFAAB4C3);
-  static const Color darkOutline = Color(0xFF8995A8);
-  static const Color darkOutlineVariant = Color(0xFF3D4A60);
+  static const Color darkSurface = Color(0xFF162238);
+  static const Color darkSurfaceElevated = Color(0xFF1E2E4A);
+  static const Color darkInteractive = Color(0xFF243554);
+  static const Color darkSurfaceHighest = Color(0xFF2B3D5E);
+  static const Color darkDisabled = Color(0xFF233047);
+  static const Color darkDisabledContent = Color(0xFF8C99AF);
+  static const Color darkText = Color(0xFFF3F6FA);
+  static const Color darkMuted = Color(0xFF9BA9BF);
+  static const Color darkOutline = Color(0xFF7E8CA4);
+  static const Color darkOutlineVariant = Color(0xFF2C3C59);
 
   static const Color success = Color(0xFF16714C);
   static const Color onSuccess = Colors.white;
@@ -58,8 +69,8 @@ abstract final class AppColors {
 
   static const Color darkPrimary = Color(0xFF9AB2FF);
   static const Color darkOnPrimary = Color(0xFF14264D);
-  static const Color darkPrimaryContainer = Color(0xFF283F72);
-  static const Color darkOnPrimaryContainer = Color(0xFFE2E9FF);
+  static const Color darkPrimaryContainer = Color(0xFF1D2F52);
+  static const Color darkOnPrimaryContainer = Color(0xFFE6EEFF);
   static const Color darkSecondary = Color(0xFFC0A9F2);
   static const Color darkOnSecondary = Color(0xFF30204F);
   static const Color darkSecondaryContainer = Color(0xFF49366E);

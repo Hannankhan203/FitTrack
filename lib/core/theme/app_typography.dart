@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 
+import 'app_colors.dart';
+
 /// Bundled FitTrack typography. Weights use the families' variable `wght` axes.
 abstract final class AppTypography {
   static const String headingFamily = 'Plus Jakarta Sans';
   static const String bodyFamily = 'Inter';
 
+  static Color _foreground(Brightness brightness) =>
+      brightness == Brightness.light
+      ? AppColors.midnightNavy
+      : AppColors.darkText;
+
   static TextTheme textTheme(Brightness brightness) {
-    final foreground = brightness == Brightness.light
-        ? const Color(0xFF142033)
-        : const Color(0xFFF3F5FA);
+    final foreground = _foreground(brightness);
     return TextTheme(
       displayLarge: _heading(48, 700, height: 1.12, color: foreground),
       displayMedium: _heading(40, 700, height: 1.15, color: foreground),
@@ -34,9 +39,7 @@ abstract final class AppTypography {
     fontSize: 32,
     fontWeight: FontWeight.w700,
     height: 1.2,
-    color: brightness == Brightness.light
-        ? const Color(0xFF142033)
-        : const Color(0xFFF3F5FA),
+    color: _foreground(brightness),
     fontFeatures: const [FontFeature.tabularFigures()],
     fontVariations: const [FontVariation('opsz', 32)],
   );
@@ -47,9 +50,7 @@ abstract final class AppTypography {
     fontSize: 20,
     fontWeight: FontWeight.w700,
     height: 1.25,
-    color: brightness == Brightness.light
-        ? const Color(0xFF142033)
-        : const Color(0xFFF3F5FA),
+    color: _foreground(brightness),
     fontFeatures: const [FontFeature.tabularFigures()],
     fontVariations: const [FontVariation('opsz', 20)],
   );
@@ -60,9 +61,7 @@ abstract final class AppTypography {
     fontSize: 16,
     fontWeight: FontWeight.w700,
     height: 1.35,
-    color: brightness == Brightness.light
-        ? const Color(0xFF142033)
-        : const Color(0xFFF3F5FA),
+    color: _foreground(brightness),
     fontFeatures: const [FontFeature.tabularFigures()],
     fontVariations: const [FontVariation('opsz', 16)],
   );
@@ -73,9 +72,7 @@ abstract final class AppTypography {
     fontSize: 14,
     fontWeight: FontWeight.w700,
     height: 1.35,
-    color: brightness == Brightness.light
-        ? const Color(0xFF142033)
-        : const Color(0xFFF3F5FA),
+    color: _foreground(brightness),
     fontFeatures: const [FontFeature.tabularFigures()],
     fontVariations: const [FontVariation('opsz', 14)],
   );
