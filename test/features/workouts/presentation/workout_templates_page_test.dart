@@ -12,6 +12,8 @@ import 'package:fittrack/features/workouts/presentation/workout_repository_scope
 import 'package:fittrack/features/workouts/presentation/workouts_page.dart';
 import 'package:fittrack/features/workouts/presentation/workout_templates_page.dart';
 import 'package:fittrack/shared/widgets/app_action_button.dart';
+import 'package:fittrack/shared/widgets/section_header.dart';
+import 'package:fittrack/shared/widgets/timeline_row.dart';
 
 const ownerId = '123e4567-e89b-42d3-a456-426614174000';
 const templateKey = '123e4567-e89b-42d3-a456-426614174010';
@@ -454,9 +456,10 @@ void main() {
         ..values = [_seed(library.getAllBuiltInExercises().first)];
       await _pump(tester, repository);
       await _openTemplates(tester);
-      await tester.ensureVisible(find.text('Edit template').last);
-      await tester.tap(find.text('Edit template').last);
-      await tester.pumpAndSettle();
+      await _scrollTemplatesAndTap(
+        tester,
+        find.byKey(Key('edit_workout_template_$templateKey')),
+      );
       expect(find.textContaining('One or more saved exercises'), findsNothing);
       await _scrollEditorToEnd(tester);
       final removeExercise = find.byKey(const Key('template_remove_0'));
@@ -531,10 +534,11 @@ void main() {
     expect(find.textContaining('1. ${catalog[0].name}'), findsOneWidget);
     expect(find.textContaining('2. ${catalog[1].name}'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Actions for Strength plan'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Duplicate'));
-    await tester.pumpAndSettle();
+    expect(find.byTooltip('Duplicate Strength plan'), findsOneWidget);
+    await _scrollTemplatesAndTap(
+      tester,
+      find.byKey(Key('duplicate_workout_template_$templateKey')),
+    );
     expect(find.text('Duplicate template'), findsOneWidget);
     expect(
       tester
@@ -655,9 +659,10 @@ void main() {
       ];
     await _pump(tester, repository);
     await _openTemplates(tester);
-    await tester.ensureVisible(find.text('Edit template').last);
-    await tester.tap(find.text('Edit template').last);
-    await tester.pumpAndSettle();
+    await _scrollTemplatesAndTap(
+      tester,
+      find.byKey(Key('edit_workout_template_$templateKey')),
+    );
     final moveDown = find.byKey(const Key('template_move_down_0'));
     await _scrollEditorToEnd(tester);
     expect(tester.widget<IconButton>(moveDown).onPressed, isNotNull);
@@ -709,10 +714,11 @@ void main() {
       ..values = [_seed(library.getAllBuiltInExercises().first)];
     await _pump(tester, repository);
     await _openTemplates(tester);
-    await tester.tap(find.byTooltip('Actions for Upper body'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete').last);
-    await tester.pumpAndSettle();
+    expect(find.byTooltip('Delete Upper body'), findsOneWidget);
+    await _scrollTemplatesAndTap(
+      tester,
+      find.byKey(Key('delete_workout_template_$templateKey')),
+    );
     expect(find.text('Delete template?'), findsOneWidget);
     expect(
       find.textContaining('Completed workout records are not changed.'),
@@ -723,10 +729,10 @@ void main() {
     expect(repository.values, hasLength(1));
     expect(find.byKey(Key('workout_template_$templateKey')), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Actions for Upper body'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete').last);
-    await tester.pumpAndSettle();
+    await _scrollTemplatesAndTap(
+      tester,
+      find.byKey(Key('delete_workout_template_$templateKey')),
+    );
     await tester.tap(find.text('Delete template'));
     await tester.pumpAndSettle();
     expect(repository.values, isEmpty);
@@ -767,9 +773,10 @@ void main() {
         ),
       );
       await _openTemplates(tester);
-      await tester.ensureVisible(find.text('Edit template').last);
-      await tester.tap(find.text('Edit template').last);
-      await tester.pumpAndSettle();
+      await _scrollTemplatesAndTap(
+        tester,
+        find.byKey(Key('edit_workout_template_$templateKey')),
+      );
       expect(find.textContaining('no longer available'), findsOneWidget);
       await _scrollEditorToEnd(tester);
       final save = tester.widget<FilledButton>(
@@ -815,10 +822,10 @@ void main() {
     );
     await _openTemplates(tester);
     expect(find.textContaining('Unavailable custom exercise'), findsOneWidget);
-    await tester.tap(find.byTooltip('Actions for Custom plan'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Duplicate'));
-    await tester.pumpAndSettle();
+    await _scrollTemplatesAndTap(
+      tester,
+      find.byKey(Key('duplicate_workout_template_$templateKey')),
+    );
     expect(find.textContaining('no longer available'), findsOneWidget);
     await _scrollEditorToEnd(tester);
     expect(
@@ -1183,6 +1190,547 @@ void main() {
             )
             .onPressed,
         isNotNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'template card refines hierarchy, description truncation, compact metadata, sequence numbering, and destructive Delete styling',
+    (tester) async {
+      final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
+      const fullDescription =
+          'Structured upper-body hypertrophy block designed for progressive overload across two weekly sessions with controlled eccentrics, full range of motion, two-minute rest periods on compound lifts, and careful shoulder warm-ups before working sets.';
+      final template = WorkoutTemplate(
+        id: templateKey,
+        ownerId: ownerId,
+        name: 'Upper Push Focus',
+        description: fullDescription,
+        createdAt: created,
+        updatedAt: created,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: exerciseKey,
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: catalog[0].id,
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 3,
+            targetRepetitions: 8,
+            targetWeightKg: 40,
+          ),
+          WorkoutTemplateExercise(
+            id: '123e4567-e89b-42d3-a456-426614174012',
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: catalog[1].id,
+              isCustom: false,
+            ),
+            order: 2,
+            plannedSets: 2,
+            targetRepetitions: 12,
+          ),
+        ],
+      );
+      final repository = _TemplateRepository()..values = [template];
+      await _pump(tester, repository);
+      await _openTemplates(tester);
+
+      final card = find.byKey(Key('workout_template_$templateKey'));
+      expect(card, findsOneWidget);
+
+      // Legacy header, avatar, chip, and popup menu patterns are removed.
+      expect(
+        find.descendant(of: card, matching: find.byType(SectionHeader)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: card, matching: find.byType(CircleAvatar)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: card, matching: find.byType(Chip)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is PopupMenuButton,
+          ),
+        ),
+        findsNothing,
+      );
+      expect(find.text('Edit template'), findsNothing);
+      expect(find.textContaining('plans only'), findsNothing);
+
+      // Title and description hierarchy plus 3-line truncation preview.
+      final pageTitle = tester.widget<Text>(find.text('Workout Templates'));
+      final cardTitle = tester.widget<Text>(
+        find.byKey(Key('workout_template_title_$templateKey')),
+      );
+      expect(
+        cardTitle.style?.fontSize,
+        AppTheme.light.textTheme.titleMedium?.fontSize,
+      );
+      expect(cardTitle.style?.fontWeight, FontWeight.w700);
+      expect(
+        cardTitle.style!.fontSize!,
+        lessThan(pageTitle.style!.fontSize!),
+      );
+
+      final cardDescription = tester.widget<Text>(
+        find.byKey(Key('workout_template_description_$templateKey')),
+      );
+      expect(cardDescription.maxLines, 3);
+      expect(cardDescription.overflow, TextOverflow.ellipsis);
+      expect(
+        cardDescription.style?.fontSize,
+        AppTheme.light.textTheme.bodyMedium?.fontSize,
+      );
+      expect(
+        cardDescription.style?.color,
+        AppTheme.light.colorScheme.onSurfaceVariant,
+      );
+
+      // Compact borderless metadata with tabular figures and excluded separator semantics.
+      final metadata = find.byKey(Key('workout_template_metadata_$templateKey'));
+      expect(metadata, findsOneWidget);
+      final countsText = tester.widget<Text>(
+        find.descendant(
+          of: metadata,
+          matching: find.text('2 exercises · 5 planned sets'),
+        ),
+      );
+      expect(
+        countsText.style?.fontSize,
+        AppTheme.light.textTheme.bodySmall?.fontSize,
+      );
+      expect(
+        countsText.style?.fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+      );
+      expect(countsText.semanticsLabel, '2 exercises, 5 planned sets');
+      expect(
+        find.descendant(of: metadata, matching: find.textContaining('Updated ')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: metadata, matching: find.byType(ExcludeSemantics)),
+        findsOneWidget,
+      );
+
+      // Quieter sequence heading + TimelineRow without duplicated numbered CircleAvatar.
+      final sequenceHeading = tester.widget<Text>(
+        find.byKey(Key('workout_template_sequence_heading_$templateKey')),
+      );
+      expect(sequenceHeading.data, 'Planned exercise sequence');
+      expect(
+        sequenceHeading.style?.fontSize,
+        AppTheme.light.textTheme.labelLarge?.fontSize,
+      );
+      final row0 = tester.widget<TimelineRow>(
+        find.byKey(Key('template_plan_${templateKey}_0')),
+      );
+      final row1 = tester.widget<TimelineRow>(
+        find.byKey(Key('template_plan_${templateKey}_1')),
+      );
+      expect(row0.leading, isNull);
+      expect(row0.isLast, isFalse);
+      expect(row0.title, '1. ${catalog[0].name}');
+      expect(row1.leading, isNull);
+      expect(row1.isLast, isTrue);
+      expect(row1.title, '2. ${catalog[1].name}');
+
+      // Unified footer action labels, icons, tooltips, and destructive Delete styling.
+      final editFinder = find.byKey(Key('edit_workout_template_$templateKey'));
+      final duplicateFinder = find.byKey(
+        Key('duplicate_workout_template_$templateKey'),
+      );
+      final deleteFinder = find.byKey(
+        Key('delete_workout_template_$templateKey'),
+      );
+      expect(editFinder, findsOneWidget);
+      expect(duplicateFinder, findsOneWidget);
+      expect(deleteFinder, findsOneWidget);
+      expect(
+        find.descendant(of: editFinder, matching: find.text('Edit')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: editFinder,
+          matching: find.byIcon(Icons.edit_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Edit Upper Push Focus'), findsOneWidget);
+      expect(
+        find.descendant(of: duplicateFinder, matching: find.text('Duplicate')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: duplicateFinder,
+          matching: find.byIcon(Icons.copy_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Duplicate Upper Push Focus'), findsOneWidget);
+      expect(
+        find.descendant(of: deleteFinder, matching: find.text('Delete')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: deleteFinder,
+          matching: find.byIcon(Icons.delete_outline),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Delete Upper Push Focus'), findsOneWidget);
+
+      final editButton = tester.widget<ButtonStyleButton>(editFinder);
+      final deleteButton = tester.widget<ButtonStyleButton>(deleteFinder);
+      expect(
+        editButton.style?.foregroundColor?.resolve(<WidgetState>{}),
+        AppTheme.light.colorScheme.onSurfaceVariant,
+      );
+      expect(
+        deleteButton.style?.foregroundColor?.resolve(<WidgetState>{}),
+        AppTheme.light.colorScheme.error,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Opening Edit preserves the full untruncated description in the editor.
+      await _scrollTemplatesAndTap(tester, editFinder);
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Description (optional)'),
+            )
+            .controller
+            ?.text,
+        fullDescription,
+      );
+    },
+  );
+
+  testWidgets(
+    'template card footer aligns cleanly on wide screens and wraps on narrow screens across 320 to 1280 px',
+    (tester) async {
+      final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
+      final template = WorkoutTemplate(
+        id: templateKey,
+        ownerId: ownerId,
+        name: 'Full Body Progression',
+        description: 'Balanced three-day strength template.',
+        createdAt: created,
+        updatedAt: created,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: exerciseKey,
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: catalog[0].id,
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 3,
+            targetRepetitions: 8,
+          ),
+        ],
+      );
+
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 900);
+
+      final repository = _TemplateRepository()..values = [template];
+      await _pump(tester, repository);
+      await _openTemplates(tester);
+
+      for (final width in const [320.0, 360.0, 400.0, 600.0, 840.0, 1280.0]) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'width=$width');
+
+        final cardRect = tester.getRect(
+          find.byKey(Key('workout_template_$templateKey')),
+        );
+        final footerRect = tester.getRect(
+          find.byKey(Key('workout_template_footer_$templateKey')),
+        );
+        final logRect = tester.getRect(
+          find.byKey(Key('log_workout_template_$templateKey')),
+        );
+        final editRect = tester.getRect(
+          find.byKey(Key('edit_workout_template_$templateKey')),
+        );
+        final duplicateRect = tester.getRect(
+          find.byKey(Key('duplicate_workout_template_$templateKey')),
+        );
+        final deleteRect = tester.getRect(
+          find.byKey(Key('delete_workout_template_$templateKey')),
+        );
+
+        for (final buttonRect in [
+          logRect,
+          editRect,
+          duplicateRect,
+          deleteRect,
+        ]) {
+          expect(
+            buttonRect.height,
+            greaterThanOrEqualTo(48),
+            reason: 'touch target height at width=$width',
+          );
+          expect(
+            buttonRect.width,
+            greaterThanOrEqualTo(48),
+            reason: 'touch target width at width=$width',
+          );
+          expect(
+            buttonRect.left,
+            greaterThanOrEqualTo(cardRect.left - 0.5),
+            reason: 'left bound at width=$width',
+          );
+          expect(
+            buttonRect.right,
+            lessThanOrEqualTo(cardRect.right + 0.5),
+            reason: 'right bound at width=$width',
+          );
+        }
+
+        if (width <= 400) {
+          expect(
+            logRect.left,
+            closeTo(footerRect.left, 0.5),
+            reason: 'narrow primary start alignment at width=$width',
+          );
+          expect(
+            editRect.top,
+            greaterThanOrEqualTo(logRect.bottom - 0.5),
+            reason: 'Edit below Log at width=$width',
+          );
+          expect(
+            duplicateRect.top,
+            greaterThanOrEqualTo(logRect.bottom - 0.5),
+            reason: 'Duplicate below Log at width=$width',
+          );
+          expect(
+            deleteRect.top,
+            greaterThanOrEqualTo(logRect.bottom - 0.5),
+            reason: 'Delete below Log at width=$width',
+          );
+          expect(
+            editRect.left,
+            closeTo(footerRect.left, 0.5),
+            reason: 'narrow secondary row start aligned at width=$width',
+          );
+        } else if (width >= 840) {
+          expect(
+            logRect.left,
+            closeTo(footerRect.left, 0.5),
+            reason: 'wide primary left aligned at width=$width',
+          );
+          expect(
+            deleteRect.right,
+            closeTo(footerRect.right, 0.5),
+            reason: 'wide management group right aligned at width=$width',
+          );
+          expect(
+            logRect.right,
+            lessThan(editRect.left),
+            reason: 'wide separation between Log and Edit at width=$width',
+          );
+          expect(
+            editRect.right,
+            lessThanOrEqualTo(duplicateRect.left + 0.5),
+            reason: 'Edit before Duplicate at width=$width',
+          );
+          expect(
+            duplicateRect.right,
+            lessThanOrEqualTo(deleteRect.left + 0.5),
+            reason: 'Duplicate before Delete at width=$width',
+          );
+          expect(
+            (logRect.center.dy - editRect.center.dy).abs(),
+            lessThanOrEqualTo(1.0),
+            reason: 'vertical center alignment Log vs Edit at width=$width',
+          );
+          expect(
+            (logRect.center.dy - duplicateRect.center.dy).abs(),
+            lessThanOrEqualTo(1.0),
+            reason:
+                'vertical center alignment Log vs Duplicate at width=$width',
+          );
+          expect(
+            (logRect.center.dy - deleteRect.center.dy).abs(),
+            lessThanOrEqualTo(1.0),
+            reason: 'vertical center alignment Log vs Delete at width=$width',
+          );
+        } else {
+          final isSingleRow =
+              (logRect.center.dy - editRect.center.dy).abs() <= 1.0 &&
+              logRect.right < editRect.left;
+          final isStacked = editRect.top >= logRect.bottom - 0.5;
+          expect(
+            isSingleRow || isStacked,
+            isTrue,
+            reason: 'adaptive footer at width=$width',
+          );
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'template card handles 320 px at 2.0x text scale, long names, empty template disabled log button, and dark theme',
+    (tester) async {
+      final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
+      const emptyTemplateId = '123e4567-e89b-42d3-a456-426614174020';
+      const longName =
+          'Progressive Upper and Lower Hypertrophy Conditioning Split with Controlled Tempo Focus';
+      final populated = WorkoutTemplate(
+        id: templateKey,
+        ownerId: ownerId,
+        name: longName,
+        description:
+            'Two-part weekly template focused on balanced strength progression.',
+        createdAt: created,
+        updatedAt: created,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: exerciseKey,
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: catalog[0].id,
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 4,
+            targetRepetitions: 6,
+          ),
+        ],
+      );
+      final emptyTemplate = WorkoutTemplate(
+        id: emptyTemplateId,
+        ownerId: ownerId,
+        name: 'Draft Empty Routine',
+        createdAt: created,
+        updatedAt: created,
+        exercises: const [],
+      );
+
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repository = _TemplateRepository()
+        ..values = [populated, emptyTemplate];
+      await _pump(tester, repository, textScale: 2);
+      await _openTemplates(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text(longName), findsOneWidget);
+
+      final populatedCard = find.byKey(Key('workout_template_$templateKey'));
+      final cardRect = tester.getRect(populatedCard);
+      final titleRect = tester.getRect(
+        find.byKey(Key('workout_template_title_$templateKey')),
+      );
+      expect(titleRect.right, lessThanOrEqualTo(cardRect.right));
+
+      final logFinder = find.byKey(Key('log_workout_template_$templateKey'));
+      final editFinder = find.byKey(Key('edit_workout_template_$templateKey'));
+      await tester.scrollUntilVisible(
+        editFinder,
+        200,
+        scrollable: _templatesScrollable(),
+      );
+      await tester.pumpAndSettle();
+      final logRect = tester.getRect(logFinder);
+      final editRect = tester.getRect(editFinder);
+      expect(editRect.top, greaterThanOrEqualTo(logRect.bottom - 0.5));
+      expect(logRect.height, greaterThanOrEqualTo(48));
+      expect(editRect.height, greaterThanOrEqualTo(48));
+      expect(tester.takeException(), isNull);
+
+      final emptyLogFinder = find.byKey(
+        const Key('log_workout_template_$emptyTemplateId'),
+      );
+      await tester.scrollUntilVisible(
+        emptyLogFinder,
+        200,
+        scrollable: _templatesScrollable(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No exercises in this template yet.'), findsOneWidget);
+      expect(find.text('0 exercises · 0 planned sets'), findsOneWidget);
+      expect(
+        tester.widget<ButtonStyleButton>(emptyLogFinder).onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<ButtonStyleButton>(
+              find.byKey(const Key('edit_workout_template_$emptyTemplateId')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<ButtonStyleButton>(
+              find.byKey(
+                const Key('duplicate_workout_template_$emptyTemplateId'),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<ButtonStyleButton>(
+              find.byKey(
+                const Key('delete_workout_template_$emptyTemplateId'),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: WorkoutRepositoryScope(
+              repositories: WorkoutRepositories(templates: repository),
+              child: ExerciseRepositoryScope(
+                repository: const LocalExerciseRepository(),
+                child: WorkoutTemplatesPage(
+                  onLibraryPressed: _noop,
+                  onLogTemplate: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final darkDelete = tester.widget<ButtonStyleButton>(
+        find.byKey(Key('delete_workout_template_$templateKey')),
+      );
+      expect(
+        darkDelete.style?.foregroundColor?.resolve(<WidgetState>{}),
+        AppTheme.dark.colorScheme.error,
       );
     },
   );

@@ -659,7 +659,10 @@ void main() {
     expect(find.byKey(Key('start_template_$templateId')), findsNothing);
     expect(find.text('Start'), findsNothing);
     expect(find.text('Resume'), findsNothing);
-    expect(find.text('Edit template'), findsOneWidget);
+    expect(find.byKey(Key('edit_workout_template_$templateId')), findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Duplicate'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
   });
 
   testWidgets('abandon confirmation preserves logged sets and locks editing', (

@@ -358,169 +358,18 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: Card(
-                        key: Key('workout_template_${template.id}'),
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SectionHeader(
-                                title: template.name,
-                                prominent: true,
-                                subtitle: template.description,
-                                leading: CircleAvatar(
-                                  backgroundColor:
-                                      theme.colorScheme.primaryContainer,
-                                  foregroundColor:
-                                      theme.colorScheme.onPrimaryContainer,
-                                  child: const Icon(
-                                    Icons.fitness_center_outlined,
-                                  ),
-                                ),
-                                action: PopupMenuButton<String>(
-                                  tooltip: 'Actions for ${template.name}',
-                                  onSelected: (action) {
-                                    switch (action) {
-                                      case 'edit':
-                                        _edit(existing: template);
-                                      case 'duplicate':
-                                        _duplicate(template);
-                                      case 'delete':
-                                        _delete(template);
-                                    }
-                                  },
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(
-                                      value: 'edit',
-                                      child: Text('Edit'),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'duplicate',
-                                      child: Text('Duplicate'),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'delete',
-                                      child: Text('Delete'),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              Wrap(
-                                spacing: AppSpacing.xs,
-                                runSpacing: AppSpacing.xs,
-                                children: [
-                                  Chip(
-                                    avatar: const Icon(
-                                      Icons.fitness_center_outlined,
-                                    ),
-                                    label: Text(
-                                      '${template.exercises.length} ${template.exercises.length == 1 ? 'exercise' : 'exercises'} · ${_plannedSetCount(template)} planned ${_plannedSetCount(template) == 1 ? 'set' : 'sets'}',
-                                    ),
-                                  ),
-                                  Chip(
-                                    avatar: const Icon(Icons.update_outlined),
-                                    label: Text(
-                                      'Updated ${MaterialLocalizations.of(context).formatMediumDate(template.updatedAt.toLocal())}',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (template.exercises.isNotEmpty) ...[
-                                const SizedBox(height: AppSpacing.md),
-                                SectionHeader(
-                                  title: 'Planned exercise sequence',
-                                  metadata:
-                                      '${template.exercises.length} exercises · plans only',
-                                ),
-                                const SizedBox(height: AppSpacing.xs),
-                                for (
-                                  var index = 0;
-                                  index < template.exercises.length;
-                                  index++
-                                )
-                                  TimelineRow(
-                                    key: Key(
-                                      'template_plan_${template.id}_$index',
-                                    ),
-                                    title:
-                                        '${index + 1}. ${_exerciseName(template.exercises[index])}',
-                                    metadata: _plannedDetails(
-                                      template.exercises[index],
-                                    ),
-                                    leading: CircleAvatar(
-                                      radius: 14,
-                                      backgroundColor:
-                                          theme.colorScheme.secondaryContainer,
-                                      foregroundColor: theme
-                                          .colorScheme
-                                          .onSecondaryContainer,
-                                      child: Text('${index + 1}'),
-                                    ),
-                                    isLast:
-                                        index == template.exercises.length - 1,
-                                  ),
-                              ] else ...[
-                                const SizedBox(height: AppSpacing.md),
-                                Text(
-                                  'No exercises in this template yet.',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                              if (_containsCardio(template)) ...[
-                                const SizedBox(height: AppSpacing.xs),
-                                Text(
-                                  'Includes cardio · log cardio through the Cardio workflow in Log Workout; strength batch logging does not support cardio.',
-                                  key: Key(
-                                    'template_cardio_note_${template.id}',
-                                  ),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: Wrap(
-                                  spacing: AppSpacing.sm,
-                                  runSpacing: AppSpacing.xs,
-                                  alignment: WrapAlignment.end,
-                                  children: [
-                                    if (widget.onLogTemplate != null)
-                                      Tooltip(
-                                        message:
-                                            'Manually log a completed workout from ${template.name}',
-                                        child: FilledButton.tonalIcon(
-                                          key: Key(
-                                            'log_workout_template_${template.id}',
-                                          ),
-                                          onPressed: template.exercises.isEmpty
-                                              ? null
-                                              : () => widget.onLogTemplate!(
-                                                  template,
-                                                ),
-                                          icon: const Icon(
-                                            Icons.edit_note_outlined,
-                                          ),
-                                          label: const Text(
-                                            'Log from Template',
-                                          ),
-                                        ),
-                                      ),
-                                    TextButton(
-                                      onPressed: () =>
-                                          _edit(existing: template),
-                                      child: const Text('Edit template'),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      child: _WorkoutTemplateCard(
+                        template: template,
+                        plannedSetCount: _plannedSetCount(template),
+                        containsCardio: _containsCardio(template),
+                        exerciseNameFor: _exerciseName,
+                        plannedDetailsFor: _plannedDetails,
+                        onEdit: () => _edit(existing: template),
+                        onDuplicate: () => _duplicate(template),
+                        onDelete: () => _delete(template),
+                        onLogTemplate: widget.onLogTemplate == null
+                            ? null
+                            : () => widget.onLogTemplate!(template),
                       ),
                     ),
                   ),
@@ -643,6 +492,430 @@ class _WorkoutTemplatesHeader extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _WorkoutTemplateCard extends StatelessWidget {
+  const _WorkoutTemplateCard({
+    required this.template,
+    required this.plannedSetCount,
+    required this.containsCardio,
+    required this.exerciseNameFor,
+    required this.plannedDetailsFor,
+    required this.onEdit,
+    required this.onDuplicate,
+    required this.onDelete,
+    this.onLogTemplate,
+  });
+
+  final WorkoutTemplate template;
+  final int plannedSetCount;
+  final bool containsCardio;
+  final String Function(WorkoutTemplateExercise) exerciseNameFor;
+  final String Function(WorkoutTemplateExercise) plannedDetailsFor;
+  final VoidCallback onEdit;
+  final VoidCallback onDuplicate;
+  final VoidCallback onDelete;
+  final VoidCallback? onLogTemplate;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final description = template.description?.trim();
+    final hasDescription = description != null && description.isNotEmpty;
+    final exerciseCount = template.exercises.length;
+    final countsLabel =
+        '$exerciseCount ${exerciseCount == 1 ? 'exercise' : 'exercises'} · '
+        '$plannedSetCount planned ${plannedSetCount == 1 ? 'set' : 'sets'}';
+    final countsSemanticsLabel =
+        '$exerciseCount ${exerciseCount == 1 ? 'exercise' : 'exercises'}, '
+        '$plannedSetCount planned ${plannedSetCount == 1 ? 'set' : 'sets'}';
+    final updatedLabel =
+        'Updated ${MaterialLocalizations.of(context).formatMediumDate(template.updatedAt.toLocal())}';
+    final metadataStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    return Card(
+      key: Key('workout_template_${template.id}'),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              template.name,
+              key: Key('workout_template_title_${template.id}'),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (hasDescription) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                description,
+                key: Key('workout_template_description_${template.id}'),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              key: Key('workout_template_metadata_${template.id}'),
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _TemplateMetadataItem(
+                  label: countsLabel,
+                  semanticsLabel: countsSemanticsLabel,
+                  style: metadataStyle,
+                  showSeparator: true,
+                ),
+                _TemplateMetadataItem(
+                  label: updatedLabel,
+                  style: metadataStyle,
+                  showSeparator: false,
+                ),
+              ],
+            ),
+            if (template.exercises.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Planned exercise sequence',
+                key: Key('workout_template_sequence_heading_${template.id}'),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              for (var index = 0; index < template.exercises.length; index++)
+                TimelineRow(
+                  key: Key('template_plan_${template.id}_$index'),
+                  title:
+                      '${index + 1}. ${exerciseNameFor(template.exercises[index])}',
+                  metadata: plannedDetailsFor(template.exercises[index]),
+                  isLast: index == template.exercises.length - 1,
+                ),
+            ] else ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'No exercises in this template yet.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (containsCardio) ...[
+              const SizedBox(height: AppSpacing.sm),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(AppRadii.compact),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.xs,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          Icons.info_outline,
+                          size: 15,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          'Includes cardio · log cardio through the Cardio workflow in Log Workout; strength batch logging does not support cardio.',
+                          key: Key('template_cardio_note_${template.id}'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: colors.outlineVariant.withValues(alpha: 0.6),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _TemplateCardFooter(
+              template: template,
+              onEdit: onEdit,
+              onDuplicate: onDuplicate,
+              onDelete: onDelete,
+              onLogTemplate: onLogTemplate,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TemplateMetadataItem extends StatelessWidget {
+  const _TemplateMetadataItem({
+    required this.label,
+    required this.style,
+    required this.showSeparator,
+    this.semanticsLabel,
+  });
+
+  final String label;
+  final TextStyle? style;
+  final bool showSeparator;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(label, style: style, semanticsLabel: semanticsLabel);
+    if (!showSeparator) {
+      return text;
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Flexible(child: text),
+        ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.only(left: AppSpacing.xs),
+            child: Text('·', style: style),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TemplateCardFooter extends StatelessWidget {
+  const _TemplateCardFooter({
+    required this.template,
+    required this.onEdit,
+    required this.onDuplicate,
+    required this.onDelete,
+    this.onLogTemplate,
+  });
+
+  final WorkoutTemplate template;
+  final VoidCallback onEdit;
+  final VoidCallback onDuplicate;
+  final VoidCallback onDelete;
+  final VoidCallback? onLogTemplate;
+
+  static const double _iconSize = 18;
+  static const double _iconGap = 8;
+  static const double _primaryHorizontalPadding = 14;
+  static const double _secondaryHorizontalPadding = 10;
+
+  double _estimateIconButtonWidth(
+    String label,
+    TextStyle labelStyle,
+    TextDirection textDirection,
+    TextScaler textScaler, {
+    required double horizontalPadding,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: labelStyle),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final labelWidth = painter.width.ceilToDouble();
+    painter.dispose();
+    return math.max(
+      labelWidth + _iconSize + _iconGap + horizontalPadding * 2 + 4,
+      AppSizes.minimumTapTarget,
+    );
+  }
+
+  bool _canFitSingleRow(
+    BuildContext context,
+    ThemeData theme,
+    double maxWidth,
+  ) {
+    if (onLogTemplate == null) return false;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final labelStyle =
+        theme.textTheme.labelLarge ??
+        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+
+    final primaryWidth = _estimateIconButtonWidth(
+      'Log from Template',
+      labelStyle,
+      textDirection,
+      textScaler,
+      horizontalPadding: _primaryHorizontalPadding,
+    );
+    final editWidth = _estimateIconButtonWidth(
+      'Edit',
+      labelStyle,
+      textDirection,
+      textScaler,
+      horizontalPadding: _secondaryHorizontalPadding,
+    );
+    final duplicateWidth = _estimateIconButtonWidth(
+      'Duplicate',
+      labelStyle,
+      textDirection,
+      textScaler,
+      horizontalPadding: _secondaryHorizontalPadding,
+    );
+    final deleteWidth = _estimateIconButtonWidth(
+      'Delete',
+      labelStyle,
+      textDirection,
+      textScaler,
+      horizontalPadding: _secondaryHorizontalPadding,
+    );
+
+    final managementWidth =
+        editWidth + duplicateWidth + deleteWidth + AppSpacing.xs * 2;
+    return primaryWidth + AppSpacing.md + managementWidth <= maxWidth;
+  }
+
+  ButtonStyle _secondaryButtonStyle(Color foregroundColor) =>
+      TextButton.styleFrom(
+        foregroundColor: foregroundColor,
+        minimumSize: const Size(AppSizes.minimumTapTarget, 40),
+        padding: const EdgeInsets.symmetric(
+          horizontal: _secondaryHorizontalPadding,
+          vertical: AppSpacing.sm,
+        ),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.compact),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    final logButton = onLogTemplate == null
+        ? null
+        : Tooltip(
+            message: 'Manually log a completed workout from ${template.name}',
+            child: FilledButton.tonalIcon(
+              key: Key('log_workout_template_${template.id}'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(AppSizes.minimumTapTarget, 40),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: _primaryHorizontalPadding,
+                  vertical: AppSpacing.sm,
+                ),
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+              onPressed: template.exercises.isEmpty ? null : onLogTemplate,
+              icon: const Icon(Icons.edit_note_outlined, size: _iconSize),
+              label: const Text('Log from Template'),
+            ),
+          );
+
+    final editButton = Tooltip(
+      message: 'Edit ${template.name}',
+      child: TextButton.icon(
+        key: Key('edit_workout_template_${template.id}'),
+        style: _secondaryButtonStyle(colors.onSurfaceVariant),
+        onPressed: onEdit,
+        icon: const Icon(Icons.edit_outlined, size: _iconSize),
+        label: const Text('Edit'),
+      ),
+    );
+
+    final duplicateButton = Tooltip(
+      message: 'Duplicate ${template.name}',
+      child: TextButton.icon(
+        key: Key('duplicate_workout_template_${template.id}'),
+        style: _secondaryButtonStyle(colors.onSurfaceVariant),
+        onPressed: onDuplicate,
+        icon: const Icon(Icons.copy_outlined, size: _iconSize),
+        label: const Text('Duplicate'),
+      ),
+    );
+
+    final deleteButton = Tooltip(
+      message: 'Delete ${template.name}',
+      child: TextButton.icon(
+        key: Key('delete_workout_template_${template.id}'),
+        style: _secondaryButtonStyle(colors.error),
+        onPressed: onDelete,
+        icon: const Icon(Icons.delete_outline, size: _iconSize),
+        label: const Text('Delete'),
+      ),
+    );
+
+    return LayoutBuilder(
+      key: Key('workout_template_footer_${template.id}'),
+      builder: (context, constraints) {
+        if (logButton != null &&
+            _canFitSingleRow(context, theme, constraints.maxWidth)) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              logButton,
+              const Spacer(),
+              const SizedBox(width: AppSpacing.md),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  editButton,
+                  const SizedBox(width: AppSpacing.xs),
+                  duplicateButton,
+                  const SizedBox(width: AppSpacing.xs),
+                  deleteButton,
+                ],
+              ),
+            ],
+          );
+        }
+
+        final managementWrap = Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          alignment: WrapAlignment.start,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [editButton, duplicateButton, deleteButton],
+        );
+
+        if (logButton == null) {
+          return managementWrap;
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: logButton,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            managementWrap,
+          ],
+        );
+      },
     );
   }
 }
