@@ -1127,6 +1127,180 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'built-in food cards omit Urdu names while preserving search, navigation, and custom food local names',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(
+              body: NutritionPage(repository: BuiltInFoodRepository()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('food_result_apple')),
+            matching: find.text('Apple'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('food_result_banana')),
+            matching: find.text('Banana'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('food_result_mango')),
+            matching: find.text('Mango'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('سیب'), findsNothing);
+        expect(find.text('کیلا'), findsNothing);
+        expect(find.text('آم'), findsNothing);
+        expect(find.bySemanticsLabel('Apple'), findsOneWidget);
+        expect(find.bySemanticsLabel('Banana'), findsOneWidget);
+        expect(find.bySemanticsLabel('Mango'), findsOneWidget);
+        expect(find.bySemanticsLabel('Apple, سیب'), findsNothing);
+        expect(find.bySemanticsLabel('Banana, کیلا'), findsNothing);
+        expect(find.bySemanticsLabel('Mango, آم'), findsNothing);
+
+        // Built-in English titles stay vertically centered with their icons.
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        for (final size in const [Size(1024, 800), Size(360, 800)]) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          for (final entry in const [
+            ('apple', 'Apple'),
+            ('banana', 'Banana'),
+            ('mango', 'Mango'),
+          ]) {
+            final card = find.byKey(Key('food_result_${entry.$1}'));
+            final titleRect = tester.getRect(
+              find.descendant(of: card, matching: find.text(entry.$2)),
+            );
+            final iconWell = find
+                .ancestor(
+                  of: find
+                      .descendant(
+                        of: card,
+                        matching: find.byIcon(Icons.eco_outlined),
+                      )
+                      .first,
+                  matching: find.byType(Container),
+                )
+                .first;
+            final iconWellRect = tester.getRect(iconWell);
+            expect(titleRect.center.dy, closeTo(iconWellRect.center.dy, 1.0));
+          }
+          expect(tester.takeException(), isNull);
+        }
+
+        // Underlying Urdu search still matches Apple.
+        await tester.enterText(find.byType(TextField), 'سیب');
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('food_result_apple')), findsOneWidget);
+        expect(find.byKey(const Key('food_result_banana')), findsNothing);
+        expect(find.byKey(const Key('food_result_mango')), findsNothing);
+        expect(find.text('سیب'), findsOneWidget); // Search input only.
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('food_result_apple')),
+            matching: find.text('سیب'),
+          ),
+          findsNothing,
+        );
+
+        // Tapping a built-in card still opens Food Details.
+        await tester.tap(find.byKey(const Key('food_result_apple')));
+        await tester.pumpAndSettle();
+        expect(find.byType(FoodDetailPage), findsOneWidget);
+        expect(find.text('Apple'), findsOneWidget);
+
+        // Custom-food cards retain their localName display and top alignment.
+        final now = DateTime.utc(2026, 12, 18);
+        final customWithLocal = FoodItem(
+          id: '123e4567-e89b-42d3-a456-426614174010',
+          englishName: 'Lentils',
+          localName: 'دال',
+          category: FoodCategory.lentils,
+          description: 'Custom food retaining local name.',
+          nutrition: FoodNutrition(
+            caloriesKcal: 116,
+            proteinG: 9,
+            carbohydratesG: 20,
+            fatG: 0.4,
+          ),
+          servings: const [],
+          isBuiltIn: false,
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+          aliases: const ['daal'],
+          provenance: FoodProvenance(
+            sourceName: 'User provided',
+            sourceReference: 'Custom entry',
+            quality: FoodDataQuality.userProvided,
+            notes: 'Not independently verified.',
+          ),
+          createdAt: now,
+          updatedAt: now,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            key: const ValueKey('custom_local_name_app'),
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: NutritionPage(
+                repository: _FoodListRepository([customWithLocal]),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+        await tester.pumpAndSettle();
+        final customCard = find.byKey(Key('food_result_${customWithLocal.id}'));
+        final customTitleRect = tester.getRect(
+          find.descendant(of: customCard, matching: find.text('Lentils')),
+        );
+        final customIconWellRect = tester.getRect(
+          find
+              .ancestor(
+                of: find
+                    .descendant(
+                      of: customCard,
+                      matching: find.byIcon(Icons.restaurant_menu_outlined),
+                    )
+                    .first,
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        expect(customTitleRect.top, closeTo(customIconWellRect.top, 1.0));
+        expect(
+          find.descendant(of: customCard, matching: find.text('دال')),
+          findsOneWidget,
+        );
+        expect(find.bySemanticsLabel('Lentils, دال'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
 }
 
 class _FoodListRepository implements FoodRepository {

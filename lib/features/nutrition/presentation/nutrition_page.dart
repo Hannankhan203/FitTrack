@@ -751,7 +751,8 @@ String _formatEnergyKcal(double value) {
   return '$whole.${parts[1]} kcal';
 }
 
-String _cardSemanticSummary(FoodItem food) => food.localName == null
+String _cardSemanticSummary(FoodItem food) =>
+    food.isBuiltIn || food.localName == null
     ? food.englishName
     : '${food.englishName}, ${food.localName!}';
 
@@ -774,6 +775,7 @@ class _FoodCard extends StatelessWidget {
     final surfaces = theme.extension<AppSurfaceColors>();
     final nutrition = food.nutrition;
     final canManage = onEdit != null && onDelete != null;
+    final hasLocalSubtitle = !food.isBuiltIn && food.localName != null;
     final leadingRole = food.isBuiltIn
         ? AppIconRole.nutrition
         : AppIconRole.brand;
@@ -848,7 +850,9 @@ class _FoodCard extends StatelessWidget {
                         onTap: onTap,
                         child: ExcludeSemantics(
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: hasLocalSubtitle
+                              ? CrossAxisAlignment.start
+                              : CrossAxisAlignment.center,
                           children: [
                             Container(
                               width: AppSizes.compactIconWell,
@@ -878,7 +882,7 @@ class _FoodCard extends StatelessWidget {
                                     style: theme.textTheme.titleMedium
                                         ?.copyWith(fontWeight: FontWeight.w700),
                                   ),
-                                  if (food.localName != null)
+                                  if (hasLocalSubtitle)
                                     Padding(
                                       padding: const EdgeInsets.only(
                                         top: AppSpacing.xs / 2,
