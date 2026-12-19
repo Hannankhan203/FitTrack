@@ -12,6 +12,7 @@ import '../../../shared/widgets/timeline_row.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_activity_repository.dart';
 import '../../cardio/domain/cardio_analytics.dart';
+import '../../cardio/presentation/cardio_activity_details_page.dart';
 import '../../home/domain/home_dashboard.dart';
 import '../../home/domain/home_dashboard_repository.dart';
 import '../../profile/domain/profile_values.dart';
@@ -20,6 +21,7 @@ import '../domain/exercise_repository.dart';
 import '../domain/strength_duration_estimator.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
+import 'workout_history_page.dart';
 
 enum _WorkoutLogMode { strength, cardio }
 
@@ -29,6 +31,7 @@ class WorkoutLoggingPage extends StatefulWidget {
   const WorkoutLoggingPage({
     required this.exercises,
     required this.sessions,
+    this.sets,
     required this.history,
     required this.cardio,
     required this.dashboard,
@@ -41,6 +44,7 @@ class WorkoutLoggingPage extends StatefulWidget {
 
   final ExerciseRepository exercises;
   final WorkoutSessionRepository? sessions;
+  final WorkoutSetRepository? sets;
   final WorkoutHistoryRepository? history;
   final CardioActivityRepository? cardio;
   final HomeDashboardRepository? dashboard;
@@ -69,7 +73,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   final _cardioNotes = TextEditingController();
   final List<_TemplateLogEntry> _templateEntries = [];
   List<Exercise> _availableExercises = const [];
-  List<WorkoutSession> _recent = const [];
+  List<_RecentWorkoutLogItem> _recentLogs = const [];
   _WorkoutLogMode _mode = _WorkoutLogMode.strength;
   String? _categoryId;
   Exercise? _exercise;
@@ -88,7 +92,8 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   bool _updatingManualSetControllers = false;
   String? _dailyError;
   String? _weeklyError;
-  String? _historyError;
+  String? _strengthLogsError;
+  String? _cardioLogsError;
   String? _templateError;
   String? _cardioDurationError;
   String? _cardioError;
@@ -286,34 +291,178 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
 
   Future<void> _loadRecent() async {
     final history = widget.history;
-    if (history == null) {
+    final cardio = widget.cardio;
+    if (history == null && cardio == null) {
+      if (!mounted) return;
       setState(() {
-        _recent = const [];
+        _recentLogs = const [];
         _loadingHistory = false;
+        _strengthLogsError = null;
+        _cardioLogsError = null;
       });
       return;
     }
     final generation = ++_historyGeneration;
     setState(() {
       _loadingHistory = true;
-      _historyError = null;
+      _strengthLogsError = null;
+      _cardioLogsError = null;
     });
-    final result = await history.history(
-      status: WorkoutSessionStatus.completed,
-      limit: 50,
-    );
+    final strengthFuture = _fetchRecentStrengthLogs(history);
+    final cardioFuture = _fetchRecentCardioLogs(cardio);
+    final strengthResult = await strengthFuture;
+    final cardioResult = await cardioFuture;
     if (!mounted || generation != _historyGeneration) return;
+
+    final combined =
+        <_RecentWorkoutLogItem>[...strengthResult.items, ...cardioResult.items]
+          ..sort((a, b) {
+            final dateCompare = b.occurredAt.compareTo(a.occurredAt);
+            if (dateCompare != 0) return dateCompare;
+            return b.id.compareTo(a.id);
+          });
+
+    setState(() {
+      _recentLogs = combined;
+      _loadingHistory = false;
+      _strengthLogsError = strengthResult.error;
+      _cardioLogsError = cardioResult.error;
+    });
+  }
+
+  Future<_StrengthLoadResult> _fetchRecentStrengthLogs(
+    WorkoutHistoryRepository? history,
+  ) async {
+    if (history == null) {
+      return const _StrengthLoadResult();
+    }
+    final WorkoutResult<List<WorkoutSession>> result;
+    try {
+      result = await history.history(
+        status: WorkoutSessionStatus.completed,
+        limit: 50,
+      );
+    } catch (_) {
+      return const _StrengthLoadResult(
+        error: 'Strength workout logs could not be loaded.',
+      );
+    }
     switch (result) {
-      case WorkoutSuccess<List<WorkoutSession>>(:final value):
-        setState(() {
-          _recent = value.where((session) => session.isManualLog).toList();
-          _loadingHistory = false;
-        });
       case WorkoutFailure<List<WorkoutSession>>():
-        setState(() {
-          _historyError = 'Recent manual exercise logs could not be loaded.';
-          _loadingHistory = false;
-        });
+        return const _StrengthLoadResult(
+          error: 'Strength workout logs could not be loaded.',
+        );
+      case WorkoutSuccess<List<WorkoutSession>>(:final value):
+        final manualSessions = value
+            .where((session) => session.isManualLog)
+            .toList(growable: false);
+        final setsBySession = await _loadSetsBySession(
+          history: history,
+          sessions: manualSessions,
+        );
+        return _StrengthLoadResult(
+          items: [
+            for (final session in manualSessions)
+              _RecentStrengthWorkoutLog(
+                session: session,
+                sets: setsBySession?[session.id],
+              ),
+          ],
+        );
+    }
+  }
+
+  Future<Map<String, List<WorkoutSet>>?> _loadSetsBySession({
+    required WorkoutHistoryRepository history,
+    required List<WorkoutSession> sessions,
+  }) async {
+    final setRepository = widget.sets;
+    if (sessions.isEmpty || setRepository == null) return null;
+    final sessionIds = [for (final session in sessions) session.id];
+    final WorkoutResult<List<WorkoutSessionExercise>> exerciseResult;
+    try {
+      exerciseResult = await history.exercisesForSessions(sessionIds);
+    } catch (_) {
+      return null;
+    }
+    if (exerciseResult is! WorkoutSuccess<List<WorkoutSessionExercise>>) {
+      return null;
+    }
+    final entries = exerciseResult.value;
+    if (entries.isEmpty) return null;
+
+    final exerciseIds = [for (final entry in entries) entry.id];
+    final batchSets = setRepository is WorkoutSetBatchRepository
+        ? setRepository as WorkoutSetBatchRepository
+        : null;
+    final List<WorkoutSet> setRows;
+    try {
+      if (batchSets != null) {
+        final batchResult = await batchSets.setsForExercises(exerciseIds);
+        if (batchResult is! WorkoutSuccess<List<WorkoutSet>>) {
+          return null;
+        }
+        setRows = batchResult.value;
+      } else {
+        final all = <WorkoutSet>[];
+        for (final entry in entries) {
+          final result = await setRepository.listSets(entry.id);
+          if (result is! WorkoutSuccess<List<WorkoutSet>>) {
+            return null;
+          }
+          all.addAll(result.value);
+        }
+        setRows = all;
+      }
+    } catch (_) {
+      return null;
+    }
+
+    final sessionByExercise = <String, String>{
+      for (final entry in entries) entry.id: entry.sessionId,
+    };
+    final grouped = <String, List<WorkoutSet>>{};
+    for (final entry in entries) {
+      grouped.putIfAbsent(entry.sessionId, () => <WorkoutSet>[]);
+    }
+    for (final setRow in setRows) {
+      final sessionId = sessionByExercise[setRow.sessionExerciseId];
+      if (sessionId != null) {
+        grouped[sessionId]?.add(setRow);
+      }
+    }
+    for (final list in grouped.values) {
+      list.sort((a, b) => a.setNumber.compareTo(b.setNumber));
+    }
+    return grouped;
+  }
+
+  Future<_CardioLoadResult> _fetchRecentCardioLogs(
+    CardioActivityRepository? cardio,
+  ) async {
+    if (cardio == null) {
+      return const _CardioLoadResult();
+    }
+    final CardioResult<List<CardioActivity>> result;
+    try {
+      result = await cardio.list(limit: 50);
+    } catch (_) {
+      return const _CardioLoadResult(
+        error: 'Cardio activities could not be loaded.',
+      );
+    }
+    switch (result) {
+      case CardioFailure<List<CardioActivity>>():
+        return const _CardioLoadResult(
+          error: 'Cardio activities could not be loaded.',
+        );
+      case CardioSuccess<List<CardioActivity>>(:final value):
+        return _CardioLoadResult(
+          items: [
+            for (final activity in value)
+              _RecentCardioWorkoutLog(activity: activity),
+          ],
+        );
     }
   }
 
@@ -934,7 +1083,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
             ),
           ),
         );
-        await _refreshSummaries();
+        await Future.wait([_refreshSummaries(), _loadRecent()]);
       case CardioFailure<CardioActivity>(:final kind):
         final message = _cardioFailureMessage(kind);
         setState(() {
@@ -1461,6 +1610,169 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     }
   }
 
+  Future<void> _openCardioDetails(CardioActivity activity) async {
+    final repository = widget.cardio;
+    if (repository == null) return;
+    final result = await Navigator.of(context)
+        .push<CardioActivityDetailsResult>(
+          MaterialPageRoute<CardioActivityDetailsResult>(
+            builder: (_) => CardioActivityDetailsPage(
+              repository: repository,
+              activityId: activity.id,
+            ),
+          ),
+        );
+    if (!mounted || result == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.deleted
+              ? 'Cardio activity deleted.'
+              : 'Cardio activity updated.',
+        ),
+      ),
+    );
+    await Future.wait([_refreshSummaries(), _loadRecent()]);
+  }
+
+  Future<void> _openStrengthDetails(WorkoutSession session) async {
+    final sessions = widget.sessions;
+    final sets = widget.sets;
+    if (sessions == null || sets == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => WorkoutSessionDetailsPage(
+          sessionId: session.id,
+          sessions: sessions,
+          sets: sets,
+          exercises: widget.exercises,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await Future.wait([_refreshSummaries(), _loadRecent()]);
+  }
+
+  Widget _buildRecentWorkoutLogsSection(ThemeData theme) {
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final hasAnyError = _strengthLogsError != null || _cardioLogsError != null;
+    final partialErrorMessage = switch ((
+      _strengthLogsError,
+      _cardioLogsError,
+    )) {
+      (final s?, final c?) when s.isNotEmpty && c.isNotEmpty =>
+        'Recent workout logs could not be loaded.',
+      (final s?, null) when s.isNotEmpty =>
+        _recentLogs.isEmpty ? 'Strength workout logs could not be loaded.' : 'Strength workout logs could not be loaded. Showing available cardio activities.',
+      (null, final c?) when c.isNotEmpty =>
+        _recentLogs.isEmpty ? 'Cardio activities could not be loaded.' : 'Cardio activities could not be loaded. Showing available strength logs.',
+      _ => null,
+    };
+
+    return Column(
+      key: const Key('recent_workout_logs_section'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(
+          key: Key('recent_workout_logs_header'),
+          title: 'Recent Workout Logs',
+          subtitle: 'Your saved strength and cardio activities, newest first.',
+        ),
+        if (_loadingHistory) ...[
+          const SizedBox(height: AppSpacing.sm),
+          const ClipRRect(
+            borderRadius: BorderRadius.all(Radius.circular(AppRadii.pill)),
+            child: LinearProgressIndicator(
+              key: Key('recent_workout_logs_loading'),
+              semanticsLabel: 'Loading recent workout logs',
+            ),
+          ),
+        ],
+        if (!_loadingHistory && partialErrorMessage != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          _InlineErrorNotice(
+            key: Key(
+              _recentLogs.isEmpty
+                  ? 'recent_workout_logs_error'
+                  : 'recent_workout_logs_partial_error',
+            ),
+            message: partialErrorMessage,
+            onRetry: _loadRecent,
+          ),
+        ],
+        if (!_loadingHistory && !hasAnyError && _recentLogs.isEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Card(
+            key: const Key('recent_workout_logs_empty'),
+            color: surfaces?.raised ?? colors.surfaceContainerLow,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: AppSizes.compactIconWell,
+                    height: AppSizes.compactIconWell,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: surfaces?.selected ?? colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(AppRadii.control),
+                    ),
+                    child: Icon(
+                      Icons.event_note_outlined,
+                      size: 20,
+                      color: colors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'No workout logs yet',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Your completed strength and cardio activities will appear here.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ] else
+          for (var index = 0; index < _recentLogs.length; index++)
+            _RecentWorkoutLogCard(
+              key: Key('recent_workout_log_$index'),
+              item: _recentLogs[index],
+              onTap: switch (_recentLogs[index]) {
+                _RecentStrengthWorkoutLog(:final session) =>
+                  widget.sessions != null && widget.sets != null
+                      ? () => _openStrengthDetails(session)
+                      : null,
+                _RecentCardioWorkoutLog(:final activity) =>
+                  widget.cardio != null
+                      ? () => _openCardioDetails(activity)
+                      : null,
+              },
+              onDelete: switch (_recentLogs[index]) {
+                _RecentStrengthWorkoutLog(:final session) =>
+                  widget.sessions != null ? () => _delete(session) : null,
+                _RecentCardioWorkoutLog() => null,
+              },
+            ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1507,53 +1819,8 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                       _manualLogCard(theme)
                     else
                       _templateBatchCard(theme),
-                    const SizedBox(height: AppSpacing.md),
-                    const SectionHeader(
-                      title: 'Recent manual exercise logs',
-                      subtitle: 'Your saved completed strength entries, newest first.',
-                    ),
-                    if (_loadingHistory)
-                      const Padding(
-                        padding: EdgeInsets.all(AppSpacing.md),
-                        child: LinearProgressIndicator(),
-                      )
-                    else if (_historyError != null)
-                      TextButton.icon(
-                        onPressed: _loadRecent,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Retry recent logs'),
-                      )
-                    else if (_recent.isEmpty)
-                      Container(
-                        margin: const EdgeInsets.only(top: AppSpacing.sm),
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(AppRadii.control),
-                        ),
-                        child: const Text(
-                          'No manual strength exercises recorded yet.',
-                        ),
-                      )
-                    else
-                      for (var index = 0; index < _recent.length; index++)
-                        TimelineRow(
-                          key: Key('recent_manual_log_$index'),
-                          title: _recent[index].name,
-                          metadata:
-                              '${_date(_recent[index].startedAt)} · ${_recordedDurationLabel(_recent[index])}',
-                          leading: Icon(
-                            Icons.fitness_center_outlined,
-                            color: theme.colorScheme.primary,
-                            size: 20,
-                          ),
-                          trailing: IconButton(
-                            tooltip: 'Delete ${_recent[index].name} log',
-                            onPressed: () => _delete(_recent[index]),
-                            icon: const Icon(Icons.delete_outline),
-                          ),
-                          isLast: index == _recent.length - 1,
-                        ),
+                    const SizedBox(height: AppSpacing.lg),
+                    _buildRecentWorkoutLogsSection(theme),
                   ],
                 ),
               ),
@@ -2605,8 +2872,6 @@ String _compactDuration(int seconds) {
   return '${minutes ~/ 60}h';
 }
 
-String _date(DateTime value) =>
-    '${value.toLocal().year}-${value.toLocal().month.toString().padLeft(2, '0')}-${value.toLocal().day.toString().padLeft(2, '0')}';
 String _weekday(DateTime value) =>
     const ['M', 'T', 'W', 'T', 'F', 'S', 'S'][value.weekday - 1];
 String _saveError(WorkoutFailureKind kind) => switch (kind) {
@@ -2632,4 +2897,314 @@ String _cardioFailureMessage(CardioFailureKind kind) => switch (kind) {
   CardioFailureKind.conflict =>
     'This activity changed elsewhere. Please try again.',
   CardioFailureKind.unavailable || CardioFailureKind.unexpected => 'Cardio activities are temporarily unavailable. Your entries are still here; please try again.',
+};
+
+sealed class _RecentWorkoutLogItem {
+  const _RecentWorkoutLogItem();
+  DateTime get occurredAt;
+  String get id;
+}
+
+final class _RecentStrengthWorkoutLog extends _RecentWorkoutLogItem {
+  const _RecentStrengthWorkoutLog({required this.session, required this.sets});
+
+  final WorkoutSession session;
+  final List<WorkoutSet>? sets;
+
+  @override
+  DateTime get occurredAt => session.startedAt;
+
+  @override
+  String get id => session.id;
+}
+
+final class _RecentCardioWorkoutLog extends _RecentWorkoutLogItem {
+  const _RecentCardioWorkoutLog({required this.activity});
+
+  final CardioActivity activity;
+
+  @override
+  DateTime get occurredAt => activity.activityAt;
+
+  @override
+  String get id => activity.id;
+}
+
+class _StrengthLoadResult {
+  const _StrengthLoadResult({this.items = const [], this.error});
+
+  final List<_RecentStrengthWorkoutLog> items;
+  final String? error;
+}
+
+class _CardioLoadResult {
+  const _CardioLoadResult({this.items = const [], this.error});
+
+  final List<_RecentCardioWorkoutLog> items;
+  final String? error;
+}
+
+class _RecentWorkoutLogCard extends StatelessWidget {
+  const _RecentWorkoutLogCard({
+    required this.item,
+    this.onTap,
+    this.onDelete,
+    super.key,
+  });
+
+  final _RecentWorkoutLogItem item;
+  final VoidCallback? onTap;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final isDark = theme.brightness == Brightness.dark;
+
+    final strengthColor = colors.primary;
+    final strengthContainer = colors.primaryContainer;
+    final cardioColor = isDark ? colors.tertiary : AppColors.deepCoral;
+    final cardioContainer = isDark
+        ? colors.tertiaryContainer
+        : AppColors.deepCoral.withValues(alpha: 0.12);
+
+    final dateTimeLabel = _formatLocalDateTime(context, item.occurredAt);
+    final String title;
+    final String subtitle;
+    final IconData icon;
+    final Color accentColor;
+    final Color iconBackground;
+    final List<({IconData icon, String label})> facts;
+
+    switch (item) {
+      case _RecentStrengthWorkoutLog(:final session, :final sets):
+        title = session.name;
+        subtitle = 'Strength · $dateTimeLabel';
+        icon = Icons.fitness_center_outlined;
+        accentColor = strengthColor;
+        iconBackground = strengthContainer;
+        facts = [
+          if (sets != null && sets.isNotEmpty) ...[
+            (
+              icon: Icons.repeat,
+              label: '${sets.length} ${sets.length == 1 ? 'set' : 'sets'}',
+            ),
+            (icon: Icons.replay_outlined, label: _strengthRepsLabel(sets)),
+            (
+              icon: Icons.fitness_center_outlined,
+              label: _strengthWeightLabel(sets),
+            ),
+          ],
+          (
+            icon: Icons.schedule_outlined,
+            label: _recordedDurationLabel(session),
+          ),
+        ];
+      case _RecentCardioWorkoutLog(:final activity):
+        title = activity.title ?? activity.activityType.label;
+        subtitle = activity.title != null
+            ? 'Cardio · ${activity.activityType.label} · $dateTimeLabel'
+            : 'Cardio · $dateTimeLabel';
+        icon = _cardioActivityIcon(activity.activityType);
+        accentColor = cardioColor;
+        iconBackground = cardioContainer;
+        facts = [
+          (
+            icon: Icons.schedule_outlined,
+            label: _cardioDuration(activity.durationSeconds),
+          ),
+          if (activity.distanceKm != null)
+            (
+              icon: Icons.straighten,
+              label: '${_formatDecimal(activity.distanceKm!)} km',
+            ),
+          if (activity.caloriesBurnedKcal != null)
+            (
+              icon: Icons.local_fire_department_outlined,
+              label: '${activity.caloriesBurnedKcal} kcal',
+            ),
+        ];
+    }
+
+    final borderRadius = BorderRadius.circular(AppRadii.card);
+    return Card(
+      margin: const EdgeInsets.only(top: AppSpacing.sm),
+      color: surfaces?.raised ?? colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(borderRadius: borderRadius),
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        container: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: borderRadius,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: AppSizes.compactIconWell,
+                      height: AppSizes.compactIconWell,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: iconBackground,
+                        borderRadius: BorderRadius.circular(AppRadii.control),
+                      ),
+                      child: Icon(icon, size: 20, color: accentColor),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: theme.textTheme.titleMedium),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (onDelete != null || onTap != null) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (onDelete != null)
+                            IconButton(
+                              key: Key('recent_strength_delete_${item.id}'),
+                              tooltip: 'Delete $title log',
+                              onPressed: onDelete,
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                          if (onTap != null)
+                            Icon(
+                              Icons.chevron_right,
+                              color: colors.onSurfaceVariant,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+                if (facts.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.md,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      for (final fact in facts)
+                        _RecentLogFact(icon: fact.icon, label: fact.label),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentLogFact extends StatelessWidget {
+  const _RecentLogFact({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 15, color: colors.onSurfaceVariant),
+        const SizedBox(width: AppSpacing.xs),
+        Flexible(
+          child: Text(
+            label,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+String _formatLocalDateTime(BuildContext context, DateTime value) {
+  final local = value.toLocal();
+  final localizations = MaterialLocalizations.of(context);
+  return '${localizations.formatMediumDate(local)} · '
+      '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+}
+
+String _strengthRepsLabel(List<WorkoutSet> sets) {
+  final reps = [for (final set in sets) set.repetitions];
+  final total = reps.fold<int>(0, (sum, value) => sum + value);
+  final minReps = reps.reduce((a, b) => a < b ? a : b);
+  final maxReps = reps.reduce((a, b) => a > b ? a : b);
+  if (sets.length == 1) {
+    return '$minReps ${minReps == 1 ? 'rep' : 'reps'}';
+  }
+  if (minReps == maxReps) {
+    return '$total reps ($minReps/set)';
+  }
+  return '$minReps–$maxReps reps ($total total)';
+}
+
+String _strengthWeightLabel(List<WorkoutSet> sets) {
+  final weights = [for (final set in sets) set.weightKg];
+  final minKg = weights.reduce((a, b) => a < b ? a : b);
+  final maxKg = weights.reduce((a, b) => a > b ? a : b);
+  if (minKg == maxKg) {
+    return '${_formatDecimal(minKg)} kg';
+  }
+  return '${_formatDecimal(minKg)}–${_formatDecimal(maxKg)} kg';
+}
+
+String _cardioDuration(int seconds) {
+  final hours = seconds ~/ 3600;
+  final minutes = (seconds % 3600) ~/ 60;
+  final remaining = seconds % 60;
+  if (hours > 0) {
+    return remaining > 0
+        ? '${hours}h ${minutes}m ${remaining}s'
+        : '${hours}h ${minutes}m';
+  }
+  if (minutes > 0) {
+    return remaining > 0 ? '${minutes}m ${remaining}s' : '${minutes}m';
+  }
+  return '${remaining}s';
+}
+
+String _formatDecimal(double value) =>
+    value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+
+IconData _cardioActivityIcon(CardioActivityType type) => switch (type) {
+  CardioActivityType.running => Icons.directions_run_rounded,
+  CardioActivityType.treadmill => Icons.directions_run_outlined,
+  CardioActivityType.walking => Icons.directions_walk_rounded,
+  CardioActivityType.outdoorCycling => Icons.pedal_bike_rounded,
+  CardioActivityType.stationaryCycling => Icons.directions_bike_rounded,
+  CardioActivityType.swimming => Icons.pool_rounded,
+  CardioActivityType.elliptical => Icons.directions_run_outlined,
+  CardioActivityType.rowing => Icons.rowing_rounded,
+  CardioActivityType.hiking => Icons.hiking_rounded,
+  CardioActivityType.stairClimbing => Icons.stairs_rounded,
+  CardioActivityType.jumpRope => Icons.sports_gymnastics_rounded,
+  CardioActivityType.other => Icons.favorite_outline_rounded,
 };

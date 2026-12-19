@@ -227,6 +227,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
         template: _templateForLogging,
         exercises: _repository!,
         sessions: sessions,
+        sets: repositories?.sets,
         history: sessions is WorkoutHistoryRepository
             ? sessions as WorkoutHistoryRepository
             : null,

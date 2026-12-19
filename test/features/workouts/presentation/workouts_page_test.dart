@@ -95,7 +95,9 @@ void main() {
       // 3 sets: 8, 9, 10 reps @ 42.5 kg -> (24 + 27 + 30) + (70 + 70) = 221s (0h 3m).
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .widget<Text>(
+              find.byKey(const Key('manual_estimated_duration_value')),
+            )
             .data,
         '~0h 3m',
       );
@@ -227,7 +229,9 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .widget<Text>(
+              find.byKey(const Key('manual_estimated_duration_value')),
+            )
             .data,
         '~30 sec',
       );
@@ -236,7 +240,9 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .widget<Text>(
+              find.byKey(const Key('manual_estimated_duration_value')),
+            )
             .data,
         '~0h 1m',
       );
@@ -269,7 +275,9 @@ void main() {
       // Active: (10+12+14+16)*3 = 156s; Rest: 3*60 = 180s; Total = 336s (0h 5m).
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .widget<Text>(
+              find.byKey(const Key('manual_estimated_duration_value')),
+            )
             .data,
         '~0h 5m',
       );
@@ -326,7 +334,9 @@ void main() {
       // Active: (10+14+16)*3 = 120s; Rest: 2*60 = 120s; Total = 240s (0h 4m).
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .widget<Text>(
+              find.byKey(const Key('manual_estimated_duration_value')),
+            )
             .data,
         '~0h 4m',
       );
@@ -372,7 +382,9 @@ void main() {
       expect(find.byKey(const Key('manual_set_remove_0')), findsNothing);
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .widget<Text>(
+              find.byKey(const Key('manual_estimated_duration_value')),
+            )
             .data,
         '~30 sec',
       );
@@ -942,7 +954,10 @@ void main() {
 
       await _switchLogMode(tester, 'Cardio');
       expect(find.text('Cardio activity'), findsOneWidget);
-      expect(find.byKey(const Key('inline_cardio_activity_type')), findsOneWidget);
+      expect(
+        find.byKey(const Key('inline_cardio_activity_type')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('save_inline_cardio')), findsOneWidget);
 
       await _switchLogMode(tester, 'Strength');
@@ -971,10 +986,16 @@ void main() {
       await _openManualStrengthLogger(tester);
 
       expect(find.text('Strength exercise'), findsOneWidget);
-      expect(find.byKey(const Key('inline_cardio_activity_type')), findsNothing);
+      expect(
+        find.byKey(const Key('inline_cardio_activity_type')),
+        findsNothing,
+      );
 
       await tester.enterText(find.byKey(const Key('manual_set_reps_0')), '12');
-      await tester.enterText(find.byKey(const Key('manual_set_weight_0')), '50');
+      await tester.enterText(
+        find.byKey(const Key('manual_set_weight_0')),
+        '50',
+      );
 
       await _switchLogMode(tester, 'Cardio');
       expect(find.text('Cardio activity'), findsOneWidget);
@@ -982,7 +1003,10 @@ void main() {
         find.byKey(const Key('inline_cardio_duration_minutes')),
         '25',
       );
-      await tester.enterText(find.byKey(const Key('inline_cardio_notes')), 'Steady');
+      await tester.enterText(
+        find.byKey(const Key('inline_cardio_notes')),
+        'Steady',
+      );
 
       await _switchLogMode(tester, 'Strength');
       expect(
@@ -1050,7 +1074,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(saveButton);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('inline_cardio_duration_error')), findsOneWidget);
+      expect(
+        find.byKey(const Key('inline_cardio_duration_error')),
+        findsOneWidget,
+      );
       expect(find.text('Enter a positive duration.'), findsOneWidget);
       expect(cardio.createCalls, 0);
 
@@ -1085,10 +1112,14 @@ void main() {
       await tester.tap(jumpRope);
       await tester.pumpAndSettle();
 
-      final minutesField = find.byKey(const Key('inline_cardio_duration_minutes'));
+      final minutesField = find.byKey(
+        const Key('inline_cardio_duration_minutes'),
+      );
       await tester.ensureVisible(minutesField);
       await tester.enterText(minutesField, '15');
-      final secondsField = find.byKey(const Key('inline_cardio_duration_seconds'));
+      final secondsField = find.byKey(
+        const Key('inline_cardio_duration_seconds'),
+      );
       await tester.ensureVisible(secondsField);
       await tester.enterText(secondsField, '30');
 
@@ -1206,7 +1237,9 @@ void main() {
       );
       expect(
         tester
-            .widget<TextFormField>(find.byKey(const Key('inline_cardio_calories')))
+            .widget<TextFormField>(
+              find.byKey(const Key('inline_cardio_calories')),
+            )
             .controller!
             .text,
         isEmpty,
@@ -1281,7 +1314,9 @@ void main() {
       );
       expect(
         tester
-            .widget<TextFormField>(find.byKey(const Key('inline_cardio_calories')))
+            .widget<TextFormField>(
+              find.byKey(const Key('inline_cardio_calories')),
+            )
             .controller!
             .text,
         '280',
@@ -1341,9 +1376,14 @@ void main() {
       await _openManualStrengthLogger(tester);
       await _switchLogMode(tester, 'Cardio');
 
-      expect(find.byKey(const Key('inline_cardio_unavailable')), findsOneWidget);
       expect(
-        find.text('Cardio logging is unavailable until services are configured.'),
+        find.byKey(const Key('inline_cardio_unavailable')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Cardio logging is unavailable until services are configured.',
+        ),
         findsOneWidget,
       );
       await tester.tap(
@@ -1533,7 +1573,9 @@ void main() {
       expect(
         find.descendant(
           of: headingFinder,
-          matching: find.text('54 built-in exercises available offline · 0 custom'),
+          matching: find.text(
+            '54 built-in exercises available offline · 0 custom',
+          ),
         ),
         findsOneWidget,
       );
@@ -1550,7 +1592,10 @@ void main() {
       );
       expect(
         titleText.style?.fontSize,
-        Theme.of(tester.element(headingFinder)).textTheme.headlineSmall?.fontSize,
+        Theme.of(tester.element(headingFinder))
+            .textTheme
+            .headlineSmall
+            ?.fontSize,
       );
       final buttonIcon = tester.widget<Icon>(
         find.descendant(of: buttonFinder, matching: find.byIcon(Icons.add)),
@@ -1623,7 +1668,9 @@ void main() {
         tester.view.physicalSize = Size(testCase.width, 900);
         await _open(tester);
 
-        final filtersFinder = find.byKey(const Key('exercise_category_filters'));
+        final filtersFinder = find.byKey(
+          const Key('exercise_category_filters'),
+        );
         if (testCase.expectWrap) {
           expect(
             find.descendant(of: filtersFinder, matching: find.byType(Wrap)),
@@ -1702,11 +1749,7 @@ void main() {
       for (final entry in matrix) {
         tester.view.physicalSize = Size(entry.width, 900);
         await tester.pumpWidget(const SizedBox.shrink());
-        await _open(
-          tester,
-          themeMode: entry.theme,
-          textScale: entry.textScale,
-        );
+        await _open(tester, themeMode: entry.theme, textScale: entry.textScale);
         final scrollable = find
             .descendant(
               of: find.byKey(const Key('exercise_library_scroll')),
@@ -1715,7 +1758,9 @@ void main() {
             .first;
         final headingFinder = find.byKey(const Key('exercise_library_heading'));
         final searchFinder = find.byKey(const Key('exercise_search_field'));
-        final filtersFinder = find.byKey(const Key('exercise_category_filters'));
+        final filtersFinder = find.byKey(
+          const Key('exercise_category_filters'),
+        );
         final countFinder = find.byKey(
           const Key('exercise_library_result_count'),
         );
@@ -1990,10 +2035,7 @@ void main() {
         );
 
         await tester.tap(
-          find.descendant(
-            of: switcher,
-            matching: find.text('Log Workout'),
-          ),
+          find.descendant(of: switcher, matching: find.text('Log Workout')),
         );
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('workout_logging_scroll')), findsOneWidget);
@@ -2041,10 +2083,7 @@ void main() {
         );
 
         await tester.tap(
-          find.descendant(
-            of: switcher,
-            matching: find.text('Templates'),
-          ),
+          find.descendant(of: switcher, matching: find.text('Templates')),
         );
         await tester.pumpAndSettle();
         expect(
@@ -2158,11 +2197,7 @@ void main() {
 
       for (final entry in matrix) {
         tester.view.physicalSize = Size(entry.width, 900);
-        await _open(
-          tester,
-          themeMode: entry.theme,
-          textScale: entry.textScale,
-        );
+        await _open(tester, themeMode: entry.theme, textScale: entry.textScale);
 
         final switcher = find.byKey(const Key('workout_section_switcher'));
         expect(switcher, findsOneWidget);
@@ -2355,7 +2390,10 @@ void main() {
         final semanticsData = tester.getSemantics(row).getSemanticsData();
         expect(semanticsData.flagsCollection.isButton, isTrue);
         expect(semanticsData.hasAction(SemanticsAction.tap), isTrue);
-        expect(semanticsData.label, isNot(contains('Open Barbell Bench Press')));
+        expect(
+          semanticsData.label,
+          isNot(contains('Open Barbell Bench Press')),
+        );
         expect(
           RegExp('Barbell Bench Press').allMatches(semanticsData.label).length,
           1,
@@ -2427,11 +2465,7 @@ void main() {
         final benchRow = find.byKey(
           const Key('exercise_item_barbell_bench_press'),
         );
-        await tester.scrollUntilVisible(
-          benchRow,
-          200,
-          scrollable: scrollable,
-        );
+        await tester.scrollUntilVisible(benchRow, 200, scrollable: scrollable);
         await tester.pumpAndSettle();
         expect(benchRow, findsOneWidget);
         expect(
@@ -2475,14 +2509,8 @@ void main() {
         // Redundant buttons below the introduction are removed.
         expect(find.byKey(const Key('logging_back_to_library')), findsNothing);
         expect(find.byKey(const Key('logging_open_templates')), findsNothing);
-        expect(
-          find.widgetWithText(OutlinedButton, 'Library'),
-          findsNothing,
-        );
-        expect(
-          find.widgetWithText(OutlinedButton, 'Templates'),
-          findsNothing,
-        );
+        expect(find.widgetWithText(OutlinedButton, 'Library'), findsNothing);
+        expect(find.widgetWithText(OutlinedButton, 'Templates'), findsNothing);
 
         // Switcher sits directly above the heading with matching 16px gap and left alignment.
         final switcherRect = tester.getRect(switcher);
@@ -2658,6 +2686,693 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'recent workout logs display strength entries with sets, reps, weight, duration, date/time, and delete action',
+    (tester) async {
+      final t1 = DateTime.utc(2026, 12, 18, 9, 30);
+      final sessions = _UnifiedWorkoutLogRepository(
+        initialSessions: [
+          WorkoutSession(
+            id: '123e4567-e89b-42d3-a456-426614174501',
+            ownerId: cardioTestOwner,
+            name: 'Barbell Bench Press',
+            startedAt: t1,
+            completedAt: t1,
+            recordedDurationSeconds: 221,
+            isManualLog: true,
+            status: WorkoutSessionStatus.completed,
+          ),
+        ],
+        initialExercises: [
+          WorkoutSessionExercise(
+            id: '123e4567-e89b-42d3-a456-426614174601',
+            sessionId: '123e4567-e89b-42d3-a456-426614174501',
+            exercise: WorkoutExerciseReference(
+              exerciseId: 'barbell_bench_press',
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 3,
+          ),
+        ],
+      );
+      final sets = _UnifiedWorkoutSetRepository(
+        initialSets: [
+          WorkoutSet(
+            id: '123e4567-e89b-42d3-a456-426614174701',
+            ownerId: cardioTestOwner,
+            sessionExerciseId: '123e4567-e89b-42d3-a456-426614174601',
+            setNumber: 1,
+            repetitions: 8,
+            weightKg: 42.5,
+            isCompleted: true,
+            createdAt: t1,
+            updatedAt: t1,
+          ),
+          WorkoutSet(
+            id: '123e4567-e89b-42d3-a456-426614174702',
+            ownerId: cardioTestOwner,
+            sessionExerciseId: '123e4567-e89b-42d3-a456-426614174601',
+            setNumber: 2,
+            repetitions: 9,
+            weightKg: 42.5,
+            isCompleted: true,
+            createdAt: t1,
+            updatedAt: t1,
+          ),
+          WorkoutSet(
+            id: '123e4567-e89b-42d3-a456-426614174703',
+            ownerId: cardioTestOwner,
+            sessionExerciseId: '123e4567-e89b-42d3-a456-426614174601',
+            setNumber: 3,
+            repetitions: 10,
+            weightKg: 45,
+            isCompleted: true,
+            createdAt: t1,
+            updatedAt: t1,
+          ),
+        ],
+      );
+
+      await _open(tester, sessions: sessions, sets: sets);
+      await _openManualStrengthLogger(tester);
+
+      final section = find.byKey(const Key('recent_workout_logs_section'));
+      await tester.ensureVisible(section);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Recent Workout Logs'), findsOneWidget);
+      expect(
+        find.text('Your saved strength and cardio activities, newest first.'),
+        findsOneWidget,
+      );
+
+      final card = find.byKey(const Key('recent_workout_log_0'));
+      expect(
+        find.descendant(of: card, matching: find.text('Barbell Bench Press')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.textContaining('Strength')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('3 sets')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('8–10 reps (27 total)')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('42.5–45 kg')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('Recorded 0h 3m')),
+        findsOneWidget,
+      );
+
+      final deleteButton = find.byKey(
+        const Key(
+          'recent_strength_delete_123e4567-e89b-42d3-a456-426614174501',
+        ),
+      );
+      expect(
+        tester.widget<IconButton>(deleteButton).tooltip,
+        'Delete Barbell Bench Press log',
+      );
+      await tester.ensureVisible(deleteButton);
+      await tester.pumpAndSettle();
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Delete exercise log?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      expect(sessions.deleteCalls, 1);
+      expect(
+        find.byKey(const Key('recent_workout_logs_empty')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'recent workout logs display cardio entries and omit missing optional fields without fabricating zeros',
+    (tester) async {
+      final tNew = DateTime.utc(2026, 12, 18, 12, 0);
+      final tOld = DateTime.utc(2026, 12, 18, 7, 15);
+      final cardio = FakeCardioActivityRepository(
+        initial: [
+          CardioActivity(
+            id: '123e4567-e89b-42d3-a456-426614174801',
+            ownerUserId: cardioTestOwner,
+            activityType: CardioActivityType.running,
+            activityAt: tNew,
+            durationSeconds: 1845,
+            distanceKm: 6.5,
+            caloriesBurnedKcal: 480,
+            title: 'Morning Tempo',
+            createdAt: tNew,
+            updatedAt: tNew,
+          ),
+          CardioActivity(
+            id: '123e4567-e89b-42d3-a456-426614174802',
+            ownerUserId: cardioTestOwner,
+            activityType: CardioActivityType.rowing,
+            activityAt: tOld,
+            durationSeconds: 900,
+            distanceKm: null,
+            caloriesBurnedKcal: null,
+            title: null,
+            createdAt: tOld,
+            updatedAt: tOld,
+          ),
+        ],
+      );
+
+      await _open(tester, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+
+      final first = find.byKey(const Key('recent_workout_log_0'));
+      await tester.ensureVisible(first);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: first, matching: find.text('Morning Tempo')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: first, matching: find.textContaining('Running')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: first, matching: find.text('30m 45s')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: first, matching: find.text('6.5 km')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: first, matching: find.text('480 kcal')),
+        findsOneWidget,
+      );
+
+      final second = find.byKey(const Key('recent_workout_log_1'));
+      await tester.ensureVisible(second);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: second, matching: find.text('Rowing')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: second, matching: find.text('15m')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: second, matching: find.textContaining('km')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: second, matching: find.textContaining('kcal')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'recent workout logs combine strength and cardio in one unified feed sorted newest first',
+    (tester) async {
+      final t1 = DateTime.utc(2026, 12, 18, 6, 0);
+      final t2 = DateTime.utc(2026, 12, 18, 12, 0);
+      final t3 = DateTime.utc(2026, 12, 18, 16, 0);
+      final t4 = DateTime.utc(2026, 12, 18, 20, 0);
+      final sessions = _UnifiedWorkoutLogRepository(
+        initialSessions: [
+          WorkoutSession(
+            id: '123e4567-e89b-42d3-a456-426614174511',
+            ownerId: cardioTestOwner,
+            name: 'Back Squat',
+            startedAt: t3,
+            completedAt: t3,
+            recordedDurationSeconds: 300,
+            isManualLog: true,
+            status: WorkoutSessionStatus.completed,
+          ),
+          WorkoutSession(
+            id: '123e4567-e89b-42d3-a456-426614174512',
+            ownerId: cardioTestOwner,
+            name: 'Overhead Press',
+            startedAt: t1,
+            completedAt: t1,
+            recordedDurationSeconds: null,
+            isManualLog: true,
+            status: WorkoutSessionStatus.completed,
+          ),
+          WorkoutSession(
+            id: '123e4567-e89b-42d3-a456-426614174513',
+            ownerId: cardioTestOwner,
+            name: 'Timed Push Day',
+            startedAt: t4,
+            completedAt: t4,
+            recordedDurationSeconds: 1800,
+            isManualLog: false,
+            status: WorkoutSessionStatus.completed,
+          ),
+        ],
+      );
+      final cardio = FakeCardioActivityRepository(
+        initial: [
+          CardioActivity(
+            id: '123e4567-e89b-42d3-a456-426614174811',
+            ownerUserId: cardioTestOwner,
+            activityType: CardioActivityType.swimming,
+            activityAt: t4,
+            durationSeconds: 2400,
+            title: 'Evening Swim',
+            createdAt: t4,
+            updatedAt: t4,
+          ),
+          CardioActivity(
+            id: '123e4567-e89b-42d3-a456-426614174812',
+            ownerUserId: cardioTestOwner,
+            activityType: CardioActivityType.walking,
+            activityAt: t2,
+            durationSeconds: 1200,
+            title: 'Lunch Walk',
+            createdAt: t2,
+            updatedAt: t2,
+          ),
+        ],
+      );
+
+      await _open(tester, sessions: sessions, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+
+      final log0 = find.byKey(const Key('recent_workout_log_0'));
+      final log1 = find.byKey(const Key('recent_workout_log_1'));
+      final log2 = find.byKey(const Key('recent_workout_log_2'));
+      final log3 = find.byKey(const Key('recent_workout_log_3'));
+      await tester.ensureVisible(log0);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: log0, matching: find.text('Evening Swim')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(log1);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: log1, matching: find.text('Back Squat')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(log2);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: log2, matching: find.text('Lunch Walk')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(log3);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: log3, matching: find.text('Overhead Press')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: log3, matching: find.text('Duration not recorded')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('recent_workout_log_4')), findsNothing);
+      expect(find.text('Timed Push Day'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'recent workout logs show empty state only when both strength and cardio sources are empty',
+    (tester) async {
+      final sessions = _UnifiedWorkoutLogRepository();
+      final cardio = FakeCardioActivityRepository();
+
+      await _open(tester, sessions: sessions, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+
+      final emptyState = find.byKey(const Key('recent_workout_logs_empty'));
+      await tester.ensureVisible(emptyState);
+      await tester.pumpAndSettle();
+
+      expect(find.text('No workout logs yet'), findsOneWidget);
+      expect(
+        find.text(
+          'Your completed strength and cardio activities will appear here.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'recent workout logs preserve available entries and offer retry on partial source failure',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 18, 15, 0);
+      final sessions = _UnifiedWorkoutLogRepository(
+        initialSessions: [
+          WorkoutSession(
+            id: '123e4567-e89b-42d3-a456-426614174521',
+            ownerId: cardioTestOwner,
+            name: 'Barbell Row',
+            startedAt: now,
+            completedAt: now,
+            recordedDurationSeconds: 180,
+            isManualLog: true,
+            status: WorkoutSessionStatus.completed,
+          ),
+        ],
+      )..historyFailure = WorkoutFailureKind.unavailable;
+      final cardio = FakeCardioActivityRepository(
+        initial: [
+          CardioActivity(
+            id: '123e4567-e89b-42d3-a456-426614174821',
+            ownerUserId: cardioTestOwner,
+            activityType: CardioActivityType.running,
+            activityAt: now,
+            durationSeconds: 1500,
+            title: 'Trail Run',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+
+      await _open(tester, sessions: sessions, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+
+      final partial = find.byKey(
+        const Key('recent_workout_logs_partial_error'),
+      );
+      await tester.ensureVisible(partial);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Strength workout logs could not be loaded. Showing available cardio activities.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Trail Run'), findsOneWidget);
+      expect(find.text('No workout logs yet'), findsNothing);
+
+      // Recover strength, fail cardio.
+      sessions.historyFailure = null;
+      cardio.listFailure = CardioFailureKind.unavailable;
+      await tester.tap(
+        find.descendant(of: partial, matching: find.text('Retry')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const Key('recent_workout_logs_partial_error')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Cardio activities could not be loaded. Showing available strength logs.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Barbell Row'), findsOneWidget);
+      expect(find.text('No workout logs yet'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'recent workout logs retry recovers from full failure and never masks failures as empty',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 18, 14, 0);
+      final sessions = _UnifiedWorkoutLogRepository(
+        initialSessions: [
+          WorkoutSession(
+            id: '123e4567-e89b-42d3-a456-426614174531',
+            ownerId: cardioTestOwner,
+            name: 'Romanian Deadlift',
+            startedAt: now,
+            completedAt: now,
+            recordedDurationSeconds: 240,
+            isManualLog: true,
+            status: WorkoutSessionStatus.completed,
+          ),
+        ],
+      )..historyFailure = WorkoutFailureKind.unavailable;
+      final cardio = FakeCardioActivityRepository()
+        ..listFailure = CardioFailureKind.unavailable;
+
+      await _open(tester, sessions: sessions, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+
+      final error = find.byKey(const Key('recent_workout_logs_error'));
+      await tester.ensureVisible(error);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Recent workout logs could not be loaded.'),
+        findsOneWidget,
+      );
+      expect(find.text('No workout logs yet'), findsNothing);
+
+      sessions.historyFailure = null;
+      cardio.listFailure = null;
+      await tester.tap(
+        find.descendant(of: error, matching: find.text('Retry')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('recent_workout_logs_error')), findsNothing);
+      expect(find.text('Romanian Deadlift'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'tapping a cardio recent log opens details and refreshes after edit or delete',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 18, 10, 0);
+      final cardio = FakeCardioActivityRepository(
+        initial: [
+          CardioActivity(
+            id: '123e4567-e89b-42d3-a456-426614174831',
+            ownerUserId: cardioTestOwner,
+            activityType: CardioActivityType.outdoorCycling,
+            activityAt: now,
+            durationSeconds: 2700,
+            distanceKm: 18.5,
+            caloriesBurnedKcal: 520,
+            title: 'River Ride',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+
+      await _open(tester, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+
+      final card = find.byKey(const Key('recent_workout_log_0'));
+      await tester.ensureVisible(card);
+      await tester.pumpAndSettle();
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('cardio_details_title')), findsOneWidget);
+      expect(find.text('River Ride'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('edit_cardio_detail')));
+      await tester.pumpAndSettle();
+      final distanceField = find.byKey(const Key('cardio_distance_km'));
+      await tester.ensureVisible(distanceField);
+      await tester.enterText(distanceField, '21.4');
+      final saveForm = find.byKey(const Key('save_cardio_activity'));
+      await tester.ensureVisible(saveForm);
+      await tester.pumpAndSettle();
+      await tester.tap(saveForm);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cardio activity updated.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      final updatedCard = find.byKey(const Key('recent_workout_log_0'));
+      await tester.ensureVisible(updatedCard);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: updatedCard, matching: find.text('21.4 km')),
+        findsOneWidget,
+      );
+
+      await tester.tap(updatedCard);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delete_cardio_detail')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm_delete_cardio_detail')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cardio activity deleted.'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const Key('recent_workout_logs_empty')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No workout logs yet'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'saving strength and inline cardio logs immediately refreshes recent workout logs',
+    (tester) async {
+      var tick = DateTime.utc(2026, 12, 18, 17, 0);
+      DateTime nextTick() {
+        tick = tick.add(const Duration(minutes: 5));
+        return tick;
+      }
+
+      final sessions = _UnifiedWorkoutLogRepository(clock: nextTick);
+      final sets = _UnifiedWorkoutSetRepository();
+      sessions.attachedSetRepository = sets;
+      final cardio = FakeCardioActivityRepository(clock: nextTick);
+
+      await _open(tester, sessions: sessions, sets: sets, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+
+      await _chooseManualExercise(tester);
+      await _enterManualSets(tester);
+      final saveStrength = find.byKey(const Key('save_manual_workout'));
+      await tester.ensureVisible(saveStrength);
+      await tester.pumpAndSettle();
+      await tester.tap(saveStrength);
+      await tester.pumpAndSettle();
+
+      final strengthLog = find.byKey(const Key('recent_workout_log_0'));
+      await tester.ensureVisible(strengthLog);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: strengthLog,
+          matching: find.text('Barbell Bench Press'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: strengthLog, matching: find.text('3 sets')),
+        findsOneWidget,
+      );
+
+      await _switchLogMode(tester, 'Cardio');
+      final minutes = find.byKey(const Key('inline_cardio_duration_minutes'));
+      await tester.ensureVisible(minutes);
+      await tester.enterText(minutes, '25');
+      final title = find.byKey(const Key('inline_cardio_title'));
+      await tester.ensureVisible(title);
+      await tester.enterText(title, 'Cooldown Jog');
+      final saveCardio = find.byKey(const Key('save_inline_cardio'));
+      await tester.ensureVisible(saveCardio);
+      await tester.pumpAndSettle();
+      await tester.tap(saveCardio);
+      await tester.pumpAndSettle();
+
+      final newest = find.byKey(const Key('recent_workout_log_0'));
+      await tester.ensureVisible(newest);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: newest, matching: find.text('Cooldown Jog')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: newest, matching: find.text('25m')),
+        findsOneWidget,
+      );
+      final older = find.byKey(const Key('recent_workout_log_1'));
+      await tester.ensureVisible(older);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: older, matching: find.text('Barbell Bench Press')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'recent workout logs handle unavailable set metadata, narrow dark mode, and enlarged text cleanly',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final t1 = DateTime.utc(2026, 12, 18, 11, 0);
+      final t2 = DateTime.utc(2026, 12, 18, 13, 0);
+      final sessions = _UnifiedWorkoutLogRepository(
+        initialSessions: [
+          WorkoutSession(
+            id: '123e4567-e89b-42d3-a456-426614174541',
+            ownerId: cardioTestOwner,
+            name: 'Incline Dumbbell Press',
+            startedAt: t1,
+            completedAt: t1,
+            recordedDurationSeconds: 180,
+            isManualLog: true,
+            status: WorkoutSessionStatus.completed,
+          ),
+        ],
+        initialExercises: [
+          WorkoutSessionExercise(
+            id: '123e4567-e89b-42d3-a456-426614174641',
+            sessionId: '123e4567-e89b-42d3-a456-426614174541',
+            exercise: WorkoutExerciseReference(
+              exerciseId: 'incline_dumbbell_press',
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 3,
+          ),
+        ],
+      );
+      final sets = _UnifiedWorkoutSetRepository()
+        ..setsFailure = WorkoutFailureKind.unavailable;
+      final cardio = FakeCardioActivityRepository(
+        initial: [
+          CardioActivity(
+            id: '123e4567-e89b-42d3-a456-426614174841',
+            ownerUserId: cardioTestOwner,
+            activityType: CardioActivityType.elliptical,
+            activityAt: t2,
+            durationSeconds: 1800,
+            distanceKm: 3.75,
+            caloriesBurnedKcal: 260,
+            title: 'Afternoon Elliptical',
+            createdAt: t2,
+            updatedAt: t2,
+          ),
+        ],
+      );
+
+      await _open(
+        tester,
+        sessions: sessions,
+        sets: sets,
+        cardio: cardio,
+        themeMode: ThemeMode.dark,
+        textScale: 2.0,
+      );
+      await _openManualStrengthLogger(tester);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('recent_workout_logs_section')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Afternoon Elliptical'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('recent_workout_log_1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Incline Dumbbell Press'), findsOneWidget);
+      expect(find.textContaining('0 sets'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 void _expectSwitcherSegmentSemantics(
@@ -2699,6 +3414,7 @@ Future<void> _open(
   Future<void> Function(Exercise)? onExerciseSelected,
   LocalExerciseRepository? repository,
   WorkoutSessionRepository? sessions,
+  WorkoutSetRepository? sets,
   CardioActivityRepository? cardio,
   HomeDashboardRepository? dashboard,
   ThemeMode themeMode = ThemeMode.light,
@@ -2715,6 +3431,7 @@ Future<void> _open(
               : WorkoutRepositories(
                   templates: _UnusedTemplateRepository(),
                   sessions: sessions,
+                  sets: sets,
                 ),
           child: HomeDashboardRepositoryScope(
             repository: dashboard,
@@ -2937,4 +3654,166 @@ class _LibraryGateway implements CustomExerciseGateway {
 
   @override
   Future<bool> deleteOwned(String userId, String exerciseId) async => false;
+}
+
+class _UnifiedWorkoutLogRepository
+    implements WorkoutSessionRepository, WorkoutHistoryRepository {
+  _UnifiedWorkoutLogRepository({
+    DateTime Function()? clock,
+    List<WorkoutSession> initialSessions = const [],
+    List<WorkoutSessionExercise> initialExercises = const [],
+  }) : clock = clock ?? DateTime.now,
+       sessions = [...initialSessions],
+       exercises = [...initialExercises];
+
+  final DateTime Function() clock;
+  final List<WorkoutSession> sessions;
+  final List<WorkoutSessionExercise> exercises;
+  _UnifiedWorkoutSetRepository? attachedSetRepository;
+  WorkoutFailureKind? historyFailure;
+  WorkoutFailureKind? deleteFailure;
+  int historyCalls = 0;
+  int deleteCalls = 0;
+  int _sequence = 0;
+
+  String _nextId(int base) =>
+      '123e4567-e89b-42d3-a456-426614174${(base + _sequence++).toString().padLeft(3, '0')}';
+
+  @override
+  Future<WorkoutResult<WorkoutSession>> logManualExercise(
+    WorkoutManualExerciseDraft draft,
+  ) async {
+    final now = clock().toUtc();
+    final sessionId = _nextId(900);
+    final session = WorkoutSession(
+      id: sessionId,
+      ownerId: cardioTestOwner,
+      name: draft.exerciseName,
+      startedAt: now,
+      completedAt: now,
+      recordedDurationSeconds: draft.recordedDurationSeconds,
+      isManualLog: true,
+      status: WorkoutSessionStatus.completed,
+    );
+    final exerciseId = _nextId(950);
+    final entry = WorkoutSessionExercise(
+      id: exerciseId,
+      sessionId: sessionId,
+      exercise: draft.exercise,
+      order: 1,
+      plannedSets: draft.sets.length,
+    );
+    sessions.add(session);
+    exercises.add(entry);
+    final setStore = attachedSetRepository;
+    if (setStore != null) {
+      for (var i = 0; i < draft.sets.length; i++) {
+        final setDraft = draft.sets[i];
+        setStore.sets.add(
+          WorkoutSet(
+            id: _nextId(970),
+            ownerId: cardioTestOwner,
+            sessionExerciseId: exerciseId,
+            setNumber: i + 1,
+            repetitions: setDraft.repetitions,
+            weightKg: setDraft.weightKg,
+            isCompleted: setDraft.isCompleted,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+      }
+    }
+    return WorkoutSuccess(session);
+  }
+
+  @override
+  Future<WorkoutResult<void>> deleteManualExercise(String sessionId) async {
+    deleteCalls++;
+    if (deleteFailure case final failure?) {
+      return WorkoutFailure(failure);
+    }
+    sessions.removeWhere((session) => session.id == sessionId);
+    final removedExercises = exercises
+        .where((entry) => entry.sessionId == sessionId)
+        .map((entry) => entry.id)
+        .toSet();
+    exercises.removeWhere((entry) => entry.sessionId == sessionId);
+    attachedSetRepository?.sets.removeWhere(
+      (setRow) => removedExercises.contains(setRow.sessionExerciseId),
+    );
+    return const WorkoutSuccess(null);
+  }
+
+  @override
+  Future<WorkoutResult<List<WorkoutSession>>> history({
+    WorkoutSessionStatus? status,
+    DateTime? from,
+    DateTime? through,
+    WorkoutSession? before,
+    int limit = 20,
+  }) async {
+    historyCalls++;
+    if (historyFailure case final failure?) {
+      return WorkoutFailure(failure);
+    }
+    final filtered =
+        sessions
+            .where((session) => status == null || session.status == status)
+            .toList()
+          ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    return WorkoutSuccess(filtered.take(limit).toList());
+  }
+
+  @override
+  Future<WorkoutResult<List<WorkoutSessionExercise>>> exercisesForSessions(
+    List<String> sessionIds,
+  ) async {
+    final ids = sessionIds.toSet();
+    return WorkoutSuccess(
+      exercises.where((entry) => ids.contains(entry.sessionId)).toList(),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _UnifiedWorkoutSetRepository
+    implements WorkoutSetRepository, WorkoutSetBatchRepository {
+  _UnifiedWorkoutSetRepository({List<WorkoutSet> initialSets = const []})
+    : sets = [...initialSets];
+
+  final List<WorkoutSet> sets;
+  WorkoutFailureKind? setsFailure;
+
+  @override
+  Future<WorkoutResult<List<WorkoutSet>>> setsForExercises(
+    List<String> sessionExerciseIds,
+  ) async {
+    if (setsFailure case final failure?) {
+      return WorkoutFailure(failure);
+    }
+    final ids = sessionExerciseIds.toSet();
+    return WorkoutSuccess(
+      sets.where((setRow) => ids.contains(setRow.sessionExerciseId)).toList(),
+    );
+  }
+
+  @override
+  Future<WorkoutResult<List<WorkoutSet>>> listSets(
+    String sessionExerciseId,
+  ) async {
+    if (setsFailure case final failure?) {
+      return WorkoutFailure(failure);
+    }
+    return WorkoutSuccess(
+      sets
+          .where((setRow) => setRow.sessionExerciseId == sessionExerciseId)
+          .toList(),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
