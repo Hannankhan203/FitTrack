@@ -545,7 +545,10 @@ void main() {
       expect(find.byKey(const Key('log_cardio_activity')), findsOneWidget);
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
-      final library = find.byKey(const Key('logging_back_to_library'));
+      final library = find.descendant(
+        of: find.byKey(const Key('workout_section_switcher')),
+        matching: find.text('Library'),
+      );
       await tester.ensureVisible(library);
       await tester.pumpAndSettle();
       await tester.tap(library);
@@ -1182,8 +1185,30 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('workout_logging_scroll')), findsOneWidget);
         expect(find.text('Strength exercise'), findsOneWidget);
+        expect(switcher, findsOneWidget);
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Library',
+          expectedSelected: false,
+        );
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Log Workout',
+          expectedSelected: true,
+        );
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Templates',
+          expectedSelected: false,
+        );
 
-        final loggingBack = find.byKey(const Key('logging_back_to_library'));
+        final loggingBack = find.descendant(
+          of: switcher,
+          matching: find.text('Library'),
+        );
         await tester.ensureVisible(loggingBack);
         await tester.pumpAndSettle();
         await tester.tap(loggingBack);
@@ -1594,6 +1619,205 @@ void main() {
           find.descendant(of: benchRow, matching: find.text('Built-in')),
           findsOneWidget,
         );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'log workout subpage shows section switcher at top with Log Workout selected and no redundant navigation buttons',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await _open(tester);
+        await _openManualStrengthLogger(tester);
+
+        final switcher = find.byKey(const Key('workout_section_switcher'));
+        final heading = find.byKey(const Key('manual_workout_heading'));
+        expect(switcher, findsOneWidget);
+        expect(heading, findsOneWidget);
+
+        // Redundant buttons below the introduction are removed.
+        expect(find.byKey(const Key('logging_back_to_library')), findsNothing);
+        expect(find.byKey(const Key('logging_open_templates')), findsNothing);
+        expect(
+          find.widgetWithText(OutlinedButton, 'Library'),
+          findsNothing,
+        );
+        expect(
+          find.widgetWithText(OutlinedButton, 'Templates'),
+          findsNothing,
+        );
+
+        // Switcher sits directly above the heading with matching 16px gap and left alignment.
+        final switcherRect = tester.getRect(switcher);
+        final headingRect = tester.getRect(heading);
+        expect(switcherRect.left, closeTo(headingRect.left, 0.01));
+        expect(headingRect.top - switcherRect.bottom, closeTo(16, 0.01));
+
+        // Log Workout segment is visibly and semantically selected.
+        final theme = Theme.of(tester.element(switcher));
+        for (final label in const ['Library', 'Log Workout', 'Templates']) {
+          final labelFinder = find.descendant(
+            of: switcher,
+            matching: find.text(label),
+          );
+          expect(labelFinder, findsOneWidget);
+
+          final pillFinder = find.ancestor(
+            of: labelFinder,
+            matching: find.byType(DecoratedBox),
+          );
+          final pillDecoration =
+              tester.widget<DecoratedBox>(pillFinder.first).decoration
+                  as BoxDecoration;
+          final textStyle = tester.widget<Text>(labelFinder).style;
+          if (label == 'Log Workout') {
+            expect(pillDecoration.color, theme.colorScheme.primaryContainer);
+            expect(textStyle?.color, theme.colorScheme.onPrimaryContainer);
+            expect(textStyle?.fontWeight, FontWeight.w700);
+          } else {
+            expect(pillDecoration.color, Colors.transparent);
+            expect(textStyle?.color, theme.colorScheme.onSurfaceVariant);
+            expect(textStyle?.fontWeight, FontWeight.w500);
+          }
+
+          _expectSwitcherSegmentSemantics(
+            tester,
+            switcher,
+            label,
+            expectedSelected: label == 'Log Workout',
+          );
+        }
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'log workout subpage displays updated introductory copy without old timer text',
+    (tester) async {
+      await _open(tester);
+      await _openManualStrengthLogger(tester);
+
+      final heading = find.byKey(const Key('manual_workout_heading'));
+      expect(heading, findsOneWidget);
+      expect(
+        find.descendant(of: heading, matching: find.text('Log Workout')),
+        findsOneWidget,
+      );
+
+      const expectedIntro =
+          'Record your completed exercise, track your performance, and keep your workout history up to date.';
+      final introFinder = find.descendant(
+        of: heading,
+        matching: find.text(expectedIntro),
+      );
+      expect(introFinder, findsOneWidget);
+
+      final theme = Theme.of(tester.element(heading));
+      final introStyle = tester.widget<Text>(introFinder).style;
+      expect(introStyle?.fontSize, theme.textTheme.bodyMedium?.fontSize);
+      expect(introStyle?.color, theme.colorScheme.onSurfaceVariant);
+
+      expect(
+        find.text(
+          'Record an exercise you have already completed. Enter actual values; no live timer is used.',
+        ),
+        findsNothing,
+      );
+      expect(find.textContaining('no live timer'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'log workout switcher navigates to Library and Templates and appears once per subpage',
+    (tester) async {
+      await _open(tester);
+
+      final switcher = find.byKey(const Key('workout_section_switcher'));
+      expect(switcher, findsOneWidget);
+
+      // Library -> Log Workout
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Log Workout')),
+      );
+      await tester.pumpAndSettle();
+      expect(switcher, findsOneWidget);
+      expect(find.byKey(const Key('manual_workout_heading')), findsOneWidget);
+
+      // Log Workout -> Library
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Library')),
+      );
+      await tester.pumpAndSettle();
+      expect(switcher, findsOneWidget);
+      expect(find.byKey(const Key('exercise_library_heading')), findsOneWidget);
+
+      // Library -> Log Workout -> Templates
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Log Workout')),
+      );
+      await tester.pumpAndSettle();
+      expect(switcher, findsOneWidget);
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Templates')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('workout_templates_heading')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'log workout switcher handles responsive widths, dark theme, and enlarged text cleanly',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      const cases = <({double width, ThemeMode theme, double textScale})>[
+        (width: 320, theme: ThemeMode.dark, textScale: 2.0),
+        (width: 390, theme: ThemeMode.light, textScale: 1.5),
+        (width: 720, theme: ThemeMode.dark, textScale: 1.5),
+        (width: 1280, theme: ThemeMode.light, textScale: 2.0),
+      ];
+
+      for (final testCase in cases) {
+        tester.view.physicalSize = Size(testCase.width, 900);
+        await _open(
+          tester,
+          themeMode: testCase.theme,
+          textScale: testCase.textScale,
+        );
+        await _openManualStrengthLogger(tester);
+
+        final switcher = find.byKey(const Key('workout_section_switcher'));
+        final heading = find.byKey(const Key('manual_workout_heading'));
+        expect(switcher, findsOneWidget);
+        expect(heading, findsOneWidget);
+
+        for (final label in const ['Library', 'Log Workout', 'Templates']) {
+          final labelFinder = find.descendant(
+            of: switcher,
+            matching: find.text(label),
+          );
+          expect(labelFinder, findsOneWidget);
+          final inkWellFinder = find.descendant(
+            of: switcher,
+            matching: find.ancestor(
+              of: labelFinder,
+              matching: find.byType(InkWell),
+            ),
+          );
+          final tapSize = tester.getSize(inkWellFinder);
+          expect(tapSize.width, greaterThanOrEqualTo(48));
+          expect(tapSize.height, greaterThanOrEqualTo(48));
+        }
         expect(tester.takeException(), isNull);
       }
     },

@@ -29,8 +29,9 @@ class WorkoutLoggingPage extends StatefulWidget {
     required this.cardio,
     required this.dashboard,
     this.template,
-    required this.onLibraryPressed,
-    required this.onTemplatesPressed,
+    this.sectionSwitcher,
+    this.onLibraryPressed,
+    this.onTemplatesPressed,
     super.key,
   });
 
@@ -40,8 +41,9 @@ class WorkoutLoggingPage extends StatefulWidget {
   final CardioActivityRepository? cardio;
   final HomeDashboardRepository? dashboard;
   final WorkoutTemplate? template;
-  final VoidCallback onLibraryPressed;
-  final VoidCallback onTemplatesPressed;
+  final Widget? sectionSwitcher;
+  final VoidCallback? onLibraryPressed;
+  final VoidCallback? onTemplatesPressed;
 
   @override
   State<WorkoutLoggingPage> createState() => _WorkoutLoggingPageState();
@@ -930,7 +932,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.lg,
+          ),
           sliver: SliverToBoxAdapter(
             child: Center(
               child: ConstrainedBox(
@@ -938,31 +945,17 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (widget.sectionSwitcher != null) ...[
+                      widget.sectionSwitcher!,
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     const SectionHeader(
                       title: 'Log Workout',
                       prominent: true,
-                      subtitle: 'Record an exercise you have already completed. Enter actual values; no live timer is used.',
+                      subtitle:
+                          'Record your completed exercise, track your performance, and keep your workout history up to date.',
                       key: Key('manual_workout_heading'),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      children: [
-                        OutlinedButton.icon(
-                          key: const Key('logging_back_to_library'),
-                          onPressed: widget.onLibraryPressed,
-                          icon: const Icon(Icons.fitness_center_outlined),
-                          label: const Text('Library'),
-                        ),
-                        OutlinedButton.icon(
-                          key: const Key('logging_open_templates'),
-                          onPressed: widget.onTemplatesPressed,
-                          icon: const Icon(Icons.view_list_outlined),
-                          label: const Text('Templates'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
                     const SizedBox(height: AppSpacing.md),
                     _ActivitySummary(
                       daily: _daily,

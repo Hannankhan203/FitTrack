@@ -195,6 +195,15 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   String _categoryName(String categoryId) =>
       _category(categoryId)?.displayName ?? 'Exercise';
 
+  Widget _buildSectionSwitcher() => _WorkoutSectionSwitcher(
+    key: const Key('workout_section_switcher'),
+    selectedSection: _selectedSection,
+    onSelected: (value) => setState(() {
+      if (value == 2) _templateForLogging = null;
+      _selectedSection = value;
+    }),
+  );
+
   @override
   Widget build(BuildContext context) {
     if (_selectedSection == 2) {
@@ -223,11 +232,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
             : null,
         cardio: CardioRepositoryScope.maybeOf(context),
         dashboard: HomeDashboardRepositoryScope.maybeOf(context),
-        onLibraryPressed: () => setState(() => _selectedSection = 0),
-        onTemplatesPressed: () => setState(() {
-          _templateForLogging = null;
-          _selectedSection = 2;
-        }),
+        sectionSwitcher: _buildSectionSwitcher(),
       );
     }
     final theme = Theme.of(context);
@@ -250,12 +255,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _WorkoutSectionSwitcher(
-                      key: const Key('workout_section_switcher'),
-                      selectedSection: _selectedSection,
-                      onSelected: (value) =>
-                          setState(() => _selectedSection = value),
-                    ),
+                    _buildSectionSwitcher(),
                     const SizedBox(height: AppSpacing.md),
                     _ExerciseLibraryHeader(
                       key: const Key('exercise_library_heading'),
