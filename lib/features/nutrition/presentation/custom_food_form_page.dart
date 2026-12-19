@@ -59,7 +59,11 @@ class _ServingFields {
 }
 
 class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
+  static const double _maxNutrientValue = 9999999.999;
+
   final _form = GlobalKey<FormState>();
+  final _fiberFieldKey = GlobalKey<FormFieldState<String>>();
+  final _saturatedFieldKey = GlobalKey<FormFieldState<String>>();
   late final _name = TextEditingController(
     text: widget.existing?.englishName ?? '',
   );
@@ -161,23 +165,26 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
     super.dispose();
   }
 
-  String? _requiredNumber(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Enter a value, including 0 if intended.';
+  String? _validateNutrientValue(String? value, {required bool required}) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return required ? 'Enter a value, including 0 if intended.' : null;
     }
-    final parsed = double.tryParse(value);
-    return parsed == null || !parsed.isFinite || parsed < 0
-        ? 'Enter a finite number of 0 or more.'
-        : null;
+    final parsed = double.tryParse(trimmed);
+    if (parsed == null || parsed.isNaN || parsed < 0) {
+      return 'Enter a valid number of 0 or more.';
+    }
+    if (!parsed.isFinite || parsed > _maxNutrientValue) {
+      return 'Enter 9,999,999.999 or less.';
+    }
+    return null;
   }
 
-  String? _optionalNumber(String? value) {
-    if (value == null || value.trim().isEmpty) return null;
-    final parsed = double.tryParse(value);
-    return parsed == null || !parsed.isFinite || parsed < 0
-        ? 'Enter a finite number of 0 or more.'
-        : null;
-  }
+  String? _requiredNumber(String? value) =>
+      _validateNutrientValue(value, required: true);
+
+  String? _optionalNumber(String? value) =>
+      _validateNutrientValue(value, required: false);
 
   double? _parseOptional(TextEditingController controller) =>
       controller.text.trim().isEmpty
@@ -601,26 +608,58 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
               description:
                   'Enter values for 100 g of this food. Required nutrients need an explicit value; use 0 only when appropriate.',
               children: [
-                for (final field in [
-                  (_calories, 'Calories (kcal) *', _requiredNumber),
-                  (_protein, 'Protein (g) *', _requiredNumber),
-                  (_carbs, 'Carbohydrates (g) *', _requiredNumber),
-                  (_fat, 'Fat (g) *', _requiredNumber),
-                  (_fiber, 'Fiber (g)', _validateFiber),
-                  (_sugar, 'Sugar (g)', _optionalNumber),
-                  (_saturated, 'Saturated fat (g)', _validateSaturatedFat),
-                ])
+                for (final (index, field) in <(
+                  Key?,
+                  TextEditingController,
+                  String,
+                  FormFieldValidator<String>,
+                  ValueChanged<String>?,
+                )>[
+                  (null, _calories, 'Calories (kcal) *', _requiredNumber, null),
+                  (null, _protein, 'Protein (g) *', _requiredNumber, null),
+                  (
+                    null,
+                    _carbs,
+                    'Carbohydrates (g) *',
+                    _requiredNumber,
+                    (_) {
+                      _fiberFieldKey.currentState?.validate();
+                    },
+                  ),
+                  (
+                    null,
+                    _fat,
+                    'Fat (g) *',
+                    _requiredNumber,
+                    (_) {
+                      _saturatedFieldKey.currentState?.validate();
+                    },
+                  ),
+                  (_fiberFieldKey, _fiber, 'Fiber (g)', _validateFiber, null),
+                  (null, _sugar, 'Sugar (g)', _optionalNumber, null),
+                  (
+                    _saturatedFieldKey,
+                    _saturated,
+                    'Saturated fat (g)',
+                    _validateSaturatedFat,
+                    null,
+                  ),
+                ].indexed) ...[
+                  if (index > 0) const SizedBox(height: AppSpacing.md),
                   TextFormField(
-                    controller: field.$1,
+                    key: field.$1,
+                    controller: field.$2,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     inputFormatters: const [
                       SingleDecimalTextInputFormatter(),
                     ],
-                    decoration: InputDecoration(labelText: field.$2),
-                    validator: field.$3,
+                    decoration: InputDecoration(labelText: field.$3),
+                    validator: field.$4,
+                    onChanged: field.$5,
                   ),
+                ],
               ],
             ),
             const SizedBox(height: AppSpacing.md),

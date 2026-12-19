@@ -3061,6 +3061,216 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'nutrition card uses explicit field spacing, validates numeric bounds and incomplete decimals, and saves large valid values',
+    (tester) async {
+      final repository = _FakeCustomFoods();
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Explicit AppSpacing.md vertical spacing between all 7 nutrient fields.
+      const nutrientLabels = [
+        'Calories (kcal) *',
+        'Protein (g) *',
+        'Carbohydrates (g) *',
+        'Fat (g) *',
+        'Fiber (g)',
+        'Sugar (g)',
+        'Saturated fat (g)',
+      ];
+      for (var i = 0; i < nutrientLabels.length - 1; i++) {
+        final currentFinder = find.widgetWithText(
+          TextFormField,
+          nutrientLabels[i],
+        );
+        final nextFinder = find.widgetWithText(
+          TextFormField,
+          nutrientLabels[i + 1],
+        );
+        await tester.ensureVisible(currentFinder);
+        await tester.ensureVisible(nextFinder);
+        await tester.pumpAndSettle();
+        final current = tester.getRect(currentFinder);
+        final next = tester.getRect(nextFinder);
+        expect(next.top - current.bottom, greaterThanOrEqualTo(AppSpacing.md));
+      }
+
+      // Incomplete decimal '.' is permitted while typing and shows plain-language feedback.
+      await _enterForm(tester, 'Food name *', 'Oil sample');
+      await _enterForm(tester, 'Calories (kcal) *', '.');
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.widgetWithText(TextFormField, 'Calories (kcal) *'),
+            )
+            .controller!
+            .text,
+        '.',
+      );
+      expect(find.text('Enter a valid number of 0 or more.'), findsOneWidget);
+      expect(find.textContaining('finite number'), findsNothing);
+
+      // Spacing remains at least AppSpacing.md even while an error line renders.
+      final calRect = tester.getRect(
+        find.widgetWithText(TextFormField, 'Calories (kcal) *'),
+      );
+      final proteinRect = tester.getRect(
+        find.widgetWithText(TextFormField, 'Protein (g) *'),
+      );
+      expect(proteinRect.top - calRect.bottom, greaterThanOrEqualTo(AppSpacing.md));
+
+      // '.5' recovers cleanly as valid decimal input.
+      await _enterForm(tester, 'Calories (kcal) *', '.5');
+      await tester.pump();
+      expect(find.text('Enter a valid number of 0 or more.'), findsNothing);
+
+      // Upper-bound numeric(10,3) validation blocks save for required & optional fields.
+      await _enterForm(tester, 'Protein (g) *', '0');
+      await _enterForm(tester, 'Carbohydrates (g) *', '0');
+      await _enterForm(tester, 'Fat (g) *', '100');
+      await _enterForm(tester, 'Calories (kcal) *', '10000000');
+      await tester.pump();
+      expect(find.text('Enter 9,999,999.999 or less.'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Save food'),
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(find.text('Save food'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save food'));
+      await tester.pumpAndSettle();
+      expect(repository.created, isEmpty);
+
+      // Optional nutrient over numeric(10,3) max is also rejected inline.
+      await _enterForm(tester, 'Calories (kcal) *', '9999999.999');
+      await _enterForm(tester, 'Sugar (g)', '9999999.9996');
+      await tester.pump();
+      expect(find.text('Enter 9,999,999.999 or less.'), findsOneWidget);
+
+      // Supported upper boundary and large valid values (12345 kcal, 100 g fat) save cleanly.
+      await _enterForm(tester, 'Sugar (g)', '9999999.999');
+      await tester.pump();
+      expect(find.text('Enter 9,999,999.999 or less.'), findsNothing);
+
+      await _enterForm(tester, 'Calories (kcal) *', '12345');
+      await _enterForm(tester, 'Sugar (g)', '');
+      await tester.scrollUntilVisible(
+        find.text('Save food'),
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(find.text('Save food'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save food'));
+      await tester.pumpAndSettle();
+
+      expect(repository.created, hasLength(1));
+      expect(repository.created.single.nutrition!.caloriesKcal, 12345);
+      expect(repository.created.single.nutrition!.fatG, 100);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'nutrition card immediately revalidates existing fiber and saturated fat when parent macros decrease',
+    (tester) async {
+      final repository = _FakeCustomFoods();
+      final existing = FoodItem(
+        id: '123e4567-e89b-42d3-a456-426614174088',
+        englishName: 'Seed cracker',
+        category: FoodCategory.snacks,
+        description: 'High-fiber test item.',
+        nutrition: FoodNutrition(
+          caloriesKcal: 360,
+          proteinG: 12,
+          carbohydratesG: 60,
+          fatG: 20,
+          fiberG: 10,
+          saturatedFatG: 5,
+        ),
+        servings: const [],
+        isBuiltIn: false,
+        ownerUserId: repository.authenticatedUserId,
+        aliases: const [],
+        provenance: FoodProvenance(
+          sourceName: 'User provided',
+          sourceReference: 'Custom food entry',
+          quality: FoodDataQuality.userProvided,
+          notes: 'Not independently verified.',
+        ),
+        createdAt: DateTime.utc(2026, 12, 18),
+        updatedAt: DateTime.utc(2026, 12, 18),
+      );
+
+      FoodItem? saved;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(
+            repository: repository,
+            existing: existing,
+            onSaved: (food) => saved = food,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Lowering Carbohydrates below existing untouched Fiber shows error immediately.
+      await _enterForm(tester, 'Carbohydrates (g) *', '5');
+      await tester.pump();
+      expect(find.text('Fiber cannot exceed carbohydrates.'), findsOneWidget);
+
+      // Raising Carbohydrates back above Fiber clears the error immediately.
+      await _enterForm(tester, 'Carbohydrates (g) *', '15');
+      await tester.pump();
+      expect(find.text('Fiber cannot exceed carbohydrates.'), findsNothing);
+
+      // Lowering Fat below existing untouched Saturated fat shows error immediately.
+      await _enterForm(tester, 'Fat (g) *', '3');
+      await tester.pump();
+      expect(
+        find.text('Saturated fat cannot exceed total fat.'),
+        findsOneWidget,
+      );
+
+      // Raising Fat back above Saturated fat clears the error and allows saving.
+      await _enterForm(tester, 'Fat (g) *', '8');
+      await tester.pump();
+      expect(
+        find.text('Saturated fat cannot exceed total fat.'),
+        findsNothing,
+      );
+
+      await tester.scrollUntilVisible(
+        find.text('Save changes'),
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(saved, isNotNull);
+      expect(saved!.nutrition!.carbohydratesG, 15);
+      expect(saved!.nutrition!.fatG, 8);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 FoodItem _detailFoodWithServing(FoodItem base) => FoodItem(
