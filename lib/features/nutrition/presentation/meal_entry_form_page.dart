@@ -46,7 +46,8 @@ String _formatInitialGrams(double value) {
 class _MealEntryFormPageState extends State<MealEntryFormPage> {
   late final TextEditingController _search = TextEditingController();
   late final TextEditingController _grams = TextEditingController(
-    text: widget.existing?.quantityGrams.toStringAsFixed(0) ??
+    text:
+        widget.existing?.quantityGrams.toStringAsFixed(0) ??
         (widget.initialQuantityGrams != null &&
                 widget.initialQuantityGrams!.isFinite &&
                 widget.initialQuantityGrams! > 0
@@ -558,9 +559,8 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                 ActionChip(
                   label: Text(serving.label),
                   onPressed: () => setState(
-                    () => _grams.text = _formatInitialGrams(
-                      serving.weightGrams,
-                    ),
+                    () =>
+                        _grams.text = _formatInitialGrams(serving.weightGrams),
                   ),
                 ),
             ],

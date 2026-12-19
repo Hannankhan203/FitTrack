@@ -42,6 +42,13 @@ void main() {
       await _enterForm(tester, 'Protein (g) *', '0');
       await _enterForm(tester, 'Carbohydrates (g) *', '0');
       await _enterForm(tester, 'Fat (g) *', '0');
+      await tester.scrollUntilVisible(
+        find.text('Save food'),
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(find.text('Save food'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save food'));
       await tester.pumpAndSettle();
       expect(repository.created, hasLength(1));
@@ -122,6 +129,8 @@ void main() {
       250,
       scrollable: find.byType(Scrollable).hitTestable().first,
     );
+    await tester.ensureVisible(find.text('Save meal'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save meal'));
     await tester.pumpAndSettle();
     expect(repository.entries.single.quantityGrams, 50);
@@ -160,6 +169,8 @@ void main() {
       250,
       scrollable: find.byType(Scrollable).hitTestable().first,
     );
+    await tester.ensureVisible(find.text('Save meal'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save meal'));
     await tester.pumpAndSettle();
     expect(
@@ -251,6 +262,8 @@ void main() {
       250,
       scrollable: find.byType(Scrollable).hitTestable().first,
     );
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
     final saved = repository.entries.single;
@@ -285,6 +298,8 @@ void main() {
       250,
       scrollable: find.byType(Scrollable).hitTestable().first,
     );
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
     final saved = repository.entries.single;
@@ -358,6 +373,8 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).hitTestable().first,
     );
+    await tester.ensureVisible(find.text('Save meal'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save meal'));
     await tester.pumpAndSettle();
     expect(meals.entries.single.foodName, 'Custom food 104');
@@ -531,6 +548,8 @@ void main() {
       250,
       scrollable: find.byType(Scrollable).hitTestable().first,
     );
+    await tester.ensureVisible(find.text('Save meal'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save meal'));
     await tester.pumpAndSettle();
     expect(find.textContaining('changes are still here'), findsOneWidget);
@@ -583,19 +602,22 @@ void main() {
       await tester.tap(find.text('Log this food'));
       await tester.pumpAndSettle();
       final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
-      expect(tester.widget<TextField>(quantity).controller!.text, '150');
-
       await tester.scrollUntilVisible(
         quantity,
         250,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
+      await tester.ensureVisible(quantity);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(quantity).controller!.text, '150');
       await tester.enterText(quantity, '125');
       await tester.scrollUntilVisible(
         find.text('Save meal'),
         250,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
+      await tester.ensureVisible(find.text('Save meal'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save meal'));
       await tester.pumpAndSettle();
       expect(meals.entries.single.quantityGrams, 125);
@@ -604,29 +626,46 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log this food'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        quantity,
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(quantity);
+      await tester.pumpAndSettle();
       expect(tester.widget<TextField>(quantity).controller!.text, '118');
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('meal form defaults quantity to 100 g when no initial weight is given', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: MealEntryFormPage(
-          date: DateTime(2026, 12, 3),
-          repository: const BuiltInFoodRepository(),
-          mealRepository: _FakeMeals(),
-          initialFood: pakistaniFoodCatalog.firstWhere((f) => f.id == 'banana'),
+  testWidgets(
+    'meal form defaults quantity to 100 g when no initial weight is given',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: MealEntryFormPage(
+            date: DateTime(2026, 12, 3),
+            repository: const BuiltInFoodRepository(),
+            mealRepository: _FakeMeals(),
+            initialFood: pakistaniFoodCatalog.firstWhere(
+              (f) => f.id == 'banana',
+            ),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
-    expect(tester.widget<TextField>(quantity).controller!.text, '100');
-  });
+      );
+      await tester.pumpAndSettle();
+      final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
+      await tester.scrollUntilVisible(
+        quantity,
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(quantity);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(quantity).controller!.text, '100');
+    },
+  );
 
   testWidgets(
     'logging from food detail shows confirmation and refreshes Overview and Meals without reloading catalog',
@@ -652,17 +691,29 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('Banana'),
         200,
-        scrollable: find.byType(ListView).hitTestable().first,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).hitTestable().first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
+      await tester.ensureVisible(find.text('Banana'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Banana'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log this food'));
       await tester.pumpAndSettle();
+      // MealEntryFormPage loads its own food picker once on open.
+      final browseCallsAfterPickerLoad = foods.browseCalls;
+      expect(browseCallsAfterPickerLoad, browseCallsBeforeLog + 1);
       await tester.scrollUntilVisible(
         find.text('Save meal'),
         250,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
+      await tester.ensureVisible(find.text('Save meal'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save meal'));
       await tester.pumpAndSettle();
 
@@ -673,10 +724,12 @@ void main() {
         find.text('Logged Banana for Breakfast ($displayedDate).'),
         findsOneWidget,
       );
-      expect(foods.browseCalls, browseCallsBeforeLog);
+      // Saving the meal must not trigger a catalog reload in _FoodLibraryView.
+      expect(foods.browseCalls, browseCallsAfterPickerLoad);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
+      expect(foods.browseCalls, browseCallsAfterPickerLoad);
 
       await tester.tap(find.byKey(const Key('nutrition_section_overview')));
       await tester.pumpAndSettle();
@@ -775,7 +828,10 @@ void main() {
       final deletingButton = tester.widget<TextButton>(
         find.widgetWithText(TextButton, 'Deleting…'),
       );
-      final logButtonFinder = find.widgetWithText(FilledButton, 'Log this food');
+      final logButtonFinder = find.widgetWithText(
+        FilledButton,
+        'Log this food',
+      );
       final logButton = tester.widget<FilledButton>(logButtonFinder);
       expect(editButton.onPressed, isNull);
       expect(deletingButton.onPressed, isNull);
@@ -834,12 +890,13 @@ void main() {
       await tester.tap(find.text('Edit custom food'));
       await tester.pumpAndSettle();
       await _enterForm(tester, 'Food name *', 'Updated custom sample');
-      await tester.scrollUntilVisible(
-        find.text('Save changes'),
-        250,
-        scrollable: find.byType(Scrollable).hitTestable().first,
-      );
-      await tester.tap(find.text('Save changes'));
+      // Release focus so caret-reveal cannot pull ListView back to the top.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
+      await tester.ensureVisible(saveChanges);
+      await tester.pumpAndSettle();
+      await tester.tap(saveChanges);
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -890,25 +947,39 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('Banana'),
         200,
-        scrollable: find.byType(ListView).hitTestable().first,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).hitTestable().first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
+      await tester.ensureVisible(find.text('Banana'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Banana'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log this food'));
       await tester.pumpAndSettle();
+      // MealEntryFormPage loads its own food picker once on open.
+      final browseCallsAfterPickerLoad = foods.browseCalls;
+      expect(browseCallsAfterPickerLoad, browseCallsAfterExternal + 1);
       await tester.scrollUntilVisible(
         find.text('Save meal'),
         250,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
+      await tester.ensureVisible(find.text('Save meal'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save meal'));
       await tester.pumpAndSettle();
 
       expect(meals.listCalls, greaterThan(listCallsAfterExternal));
-      expect(foods.browseCalls, browseCallsAfterExternal);
+      // Saving the meal must not trigger a catalog reload in _FoodLibraryView.
+      expect(foods.browseCalls, browseCallsAfterPickerLoad);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
+      expect(foods.browseCalls, browseCallsAfterPickerLoad);
       await tester.tap(find.byKey(const Key('nutrition_section_overview')));
       await tester.pumpAndSettle();
       expect(
@@ -983,7 +1054,10 @@ void main() {
       expect(find.byType(AppLoadingIndicator), findsOneWidget);
       await tester.pumpAndSettle();
 
-      final categoryChip = find.widgetWithText(Chip, FoodCategory.ingredients.label);
+      final categoryChip = find.widgetWithText(
+        Chip,
+        FoodCategory.ingredients.label,
+      );
       expect(tester.getRect(categoryChip).width, lessThan(400));
       expect(find.byType(SectionHeader), findsNWidgets(2));
 
@@ -1057,7 +1131,9 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<TextFormField>(find.widgetWithText(TextFormField, 'Fiber (g)'))
+            .widget<TextFormField>(
+              find.widgetWithText(TextFormField, 'Fiber (g)'),
+            )
             .controller!
             .text,
         isNot('12.3.4'),
@@ -1082,7 +1158,10 @@ void main() {
       await tester.ensureVisible(removeButtons.first);
       await tester.tap(removeButtons.first);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('serving_row_serving-2')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('serving_row_serving-2')),
+        findsOneWidget,
+      );
 
       // Inline serving-row validation when weight is cleared.
       final weightField = find.descendant(
@@ -1100,6 +1179,8 @@ void main() {
         250,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
       expect(savedFood?.servings.single.id, 'serving-2');
@@ -1111,9 +1192,7 @@ void main() {
   testWidgets('custom food form renders unavailable state without repository', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: CustomFoodFormPage()),
-    );
+    await tester.pumpWidget(const MaterialApp(home: CustomFoodFormPage()));
     await tester.pumpAndSettle();
     expect(find.text('Custom foods are unavailable'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -1211,11 +1290,15 @@ void main() {
         250,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
+      await tester.ensureVisible(find.text('Save food'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save food'));
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Food could not be saved. Your entries are still here; try again.'),
+        find.text(
+          'Food could not be saved. Your entries are still here; try again.',
+        ),
         findsOneWidget,
       );
       expect(
@@ -1227,6 +1310,8 @@ void main() {
         isNotNull,
       );
 
+      await tester.ensureVisible(find.text('Save food'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save food'));
       await tester.pumpAndSettle();
       expect(repository.created, hasLength(1));
@@ -1257,6 +1342,8 @@ void main() {
         250,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
+      await tester.ensureVisible(find.text('Save meal'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save meal'));
       await tester.pumpAndSettle();
 
@@ -1275,6 +1362,8 @@ void main() {
         isNotNull,
       );
 
+      await tester.ensureVisible(find.text('Save meal'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save meal'));
       await tester.pumpAndSettle();
       expect(meals.entries, hasLength(1));
@@ -1337,6 +1426,7 @@ void main() {
         matching: find.widgetWithText(TextFormField, 'Weight (g)'),
       );
       await tester.ensureVisible(row1Weight);
+      await tester.pumpAndSettle();
       await tester.tap(row1Weight);
       await tester.pump();
       await tester.enterText(row1Weight, '32.5');
@@ -1346,19 +1436,26 @@ void main() {
         of: row1,
         matching: find.byTooltip('Remove serving'),
       );
+      await tester.ensureVisible(removeRow1);
+      await tester.pumpAndSettle();
       await tester.tap(removeRow1);
       await tester.pump();
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(row1, findsNothing);
-      expect(find.byKey(const ValueKey('serving_row_serving-2')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('serving_row_serving-2')),
+        findsOneWidget,
+      );
 
       await tester.scrollUntilVisible(
         find.text('Save changes'),
         250,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
       expect(savedFood?.servings.single.id, 'serving-2');
@@ -1418,7 +1515,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final fractionalChip = find.widgetWithText(ActionChip, '1 spoon (12.5 g)');
+      final fractionalChip = find.widgetWithText(
+        ActionChip,
+        '1 spoon (12.5 g)',
+      );
       await tester.scrollUntilVisible(
         fractionalChip,
         250,
@@ -1436,6 +1536,8 @@ void main() {
       expect(tester.widget<TextField>(quantity).controller!.text, '100');
       expect(find.text('Nutrition preview · 100 g'), findsOneWidget);
 
+      await tester.ensureVisible(quantity);
+      await tester.pumpAndSettle();
       await tester.enterText(quantity, '12.3');
       await tester.pump();
       expect(tester.widget<TextField>(quantity).controller!.text, '12.3');
@@ -1523,6 +1625,7 @@ class _FakeCustomFoods implements CustomFoodRepository {
     );
     return CustomFoodSuccess(updated);
   }
+
   @override
   Future<CustomFoodResult<void>> deleteCustom(
     String id, {
