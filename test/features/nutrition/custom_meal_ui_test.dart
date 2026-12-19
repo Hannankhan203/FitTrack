@@ -1147,7 +1147,7 @@ void main() {
       await _enterForm(tester, 'Saturated fat (g)', '2');
 
       // Remove first serving row and verify second row retains 'serving-2' id.
-      final removeButtons = find.byTooltip('Remove serving');
+      final removeButtons = find.byTooltip('Remove serving 1');
       await tester.ensureVisible(removeButtons.first);
       await tester.tap(removeButtons.first);
       await tester.pumpAndSettle();
@@ -1424,7 +1424,7 @@ void main() {
 
       final removeRow1 = find.descendant(
         of: row1,
-        matching: find.byTooltip('Remove serving'),
+        matching: find.byTooltip('Remove serving 1'),
       );
       await tester.ensureVisible(removeRow1);
       await tester.pumpAndSettle();
@@ -1655,7 +1655,7 @@ void main() {
       final row1 = find.byKey(const ValueKey('serving_row_serving-1'));
       final removeRow1 = find.descendant(
         of: row1,
-        matching: find.byTooltip('Remove serving'),
+        matching: find.byTooltip('Remove serving 1'),
       );
       await tester.ensureVisible(removeRow1);
       await tester.pumpAndSettle();
@@ -2626,7 +2626,7 @@ void main() {
   );
 
   testWidgets(
-    'custom food form validates search aliases inline and saves trimmed valid aliases',
+    'custom food form omits Urdu/local name and search aliases inputs while preserving existing saved metadata',
     (tester) async {
       final repository = _FakeCustomFoods();
       await tester.pumpWidget(
@@ -2637,81 +2637,114 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.text('Urdu/local name (optional)'), findsNothing);
       expect(
-        find.text(
-          'Up to 20 aliases, max 80 characters each (e.g. daal, masoor).',
-        ),
-        findsOneWidget,
+        find.text('Supports searching and appears on custom-food cards.'),
+        findsNothing,
       );
+      expect(
+        find.text('Search aliases (comma separated, optional)'),
+        findsNothing,
+      );
+      expect(find.text('e.g. daal, masoor'), findsNothing);
+      expect(find.textContaining('20 aliases'), findsNothing);
 
       await _enterForm(tester, 'Food name *', 'Red lentils');
+      await _enterForm(
+        tester,
+        'Description (optional)',
+        'Slow-cooked red lentils.',
+      );
       await _enterForm(tester, 'Calories (kcal) *', '116');
       await _enterForm(tester, 'Protein (g) *', '9');
       await _enterForm(tester, 'Carbohydrates (g) *', '20');
       await _enterForm(tester, 'Fat (g) *', '0.4');
 
-      Future<void> tapSave() async {
-        await tester.scrollUntilVisible(
-          find.text('Save food'),
-          250,
-          scrollable: find.byType(Scrollable).hitTestable().first,
-        );
-        await tester.ensureVisible(find.text('Save food'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Save food'));
-        await tester.pumpAndSettle();
-      }
-
-      // More than 20 aliases fails inline without throwing or saving.
-      final tooMany = List.generate(21, (i) => 'alias$i').join(', ');
-      await _enterForm(
-        tester,
-        'Search aliases (comma separated, optional)',
-        tooMany,
+      await tester.scrollUntilVisible(
+        find.text('Save food'),
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
       );
+      await tester.ensureVisible(find.text('Save food'));
       await tester.pumpAndSettle();
-      await tapSave();
-      expect(find.text('Enter 20 search aliases or fewer.'), findsOneWidget);
-      expect(repository.created, isEmpty);
-      expect(tester.takeException(), isNull);
-
-      // Single alias longer than 80 characters fails inline.
-      await _enterForm(
-        tester,
-        'Search aliases (comma separated, optional)',
-        'a' * 81,
-      );
+      await tester.tap(find.text('Save food'));
       await tester.pumpAndSettle();
-      await tapSave();
-      expect(
-        find.text('Each alias must be 80 characters or fewer.'),
-        findsOneWidget,
-      );
-      expect(repository.created, isEmpty);
-      expect(tester.takeException(), isNull);
 
-      // Case-insensitive duplicates fail inline.
-      await _enterForm(
-        tester,
-        'Search aliases (comma separated, optional)',
-        'daal, Daal',
-      );
-      await tester.pumpAndSettle();
-      await tapSave();
-      expect(find.text('Remove duplicate alias "Daal".'), findsOneWidget);
-      expect(repository.created, isEmpty);
-      expect(tester.takeException(), isNull);
-
-      // Valid aliases save trimmed with empty segments dropped.
-      await _enterForm(
-        tester,
-        'Search aliases (comma separated, optional)',
-        ' daal , masoor , ',
-      );
-      await tester.pumpAndSettle();
-      await tapSave();
       expect(repository.created, hasLength(1));
-      expect(repository.created.single.aliases, ['daal', 'masoor']);
+      expect(repository.created.single.englishName, 'Red lentils');
+      expect(repository.created.single.localName, isNull);
+      expect(repository.created.single.aliases, isEmpty);
+      expect(
+        repository.created.single.description,
+        'Slow-cooked red lentils.',
+      );
+      expect(tester.takeException(), isNull);
+
+      // Existing saved custom foods with local names/aliases remain editable
+      // without exposing or overwriting those stored fields.
+      final existingWithMetadata = FoodItem(
+        id: '123e4567-e89b-42d3-a456-426614174091',
+        englishName: 'Red lentils',
+        localName: 'دال',
+        category: FoodCategory.lentils,
+        description: 'Slow-cooked red lentils.',
+        nutrition: FoodNutrition(
+          caloriesKcal: 116,
+          proteinG: 9,
+          carbohydratesG: 20,
+          fatG: 0.4,
+        ),
+        servings: const [],
+        isBuiltIn: false,
+        ownerUserId: repository.authenticatedUserId,
+        aliases: const ['daal', 'masoor'],
+        provenance: FoodProvenance(
+          sourceName: 'User provided',
+          sourceReference: 'Custom food entry',
+          quality: FoodDataQuality.userProvided,
+          notes: 'Not independently verified.',
+        ),
+        createdAt: DateTime.utc(2026, 12, 18),
+        updatedAt: DateTime.utc(2026, 12, 18),
+      );
+
+      FoodItem? savedExisting;
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('edit_existing_with_local_aliases_app'),
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(
+            repository: repository,
+            existing: existingWithMetadata,
+            onSaved: (food) => savedExisting = food,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Urdu/local name (optional)'), findsNothing);
+      expect(
+        find.text('Search aliases (comma separated, optional)'),
+        findsNothing,
+      );
+      expect(find.text('دال'), findsNothing);
+      expect(find.text('daal, masoor'), findsNothing);
+
+      await _enterForm(tester, 'Food name *', 'Red masoor lentils');
+      await tester.scrollUntilVisible(
+        find.text('Save changes'),
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(savedExisting, isNotNull);
+      expect(savedExisting!.englishName, 'Red masoor lentils');
+      expect(savedExisting!.localName, 'دال');
+      expect(savedExisting!.aliases, const ['daal', 'masoor']);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2741,12 +2774,7 @@ void main() {
       final fieldFinders = [
         find.widgetWithText(TextFormField, 'Food name *'),
         find.widgetWithText(DropdownButtonFormField<FoodCategory>, 'Category *'),
-        find.widgetWithText(TextField, 'Urdu/local name (optional)'),
         find.widgetWithText(TextFormField, 'Description (optional)'),
-        find.widgetWithText(
-          TextFormField,
-          'Search aliases (comma separated, optional)',
-        ),
       ];
       for (var i = 0; i < fieldFinders.length - 1; i++) {
         await tester.ensureVisible(fieldFinders[i]);
@@ -2801,7 +2829,7 @@ void main() {
   );
 
   testWidgets(
-    'food details card standardizes labels, keyboard flow, RTL local name, and expandable description',
+    'food details card standardizes labels, keyboard flow, and expandable description',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -2811,18 +2839,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // CFD-03: Required legend and consistent labels across all 5 fields.
+      // Required legend and consistent labels across the remaining 3 fields.
       expect(find.text('* Required'), findsOneWidget);
       expect(find.text('Food name *'), findsOneWidget);
-      expect(find.text('Urdu/local name (optional)'), findsOneWidget);
       expect(find.text('Category *'), findsOneWidget);
       expect(find.text('Description (optional)'), findsOneWidget);
+      expect(find.text('Urdu/local name (optional)'), findsNothing);
       expect(
         find.text('Search aliases (comma separated, optional)'),
-        findsOneWidget,
+        findsNothing,
       );
 
-      // CFD-04: Keyboard actions, capitalization, and example hints.
+      // Keyboard actions, capitalization, and example hints.
       final nameField = find.widgetWithText(TextFormField, 'Food name *');
       final nameTextField = tester.widget<TextField>(
         find.descendant(of: nameField, matching: find.byType(TextField)),
@@ -2834,59 +2862,7 @@ void main() {
       expect(nameEditable.textCapitalization, TextCapitalization.sentences);
       expect(nameTextField.decoration?.hintText, 'e.g. Homemade dal');
 
-      final aliasesField = find.widgetWithText(
-        TextFormField,
-        'Search aliases (comma separated, optional)',
-      );
-      final aliasesTextField = tester.widget<TextField>(
-        find.descendant(of: aliasesField, matching: find.byType(TextField)),
-      );
-      final aliasesEditable = tester.widget<EditableText>(
-        find.descendant(
-          of: aliasesField,
-          matching: find.byType(EditableText),
-        ),
-      );
-      expect(aliasesEditable.textInputAction, TextInputAction.next);
-      expect(aliasesTextField.decoration?.hintText, 'e.g. daal, masoor');
-
-      // CFD-05: Local name helper text and dynamic RTL/LTR text direction.
-      expect(
-        find.text('Supports searching and appears on custom-food cards.'),
-        findsOneWidget,
-      );
-      final localField = find.widgetWithText(
-        TextField,
-        'Urdu/local name (optional)',
-      );
-      TextDirection? localDirection() => tester
-          .widget<EditableText>(
-            find.descendant(
-              of: localField,
-              matching: find.byType(EditableText),
-            ),
-          )
-          .textDirection;
-
-      expect(localDirection(), TextDirection.ltr);
-      await tester.ensureVisible(localField);
-      await tester.enterText(localField, 'دال');
-      await tester.pump();
-      expect(localDirection(), TextDirection.rtl);
-
-      await tester.enterText(localField, 'دال (masoor)');
-      await tester.pump();
-      expect(localDirection(), TextDirection.rtl);
-
-      await tester.enterText(localField, 'Daal');
-      await tester.pump();
-      expect(localDirection(), TextDirection.ltr);
-
-      await tester.enterText(localField, 'Daal (دال)');
-      await tester.pump();
-      expect(localDirection(), TextDirection.ltr);
-
-      // CFD-07: Description expands from 2 to 4 lines and caps at 600 chars.
+      // Description expands from 2 to 4 lines and caps at 600 chars.
       final descField = find.widgetWithText(
         TextFormField,
         'Description (optional)',
@@ -2952,7 +2928,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // CFD-08: AppBar copy and Food details subtitle.
+      // AppBar copy and Food details subtitle.
       expect(
         find.descendant(
           of: find.byType(AppBar),
@@ -2962,21 +2938,21 @@ void main() {
       );
       expect(
         find.text(
-          'Name, category, and search terms. Your foods remain private to your account.',
+          'Name, category, and description. Your foods remain private to your account.',
         ),
         findsOneWidget,
       );
 
-      // CFD-10: Category helper text and default FoodCategory.ingredients.
+      // Category helper text and default FoodCategory.ingredients.
       expect(find.text('Organizes and labels this food.'), findsOneWidget);
       final nameFinder = find.widgetWithText(TextFormField, 'Food name *');
       final categoryFinder = find.widgetWithText(
         DropdownButtonFormField<FoodCategory>,
         'Category *',
       );
-      final localFinder = find.widgetWithText(
-        TextField,
-        'Urdu/local name (optional)',
+      final descFinder = find.widgetWithText(
+        TextFormField,
+        'Description (optional)',
       );
       expect(
         tester
@@ -2985,15 +2961,15 @@ void main() {
         FoodCategory.ingredients,
       );
 
-      // CFD-09: Wide-screen side-by-side identity row, full-width lower fields.
+      // Wide-screen side-by-side identity row, full-width description below.
       final wideName = tester.getRect(nameFinder);
       final wideCategory = tester.getRect(categoryFinder);
-      final wideLocal = tester.getRect(localFinder);
+      final wideDesc = tester.getRect(descFinder);
       expect(wideName.top, closeTo(wideCategory.top, 0.5));
       expect(wideCategory.left - wideName.right, closeTo(AppSpacing.md, 0.5));
       expect(wideName.width, greaterThan(wideCategory.width));
-      expect(wideLocal.top, greaterThan(wideName.bottom));
-      expect(wideLocal.width, closeTo(wideCategory.right - wideName.left, 0.5));
+      expect(wideDesc.top, greaterThan(wideName.bottom));
+      expect(wideDesc.width, closeTo(wideCategory.right - wideName.left, 0.5));
       expect(tester.takeException(), isNull);
 
       // Category selection still updates and saves.
@@ -3268,6 +3244,593 @@ void main() {
       expect(saved, isNotNull);
       expect(saved!.nutrition!.carbohydratesG, 15);
       expect(saved!.nutrition!.fatG, 8);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'nutrition card separates core vs optional hierarchy, configures keyboard flow and hints, and prefills clean numbers',
+    (tester) async {
+      final repository = _FakeCustomFoods();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // CNV-04: Clear core vs optional subsection hierarchy without breaking labels.
+      final coreHeading = find.text('Core nutrients · * Required');
+      final optionalHeading = find.text('Optional nutrients');
+      expect(coreHeading, findsOneWidget);
+      expect(optionalHeading, findsOneWidget);
+      expect(find.text('* Required'), findsOneWidget);
+
+      final caloriesFinder = find.widgetWithText(
+        TextFormField,
+        'Calories (kcal) *',
+      );
+      final proteinFinder = find.widgetWithText(TextFormField, 'Protein (g) *');
+      final carbsFinder = find.widgetWithText(
+        TextFormField,
+        'Carbohydrates (g) *',
+      );
+      final fatFinder = find.widgetWithText(TextFormField, 'Fat (g) *');
+      final fiberFinder = find.widgetWithText(TextFormField, 'Fiber (g)');
+      final sugarFinder = find.widgetWithText(TextFormField, 'Sugar (g)');
+      final saturatedFinder = find.widgetWithText(
+        TextFormField,
+        'Saturated fat (g)',
+      );
+
+      expect(
+        tester.getTopLeft(coreHeading).dy,
+        lessThan(tester.getTopLeft(caloriesFinder).dy),
+      );
+      expect(
+        tester.getBottomLeft(fatFinder).dy,
+        lessThan(tester.getTopLeft(optionalHeading).dy),
+      );
+      expect(
+        tester.getBottomLeft(optionalHeading).dy,
+        lessThan(tester.getTopLeft(fiberFinder).dy),
+      );
+
+      // CNV-06: Hints, cross-field helper text, decimal keyboard, and TextInputAction.
+      final expectedDecorations = <(Finder, String, String?, TextInputAction)>[
+        (caloriesFinder, 'e.g. 120', null, TextInputAction.next),
+        (proteinFinder, 'e.g. 8', null, TextInputAction.next),
+        (carbsFinder, 'e.g. 15', null, TextInputAction.next),
+        (fatFinder, 'e.g. 4', null, TextInputAction.next),
+        (
+          fiberFinder,
+          'e.g. 2',
+          'Cannot exceed carbohydrates.',
+          TextInputAction.next,
+        ),
+        (sugarFinder, 'e.g. 1', null, TextInputAction.next),
+        (
+          saturatedFinder,
+          'e.g. 1',
+          'Cannot exceed total fat.',
+          TextInputAction.done,
+        ),
+      ];
+      for (final (finder, hint, helper, action) in expectedDecorations) {
+        final textField = tester.widget<TextField>(
+          find.descendant(of: finder, matching: find.byType(TextField)),
+        );
+        final editable = tester.widget<EditableText>(
+          find.descendant(of: finder, matching: find.byType(EditableText)),
+        );
+        expect(textField.decoration?.hintText, hint);
+        expect(textField.decoration?.helperText, helper);
+        if (helper != null) {
+          expect(textField.decoration?.helperMaxLines, 2);
+        }
+        expect(
+          editable.keyboardType,
+          const TextInputType.numberWithOptions(decimal: true),
+        );
+        expect(editable.textInputAction, action);
+      }
+
+      // Adding a serving transitions the final nutrient field to TextInputAction.next.
+      await tester.ensureVisible(find.text('Add serving'));
+      await tester.tap(find.text('Add serving'));
+      await tester.pumpAndSettle();
+      final saturatedAfterServing = tester.widget<EditableText>(
+        find.descendant(
+          of: saturatedFinder,
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(saturatedAfterServing.textInputAction, TextInputAction.next);
+      expect(tester.takeException(), isNull);
+
+      // CNV-07: Edit mode prefills whole numbers without `.0` while preserving decimals & null.
+      final existing = FoodItem(
+        id: '123e4567-e89b-42d3-a456-426614174089',
+        englishName: 'Roasted oats',
+        category: FoodCategory.rice,
+        description: 'Toasted dry oats.',
+        nutrition: FoodNutrition(
+          caloriesKcal: 400,
+          proteinG: 10,
+          carbohydratesG: 60,
+          fatG: 12.5,
+          fiberG: 0,
+          sugarG: null,
+          saturatedFatG: 0.4,
+        ),
+        servings: [
+          FoodServing(id: 'serving-1', label: '1 cup', weightGrams: 30),
+        ],
+        isBuiltIn: false,
+        ownerUserId: repository.authenticatedUserId,
+        aliases: const [],
+        provenance: FoodProvenance(
+          sourceName: 'User provided',
+          sourceReference: 'Custom food entry',
+          quality: FoodDataQuality.userProvided,
+          notes: 'Not independently verified.',
+        ),
+        createdAt: DateTime.utc(2026, 12, 18),
+        updatedAt: DateTime.utc(2026, 12, 18),
+      );
+
+      FoodItem? saved;
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('clean_numeric_prefill_app'),
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(
+            repository: repository,
+            existing: existing,
+            onSaved: (food) => saved = food,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      String fieldText(Finder finder) =>
+          tester.widget<TextFormField>(finder).controller!.text;
+
+      expect(fieldText(caloriesFinder), '400');
+      expect(fieldText(proteinFinder), '10');
+      expect(fieldText(carbsFinder), '60');
+      expect(fieldText(fatFinder), '12.5');
+      expect(fieldText(fiberFinder), '0');
+      expect(fieldText(sugarFinder), '');
+      expect(fieldText(saturatedFinder), '0.4');
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.descendant(
+                of: find.byKey(const ValueKey('serving_row_serving-1')),
+                matching: find.widgetWithText(TextFormField, 'Weight (g)'),
+              ),
+            )
+            .controller!
+            .text,
+        '30',
+      );
+
+      await tester.scrollUntilVisible(
+        find.text('Save changes'),
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(saved, isNotNull);
+      expect(saved!.nutrition!.caloriesKcal, 400);
+      expect(saved!.nutrition!.fatG, 12.5);
+      expect(saved!.nutrition!.fiberG, 0);
+      expect(saved!.nutrition!.sugarG, isNull);
+      expect(saved!.nutrition!.saturatedFatG, 0.4);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'nutrition card adapts cleanly between wide two-column layout and narrow or text-scaled single column',
+    (tester) async {
+      final repository = _FakeCustomFoods();
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Wide screen: paired 2-column nutrient rows with consistent column widths.
+      tester.view.physicalSize = const Size(1024, 900);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final caloriesFinder = find.widgetWithText(
+        TextFormField,
+        'Calories (kcal) *',
+      );
+      final proteinFinder = find.widgetWithText(TextFormField, 'Protein (g) *');
+      final carbsFinder = find.widgetWithText(
+        TextFormField,
+        'Carbohydrates (g) *',
+      );
+      final fatFinder = find.widgetWithText(TextFormField, 'Fat (g) *');
+      final fiberFinder = find.widgetWithText(TextFormField, 'Fiber (g)');
+      final sugarFinder = find.widgetWithText(TextFormField, 'Sugar (g)');
+      final saturatedFinder = find.widgetWithText(
+        TextFormField,
+        'Saturated fat (g)',
+      );
+
+      final wideCalories = tester.getRect(caloriesFinder);
+      final wideProtein = tester.getRect(proteinFinder);
+      final wideCarbs = tester.getRect(carbsFinder);
+      final wideFat = tester.getRect(fatFinder);
+      final wideFiber = tester.getRect(fiberFinder);
+      final wideSugar = tester.getRect(sugarFinder);
+      final wideSaturated = tester.getRect(saturatedFinder);
+
+      expect(wideCalories.top, closeTo(wideProtein.top, 0.5));
+      expect(wideProtein.left - wideCalories.right, closeTo(AppSpacing.md, 0.5));
+      expect(wideCalories.width, closeTo(wideProtein.width, 0.5));
+
+      expect(wideCarbs.top, closeTo(wideFat.top, 0.5));
+      expect(wideFat.left - wideCarbs.right, closeTo(AppSpacing.md, 0.5));
+      expect(
+        wideCarbs.top - wideCalories.bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+
+      expect(wideFiber.top, closeTo(wideSugar.top, 0.5));
+      expect(wideSugar.left - wideFiber.right, closeTo(AppSpacing.md, 0.5));
+      expect(wideSaturated.width, closeTo(wideFiber.width, 0.5));
+      expect(
+        wideSaturated.top - wideFiber.bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+
+      // Left-column validation error keeps the right-column field top-aligned.
+      await _enterForm(tester, 'Calories (kcal) *', '.');
+      await tester.pump();
+      expect(
+        tester.getRect(caloriesFinder).top,
+        closeTo(tester.getRect(proteinFinder).top, 0.5),
+      );
+      expect(tester.takeException(), isNull);
+
+      // Narrow screen falls back to single-column stacking without overflow.
+      tester.view.physicalSize = const Size(360, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('narrow_nutrition_app'),
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final narrowCalories = tester.getRect(caloriesFinder);
+      final narrowProtein = tester.getRect(proteinFinder);
+      final narrowFiber = tester.getRect(fiberFinder);
+      final narrowSugar = tester.getRect(sugarFinder);
+      expect(
+        narrowProtein.top - narrowCalories.bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+      expect(narrowCalories.left, closeTo(narrowProtein.left, 0.5));
+      expect(
+        narrowSugar.top - narrowFiber.bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+      expect(tester.takeException(), isNull);
+
+      // Wide screen with enlarged text scale (> 1.35) falls back to single column cleanly.
+      tester.view.physicalSize = const Size(1024, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('scaled_wide_nutrition_app'),
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scaledCalories = tester.getRect(caloriesFinder);
+      final scaledProtein = tester.getRect(proteinFinder);
+      expect(
+        scaledProtein.top - scaledCalories.bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'optional servings card spaces dynamic rows, separates Add serving and Remove buttons, hides idle counter, and configures hints/keyboard',
+    (tester) async {
+      final repository = _FakeCustomFoods();
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final addServing = find.text('Add serving');
+      await tester.ensureVisible(addServing);
+      await tester.pumpAndSettle();
+      await tester.tap(addServing);
+      await tester.pumpAndSettle();
+
+      final row1 = find.byKey(const ValueKey('serving_row_serving-1'));
+      final row1Label = find.descendant(
+        of: row1,
+        matching: find.widgetWithText(TextFormField, 'Serving name'),
+      );
+      final row1Weight = find.descendant(
+        of: row1,
+        matching: find.widgetWithText(TextFormField, 'Weight (g)'),
+      );
+      final row1Remove = find.byTooltip('Remove serving 1');
+
+      expect(row1Label, findsOneWidget);
+      expect(row1Weight, findsOneWidget);
+      expect(row1Remove, findsOneWidget);
+
+      // OS-02: Serving name counter is hidden when empty & unfocused, visible on focus / >=80%.
+      expect(find.text('0/80'), findsNothing);
+      await tester.ensureVisible(row1Label);
+      await tester.tap(row1Label);
+      await tester.pumpAndSettle();
+      expect(find.text('0/80'), findsOneWidget);
+
+      await tester.enterText(row1Label, 's' * 64);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('64/80'), findsOneWidget);
+
+      await tester.enterText(row1Label, '');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('0/80'), findsNothing);
+
+      // OS-05: Serving hints, capitalization, and single-row keyboard actions.
+      final labelTextField = tester.widget<TextField>(
+        find.descendant(of: row1Label, matching: find.byType(TextField)),
+      );
+      final labelEditable = tester.widget<EditableText>(
+        find.descendant(of: row1Label, matching: find.byType(EditableText)),
+      );
+      final weightTextField = tester.widget<TextField>(
+        find.descendant(of: row1Weight, matching: find.byType(TextField)),
+      );
+      final weightEditable = tester.widget<EditableText>(
+        find.descendant(of: row1Weight, matching: find.byType(EditableText)),
+      );
+      expect(labelTextField.decoration?.hintText, 'e.g. 1 bowl');
+      expect(labelEditable.textInputAction, TextInputAction.next);
+      expect(labelEditable.textCapitalization, TextCapitalization.sentences);
+      expect(weightTextField.decoration?.hintText, 'e.g. 50');
+      expect(weightEditable.textInputAction, TextInputAction.done);
+
+      // OS-01 & OS-02: Explicit spacing inside row, before Remove, and before Add serving.
+      await tester.ensureVisible(addServing);
+      await tester.pumpAndSettle();
+      final labelRect = tester.getRect(row1Label);
+      final weightRect = tester.getRect(row1Weight);
+      final removeRect = tester.getRect(row1Remove);
+      final addRect = tester.getRect(addServing);
+      expect(weightRect.top - labelRect.bottom, greaterThanOrEqualTo(AppSpacing.md));
+      expect(removeRect.left - weightRect.right, greaterThanOrEqualTo(AppSpacing.sm));
+      expect(addRect.top - weightRect.bottom, greaterThanOrEqualTo(AppSpacing.md));
+
+      // Error below Weight (g) still does not collide with Add serving.
+      await tester.enterText(row1Label, '1 bowl');
+      await tester.pump();
+      await tester.ensureVisible(find.text('Save food'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save food'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a weight in grams.'), findsOneWidget);
+      expect(
+        tester.getRect(addServing).top - tester.getRect(row1Weight).bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+
+      // Add a second serving row: distinguishable tooltips, inter-row gap, updated keyboard actions.
+      await tester.ensureVisible(addServing);
+      await tester.tap(addServing);
+      await tester.pumpAndSettle();
+
+      final row2 = find.byKey(const ValueKey('serving_row_serving-2'));
+      final row2Label = find.descendant(
+        of: row2,
+        matching: find.widgetWithText(TextFormField, 'Serving name'),
+      );
+      final row2Weight = find.descendant(
+        of: row2,
+        matching: find.widgetWithText(TextFormField, 'Weight (g)'),
+      );
+      expect(find.byTooltip('Remove serving 1'), findsOneWidget);
+      expect(find.byTooltip('Remove serving 2'), findsOneWidget);
+      expect(
+        tester.getRect(row2Label).top - tester.getRect(row1Weight).bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+      expect(
+        tester.getRect(addServing).top - tester.getRect(row2Weight).bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+
+      final row1WeightEditable = tester.widget<EditableText>(
+        find.descendant(of: row1Weight, matching: find.byType(EditableText)),
+      );
+      final row2WeightEditable = tester.widget<EditableText>(
+        find.descendant(of: row2Weight, matching: find.byType(EditableText)),
+      );
+      expect(row1WeightEditable.textInputAction, TextInputAction.next);
+      expect(row2WeightEditable.textInputAction, TextInputAction.done);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'optional servings cross-validates paired fields, enforces weight bounds, ignores empty rows, and shows live off-screen Save validation summary',
+    (tester) async {
+      final repository = _FakeCustomFoods();
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semanticsHandle = tester.ensureSemantics();
+      addTearDown(semanticsHandle.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Fill macros while leaving Food name * blank (off-screen at bottom).
+      await _enterForm(tester, 'Calories (kcal) *', '120');
+      await _enterForm(tester, 'Protein (g) *', '8');
+      await _enterForm(tester, 'Carbohydrates (g) *', '15');
+      await _enterForm(tester, 'Fat (g) *', '4');
+
+      Future<void> tapSave() async {
+        await tester.scrollUntilVisible(
+          find.text('Save food'),
+          250,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+        await tester.ensureVisible(find.text('Save food'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save food'));
+        await tester.pumpAndSettle();
+      }
+
+      // OS-03: Off-screen invalid fields produce live-region summary near Save food.
+      await tapSave();
+      final summaryFinder = find.text('Review the highlighted fields above.');
+      expect(summaryFinder, findsOneWidget);
+      final semanticsNode = tester.getSemantics(summaryFinder);
+      expect(semanticsNode.flagsCollection.isLiveRegion, isTrue);
+      expect(repository.created, isEmpty);
+
+      // Correcting Food name * immediately clears the summary.
+      await _enterForm(tester, 'Food name *', 'Chickpea curry');
+      await tester.pump();
+      expect(summaryFinder, findsNothing);
+
+      // OS-04 & OS-05: Add serving row and test numeric bounds + paired revalidation.
+      final addServing = find.text('Add serving');
+      await tester.ensureVisible(addServing);
+      await tester.tap(addServing);
+      await tester.pumpAndSettle();
+
+      final row1 = find.byKey(const ValueKey('serving_row_serving-1'));
+      final row1Label = find.descendant(
+        of: row1,
+        matching: find.widgetWithText(TextFormField, 'Serving name'),
+      );
+      final row1Weight = find.descendant(
+        of: row1,
+        matching: find.widgetWithText(TextFormField, 'Weight (g)'),
+      );
+
+      // Incomplete '.', zero '0', and overflow/over-20000 weights show distinct errors.
+      await tester.ensureVisible(row1Weight);
+      await tester.enterText(row1Weight, '.');
+      await tester.pump();
+      expect(find.text('Enter a valid weight greater than 0.'), findsOneWidget);
+
+      await tester.enterText(row1Weight, '0');
+      await tester.pump();
+      expect(find.text('Enter a weight greater than 0.'), findsOneWidget);
+
+      await tester.enterText(row1Weight, '9' * 310);
+      await tester.pump();
+      expect(find.text('Enter 20,000 g or less.'), findsOneWidget);
+
+      await tester.enterText(row1Weight, '20000.5');
+      await tester.pump();
+      expect(find.text('Enter 20,000 g or less.'), findsOneWidget);
+
+      await tester.enterText(row1Weight, '125');
+      await tester.pump();
+      expect(find.text('Enter 20,000 g or less.'), findsNothing);
+
+      // Trigger missing serving name error, then clear Weight (g) -> stale label error clears immediately.
+      await tapSave();
+      expect(find.text('Enter a serving name.'), findsOneWidget);
+      expect(summaryFinder, findsOneWidget);
+      await tester.ensureVisible(row1Weight);
+      await tester.enterText(row1Weight, '');
+      await tester.pump();
+      expect(find.text('Enter a serving name.'), findsNothing);
+      expect(summaryFinder, findsNothing);
+
+      // Enter Serving name, trigger missing weight error, then clear Serving name -> stale weight error clears immediately.
+      await tester.ensureVisible(row1Label);
+      await tester.enterText(row1Label, '1 cup');
+      await tester.pump();
+      await tapSave();
+      expect(find.text('Enter a weight in grams.'), findsOneWidget);
+      expect(summaryFinder, findsOneWidget);
+      await tester.ensureVisible(row1Label);
+      await tester.enterText(row1Label, '');
+      await tester.pump();
+      expect(find.text('Enter a weight in grams.'), findsNothing);
+      expect(summaryFinder, findsNothing);
+
+      // Leave row 1 empty, add row 2 with valid data, and save -> empty row ignored & valid serving persists.
+      await tester.ensureVisible(addServing);
+      await tester.tap(addServing);
+      await tester.pumpAndSettle();
+      final row2 = find.byKey(const ValueKey('serving_row_serving-2'));
+      final row2Label = find.descendant(
+        of: row2,
+        matching: find.widgetWithText(TextFormField, 'Serving name'),
+      );
+      final row2Weight = find.descendant(
+        of: row2,
+        matching: find.widgetWithText(TextFormField, 'Weight (g)'),
+      );
+      await tester.ensureVisible(row2Label);
+      await tester.enterText(row2Label, ' 1 spoon ');
+      await tester.ensureVisible(row2Weight);
+      await tester.enterText(row2Weight, '15.5');
+      await tester.pump();
+
+      await tapSave();
+      expect(summaryFinder, findsNothing);
+      expect(repository.created, hasLength(1));
+      expect(repository.created.single.servings, hasLength(1));
+      expect(repository.created.single.servings.single.label, '1 spoon');
+      expect(repository.created.single.servings.single.weightGrams, 15.5);
       expect(tester.takeException(), isNull);
     },
   );
