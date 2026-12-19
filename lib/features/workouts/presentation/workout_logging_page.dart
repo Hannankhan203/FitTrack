@@ -17,6 +17,7 @@ import '../../home/domain/home_dashboard.dart';
 import '../../home/domain/home_dashboard_repository.dart';
 import '../../profile/domain/profile_values.dart';
 import '../domain/exercise.dart';
+import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
 import '../domain/strength_duration_estimator.dart';
 import '../domain/workout_models.dart';
@@ -39,6 +40,7 @@ class WorkoutLoggingPage extends StatefulWidget {
     this.sectionSwitcher,
     this.onLibraryPressed,
     this.onTemplatesPressed,
+    this.refreshVersion = 0,
     super.key,
   });
 
@@ -52,6 +54,7 @@ class WorkoutLoggingPage extends StatefulWidget {
   final Widget? sectionSwitcher;
   final VoidCallback? onLibraryPressed;
   final VoidCallback? onTemplatesPressed;
+  final int refreshVersion;
 
   @override
   State<WorkoutLoggingPage> createState() => _WorkoutLoggingPageState();
@@ -59,6 +62,8 @@ class WorkoutLoggingPage extends StatefulWidget {
 
 class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   static const _maxCardioCalories = 2147483647;
+  static const _cardioTypePrefix = 'type:';
+  static const _defaultCardioSelectionKey = '${_cardioTypePrefix}running';
 
   final _formKey = GlobalKey<FormState>();
   final _cardioFormKey = GlobalKey<FormState>();
@@ -72,13 +77,15 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   final _cardioCalories = TextEditingController();
   final _cardioNotes = TextEditingController();
   final List<_TemplateLogEntry> _templateEntries = [];
-  List<Exercise> _availableExercises = const [];
+  List<Exercise> _allLibraryExercises = const [];
   List<_RecentWorkoutLogItem> _recentLogs = const [];
   _WorkoutLogMode _mode = _WorkoutLogMode.strength;
   String? _categoryId;
-  Exercise? _exercise;
+  String? _selectedStrengthExerciseKey;
+  String _cardioSelectionKey = _defaultCardioSelectionKey;
   WeightUnit _unit = WeightUnit.kg;
-  CardioActivityType _cardioType = CardioActivityType.running;
+  int _strengthBodyPartResetCount = 0;
+  int _strengthExerciseResetCount = 0;
   int _cardioResetCount = 0;
   HomeDashboardDailySummary? _daily;
   HomeDashboardWeeklySummary? _weekly;
@@ -90,13 +97,16 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   bool _saving = false;
   bool _savingCardio = false;
   bool _updatingManualSetControllers = false;
+  bool _templateHasLoadError = false;
   String? _dailyError;
   String? _weeklyError;
   String? _strengthLogsError;
   String? _cardioLogsError;
+  String? _customExercisesError;
   String? _templateError;
   String? _cardioDurationError;
   String? _cardioError;
+  int _exerciseLoadGeneration = 0;
   int _summaryGeneration = 0;
   int _historyGeneration = 0;
 
@@ -104,17 +114,27 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   void initState() {
     super.initState();
     _sets.add(_createManualSetControllers());
-    _availableExercises = widget.exercises
-        .getAllBuiltInExercises()
-        .where((exercise) => exercise.type != ExerciseType.cardio)
-        .toList();
+    _allLibraryExercises = widget.exercises.getAllBuiltInExercises();
     _loadCustomExercises();
     _refreshSummaries();
     _loadRecent();
   }
 
   @override
+  void didUpdateWidget(covariant WorkoutLoggingPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion ||
+        oldWidget.exercises != widget.exercises) {
+      _loadCustomExercises();
+    } else if (oldWidget.template?.id != widget.template?.id &&
+        widget.template != null) {
+      _prepareTemplateEntries();
+    }
+  }
+
+  @override
   void dispose() {
+    _exerciseLoadGeneration++;
     _durationMinutes.dispose();
     _cardioTitle.dispose();
     _cardioHours.dispose();
@@ -132,17 +152,187 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     super.dispose();
   }
 
+  List<Exercise> get _availableExercises => _allLibraryExercises
+      .where((exercise) => exercise.type != ExerciseType.cardio)
+      .toList(growable: false);
+
+  List<Exercise> get _cardioExercises {
+    final seenKeys = <String>{};
+    final result = <Exercise>[];
+    for (final exercise in _allLibraryExercises) {
+      if (exercise.type != ExerciseType.cardio) continue;
+      final key = _exerciseSelectionKey(exercise);
+      if (seenKeys.add(key)) {
+        result.add(exercise);
+      }
+    }
+    return List.unmodifiable(result);
+  }
+
+  String _cardioTypeSelectionKey(CardioActivityType type) =>
+      '$_cardioTypePrefix${type.id}';
+
+  CardioActivityType? _cardioTypeFromSelectionKey(String key) {
+    if (!key.startsWith(_cardioTypePrefix)) return null;
+    final id = key.substring(_cardioTypePrefix.length);
+    for (final type in CardioActivityTypes.all) {
+      if (type.id == id) return type;
+    }
+    return null;
+  }
+
   List<Exercise> get _filteredExercises => _availableExercises
       .where(
         (exercise) => _categoryId == null || exercise.categoryId == _categoryId,
       )
-      .toList();
+      .toList(growable: false);
+
+  Exercise? get _exercise {
+    final key = _selectedStrengthExerciseKey;
+    if (key == null) return null;
+    for (final exercise in _filteredExercises) {
+      if (_exerciseSelectionKey(exercise) == key) return exercise;
+    }
+    return null;
+  }
+
+  List<_CardioActivityOption> _cardioActivityOptions() {
+    final cardioExercises = _cardioExercises;
+    final builtInById = <String, Exercise>{
+      for (final exercise in cardioExercises)
+        if (exercise.source == ExerciseSource.builtIn) exercise.id: exercise,
+    };
+    final customExercises = [
+      for (final exercise in cardioExercises)
+        if (exercise.source == ExerciseSource.custom) exercise,
+    ];
+    final consumedBuiltInIds = <String>{};
+    final options = <_CardioActivityOption>[];
+
+    for (final type in CardioActivityTypes.all) {
+      if (type == CardioActivityType.other) continue;
+      final mappedBuiltInId = _builtInCardioIdForType(type);
+      final mappedExercise =
+          mappedBuiltInId == null ? null : builtInById[mappedBuiltInId];
+      if (mappedExercise != null) {
+        consumedBuiltInIds.add(mappedExercise.id);
+        options.add(
+          _CardioActivityOption(
+            selectionKey: _exerciseSelectionKey(mappedExercise),
+            label: type.label,
+            activityType: type,
+            exercise: mappedExercise,
+          ),
+        );
+      } else {
+        options.add(
+          _CardioActivityOption(
+            selectionKey: _cardioTypeSelectionKey(type),
+            label: type.label,
+            activityType: type,
+          ),
+        );
+      }
+    }
+
+    for (final exercise in cardioExercises) {
+      if (exercise.source != ExerciseSource.builtIn ||
+          consumedBuiltInIds.contains(exercise.id) ||
+          exercise.id == 'treadmill_brisk_walk') {
+        continue;
+      }
+      options.add(
+        _CardioActivityOption(
+          selectionKey: _exerciseSelectionKey(exercise),
+          label: exercise.name,
+          activityType:
+              _defaultCardioTypeForBuiltIn(exercise.id) ??
+              CardioActivityType.other,
+          exercise: exercise,
+        ),
+      );
+    }
+
+    final standardLabels = {
+      for (final option in options) option.label.trim().toLowerCase(),
+      CardioActivityType.other.label.trim().toLowerCase(),
+    };
+    final customNameCounts = <String, int>{};
+    for (final exercise in customExercises) {
+      final normalized = exercise.name.trim().toLowerCase();
+      customNameCounts[normalized] = (customNameCounts[normalized] ?? 0) + 1;
+    }
+
+    for (final exercise in customExercises) {
+      final normalized = exercise.name.trim().toLowerCase();
+      final hasDuplicateName =
+          (customNameCounts[normalized] ?? 0) > 1 ||
+          standardLabels.contains(normalized);
+      final categoryLabel = _categoryLabel(exercise.categoryId);
+      final sameNameCategoryCount = customExercises
+          .where(
+            (candidate) =>
+                candidate.name.trim().toLowerCase() == normalized &&
+                candidate.categoryId == exercise.categoryId,
+          )
+          .length;
+      final shortId = exercise.id.length >= 4
+          ? exercise.id.substring(exercise.id.length - 4)
+          : exercise.id;
+      final disambiguator = !hasDuplicateName
+          ? null
+          : sameNameCategoryCount > 1
+          ? '$categoryLabel · #$shortId'
+          : categoryLabel;
+      options.add(
+        _CardioActivityOption(
+          selectionKey: _exerciseSelectionKey(exercise),
+          label: exercise.name,
+          activityType: CardioActivityType.other,
+          exercise: exercise,
+          disambiguator: disambiguator,
+        ),
+      );
+    }
+
+    options.add(
+      _CardioActivityOption(
+        selectionKey: _cardioTypeSelectionKey(CardioActivityType.other),
+        label: CardioActivityType.other.label,
+        activityType: CardioActivityType.other,
+      ),
+    );
+    return List.unmodifiable(options);
+  }
+
+  _CardioActivityOption _selectedCardioOption([
+    List<_CardioActivityOption>? options,
+  ]) {
+    final resolvedOptions = options ?? _cardioActivityOptions();
+    for (final option in resolvedOptions) {
+      if (option.selectionKey == _cardioSelectionKey) {
+        return option;
+      }
+    }
+    for (final option in resolvedOptions) {
+      if (option.selectionKey == _defaultCardioSelectionKey) {
+        return option;
+      }
+    }
+    return resolvedOptions.first;
+  }
+
+  bool _isCardioCategory(ExerciseCategory category) =>
+      category.id == 'cardio' ||
+      category.displayName.trim().toLowerCase() == 'cardio';
 
   List<String> get _bodyParts => widget.exercises.categories
       .where(
-        (category) => _availableExercises.any(
-          (exercise) => exercise.categoryId == category.id,
-        ),
+        (category) =>
+            !_isCardioCategory(category) &&
+            _availableExercises.any(
+              (exercise) => exercise.categoryId == category.id,
+            ),
       )
       .map((category) => category.id)
       .toList();
@@ -155,44 +345,138 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   }
 
   Future<void> _loadCustomExercises() async {
-    final result = await widget.exercises.getCustomExercises();
-    if (!mounted) return;
-    if (result case ExerciseRepositorySuccess<List<Exercise>>(:final value)) {
+    final generation = ++_exerciseLoadGeneration;
+    if (mounted && (!_loadingExercises || _customExercisesError != null)) {
       setState(() {
-        _availableExercises = [
-          ...widget.exercises.getAllBuiltInExercises().where(
-            (exercise) => exercise.type != ExerciseType.cardio,
-          ),
-          ...value.where((exercise) => exercise.type != ExerciseType.cardio),
-        ];
-        _loadingExercises = false;
+        _loadingExercises = true;
+        _customExercisesError = null;
       });
-    } else {
-      setState(() => _loadingExercises = false);
+    }
+    ExerciseRepositoryResult<List<Exercise>> result;
+    try {
+      result = await widget.exercises.getCustomExercises();
+    } catch (_) {
+      result = const ExerciseRepositoryFailure(
+        ExerciseRepositoryFailureKind.unexpected,
+      );
+    }
+    if (!mounted || generation != _exerciseLoadGeneration) return;
+    final builtIns = widget.exercises.getAllBuiltInExercises();
+    switch (result) {
+      case ExerciseRepositorySuccess<List<Exercise>>(:final value):
+        final merged = <Exercise>[...builtIns, ...value];
+        final strengthExists =
+            _selectedStrengthExerciseKey != null &&
+            merged.any(
+              (exercise) =>
+                  exercise.type != ExerciseType.cardio &&
+                  _exerciseSelectionKey(exercise) ==
+                      _selectedStrengthExerciseKey,
+            );
+        final cardioIsType =
+            _cardioTypeFromSelectionKey(_cardioSelectionKey) != null;
+        final cardioExists =
+            cardioIsType ||
+            merged.any(
+              (exercise) =>
+                  exercise.type == ExerciseType.cardio &&
+                  _exerciseSelectionKey(exercise) == _cardioSelectionKey,
+            );
+        setState(() {
+          _allLibraryExercises = merged;
+          _loadingExercises = false;
+          _customExercisesError = null;
+          if (_categoryId != null && !_bodyParts.contains(_categoryId)) {
+            _categoryId = null;
+            _strengthBodyPartResetCount++;
+          }
+          if (_selectedStrengthExerciseKey != null && !strengthExists) {
+            _selectedStrengthExerciseKey = null;
+            _strengthExerciseResetCount++;
+          }
+          if (!cardioExists) {
+            _cardioSelectionKey = _defaultCardioSelectionKey;
+            _cardioResetCount++;
+          }
+        });
+      case ExerciseRepositoryFailure<List<Exercise>>(:final kind):
+        final dropCustom =
+            kind == ExerciseRepositoryFailureKind.unauthenticated ||
+            kind == ExerciseRepositoryFailureKind.permissionDenied ||
+            kind == ExerciseRepositoryFailureKind.ownershipMismatch;
+        final nextLibrary = dropCustom ? builtIns : _allLibraryExercises;
+        final strengthExists =
+            _selectedStrengthExerciseKey != null &&
+            nextLibrary.any(
+              (exercise) =>
+                  exercise.type != ExerciseType.cardio &&
+                  _exerciseSelectionKey(exercise) ==
+                      _selectedStrengthExerciseKey,
+            );
+        final cardioIsType =
+            _cardioTypeFromSelectionKey(_cardioSelectionKey) != null;
+        final cardioExists =
+            cardioIsType ||
+            nextLibrary.any(
+              (exercise) =>
+                  exercise.type == ExerciseType.cardio &&
+                  _exerciseSelectionKey(exercise) == _cardioSelectionKey,
+            );
+        setState(() {
+          _allLibraryExercises = nextLibrary;
+          _loadingExercises = false;
+          _customExercisesError = _customExerciseLoadErrorMessage(kind);
+          if (_categoryId != null && !_bodyParts.contains(_categoryId)) {
+            _categoryId = null;
+            _strengthBodyPartResetCount++;
+          }
+          if (_selectedStrengthExerciseKey != null && !strengthExists) {
+            _selectedStrengthExerciseKey = null;
+            _strengthExerciseResetCount++;
+          }
+          if (!cardioExists) {
+            _cardioSelectionKey = _defaultCardioSelectionKey;
+            _cardioResetCount++;
+          }
+        });
     }
     if (widget.template != null) _prepareTemplateEntries();
   }
 
   void _prepareTemplateEntries() {
     final template = widget.template!;
+    for (final entry in _templateEntries) {
+      entry.dispose();
+    }
     final entries = <_TemplateLogEntry>[];
+    String? nextError;
+    var hasLoadError = false;
     for (final planned in template.exercises) {
-      final exercise = _availableExercises.where((candidate) {
-        return candidate.id == planned.exercise.exerciseId &&
-            (candidate.source == ExerciseSource.custom) ==
-                planned.exercise.isCustom;
-      }).firstOrNull;
+      final exercise = _allLibraryExercises
+          .where((candidate) => _matchesReference(candidate, planned.exercise))
+          .firstOrNull;
       if (exercise == null) {
-        _templateError ??= 'An exercise in this template is unavailable. The complete template is shown, but cannot be logged until every reference is available.';
+        if (planned.exercise.isCustom && _customExercisesError != null) {
+          hasLoadError = true;
+          nextError ??=
+              'Custom exercises could not be loaded. Retry to verify this template before logging.';
+        } else {
+          nextError ??=
+              'An exercise in this template is unavailable. The complete template is shown, but cannot be logged until every reference is available.';
+        }
       } else if (exercise.type == ExerciseType.cardio) {
-        _templateError ??= 'This template includes cardio. Log cardio through the existing cardio workflow; the strength batch cannot silently omit it.';
+        nextError ??=
+            'This template includes cardio. Log cardio through the Cardio workflow in Log Workout; batch template logging supports strength and bodyweight exercises only.';
       }
       entries.add(_TemplateLogEntry(planned, exercise));
     }
     if (template.exercises.isEmpty) {
-      _templateError = 'This template has no exercises to log.';
+      nextError = 'This template has no exercises to log.';
+      hasLoadError = false;
     }
     setState(() {
+      _templateError = nextError;
+      _templateHasLoadError = hasLoadError;
       _templateEntries
         ..clear()
         ..addAll(entries);
@@ -622,8 +906,10 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         );
         _formKey.currentState!.reset();
         setState(() {
-          _exercise = null;
+          _selectedStrengthExerciseKey = null;
           _categoryId = null;
+          _strengthBodyPartResetCount++;
+          _strengthExerciseResetCount++;
           _durationMinutes.clear();
           _updatingManualSetControllers = true;
           try {
@@ -790,44 +1076,80 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       if (_bodyParts.isEmpty)
         const Text('No strength or bodyweight exercises are available.')
       else ...[
-        DropdownButtonFormField<String>(
-          key: const Key('manual_body_part'),
-          isExpanded: true,
-          initialValue: _categoryId,
-          decoration: const InputDecoration(labelText: 'Body part'),
-          items: [
-            for (final id in _bodyParts)
-              DropdownMenuItem(value: id, child: Text(_categoryLabel(id))),
-          ],
-          onChanged: (value) => setState(() {
-            _categoryId = value;
-            _exercise = null;
-          }),
+        KeyedSubtree(
+          key: ValueKey('manual_body_part_reset_$_strengthBodyPartResetCount'),
+          child: DropdownButtonFormField<String>(
+            key: const Key('manual_body_part'),
+            isExpanded: true,
+            initialValue: _bodyParts.contains(_categoryId) ? _categoryId : null,
+            decoration: const InputDecoration(labelText: 'Body part'),
+            items: [
+              for (final id in _bodyParts)
+                DropdownMenuItem(value: id, child: Text(_categoryLabel(id))),
+            ],
+            onChanged: (value) {
+              if (value == null || !_bodyParts.contains(value)) return;
+              setState(() {
+                _categoryId = value;
+                _selectedStrengthExerciseKey = null;
+                _strengthExerciseResetCount++;
+              });
+            },
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        DropdownButtonFormField<Exercise>(
-          key: const Key('manual_exercise'),
-          isExpanded: true,
-          initialValue: _filteredExercises.contains(_exercise)
-              ? _exercise
-              : null,
-          decoration: InputDecoration(
-            labelText: 'Exercise',
-            helperText: _loadingExercises ? 'Loading custom exercises…' : null,
-          ),
-          items: [
-            for (final exercise in _filteredExercises)
-              DropdownMenuItem(
-                value: exercise,
-                child: Text(
-                  exercise.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+        KeyedSubtree(
+          key: ValueKey('manual_exercise_reset_$_strengthExerciseResetCount'),
+          child: DropdownButtonFormField<String>(
+            key: const Key('manual_exercise'),
+            isExpanded: true,
+            isDense: !_usesStackedExerciseOption(context),
+            itemHeight: null,
+            initialValue: _exercise == null
+                ? null
+                : _exerciseSelectionKey(_exercise!),
+            decoration: InputDecoration(
+              labelText: 'Exercise',
+              helperText: _loadingExercises
+                  ? 'Loading custom exercises…'
+                  : _exercise?.source == ExerciseSource.custom
+                  ? 'Custom exercise from your library'
+                  : _exercise != null
+                  ? 'Built-in library exercise'
+                  : 'Select a built-in or custom exercise from your library.',
+            ),
+            items: [
+              for (final exercise in _filteredExercises)
+                DropdownMenuItem<String>(
+                  value: _exerciseSelectionKey(exercise),
+                  child: _ExerciseDropdownOption(exercise: exercise),
                 ),
-              ),
-          ],
-          onChanged: (value) => setState(() => _exercise = value),
+            ],
+            onChanged: (value) =>
+                setState(() => _selectedStrengthExerciseKey = value),
+          ),
         ),
+        if (!_loadingExercises && _customExercisesError != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          _InlineErrorNotice(
+            key: const Key('workout_log_custom_exercise_error'),
+            retryKey: const Key('workout_log_custom_exercise_retry'),
+            message: _customExercisesError!,
+            onRetry: _loadCustomExercises,
+          ),
+        ],
+        if (widget.onLibraryPressed != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('strength_manage_in_library'),
+              onPressed: widget.onLibraryPressed,
+              icon: const Icon(Icons.library_books_outlined, size: 18),
+              label: const Text('Create or edit exercises in Library'),
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.lg),
         const SectionHeader(
           title: 'Completed sets',
@@ -1036,10 +1358,13 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
 
     final distanceText = _cardioDistance.text.trim();
     final caloriesText = _cardioCalories.text.trim();
+    final selectedOption = _selectedCardioOption();
+    final selectedExercise = selectedOption.exercise;
+    final resolvedType = selectedOption.activityType;
     final CardioActivityDraft draft;
     try {
       draft = CardioActivityDraft(
-        activityType: _cardioType,
+        activityType: resolvedType,
         activityAt: DateTime.now().toUtc(),
         durationSeconds: duration,
         distanceKm: distanceText.isEmpty ? null : double.parse(distanceText),
@@ -1048,6 +1373,14 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
             : int.parse(caloriesText),
         title: _cardioTitle.text,
         notes: _cardioNotes.text,
+        exerciseReference: selectedExercise == null
+            ? null
+            : WorkoutExerciseReference(
+                exerciseId: selectedExercise.id,
+                isCustom: selectedExercise.source == ExerciseSource.custom,
+                ownerUserId: selectedExercise.ownerUserId,
+              ),
+        exerciseNameSnapshot: selectedExercise?.name,
       );
     } on CardioValidationException {
       setState(
@@ -1064,7 +1397,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         _cardioFormKey.currentState?.reset();
         setState(() {
           _savingCardio = false;
-          _cardioType = CardioActivityType.running;
+          _cardioSelectionKey = _defaultCardioSelectionKey;
           _cardioResetCount++;
           _cardioHours.text = '0';
           _cardioMinutes.text = '0';
@@ -1076,10 +1409,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
           _cardioDurationError = null;
           _cardioError = null;
         });
+        final displayLabel =
+            value.exerciseNameSnapshot ?? value.activityType.label;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Cardio activity logged · ${value.activityType.label} (${_duration(value.durationSeconds)})',
+              'Cardio activity logged · $displayLabel (${_duration(value.durationSeconds)})',
             ),
           ),
         );
@@ -1095,13 +1430,31 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     }
   }
 
+  String _cardioActivityHelperText(_CardioActivityOption selectedOption) {
+    if (_loadingExercises) {
+      return 'Loading custom cardio exercises…';
+    }
+    final selectedExercise = selectedOption.exercise;
+    if (selectedExercise != null) {
+      final sourceLabel = selectedExercise.source == ExerciseSource.custom
+          ? 'Custom'
+          : 'Built-in';
+      return '$sourceLabel library exercise · "${selectedExercise.name}".';
+    }
+    if (selectedOption.activityType == CardioActivityType.other) {
+      return 'Quick-log fallback for unlisted or one-off cardio activities.';
+    }
+    return 'Quick-log activity without a linked library exercise.';
+  }
+
   List<Widget> _inlineCardioFormContent(ThemeData theme) {
     final cardioAvailable = widget.cardio != null;
+    final options = _cardioActivityOptions();
+    final selectedOption = _selectedCardioOption(options);
     return [
       const SectionHeader(
         title: 'Cardio activity',
-        subtitle:
-            'Record a completed cardio session with its type and duration.',
+        subtitle: 'Choose a cardio activity or an exercise from your library.',
       ),
       const SizedBox(height: AppSpacing.md),
       Form(
@@ -1111,24 +1464,62 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
           children: [
             KeyedSubtree(
               key: ValueKey('cardio_type_reset_$_cardioResetCount'),
-              child: DropdownButtonFormField<CardioActivityType>(
+              child: DropdownButtonFormField<String>(
                 key: const Key('inline_cardio_activity_type'),
                 isExpanded: true,
-                initialValue: _cardioType,
-                decoration: const InputDecoration(labelText: 'Activity type'),
+                isDense: !_usesStackedExerciseOption(context),
+                itemHeight: null,
+                initialValue: selectedOption.selectionKey,
+                decoration: InputDecoration(
+                  labelText: 'Cardio Activity',
+                  helperText: _cardioActivityHelperText(selectedOption),
+                ),
                 items: [
-                  for (final type in CardioActivityTypes.all)
-                    DropdownMenuItem(value: type, child: Text(type.label)),
+                  for (final option in options)
+                    DropdownMenuItem<String>(
+                      value: option.selectionKey,
+                      child: option.exercise?.source == ExerciseSource.custom
+                          ? _CardioCustomExerciseOption(
+                              name: option.label,
+                              disambiguator: option.disambiguator,
+                            )
+                          : Text(
+                              option.label,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                    ),
                 ],
                 onChanged: _savingCardio
                     ? null
                     : (value) {
                         if (value != null) {
-                          setState(() => _cardioType = value);
+                          setState(() => _cardioSelectionKey = value);
                         }
                       },
               ),
             ),
+            if (!_loadingExercises && _customExercisesError != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _InlineErrorNotice(
+                key: const Key('workout_log_custom_exercise_error'),
+                retryKey: const Key('workout_log_custom_exercise_retry'),
+                message: _customExercisesError!,
+                onRetry: _loadCustomExercises,
+              ),
+            ],
+            if (widget.onLibraryPressed != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('cardio_manage_in_library'),
+                  onPressed: widget.onLibraryPressed,
+                  icon: const Icon(Icons.library_books_outlined, size: 18),
+                  label: const Text('Create or edit exercises in Library'),
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
             Text('Duration', style: theme.textTheme.titleSmall),
             const SizedBox(height: AppSpacing.xs),
@@ -1403,10 +1794,18 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
             if (_templateError != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                child: Text(
-                  _templateError!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+                child: _templateHasLoadError
+                    ? _InlineErrorNotice(
+                        key: const Key('template_custom_exercise_error'),
+                        retryKey: const Key('workout_log_custom_exercise_retry'),
+                        message: _templateError!,
+                        onRetry: _loadCustomExercises,
+                      )
+                    : Text(
+                        _templateError!,
+                        key: const Key('template_log_error'),
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
               ),
             Form(
               key: _formKey,
@@ -1469,11 +1868,15 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
           children: [
             SectionHeader(
               title:
-                  '${index + 1}. ${entry.exercise?.name ?? 'Unavailable exercise'}',
+                  '${index + 1}. ${entry.exercise?.name ?? (plan.exercise.isCustom ? (_customExercisesError != null ? 'Custom exercise (could not load)' : 'Unavailable custom exercise') : 'Unavailable built-in exercise')}',
               prominent: true,
               subtitle: entry.exercise == null
                   ? 'Exercise details are unavailable; saved planned values are preserved.'
                   : [
+                      if (entry.exercise!.type == ExerciseType.cardio) 'Cardio',
+                      entry.exercise!.source == ExerciseSource.custom
+                          ? 'Custom'
+                          : 'Built-in',
                       for (final category in widget.exercises.categories)
                         if (category.id == entry.exercise!.categoryId)
                           category.displayName,
@@ -1498,6 +1901,16 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 ),
               ),
             ),
+            if (entry.exercise?.type == ExerciseType.cardio) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Cardio exercise · log this activity separately in the Cardio mode of Log Workout.',
+                key: Key('template_cardio_exercise_note_$index'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.sm),
             for (var setIndex = 0; setIndex < entry.sets.length; setIndex++)
               Padding(
@@ -1561,17 +1974,18 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                   },
                 ),
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                key: Key('template_add_actual_set_$index'),
-                onPressed: entry.sets.length >= maxManualWorkoutSetCount
-                    ? null
-                    : () => setState(entry.addSet),
-                icon: const Icon(Icons.add),
-                label: const Text('Add actual set'),
+            if (entry.exercise?.type != ExerciseType.cardio)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: Key('template_add_actual_set_$index'),
+                  onPressed: entry.sets.length >= maxManualWorkoutSetCount
+                      ? null
+                      : () => setState(entry.addSet),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add actual set'),
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -2412,11 +2826,13 @@ class _InlineErrorNotice extends StatelessWidget {
   const _InlineErrorNotice({
     required this.message,
     required this.onRetry,
+    this.retryKey,
     super.key,
   });
 
   final String message;
   final VoidCallback? onRetry;
+  final Key? retryKey;
 
   @override
   Widget build(BuildContext context) {
@@ -2456,6 +2872,7 @@ class _InlineErrorNotice extends StatelessWidget {
             ],
           ),
           TextButton.icon(
+            key: retryKey,
             onPressed: onRetry,
             style: TextButton.styleFrom(
               foregroundColor: colors.onErrorContainer,
@@ -2899,6 +3316,175 @@ String _cardioFailureMessage(CardioFailureKind kind) => switch (kind) {
   CardioFailureKind.unavailable || CardioFailureKind.unexpected => 'Cardio activities are temporarily unavailable. Your entries are still here; please try again.',
 };
 
+String _exerciseSelectionKey(Exercise exercise) =>
+    exercise.source == ExerciseSource.custom
+    ? 'custom:${exercise.ownerUserId ?? ''}:${exercise.id}'
+    : 'builtIn:${exercise.id}';
+
+bool _matchesReference(Exercise candidate, WorkoutExerciseReference ref) =>
+    candidate.id == ref.exerciseId &&
+    (candidate.source == ExerciseSource.custom) == ref.isCustom &&
+    (!ref.isCustom || candidate.ownerUserId == ref.ownerUserId);
+
+String? _builtInCardioIdForType(CardioActivityType type) => switch (type) {
+  CardioActivityType.stationaryCycling => 'stationary_bike',
+  CardioActivityType.rowing => 'rowing_machine',
+  CardioActivityType.jumpRope => 'jump_rope',
+  _ => null,
+};
+
+CardioActivityType? _defaultCardioTypeForBuiltIn(String exerciseId) =>
+    switch (exerciseId) {
+      'stationary_bike' => CardioActivityType.stationaryCycling,
+      'rowing_machine' => CardioActivityType.rowing,
+      'jump_rope' => CardioActivityType.jumpRope,
+      _ => null,
+    };
+
+String _customExerciseLoadErrorMessage(ExerciseRepositoryFailureKind kind) =>
+    switch (kind) {
+      ExerciseRepositoryFailureKind.unauthenticated =>
+        'Sign in to load custom exercises. Built-in exercises remain available.',
+      ExerciseRepositoryFailureKind.permissionDenied =>
+        'Custom exercises are not available to this account. Built-in exercises remain available.',
+      ExerciseRepositoryFailureKind.ownershipMismatch =>
+        'Your session changed. Retry to load custom exercises for the active account.',
+      ExerciseRepositoryFailureKind.invalidData =>
+        'Some saved custom exercises could not be read. Built-in exercises remain available.',
+      ExerciseRepositoryFailureKind.duplicateName =>
+        'Duplicate custom exercise names need to be resolved. Built-in exercises remain available.',
+      ExerciseRepositoryFailureKind.unavailable ||
+      ExerciseRepositoryFailureKind.unexpected =>
+        'Custom exercises could not be loaded. Built-in exercises remain available.',
+    };
+
+bool _usesStackedExerciseOption(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+
+class _CardioActivityOption {
+  const _CardioActivityOption({
+    required this.selectionKey,
+    required this.label,
+    required this.activityType,
+    this.exercise,
+    this.disambiguator,
+  });
+
+  final String selectionKey;
+  final String label;
+  final CardioActivityType activityType;
+  final Exercise? exercise;
+  final String? disambiguator;
+}
+
+class _CardioCustomExerciseOption extends StatelessWidget {
+  const _CardioCustomExerciseOption({required this.name, this.disambiguator});
+
+  final String name;
+  final String? disambiguator;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final badge = Text(
+      'Custom',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: theme.colorScheme.primary,
+      ),
+    );
+    final secondary = disambiguator == null
+        ? null
+        : Text(
+            disambiguator!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          );
+    if (_usesStackedExerciseOption(context)) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ?secondary,
+          badge,
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: secondary == null
+              ? Text(name, maxLines: 2, overflow: TextOverflow.ellipsis)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    secondary,
+                  ],
+                ),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        badge,
+      ],
+    );
+  }
+}
+
+class _ExerciseDropdownOption extends StatelessWidget {
+  const _ExerciseDropdownOption({required this.exercise});
+
+  final Exercise exercise;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isCustom = exercise.source == ExerciseSource.custom;
+    final badge = Text(
+      isCustom ? 'Custom' : 'Built-in',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: isCustom
+            ? theme.colorScheme.primary
+            : theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    if (_usesStackedExerciseOption(context)) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            exercise.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          badge,
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            exercise.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        badge,
+      ],
+    );
+  }
+}
+
 sealed class _RecentWorkoutLogItem {
   const _RecentWorkoutLogItem();
   DateTime get occurredAt;
@@ -3003,10 +3589,12 @@ class _RecentWorkoutLogCard extends StatelessWidget {
           ),
         ];
       case _RecentCardioWorkoutLog(:final activity):
-        title = activity.title ?? activity.activityType.label;
-        subtitle = activity.title != null
-            ? 'Cardio · ${activity.activityType.label} · $dateTimeLabel'
-            : 'Cardio · $dateTimeLabel';
+        title = activity.displayTitle;
+        subtitle = [
+          'Cardio',
+          ...activity.displayMetadataTags,
+          dateTimeLabel,
+        ].join(' · ');
         icon = _cardioActivityIcon(activity.activityType);
         accentColor = cardioColor;
         iconBackground = cardioContainer;

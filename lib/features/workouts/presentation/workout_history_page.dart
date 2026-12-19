@@ -597,6 +597,20 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
     final sets = _sets.where((s) => s.sessionExerciseId == entry.id).toList()
       ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
     final previous = _previous[entry.id];
+    final preservedManualName =
+        exercise == null &&
+            entry.exercise.isCustom &&
+            _session!.isManualLog &&
+            _entries.length == 1
+        ? _session!.name
+        : null;
+    final exerciseTitle =
+        exercise?.name ??
+        preservedManualName ??
+        (entry.exercise.isCustom
+            ? 'Unavailable custom exercise'
+            : 'Exercise details unavailable');
+    final sourceLabel = entry.exercise.isCustom ? 'Custom' : 'Built-in';
     return Card(
       margin: const EdgeInsets.only(top: AppSpacing.md),
       child: Padding(
@@ -605,15 +619,16 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SectionHeader(
-              title:
-                  '${entry.order}. ${exercise?.name ?? (entry.exercise.isCustom ? 'Unavailable custom exercise' : 'Exercise details unavailable')}',
+              title: '${entry.order}. $exerciseTitle',
               subtitle: exercise == null
-                  ? null
-                  : '${widget.exercises.categories.where((c) => c.id == exercise.categoryId).firstOrNull?.displayName ?? exercise.categoryId} · ${exercise.primaryMuscles.join(', ')}',
+                  ? (preservedManualName == null ? null : sourceLabel)
+                  : '$sourceLabel · ${widget.exercises.categories.where((c) => c.id == exercise.categoryId).firstOrNull?.displayName ?? exercise.categoryId} · ${exercise.primaryMuscles.join(', ')}',
             ),
             if (exercise == null && entry.exercise.isCustom)
-              const Text(
-                'The custom exercise was removed or is unavailable. Logged workout data is preserved.',
+              Text(
+                preservedManualName == null
+                    ? 'The custom exercise was removed or is unavailable. Logged workout data is preserved.'
+                    : 'This custom exercise was removed from the Library. Logged workout data and name are preserved.',
               ),
             Text(
               'Planned: ${entry.plannedSets} sets${entry.targetRepetitions == null ? '' : ' × ${entry.targetRepetitions} target reps'}${entry.targetWeightKg == null ? '' : ' at ${_kg(entry.targetWeightKg!)} kg target weight'}',

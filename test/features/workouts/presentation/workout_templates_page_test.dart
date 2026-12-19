@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/workouts/data/custom_exercise_gateway.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
+import 'package:fittrack/features/workouts/domain/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workout_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workouts_page.dart';
 import 'package:fittrack/features/workouts/presentation/workout_templates_page.dart';
+import 'package:fittrack/shared/widgets/app_action_button.dart';
 
 const ownerId = '123e4567-e89b-42d3-a456-426614174000';
 const templateKey = '123e4567-e89b-42d3-a456-426614174010';
@@ -156,6 +159,7 @@ Future<void> _pump(
   WidgetTester tester,
   _TemplateRepository repository, {
   _ManualSessionRepository? sessions,
+  ExerciseRepository? exercises,
   double textScale = 1,
 }) async {
   await tester.pumpWidget(
@@ -173,9 +177,9 @@ Future<void> _pump(
             templates: repository,
             sessions: sessions,
           ),
-          child: const ExerciseRepositoryScope(
-            repository: LocalExerciseRepository(),
-            child: WorkoutsPage(),
+          child: ExerciseRepositoryScope(
+            repository: exercises ?? const LocalExerciseRepository(),
+            child: const WorkoutsPage(),
           ),
         ),
       ),
@@ -242,6 +246,28 @@ Future<void> _scrollEditorToStart(WidgetTester tester) async {
       .state<ScrollableState>(_editorScrollable(tester))
       .position;
   position.jumpTo(position.minScrollExtent);
+  await tester.pumpAndSettle();
+}
+
+Finder _templatesScrollable() => find.descendant(
+  of: find.byKey(const Key('workout_templates_scroll')),
+  matching: find.byType(Scrollable),
+);
+
+Future<void> _scrollTemplatesAndTap(
+  WidgetTester tester,
+  Finder target,
+) async {
+  final scrollable = _templatesScrollable();
+  expect(scrollable, findsOneWidget);
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 200, scrollable: scrollable);
+    await tester.pumpAndSettle();
+  }
+  expect(target, findsOneWidget);
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
   await tester.pumpAndSettle();
 }
 
@@ -710,7 +736,13 @@ void main() {
             ],
           ),
         ];
-      await _pump(tester, repository);
+      await _pump(
+        tester,
+        repository,
+        exercises: LocalExerciseRepository(
+          customGateway: _FakeTemplateCustomGateway(),
+        ),
+      );
       await _openTemplates(tester);
       await tester.ensureVisible(find.text('Edit template').last);
       await tester.tap(find.text('Edit template').last);
@@ -751,7 +783,13 @@ void main() {
           ],
         ),
       ];
-    await _pump(tester, repository);
+    await _pump(
+      tester,
+      repository,
+      exercises: LocalExerciseRepository(
+        customGateway: _FakeTemplateCustomGateway(),
+      ),
+    );
     await _openTemplates(tester);
     expect(find.textContaining('Unavailable custom exercise'), findsOneWidget);
     await tester.tap(find.byTooltip('Actions for Custom plan'));
@@ -933,6 +971,233 @@ void main() {
       expect(sessions.lastBatch!.recordedDurationSeconds, 24 * 60);
     },
   );
+
+  testWidgets(
+    'cardio template resolves cardio explicitly instead of reporting unavailable exercise',
+    (tester) async {
+      final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
+      final bench = catalog.firstWhere(
+        (item) => item.id == 'barbell_bench_press',
+      );
+      final bike = catalog.firstWhere((item) => item.id == 'stationary_bike');
+      final template = WorkoutTemplate(
+        id: templateKey,
+        ownerId: ownerId,
+        name: 'Strength and Bike',
+        createdAt: created,
+        updatedAt: created,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: exerciseKey,
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: bench.id,
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 3,
+          ),
+          WorkoutTemplateExercise(
+            id: '123e4567-e89b-42d3-a456-426614174012',
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: bike.id,
+              isCustom: false,
+            ),
+            order: 2,
+            plannedSets: 1,
+          ),
+        ],
+      );
+      final templates = _TemplateRepository()..values = [template];
+      final sessions = _ManualSessionRepository();
+      await _pump(
+        tester,
+        templates,
+        sessions: sessions,
+        exercises: LocalExerciseRepository(
+          customGateway: _FakeTemplateCustomGateway(),
+        ),
+      );
+      await _openTemplates(tester);
+
+      expect(
+        find.byKey(Key('template_cardio_note_$templateKey')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Cardio'), findsWidgets);
+
+      final logButton = find.byKey(Key('log_workout_template_$templateKey'));
+      await _scrollTemplatesAndTap(tester, logButton);
+
+      expect(
+        find.textContaining('This template includes cardio.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('exercise in this template is unavailable'),
+        findsNothing,
+      );
+      expect(find.textContaining('Stationary Bike'), findsOneWidget);
+      expect(
+        find.byKey(const Key('template_cardio_exercise_note_1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('template_add_actual_set_1')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<AppActionButton>(
+              find.byKey(const Key('save_template_workout')),
+            )
+            .onPressed,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'template logging distinguishes custom exercise load failure from deleted reference and retries',
+    (tester) async {
+      final gateway = _FakeTemplateCustomGateway(
+        failReads: true,
+        rows: [
+          {
+            'id': '223e4567-e89b-42d3-a456-426614174088',
+            'user_id': ownerId,
+            'name': 'Kettlebell Floor Press',
+            'category_id': 'chest',
+            'description': 'Custom press variation.',
+            'instructions': ['Press evenly.', 'Lower with control.'],
+            'primary_muscles': ['Chest'],
+            'secondary_muscles': const <String>[],
+            'equipment': ['kettlebell'],
+            'difficulty': 'beginner',
+            'exercise_type': 'strength',
+            'created_at': '2026-12-08T00:00:00.000Z',
+            'updated_at': '2026-12-08T00:00:00.000Z',
+          },
+        ],
+      );
+      final template = WorkoutTemplate(
+        id: templateKey,
+        ownerId: ownerId,
+        name: 'Custom Strength Plan',
+        createdAt: created,
+        updatedAt: created,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: exerciseKey,
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: '223e4567-e89b-42d3-a456-426614174088',
+              isCustom: true,
+              ownerUserId: ownerId,
+            ),
+            order: 1,
+            plannedSets: 3,
+          ),
+        ],
+      );
+      final templates = _TemplateRepository()..values = [template];
+      final sessions = _ManualSessionRepository();
+      await _pump(
+        tester,
+        templates,
+        sessions: sessions,
+        exercises: LocalExerciseRepository(customGateway: gateway),
+      );
+      await _openTemplates(tester);
+
+      expect(
+        find.byKey(const Key('templates_custom_exercise_error')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Custom exercise (could not load)'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Unavailable custom exercise'),
+        findsNothing,
+      );
+
+      final logButton = find.byKey(Key('log_workout_template_$templateKey'));
+      await _scrollTemplatesAndTap(tester, logButton);
+
+      expect(
+        find.byKey(const Key('template_custom_exercise_error')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('exercise in this template is unavailable'),
+        findsNothing,
+      );
+
+      gateway.failReads = false;
+      final retryButton = find.byKey(
+        const Key('workout_log_custom_exercise_retry'),
+      );
+      await Scrollable.ensureVisible(
+        tester.element(retryButton),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('template_custom_exercise_error')),
+        findsNothing,
+      );
+      expect(find.textContaining('Kettlebell Floor Press'), findsOneWidget);
+      expect(
+        tester
+            .widget<AppActionButton>(
+              find.byKey(const Key('save_template_workout')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
+}
+
+class _FakeTemplateCustomGateway implements CustomExerciseGateway {
+  _FakeTemplateCustomGateway({
+    this.rows = const [],
+    this.failReads = false,
+  });
+
+  final List<ExerciseDataRow> rows;
+  bool failReads;
+
+  @override
+  String? get authenticatedUserId => ownerId;
+
+  @override
+  Future<List<ExerciseDataRow>> selectOwned(String userId) async {
+    if (failReads) throw Exception('network unavailable');
+    return rows;
+  }
+
+  @override
+  Future<ExerciseDataRow> insertOwned(
+    String userId,
+    ExerciseDataRow row,
+  ) async => row;
+
+  @override
+  Future<ExerciseDataRow?> updateOwned(
+    String userId,
+    String exerciseId,
+    ExerciseDataRow row,
+  ) async => null;
+
+  @override
+  Future<bool> deleteOwned(String userId, String exerciseId) async => false;
 }
 
 void _noop() {}

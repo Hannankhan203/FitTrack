@@ -317,4 +317,36 @@ void main() {
       'custom',
     );
   });
+
+  test('exercise reference JSON rejects invalid source and field types', () {
+    final invalidPayloads = <Map<String, dynamic>>[
+      {'exercise_id': 'bench_press', 'exercise_owner_id': null},
+      {
+        'exercise_id': 'bench_press',
+        'exercise_source': null,
+        'exercise_owner_id': null,
+      },
+      {
+        'exercise_id': 'bench_press',
+        'exercise_source': 'legacy',
+        'exercise_owner_id': null,
+      },
+      {
+        'exercise_id': 42,
+        'exercise_source': 'built_in',
+        'exercise_owner_id': null,
+      },
+      {
+        'exercise_id': id2,
+        'exercise_source': 'custom',
+        'exercise_owner_id': 99,
+      },
+    ];
+    for (final payload in invalidPayloads) {
+      expect(
+        () => WorkoutExerciseReference.fromJson(payload),
+        throwsA(isA<WorkoutValidationException>()),
+      );
+    }
+  });
 }

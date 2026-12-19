@@ -288,7 +288,7 @@ class PersonalDataExportService {
         utf8.encode(
           'FitTrack personal data export. Dates retain their stored date-only or timestamp form.\n'
           'Each successfully exported table category is a separate JSON file named for that category; Auth identity fields are in the manifest account object. Database IDs and timestamps are preserved. Profiles store height in cm and weight in kg; cardio distance is km, hydration is ml, and meal quantities/macronutrients use grams. Date-only database fields remain date-only strings.\n'
-          'Workout links use source_template_id, template_id, session_id, and session_exercise_id in their respective records. Meal entries preserve their saved food_name_snapshot and nutrient values; they are not recomputed from current food records.\n'
+          'Workout links use source_template_id, template_id, session_id, and session_exercise_id in their respective records. Meal entries preserve their saved food_name_snapshot and nutrient values; they are not recomputed from current food records. Cardio activities preserve optional exercise_id, exercise_source, exercise_owner_id, and exercise_name_snapshot values; historical names are not recomputed from current exercise records.\n'
           'Built-in exercise and food catalogs and derived analytics are not account-owned data and are omitted. Device-local appearance and reminder preferences are stored on this device and are omitted.\n'
           'Progress photo metadata includes a `file` path for safely retrieved image files in the `photos/` folder. No Storage URL or raw Storage object path is included.\n'
           'A category marked unavailable failed to export; it must not be interpreted as empty.',

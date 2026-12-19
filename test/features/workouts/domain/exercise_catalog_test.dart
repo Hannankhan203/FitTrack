@@ -174,4 +174,110 @@ void main() {
       ..['difficulty'] = 'expert';
     expect(() => Exercise.fromJson(json), throwsA(isA<FormatException>()));
   });
+
+  test(
+    'cardio category allows optional muscles, equipment, and instructions while preserving strength rules',
+    () {
+      final minimalCardio = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174088',
+        name: 'Zone 2 Jog',
+        categoryId: 'cardio',
+        description: 'Easy aerobic run at conversational pace.',
+        instructions: const [],
+        primaryMuscles: const [],
+        secondaryMuscles: const [],
+        equipment: const [],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+        source: ExerciseSource.custom,
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+      );
+      expect(minimalCardio.instructions, isEmpty);
+      expect(minimalCardio.primaryMuscles, isEmpty);
+      expect(minimalCardio.equipment, isEmpty);
+
+      final singleStepCardio = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174089',
+        name: 'Steady Walk',
+        categoryId: 'cardio',
+        description: 'Brisk outdoor walk.',
+        instructions: const ['Maintain an upright posture and steady stride.'],
+        primaryMuscles: const ['Legs'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+        source: ExerciseSource.custom,
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+      );
+      expect(singleStepCardio.instructions, hasLength(1));
+
+      expect(
+        () => Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174090',
+          name: 'Blank Step Cardio',
+          categoryId: 'cardio',
+          description: 'Cardio with invalid blank step.',
+          instructions: const ['   '],
+          primaryMuscles: const [],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.cardio,
+          source: ExerciseSource.custom,
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        ),
+        throwsA(isA<ExerciseValidationException>()),
+      );
+
+      expect(
+        () => Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174091',
+          name: 'Strength No Muscles',
+          categoryId: 'chest',
+          description: 'Strength exercise without primary muscles.',
+          instructions: const ['Step 1', 'Step 2'],
+          primaryMuscles: const [],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        ),
+        throwsA(isA<ExerciseValidationException>()),
+      );
+
+      expect(
+        () => Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174092',
+          name: 'Strength One Step',
+          categoryId: 'chest',
+          description: 'Strength exercise with fewer than two steps.',
+          instructions: const ['Only one step'],
+          primaryMuscles: const ['Chest'],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        ),
+        throwsA(isA<ExerciseValidationException>()),
+      );
+    },
+  );
+
+  test(
+    'cardio exercise deserializes cleanly when optional arrays are null or omitted',
+    () {
+      final decoded = Exercise.fromJson({
+        'id': '223e4567-e89b-42d3-a456-426614174093',
+        'user_id': '123e4567-e89b-42d3-a456-426614174000',
+        'name': 'Tempo Erg',
+        'category_id': 'cardio',
+        'description': 'Sustained aerobic rowing pace.',
+        'instructions': null,
+        'primary_muscles': null,
+        'difficulty': 'intermediate',
+        'exercise_type': 'cardio',
+      });
+      expect(decoded.instructions, isEmpty);
+      expect(decoded.primaryMuscles, isEmpty);
+      expect(decoded.secondaryMuscles, isEmpty);
+      expect(decoded.equipment, isEmpty);
+    },
+  );
 }

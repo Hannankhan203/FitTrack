@@ -87,13 +87,15 @@ class Exercise {
         'Description must contain 1 to 600 characters.',
       );
     }
-    if (instructions.length < 2 || instructions.any((step) => step.isEmpty)) {
+    final allowsOptionalMusclesAndInstructions = categoryId == 'cardio';
+    if ((!allowsOptionalMusclesAndInstructions && instructions.length < 2) ||
+        instructions.any((step) => step.isEmpty)) {
       throw const ExerciseValidationException(
         'instructions',
         'Provide at least two non-empty steps.',
       );
     }
-    if (primaryMuscles.isEmpty ||
+    if ((!allowsOptionalMusclesAndInstructions && primaryMuscles.isEmpty) ||
         primaryMuscles.any((muscle) => muscle.isEmpty)) {
       throw const ExerciseValidationException(
         'primary_muscles',
@@ -199,6 +201,7 @@ class ExerciseValidationException implements Exception {
 String _cleanText(String value) => value.trim();
 
 List<String> _stringList(Object? value, String field) {
+  if (value == null) return const <String>[];
   if (value is! List || value.any((item) => item is! String)) {
     throw FormatException('Invalid $field.');
   }
@@ -206,6 +209,7 @@ List<String> _stringList(Object? value, String field) {
 }
 
 List<Equipment> _equipmentList(Object? value) {
+  if (value == null) return const <Equipment>[];
   if (value is! List || value.any((item) => item is! String)) {
     throw const FormatException('Invalid equipment list.');
   }

@@ -137,10 +137,14 @@ WorkoutRepositories? workoutRepositoriesForStartup(
 
 /// Builds cardio persistence from the same initialized Supabase auth client.
 CardioActivityRepository? cardioActivityRepositoryForStartup(
-  SupabaseInitializationResult startup,
-) => switch (startup) {
+  SupabaseInitializationResult startup, {
+  ExerciseRepository? exerciseRepository,
+}) => switch (startup) {
   SupabaseInitializationSuccess(:final client) =>
-    SupabaseCardioActivityRepository(SupabaseCardioActivityGateway(client)),
+    SupabaseCardioActivityRepository(
+      SupabaseCardioActivityGateway(client),
+      exercises: exerciseRepository,
+    ),
   SupabaseInitializationUnavailable() => null,
 };
 

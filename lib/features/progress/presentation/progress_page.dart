@@ -3307,11 +3307,17 @@ class _CardioProgressSection extends StatelessWidget {
                       key: Key('progress_recent_cardio_${activity.id}'),
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.directions_run),
-                      title: Text(
-                        activity.title ?? activity.activityType.label,
-                      ),
+                      title: Text(activity.displayTitle),
                       subtitle: Text(
-                        '${activity.activityType.label} · ${_date(activity.activityAt)} · ${_cardioDuration(activity.durationSeconds)}${activity.distanceKm == null ? '' : ' · ${activity.distanceKm} km'}${activity.caloriesBurnedKcal == null ? '' : ' · ${activity.caloriesBurnedKcal} kcal'}',
+                        [
+                          ...activity.displayMetadataTags,
+                          _date(activity.activityAt),
+                          _cardioDuration(activity.durationSeconds),
+                          if (activity.distanceKm != null)
+                            '${activity.distanceKm} km',
+                          if (activity.caloriesBurnedKcal != null)
+                            '${activity.caloriesBurnedKcal} kcal',
+                        ].join(' · '),
                       ),
                       onTap: () => onOpenActivity(activity),
                     ),

@@ -649,7 +649,20 @@ void main() {
         find.byKey(const Key('today_activity_weekly_error')),
         findsOneWidget,
       );
-      expect(find.text('Retry'), findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('today_activity_partial_error')),
+          matching: find.text('Retry'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('today_activity_weekly_error')),
+          matching: find.text('Retry'),
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -954,6 +967,8 @@ void main() {
 
       await _switchLogMode(tester, 'Cardio');
       expect(find.text('Cardio activity'), findsOneWidget);
+      expect(find.text('Cardio Activity'), findsOneWidget);
+      expect(find.byKey(const Key('inline_cardio_exercise')), findsNothing);
       expect(
         find.byKey(const Key('inline_cardio_activity_type')),
         findsOneWidget,
@@ -1054,17 +1069,8 @@ void main() {
       await _openManualStrengthLogger(tester);
       await _switchLogMode(tester, 'Cardio');
 
-      final typeField = find.byKey(const Key('inline_cardio_activity_type'));
       for (final type in CardioActivityTypes.all) {
-        await tester.ensureVisible(typeField);
-        await tester.pumpAndSettle();
-        await tester.tap(typeField);
-        await tester.pumpAndSettle();
-        final option = find.text(type.label).last;
-        await tester.ensureVisible(option);
-        await tester.pumpAndSettle();
-        await tester.tap(option);
-        await tester.pumpAndSettle();
+        await _selectUnifiedCardioActivity(tester, type.label);
       }
       expect(CardioActivityTypes.all.length, 12);
 
@@ -1101,16 +1107,10 @@ void main() {
       await _openManualStrengthLogger(tester);
       await _switchLogMode(tester, 'Cardio');
 
-      final typeField = find.byKey(const Key('inline_cardio_activity_type'));
-      await tester.ensureVisible(typeField);
-      await tester.pumpAndSettle();
-      await tester.tap(typeField);
-      await tester.pumpAndSettle();
-      final jumpRope = find.text(CardioActivityType.jumpRope.label).last;
-      await tester.ensureVisible(jumpRope);
-      await tester.pumpAndSettle();
-      await tester.tap(jumpRope);
-      await tester.pumpAndSettle();
+      await _selectUnifiedCardioActivity(
+        tester,
+        CardioActivityType.jumpRope.label,
+      );
 
       final minutesField = find.byKey(
         const Key('inline_cardio_duration_minutes'),
@@ -1132,6 +1132,9 @@ void main() {
       expect(cardio.createCalls, 1);
       final saved = cardio.activities.single;
       expect(saved.activityType, CardioActivityType.jumpRope);
+      expect(saved.exerciseReference?.isCustom, isFalse);
+      expect(saved.exerciseReference?.exerciseId, 'jump_rope');
+      expect(saved.exerciseNameSnapshot, 'Jump Rope');
       expect(saved.durationSeconds, 930);
       expect(saved.distanceKm, isNull);
       expect(saved.caloriesBurnedKcal, isNull);
@@ -1156,16 +1159,10 @@ void main() {
       final analyticsCallsBeforeSave = cardio.analyticsCalls;
 
       await _switchLogMode(tester, 'Cardio');
-      final typeField = find.byKey(const Key('inline_cardio_activity_type'));
-      await tester.ensureVisible(typeField);
-      await tester.pumpAndSettle();
-      await tester.tap(typeField);
-      await tester.pumpAndSettle();
-      final swimming = find.text(CardioActivityType.swimming.label).last;
-      await tester.ensureVisible(swimming);
-      await tester.pumpAndSettle();
-      await tester.tap(swimming);
-      await tester.pumpAndSettle();
+      await _selectUnifiedCardioActivity(
+        tester,
+        CardioActivityType.swimming.label,
+      );
       for (final entry in {
         'inline_cardio_duration_hours': '1',
         'inline_cardio_duration_minutes': '5',
@@ -1189,6 +1186,8 @@ void main() {
       expect(cardio.createCalls, 1);
       final saved = cardio.activities.single;
       expect(saved.activityType, CardioActivityType.swimming);
+      expect(saved.exerciseReference, isNull);
+      expect(saved.exerciseNameSnapshot, isNull);
       expect(saved.durationSeconds, 3910);
       expect(saved.caloriesBurnedKcal, 420);
       expect(saved.distanceKm, 2.5);
@@ -1202,11 +1201,11 @@ void main() {
       // Form resets to Running and default empty/zero fields.
       expect(
         tester
-            .widget<DropdownButtonFormField<CardioActivityType>>(
+            .widget<DropdownButtonFormField<String>>(
               find.byKey(const Key('inline_cardio_activity_type')),
             )
             .initialValue,
-        CardioActivityType.running,
+        'type:running',
       );
       expect(
         tester
@@ -1392,6 +1391,864 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'strength mode distinguishes custom and duplicate-name exercises and saves stable reference',
+    (tester) async {
+      final gateway = _ConfigurableLibraryGateway(
+        rows: [
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174011',
+            name: 'Barbell Bench Press',
+            categoryId: 'chest',
+            type: 'strength',
+          ),
+        ],
+      );
+      final repository = LocalExerciseRepository(customGateway: gateway);
+      final sessions = _ManualSessionRepository();
+      await _open(tester, repository: repository, sessions: sessions);
+      await _openManualStrengthLogger(tester);
+
+      final bodyPart = find.byKey(const Key('manual_body_part'));
+      await tester.ensureVisible(bodyPart);
+      await tester.pumpAndSettle();
+      await tester.tap(bodyPart);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chest').last);
+      await tester.pumpAndSettle();
+
+      final exerciseField = find.byKey(const Key('manual_exercise'));
+      await tester.ensureVisible(exerciseField);
+      await tester.pumpAndSettle();
+      await tester.tap(exerciseField);
+      await tester.pumpAndSettle();
+
+      // Both built-in and custom Barbell Bench Press appear as distinct entries.
+      expect(find.text('Barbell Bench Press'), findsNWidgets(2));
+      expect(find.text('Built-in'), findsWidgets);
+      expect(find.text('Custom'), findsWidgets);
+
+      // Select the custom entry (rendered after built-ins).
+      await tester.tap(find.text('Barbell Bench Press').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Custom exercise from your library'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('manual_set_reps_0')), '10');
+      await tester.enterText(
+        find.byKey(const Key('manual_set_weight_0')),
+        '60',
+      );
+      final save = find.byKey(const Key('save_manual_workout'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(sessions.saveCalls, 1);
+      final draft = sessions.savedDraft!;
+      expect(draft.exercise.isCustom, isTrue);
+      expect(
+        draft.exercise.exerciseId,
+        '223e4567-e89b-42d3-a456-426614174011',
+      );
+      expect(draft.exercise.ownerUserId, cardioTestOwner);
+      expect(draft.exerciseName, 'Barbell Bench Press');
+    },
+  );
+
+  testWidgets(
+    'log workout surfaces custom exercise load failure and retries reliably',
+    (tester) async {
+      final gateway = _ConfigurableLibraryGateway(
+        failReads: true,
+        rows: [
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174012',
+            name: 'Incline Ring Row',
+            categoryId: 'back',
+            type: 'strength',
+          ),
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174013',
+            name: 'Assault Air Bike',
+            categoryId: 'full_body',
+            type: 'cardio',
+          ),
+        ],
+      );
+      final repository = LocalExerciseRepository(customGateway: gateway);
+      await _open(tester, repository: repository);
+      await _openManualStrengthLogger(tester);
+
+      expect(
+        find.byKey(const Key('workout_log_custom_exercise_error')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('workout_log_custom_exercise_retry')),
+        findsOneWidget,
+      );
+
+      // Retry succeeds and custom exercises appear in Strength and Cardio.
+      gateway.failReads = false;
+      final retryButton = find.byKey(
+        const Key('workout_log_custom_exercise_retry'),
+      );
+      await _scrollLoggingAndTap(tester, retryButton);
+      expect(
+        find.byKey(const Key('workout_log_custom_exercise_error')),
+        findsNothing,
+      );
+
+      final exerciseField = find.byKey(const Key('manual_exercise'));
+      await _scrollLoggingAndTap(tester, exerciseField);
+      final menuScrollable = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      expect(menuScrollable, findsOneWidget);
+      final inclineRingRow = find.text('Incline Ring Row');
+      await tester.scrollUntilVisible(
+        inclineRingRow,
+        200,
+        scrollable: menuScrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(inclineRingRow, findsOneWidget);
+      await Scrollable.ensureVisible(
+        tester.element(inclineRingRow),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Assault Air Bike'), findsNothing);
+      await tester.tap(inclineRingRow);
+      await tester.pumpAndSettle();
+
+      await _switchLogMode(tester, 'Cardio');
+      final cardioActivityField = find.byKey(
+        const Key('inline_cardio_activity_type'),
+      );
+      await _scrollLoggingAndTap(tester, cardioActivityField);
+      final cardioMenuScrollable = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      expect(cardioMenuScrollable, findsOneWidget);
+      final airBike = find.descendant(
+        of: find.byType(ListView),
+        matching: find.text('Assault Air Bike'),
+      );
+      if (airBike.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          airBike,
+          200,
+          scrollable: cardioMenuScrollable,
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(airBike, findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Incline Ring Row'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Barbell Bench Press'),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'cardio mode links built-in and custom library exercises and preserves unlinked quick log',
+    (tester) async {
+      final gateway = _ConfigurableLibraryGateway(
+        rows: [
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174014',
+            name: 'Ski Erg Intervals',
+            categoryId: 'full_body',
+            type: 'cardio',
+          ),
+        ],
+      );
+      final repository = LocalExerciseRepository(customGateway: gateway);
+      final cardio = FakeCardioActivityRepository();
+      await _open(tester, repository: repository, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+      await _switchLogMode(tester, 'Cardio');
+
+      expect(find.byKey(const Key('inline_cardio_exercise')), findsNothing);
+      expect(find.text('Cardio Activity'), findsOneWidget);
+
+      // 1. Select canonical built-in cardio option -> maps activity type & saves built-in reference.
+      await _selectUnifiedCardioActivity(
+        tester,
+        CardioActivityType.stationaryCycling.label,
+      );
+      expect(
+        find.text('Built-in library exercise · "Stationary Bike".'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const Key('inline_cardio_duration_minutes')),
+        '20',
+      );
+      final saveButton = find.byKey(const Key('save_inline_cardio'));
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(cardio.activities, hasLength(1));
+      final builtInSaved = cardio.activities.last;
+      expect(builtInSaved.activityType, CardioActivityType.stationaryCycling);
+      expect(builtInSaved.exerciseReference?.isCustom, isFalse);
+      expect(builtInSaved.exerciseReference?.exerciseId, 'stationary_bike');
+      expect(builtInSaved.exerciseNameSnapshot, 'Stationary Bike');
+
+      // 2. Select custom cardio exercise -> saves custom reference, ownerUserId, and snapshot.
+      await _selectUnifiedCardioActivity(tester, 'Ski Erg Intervals');
+      expect(
+        find.text('Custom library exercise · "Ski Erg Intervals".'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const Key('inline_cardio_duration_minutes')),
+        '15',
+      );
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(cardio.activities, hasLength(2));
+      final customSaved = cardio.activities.last;
+      expect(customSaved.activityType, CardioActivityType.other);
+      expect(customSaved.exerciseReference?.isCustom, isTrue);
+      expect(
+        customSaved.exerciseReference?.exerciseId,
+        '223e4567-e89b-42d3-a456-426614174014',
+      );
+      expect(customSaved.exerciseReference?.ownerUserId, cardioTestOwner);
+      expect(customSaved.exerciseNameSnapshot, 'Ski Erg Intervals');
+
+      // 3. Quick-log Other fallback stays available without a linked library exercise.
+      await _selectUnifiedCardioActivity(tester, CardioActivityType.other.label);
+      expect(
+        find.text(
+          'Quick-log fallback for unlisted or one-off cardio activities.',
+        ),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const Key('inline_cardio_duration_minutes')),
+        '10',
+      );
+      await _scrollLoggingAndTap(tester, saveButton);
+
+      expect(cardio.activities, hasLength(3));
+      final quickOther = cardio.activities.last;
+      expect(quickOther.activityType, CardioActivityType.other);
+      expect(quickOther.exerciseReference, isNull);
+      expect(quickOther.exerciseNameSnapshot, isNull);
+
+      // 4. General activity type remains unlinked.
+      await _selectUnifiedCardioActivity(
+        tester,
+        CardioActivityType.running.label,
+      );
+      expect(
+        find.text('Quick-log activity without a linked library exercise.'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const Key('inline_cardio_duration_minutes')),
+        '12',
+      );
+      await _scrollLoggingAndTap(tester, saveButton);
+
+      expect(cardio.activities, hasLength(4));
+      final quickRunning = cardio.activities.last;
+      expect(quickRunning.activityType, CardioActivityType.running);
+      expect(quickRunning.exerciseReference, isNull);
+      expect(quickRunning.exerciseNameSnapshot, isNull);
+    },
+  );
+
+  testWidgets(
+    'cardio mode renders unified Cardio Activity selector cleanly when custom exercises load empty',
+    (tester) async {
+      final gateway = _ConfigurableLibraryGateway(rows: const []);
+      final repository = LocalExerciseRepository(customGateway: gateway);
+      await _open(
+        tester,
+        repository: repository,
+        cardio: FakeCardioActivityRepository(),
+      );
+      await _openManualStrengthLogger(tester);
+      await _switchLogMode(tester, 'Cardio');
+
+      expect(find.byKey(const Key('inline_cardio_exercise')), findsNothing);
+      expect(find.text('Library exercise (optional)'), findsNothing);
+      expect(find.text('Cardio Activity'), findsOneWidget);
+      expect(
+        find.text('Quick-log activity without a linked library exercise.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('workout_log_custom_exercise_error')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'strength workflow excludes Cardio from body-part selection while preserving strength and bodyweight exercises',
+    (tester) async {
+      final gateway = _ConfigurableLibraryGateway(
+        rows: [
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174015',
+            name: 'Cardio Sled Strength',
+            categoryId: 'cardio',
+            type: 'strength',
+          ),
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174016',
+            name: 'Weighted Pull-Up',
+            categoryId: 'back',
+            type: 'strength',
+          ),
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174017',
+            name: 'Echo Bike Sprint',
+            categoryId: 'cardio',
+            type: 'cardio',
+          ),
+        ],
+      );
+      final repository = LocalExerciseRepository(customGateway: gateway);
+      final sessions = _ManualSessionRepository();
+      await _open(tester, repository: repository, sessions: sessions);
+      await _openManualStrengthLogger(tester);
+
+      // Body part dropdown must never expose Cardio.
+      final bodyPartField = find.byKey(const Key('manual_body_part'));
+      await _scrollLoggingAndTap(tester, bodyPartField);
+      final bodyPartMenu = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      expect(bodyPartMenu, findsOneWidget);
+      final cardioCategory = find.descendant(
+        of: find.byType(ListView),
+        matching: find.text('Cardio'),
+      );
+      if (cardioCategory.evaluate().isEmpty) {
+        await tester.drag(bodyPartMenu, const Offset(0, -600));
+        await tester.pumpAndSettle();
+      }
+      expect(cardioCategory, findsNothing);
+
+      // Select Chest -> Strength and Bodyweight remain available, Cardio exercises stay excluded.
+      await tester.drag(bodyPartMenu, const Offset(0, 1200));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Chest'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _scrollLoggingAndTap(tester, find.byKey(const Key('manual_exercise')));
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Barbell Bench Press'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Push-Up'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Stationary Bike'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Echo Bike Sprint'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Push-Up'),
+        ),
+      );
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'unified Cardio Activity selector deduplicates overlapping options, omits Built-in badges, keeps Custom badge, and handles narrow enlarged layout',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final gateway = _ConfigurableLibraryGateway(
+        rows: [
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174018',
+            name: 'Incline Treadmill Sprint',
+            categoryId: 'cardio',
+            type: 'cardio',
+          ),
+        ],
+      );
+      final repository = LocalExerciseRepository(customGateway: gateway);
+      final cardio = FakeCardioActivityRepository();
+      await _open(
+        tester,
+        repository: repository,
+        cardio: cardio,
+        textScale: 2.0,
+      );
+      await _openManualStrengthLogger(tester);
+      await _switchLogMode(tester, 'Cardio');
+
+      await _scrollLoggingAndTap(
+        tester,
+        find.byKey(const Key('inline_cardio_activity_type')),
+      );
+      final menuScrollable = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      expect(menuScrollable, findsOneWidget);
+
+      final expectedLabelsOnce = [
+        for (final type in CardioActivityTypes.all) type.label,
+        'Incline Treadmill Sprint',
+      ];
+      const removedDuplicateLabels = [
+        'Treadmill Brisk Walk',
+        'Stationary Bike',
+        'Rowing Machine',
+        'Jump Rope',
+      ];
+      for (final label in expectedLabelsOnce) {
+        final match = find.descendant(
+          of: find.byType(ListView),
+          matching: find.text(label),
+        );
+        if (match.evaluate().isEmpty) {
+          await tester.drag(menuScrollable, const Offset(0, 2000));
+          await tester.pumpAndSettle();
+        }
+        if (match.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            match,
+            180,
+            scrollable: menuScrollable,
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(match, findsOneWidget);
+      }
+      for (final duplicateLabel in removedDuplicateLabels) {
+        expect(
+          find.descendant(
+            of: find.byType(ListView),
+            matching: find.text(duplicateLabel),
+          ),
+          findsNothing,
+        );
+      }
+      // Consistent dropdown labels: no 'Built-in' badge, visible 'Custom' badge.
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Built-in'),
+        ),
+        findsNothing,
+      );
+      final customBadge = find.descendant(
+        of: find.byType(ListView),
+        matching: find.text('Custom'),
+      );
+      if (customBadge.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          customBadge,
+          180,
+          scrollable: menuScrollable,
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(customBadge, findsOneWidget);
+
+      // Select consolidated Jump rope from narrow layout and verify canonical link.
+      final jumpRopeOption = find.descendant(
+        of: find.byType(ListView),
+        matching: find.text(CardioActivityType.jumpRope.label),
+      );
+      if (jumpRopeOption.evaluate().isEmpty) {
+        await tester.drag(menuScrollable, const Offset(0, 2000));
+        await tester.pumpAndSettle();
+      }
+      if (jumpRopeOption.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          jumpRopeOption,
+          180,
+          scrollable: menuScrollable,
+        );
+        await tester.pumpAndSettle();
+      }
+      await Scrollable.ensureVisible(
+        tester.element(jumpRopeOption),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(jumpRopeOption);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Built-in library exercise · "Jump Rope".'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'consolidated built-in cardio options save canonical references while unlinked types and custom cardio stay accurate',
+    (tester) async {
+      final gateway = _ConfigurableLibraryGateway(
+        rows: [
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174019',
+            name: 'Trail Stair Sprint',
+            categoryId: 'cardio',
+            type: 'cardio',
+          ),
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174020',
+            name: 'Air Bike Sprint',
+            categoryId: 'cardio',
+            type: 'cardio',
+          ),
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174021',
+            name: 'Air Bike Sprint',
+            categoryId: 'full_body',
+            type: 'cardio',
+          ),
+          _customExerciseRow(
+            id: '223e4567-e89b-42d3-a456-426614174022',
+            name: 'Bodyweight Sled Push',
+            categoryId: 'legs',
+            type: 'bodyweight',
+          ),
+        ],
+      );
+      final repository = LocalExerciseRepository(customGateway: gateway);
+      final cardio = FakeCardioActivityRepository();
+      await _open(tester, repository: repository, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+      await _switchLogMode(tester, 'Cardio');
+
+      // Verify general Treadmill remains unlinked without exposing Treadmill Brisk Walk.
+      await _selectUnifiedCardioActivity(
+        tester,
+        CardioActivityType.treadmill.label,
+      );
+      expect(
+        tester
+            .widget<DropdownButtonFormField<String>>(
+              find.byKey(const Key('inline_cardio_activity_type')),
+            )
+            .initialValue,
+        'type:treadmill',
+      );
+      expect(
+        find.text('Quick-log activity without a linked library exercise.'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const Key('inline_cardio_duration_minutes')),
+        '20',
+      );
+      await _scrollLoggingAndTap(
+        tester,
+        find.byKey(const Key('save_inline_cardio')),
+      );
+      final savedTreadmill = cardio.activities.last;
+      expect(savedTreadmill.activityType, CardioActivityType.treadmill);
+      expect(savedTreadmill.exerciseReference, isNull);
+      expect(savedTreadmill.exerciseNameSnapshot, isNull);
+
+      const canonicalCases = <({
+        CardioActivityType type,
+        String exerciseId,
+        String snapshot,
+      })>[
+        (
+          type: CardioActivityType.stationaryCycling,
+          exerciseId: 'stationary_bike',
+          snapshot: 'Stationary Bike',
+        ),
+        (
+          type: CardioActivityType.rowing,
+          exerciseId: 'rowing_machine',
+          snapshot: 'Rowing Machine',
+        ),
+        (
+          type: CardioActivityType.jumpRope,
+          exerciseId: 'jump_rope',
+          snapshot: 'Jump Rope',
+        ),
+      ];
+
+      for (final item in canonicalCases) {
+        await _selectUnifiedCardioActivity(tester, item.type.label);
+        expect(
+          find.text('Built-in library exercise · "${item.snapshot}".'),
+          findsOneWidget,
+        );
+        await tester.enterText(
+          find.byKey(const Key('inline_cardio_duration_minutes')),
+          '15',
+        );
+        await _scrollLoggingAndTap(
+          tester,
+          find.byKey(const Key('save_inline_cardio')),
+        );
+        final saved = cardio.activities.last;
+        expect(saved.activityType, item.type);
+        expect(saved.exerciseReference?.isCustom, isFalse);
+        expect(saved.exerciseReference?.exerciseId, item.exerciseId);
+        expect(saved.exerciseNameSnapshot, item.snapshot);
+      }
+
+      // Open dropdown to verify multiple custom cardio exercises, disambiguated
+      // duplicate custom names, exclusion of custom bodyweight exercises, and
+      // absence of duplicate Treadmill Brisk Walk option.
+      await _scrollLoggingAndTap(
+        tester,
+        find.byKey(const Key('inline_cardio_activity_type')),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Treadmill Brisk Walk'),
+        ),
+        findsNothing,
+      );
+      final menuScrollable = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      final otherOption = find.descendant(
+        of: find.byType(ListView),
+        matching: find.text(CardioActivityType.other.label),
+      );
+      await tester.scrollUntilVisible(
+        otherOption,
+        200,
+        scrollable: menuScrollable,
+      );
+      await tester.pumpAndSettle();
+
+      final duplicateAirBike = find.descendant(
+        of: find.byType(ListView),
+        matching: find.text('Air Bike Sprint'),
+      );
+      await Scrollable.ensureVisible(
+        tester.element(duplicateAirBike.first),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      expect(duplicateAirBike, findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Trail Stair Sprint'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Cardio'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Full Body'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('Bodyweight Sled Push'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(duplicateAirBike.first);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('inline_cardio_duration_minutes')),
+        '18',
+      );
+      await _scrollLoggingAndTap(
+        tester,
+        find.byKey(const Key('save_inline_cardio')),
+      );
+      final savedCustom = cardio.activities.last;
+      expect(savedCustom.activityType, CardioActivityType.other);
+      expect(savedCustom.exerciseReference?.isCustom, isTrue);
+      expect(
+        savedCustom.exerciseReference?.exerciseId,
+        '223e4567-e89b-42d3-a456-426614174020',
+      );
+      expect(savedCustom.exerciseReference?.ownerUserId, cardioTestOwner);
+      expect(savedCustom.exerciseNameSnapshot, 'Air Bike Sprint');
+    },
+  );
+
+  testWidgets(
+    'custom Cardio exercise created via Exercise Library appears in Log Workout Cardio Activity and saves',
+    (tester) async {
+      final gateway = _MutableLibraryGateway();
+      final repository = LocalExerciseRepository(customGateway: gateway);
+      final cardio = FakeCardioActivityRepository();
+      await _open(tester, repository: repository, cardio: cardio);
+
+      // Select Cardio filter in Library and create a custom exercise without
+      // having to manually change the Exercise type dropdown.
+      final cardioChip = find.byKey(const Key('exercise_category_cardio'));
+      await tester.ensureVisible(cardioChip);
+      await tester.tap(cardioChip);
+      await tester.pumpAndSettle();
+
+      final addButton = find.byKey(const Key('add_custom_exercise'));
+      await tester.ensureVisible(addButton);
+      await tester.pumpAndSettle();
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+
+      // Category pre-selects Cardio and automatically sets Exercise type = Cardio.
+      expect(
+        tester
+            .widget<DropdownButtonFormField<ExerciseType>>(
+              find.byKey(const Key('custom_exercise_type')),
+            )
+            .initialValue,
+        ExerciseType.cardio,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'Harbor Sprint Intervals',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_description')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_description')),
+        'Short all-out cardio intervals followed by easy recovery.',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_primary_muscles')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_primary_muscles')),
+        'Cardiovascular',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+        'Warm up for five minutes at an easy pace.',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_instruction_2')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_instruction_2')),
+        'Alternate 30 seconds hard with 60 seconds recovery.',
+      );
+      final formSave = find.byKey(const Key('custom_exercise_save'));
+      await tester.ensureVisible(formSave);
+      await tester.pumpAndSettle();
+      await tester.tap(formSave);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Harbor Sprint Intervals'), findsOneWidget);
+
+      await _openManualStrengthLogger(tester);
+      await _switchLogMode(tester, 'Cardio');
+
+      await _selectUnifiedCardioActivity(tester, 'Harbor Sprint Intervals');
+      expect(
+        find.text('Custom library exercise · "Harbor Sprint Intervals".'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const Key('inline_cardio_duration_minutes')),
+        '22',
+      );
+      await _scrollLoggingAndTap(
+        tester,
+        find.byKey(const Key('save_inline_cardio')),
+      );
+
+      expect(cardio.activities, hasLength(1));
+      final saved = cardio.activities.single;
+      expect(saved.activityType, CardioActivityType.other);
+      expect(saved.exerciseReference?.isCustom, isTrue);
+      expect(saved.exerciseReference?.ownerUserId, cardioTestOwner);
+      expect(saved.exerciseNameSnapshot, 'Harbor Sprint Intervals');
     },
   );
 
@@ -3373,6 +4230,131 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'recent workout logs preserve linked custom and built-in cardio identities and Other fallback without duplicates',
+    (tester) async {
+      final t3 = DateTime.utc(2026, 12, 18, 16, 0);
+      final t2 = DateTime.utc(2026, 12, 18, 15, 0);
+      final t1 = DateTime.utc(2026, 12, 18, 14, 0);
+      final cardio = FakeCardioActivityRepository(
+        initial: [
+          CardioActivity(
+            id: '123e4567-e89b-42d3-a456-426614174881',
+            ownerUserId: cardioTestOwner,
+            activityType: CardioActivityType.treadmill,
+            activityAt: t3,
+            durationSeconds: 1800,
+            distanceKm: 3.2,
+            exerciseReference: WorkoutExerciseReference(
+              exerciseId: '223e4567-e89b-42d3-a456-426614174999',
+              isCustom: true,
+              ownerUserId: cardioTestOwner,
+            ),
+            exerciseNameSnapshot: 'Deleted Hill Walk',
+            createdAt: t3,
+            updatedAt: t3,
+          ),
+          CardioActivity(
+            id: '123e4567-e89b-42d3-a456-426614174882',
+            ownerUserId: cardioTestOwner,
+            activityType: CardioActivityType.jumpRope,
+            activityAt: t2,
+            durationSeconds: 600,
+            exerciseReference: WorkoutExerciseReference(
+              exerciseId: 'jump_rope',
+              isCustom: false,
+            ),
+            exerciseNameSnapshot: 'Jump Rope',
+            createdAt: t2,
+            updatedAt: t2,
+          ),
+          CardioActivity(
+            id: '123e4567-e89b-42d3-a456-426614174883',
+            ownerUserId: cardioTestOwner,
+            activityType: CardioActivityType.other,
+            activityAt: t1,
+            durationSeconds: 900,
+            createdAt: t1,
+            updatedAt: t1,
+          ),
+        ],
+      );
+
+      // Library gateway has no matching custom exercise, simulating rename/delete.
+      await _open(
+        tester,
+        sessions: _UnifiedWorkoutLogRepository(),
+        cardio: cardio,
+        repository: LocalExerciseRepository(
+          customGateway: _ConfigurableLibraryGateway(),
+        ),
+      );
+      await _openManualStrengthLogger(tester);
+
+      final customLog = find.byKey(const Key('recent_workout_log_0'));
+      await tester.ensureVisible(customLog);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: customLog,
+          matching: find.text('Deleted Hill Walk'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: customLog,
+          matching: find.textContaining('Cardio · Custom · Treadmill'),
+        ),
+        findsOneWidget,
+      );
+
+      final builtInLog = find.byKey(const Key('recent_workout_log_1'));
+      await tester.ensureVisible(builtInLog);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: builtInLog, matching: find.text('Jump Rope')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: builtInLog,
+          matching: find.textContaining('Cardio · Built-in'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: builtInLog,
+          matching: find.textContaining('Jump rope'),
+        ),
+        findsNothing,
+      );
+
+      final otherLog = find.byKey(const Key('recent_workout_log_2'));
+      await tester.ensureVisible(otherLog);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: otherLog, matching: find.text('Other')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: otherLog,
+          matching: find.textContaining('Custom'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: otherLog,
+          matching: find.textContaining('Built-in'),
+        ),
+        findsNothing,
+      );
+    },
+  );
 }
 
 void _expectSwitcherSegmentSemantics(
@@ -3466,14 +4448,94 @@ Future<void> _openManualStrengthLogger(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Finder _loggingScrollable() {
+  const scrollKey = Key('workout_logging_scroll');
+  return find.descendant(
+    of: find.byKey(scrollKey),
+    matching: find.byElementPredicate((element) {
+      final widget = element.widget;
+      if (widget is! Scrollable || widget.axisDirection != AxisDirection.down) {
+        return false;
+      }
+      var isNested = false;
+      element.visitAncestorElements((ancestor) {
+        if (ancestor.widget.key == scrollKey) {
+          return false;
+        }
+        if (ancestor.widget is Scrollable || ancestor.widget is EditableText) {
+          isNested = true;
+          return false;
+        }
+        return true;
+      });
+      return !isNested;
+    }),
+  );
+}
+
+Future<void> _scrollLoggingAndTap(
+  WidgetTester tester,
+  Finder target,
+) async {
+  await tester.pumpAndSettle();
+  final scrollable = _loggingScrollable();
+  expect(scrollable, findsOneWidget);
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 200, scrollable: scrollable);
+    await tester.pumpAndSettle();
+  }
+  expect(target, findsOneWidget);
+  await Scrollable.ensureVisible(
+    tester.element(target),
+    alignment: 0.5,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _switchLogMode(WidgetTester tester, String label) async {
   final target = find.descendant(
     of: find.byKey(const Key('workout_log_mode_toggle')),
     matching: find.text(label),
   );
-  await tester.ensureVisible(target);
+  await _scrollLoggingAndTap(tester, target);
+}
+
+Future<void> _selectUnifiedCardioActivity(
+  WidgetTester tester,
+  String label,
+) async {
+  final activityField = find.byKey(const Key('inline_cardio_activity_type'));
+  await _scrollLoggingAndTap(tester, activityField);
+  final menuScrollable = find.descendant(
+    of: find.byType(ListView),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    ),
+  );
+  expect(menuScrollable, findsOneWidget);
+  final option = find.descendant(
+    of: find.byType(ListView),
+    matching: find.text(label),
+  );
+  if (option.evaluate().isEmpty) {
+    await tester.drag(menuScrollable, const Offset(0, 2000));
+    await tester.pumpAndSettle();
+  }
+  if (option.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      option,
+      200,
+      scrollable: menuScrollable,
+    );
+    await tester.pumpAndSettle();
+  }
+  expect(option, findsOneWidget);
+  await Scrollable.ensureVisible(tester.element(option), alignment: 0.5);
   await tester.pumpAndSettle();
-  await tester.tap(target);
+  await tester.tap(option);
   await tester.pumpAndSettle();
 }
 
@@ -3644,6 +4706,101 @@ class _LibraryGateway implements CustomExerciseGateway {
     String userId,
     ExerciseDataRow row,
   ) async => row;
+
+  @override
+  Future<ExerciseDataRow?> updateOwned(
+    String userId,
+    String exerciseId,
+    ExerciseDataRow row,
+  ) async => null;
+
+  @override
+  Future<bool> deleteOwned(String userId, String exerciseId) async => false;
+}
+
+ExerciseDataRow _customExerciseRow({
+  required String id,
+  required String name,
+  required String categoryId,
+  required String type,
+  String ownerId = cardioTestOwner,
+}) => {
+  'id': id,
+  'user_id': ownerId,
+  'name': name,
+  'category_id': categoryId,
+  'description': 'Custom test exercise.',
+  'instructions': ['Set up with steady posture.', 'Perform with control.'],
+  'primary_muscles': [type == 'cardio' ? 'Cardiovascular' : 'Primary'],
+  'secondary_muscles': const <String>[],
+  'equipment': [type == 'cardio' ? 'stationary_bike' : 'barbell'],
+  'difficulty': 'beginner',
+  'exercise_type': type,
+  'created_at': '2026-12-08T00:00:00.000Z',
+  'updated_at': '2026-12-08T00:00:00.000Z',
+};
+
+class _ConfigurableLibraryGateway implements CustomExerciseGateway {
+  _ConfigurableLibraryGateway({
+    this.rows = const [],
+    this.failReads = false,
+  });
+
+  final List<ExerciseDataRow> rows;
+  bool failReads;
+  int selectCalls = 0;
+
+  @override
+  String? get authenticatedUserId => cardioTestOwner;
+
+  @override
+  Future<List<ExerciseDataRow>> selectOwned(String userId) async {
+    selectCalls++;
+    if (failReads) throw Exception('network unavailable');
+    return rows;
+  }
+
+  @override
+  Future<ExerciseDataRow> insertOwned(
+    String userId,
+    ExerciseDataRow row,
+  ) async => row;
+
+  @override
+  Future<ExerciseDataRow?> updateOwned(
+    String userId,
+    String exerciseId,
+    ExerciseDataRow row,
+  ) async => null;
+
+  @override
+  Future<bool> deleteOwned(String userId, String exerciseId) async => false;
+}
+
+class _MutableLibraryGateway implements CustomExerciseGateway {
+  final List<ExerciseDataRow> _rows = [];
+
+  @override
+  String? get authenticatedUserId => cardioTestOwner;
+
+  @override
+  Future<List<ExerciseDataRow>> selectOwned(String userId) async =>
+      List.unmodifiable(_rows);
+
+  @override
+  Future<ExerciseDataRow> insertOwned(
+    String userId,
+    ExerciseDataRow row,
+  ) async {
+    final stored = <String, dynamic>{
+      ...row,
+      'user_id': userId,
+      'created_at': '2026-12-19T00:00:00.000Z',
+      'updated_at': '2026-12-19T00:00:00.000Z',
+    };
+    _rows.add(stored);
+    return stored;
+  }
 
   @override
   Future<ExerciseDataRow?> updateOwned(

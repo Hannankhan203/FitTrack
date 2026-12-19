@@ -48,6 +48,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   bool _started = false;
   int _selectedSection = 0;
   int _customRequest = 0;
+  bool _libraryNeedsRefresh = false;
   WorkoutTemplate? _templateForLogging;
 
   @override
@@ -64,7 +65,11 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   void didUpdateWidget(covariant WorkoutsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshVersion != widget.refreshVersion) {
-      if (_selectedSection != 0) return;
+      if (_selectedSection != 0) {
+        _libraryNeedsRefresh = true;
+        return;
+      }
+      _libraryNeedsRefresh = false;
       _loadCustomExercises();
     }
   }
@@ -157,7 +162,10 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
 
   Future<void> _openCreateForm() async {
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => const ExerciseFormPage()),
+      MaterialPageRoute<bool>(
+        builder: (_) =>
+            ExerciseFormPage(initialCategoryId: _selectedCategoryId),
+      ),
     );
     if (!mounted) return;
     await _loadCustomExercises();
@@ -195,13 +203,26 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   String _categoryName(String categoryId) =>
       _category(categoryId)?.displayName ?? 'Exercise';
 
+  void _selectSection(int value, {WorkoutTemplate? template}) {
+    final returningToLibrary = value == 0 && _selectedSection != 0;
+    setState(() {
+      if (value == 2) {
+        _templateForLogging = null;
+      } else if (value == 1) {
+        _templateForLogging = template;
+      }
+      _selectedSection = value;
+    });
+    if (returningToLibrary && _libraryNeedsRefresh) {
+      _libraryNeedsRefresh = false;
+      _loadCustomExercises();
+    }
+  }
+
   Widget _buildSectionSwitcher() => _WorkoutSectionSwitcher(
     key: const Key('workout_section_switcher'),
     selectedSection: _selectedSection,
-    onSelected: (value) => setState(() {
-      if (value == 2) _templateForLogging = null;
-      _selectedSection = value;
-    }),
+    onSelected: (value) => _selectSection(value),
   );
 
   @override
@@ -209,21 +230,16 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     if (_selectedSection == 2) {
       return WorkoutTemplatesPage(
         refreshVersion: widget.refreshVersion,
-        onLibraryPressed: () => setState(() => _selectedSection = 0),
-        onLogPressed: () => setState(() {
-          _templateForLogging = null;
-          _selectedSection = 1;
-        }),
-        onLogTemplate: (template) => setState(() {
-          _templateForLogging = template;
-          _selectedSection = 1;
-        }),
+        onLibraryPressed: () => _selectSection(0),
+        onLogPressed: () => _selectSection(1),
+        onLogTemplate: (template) => _selectSection(1, template: template),
       );
     }
     if (_selectedSection == 1) {
       final repositories = WorkoutRepositoryScope.maybeOf(context);
       final sessions = repositories?.sessions;
       return WorkoutLoggingPage(
+        refreshVersion: widget.refreshVersion,
         template: _templateForLogging,
         exercises: _repository!,
         sessions: sessions,
@@ -234,6 +250,8 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
         cardio: CardioRepositoryScope.maybeOf(context),
         dashboard: HomeDashboardRepositoryScope.maybeOf(context),
         sectionSwitcher: _buildSectionSwitcher(),
+        onLibraryPressed: () => _selectSection(0),
+        onTemplatesPressed: () => _selectSection(2),
       );
     }
     final theme = Theme.of(context);

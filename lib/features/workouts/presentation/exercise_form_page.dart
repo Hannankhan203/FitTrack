@@ -13,9 +13,14 @@ import 'exercise_repository_scope.dart';
 /// Create or edit a custom exercise. Ownership is always assigned/verified by
 /// the injected repository.
 class ExerciseFormPage extends StatefulWidget {
-  const ExerciseFormPage({this.initialExercise, super.key});
+  const ExerciseFormPage({
+    this.initialExercise,
+    this.initialCategoryId,
+    super.key,
+  });
 
   final Exercise? initialExercise;
+  final String? initialCategoryId;
 
   @override
   State<ExerciseFormPage> createState() => _ExerciseFormPageState();
@@ -51,9 +56,11 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
   late final List<_InstructionEntry> _instructionEntries;
 
   int _nextStepId = 0;
+  int _typeSyncCount = 0;
   String? _categoryId;
   late ExerciseDifficulty _difficulty;
   late ExerciseType _type;
+  bool _typeManuallySelected = false;
   late Set<Equipment> _equipment;
   bool _saving = false;
   bool _submitted = false;
@@ -63,6 +70,20 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
   String? _error;
 
   bool get _editing => widget.initialExercise != null;
+
+  bool _isCardioCategory(
+    String? categoryId,
+    List<ExerciseCategory> categories,
+  ) {
+    if (categoryId == null) return false;
+    for (final category in categories) {
+      if (category.id == categoryId) {
+        return category.id == 'cardio' ||
+            category.displayName.trim().toLowerCase() == 'cardio';
+      }
+    }
+    return categoryId == 'cardio';
+  }
 
   @override
   void initState() {
@@ -80,13 +101,20 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
       for (final step in initialSteps)
         _InstructionEntry(id: _nextStepId++, text: step),
     ];
-    while (_instructionEntries.length < _minInstructions) {
-      _instructionEntries.add(_InstructionEntry(id: _nextStepId++));
+    if (exercise == null || exercise.categoryId != 'cardio') {
+      while (_instructionEntries.length < _minInstructions) {
+        _instructionEntries.add(_InstructionEntry(id: _nextStepId++));
+      }
     }
 
-    _categoryId = exercise?.categoryId;
+    _categoryId = exercise?.categoryId ?? widget.initialCategoryId;
     _difficulty = exercise?.difficulty ?? ExerciseDifficulty.beginner;
-    _type = exercise?.type ?? ExerciseType.strength;
+    _typeManuallySelected = exercise != null;
+    _type =
+        exercise?.type ??
+        (_categoryId == 'cardio'
+            ? ExerciseType.cardio
+            : ExerciseType.strength);
     _equipment = exercise?.equipment.toSet() ?? <Equipment>{Equipment.none};
   }
 
@@ -98,12 +126,18 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     final current = _categoryId;
     if (current == null ||
         !categories.any((category) => category.id == current)) {
-      final initialCategory = widget.initialExercise?.categoryId;
-      if (initialCategory != null &&
-          categories.any((category) => category.id == initialCategory)) {
-        _categoryId = initialCategory;
+      final preferredCategory =
+          widget.initialExercise?.categoryId ?? widget.initialCategoryId;
+      if (preferredCategory != null &&
+          categories.any((category) => category.id == preferredCategory)) {
+        _categoryId = preferredCategory;
       } else {
         _categoryId = categories.first.id;
+      }
+      if (!_editing &&
+          !_typeManuallySelected &&
+          _isCardioCategory(_categoryId, categories)) {
+        _type = ExerciseType.cardio;
       }
     }
   }
@@ -235,13 +269,19 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
   }
 
   void _removeMuscle(String muscle, {required bool isPrimary}) {
+    final categories = ExerciseRepositoryScope.of(context).categories;
+    final isCardio = _isCardioCategory(
+      _resolvedCategoryId(categories),
+      categories,
+    );
     setState(() {
       final target = isPrimary ? _primaryMuscles : _secondaryMuscles;
       target.removeWhere((item) => item == muscle);
       if (isPrimary) {
-        _primaryMuscleError = _primaryMuscles.isEmpty && _submitted
-            ? 'Select or add at least 1 primary muscle.'
-            : null;
+        _primaryMuscleError =
+            !isCardio && _primaryMuscles.isEmpty && _submitted
+                ? 'Select or add at least 1 primary muscle.'
+                : null;
       } else {
         _secondaryMuscleError = null;
       }
@@ -274,8 +314,9 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     });
   }
 
-  void _removeInstructionStep(int index) {
-    if (_instructionEntries.length <= _minInstructions) return;
+  void _removeInstructionStep(int index, {required bool isCardio}) {
+    if (!isCardio && _instructionEntries.length <= _minInstructions) return;
+    if (index < 0 || index >= _instructionEntries.length) return;
     setState(() {
       final removed = _instructionEntries.removeAt(index);
       removed.dispose();
@@ -302,6 +343,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     final repository = ExerciseRepositoryScope.of(context);
     final categories = repository.categories;
     final selectedCategoryId = _resolvedCategoryId(categories);
+    final isCardio = _isCardioCategory(selectedCategoryId, categories);
     final initialExercise = widget.initialExercise;
 
     if (initialExercise != null &&
@@ -456,10 +498,47 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                           ],
                           onChanged: (value) {
                             if (value == null) return;
+                            final nextIsCardio = _isCardioCategory(
+                              value,
+                              categories,
+                            );
                             setState(() {
                               _categoryId = value;
+                              if (nextIsCardio) {
+                                if (_type != ExerciseType.cardio) {
+                                  _type = ExerciseType.cardio;
+                                  _typeSyncCount++;
+                                }
+                                if (_primaryMuscles.length <=
+                                    _maxPrimaryMuscles) {
+                                  _primaryMuscleError = null;
+                                }
+                                if (_instructionEntries.length <=
+                                    _maxInstructions) {
+                                  _instructionsError = null;
+                                }
+                              } else {
+                                if (!_typeManuallySelected &&
+                                    _type == ExerciseType.cardio) {
+                                  _type = ExerciseType.strength;
+                                  _typeSyncCount++;
+                                }
+                                while (_instructionEntries.length <
+                                    _minInstructions) {
+                                  _instructionEntries.add(
+                                    _InstructionEntry(id: _nextStepId++),
+                                  );
+                                }
+                              }
                               _error = null;
                             });
+                            if (_submitted) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted) {
+                                  _formKey.currentState?.validate();
+                                }
+                              });
+                            }
                           },
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -499,33 +578,38 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                                     });
                                   },
                                 );
-                            final typeField =
-                                DropdownButtonFormField<ExerciseType>(
-                                  key: const Key('custom_exercise_type'),
-                                  initialValue: _type,
-                                  isExpanded: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Exercise type *',
-                                  ),
-                                  items: [
-                                    for (final value in ExerciseType.values)
-                                      DropdownMenuItem(
-                                        value: value,
-                                        child: Text(
-                                          _typeLabel(value),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                            final typeField = KeyedSubtree(
+                              key: ValueKey(
+                                'custom_exercise_type_sync_$_typeSyncCount',
+                              ),
+                              child: DropdownButtonFormField<ExerciseType>(
+                                key: const Key('custom_exercise_type'),
+                                initialValue: _type,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Exercise type *',
+                                ),
+                                items: [
+                                  for (final value in ExerciseType.values)
+                                    DropdownMenuItem(
+                                      value: value,
+                                      child: Text(
+                                        _typeLabel(value),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                  ],
-                                  onChanged: (value) {
-                                    if (value == null) return;
-                                    setState(() {
-                                      _type = value;
-                                      _error = null;
-                                    });
-                                  },
-                                );
+                                    ),
+                                ],
+                                onChanged: (value) {
+                                  if (value == null) return;
+                                  setState(() {
+                                    _type = value;
+                                    _typeManuallySelected = true;
+                                    _error = null;
+                                  });
+                                },
+                              ),
+                            );
                             if (sideBySide) {
                               return Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -557,10 +641,15 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                           'Select suggestions or add custom muscle names.',
                       children: [
                         _MuscleEditorSubsection(
-                          title: 'Primary muscles *',
+                          title: isCardio
+                              ? 'Primary muscles (optional)'
+                              : 'Primary muscles *',
                           inputLabel: 'Add primary muscle',
-                          statusLabel:
-                              'Required · ${_primaryMuscles.length} of $_maxPrimaryMuscles selected',
+                          statusLabel: isCardio
+                              ? (_primaryMuscles.isEmpty
+                                    ? 'Optional · none selected'
+                                    : 'Optional · ${_primaryMuscles.length} of $_maxPrimaryMuscles selected')
+                              : 'Required · ${_primaryMuscles.length} of $_maxPrimaryMuscles selected',
                           selectedMuscles: _primaryMuscles,
                           suggestions: primarySuggestions,
                           controller: _primaryMuscleInput,
@@ -589,7 +678,8 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                           onSelectSuggestion: (muscle) =>
                               _addMuscleEntries(muscle, isPrimary: true),
                           validator: (value) {
-                            if (_primaryMuscles.isEmpty &&
+                            if (!isCardio &&
+                                _primaryMuscles.isEmpty &&
                                 (value?.trim().isEmpty ?? true)) {
                               return 'This field is required.';
                             }
@@ -635,7 +725,9 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                     _FormSectionCard(
                       key: const Key('exercise_form_section_equipment'),
                       title: 'Equipment',
-                      subtitle: 'Select all required equipment. Selecting No equipment clears other choices.',
+                      subtitle: isCardio
+                          ? 'Optional. Select any equipment used, or leave none selected.'
+                          : 'Select all required equipment. Selecting No equipment clears other choices.',
                       children: [
                         Wrap(
                           spacing: AppSpacing.sm,
@@ -673,16 +765,26 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                       key: const Key('exercise_form_section_instructions'),
                       sectionKey: _instructionsSectionKey,
                       title: 'Instructions',
-                      subtitle: 'Add 2 to 20 ordered steps.',
+                      subtitle: isCardio
+                          ? 'Optional. Add up to $_maxInstructions instructions.'
+                          : 'Add $_minInstructions to $_maxInstructions ordered steps.',
                       trailing: _StepCountLabel(
                         count: _instructionEntries.length,
                         max: _maxInstructions,
+                        isCardio: isCardio,
                       ),
                       children: [
                         Column(
                           key: const Key('custom_exercise_instructions'),
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            if (isCardio && _instructionEntries.isEmpty)
+                              Text(
+                                'No instructions added yet. Add optional guidance below.',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
                             for (
                               var index = 0;
                               index < _instructionEntries.length;
@@ -701,13 +803,17 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                                     index: index,
                                     controller:
                                         _instructionEntries[index].controller,
+                                    isCardio: isCardio,
                                     canRemove:
-                                        _instructionEntries.length >
-                                            _minInstructions &&
-                                        !_saving,
-                                    validateEmpty: _submitted,
-                                    onRemove: () =>
-                                        _removeInstructionStep(index),
+                                        !_saving &&
+                                        (isCardio ||
+                                            _instructionEntries.length >
+                                                _minInstructions),
+                                    validateEmpty: _submitted && !isCardio,
+                                    onRemove: () => _removeInstructionStep(
+                                      index,
+                                      isCardio: isCardio,
+                                    ),
                                     onChanged: () {
                                       if (_instructionsError != null) {
                                         setState(
@@ -748,12 +854,16 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                                       ? null
                                       : _addInstructionStep,
                                   icon: const Icon(Icons.add),
-                                  label: const Text('Add step'),
+                                  label: Text(
+                                    isCardio ? 'Add instruction' : 'Add step',
+                                  ),
                                 ),
                                 if (_instructionEntries.length >=
                                     _maxInstructions)
                                   Text(
-                                    'Maximum of $_maxInstructions steps reached.',
+                                    isCardio
+                                        ? 'Maximum of $_maxInstructions instructions reached.'
+                                        : 'Maximum of $_maxInstructions steps reached.',
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: colors.onSurfaceVariant,
                                     ),
@@ -883,6 +993,11 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
       isPrimary: false,
     );
 
+    final repository = ExerciseRepositoryScope.of(context);
+    final categories = repository.categories;
+    final categoryId = _resolvedCategoryId(categories);
+    final isCardio = _isCardioCategory(categoryId, categories);
+
     final formValid = _formKey.currentState!.validate();
     final instructions = _instructionEntries
         .map((entry) => entry.controller.text.trim())
@@ -895,14 +1010,20 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     String? primaryError;
     if (!primaryCommitted) {
       primaryError = _primaryMuscleError;
-    } else if (_primaryMuscles.isEmpty) {
+    } else if (!isCardio && _primaryMuscles.isEmpty) {
       primaryError = 'Select or add at least 1 primary muscle.';
     } else if (_primaryMuscles.length > _maxPrimaryMuscles) {
-      primaryError = 'Enter between 1 and $_maxPrimaryMuscles primary muscles.';
+      primaryError = isCardio
+          ? 'Enter up to $_maxPrimaryMuscles primary muscles.'
+          : 'Enter between 1 and $_maxPrimaryMuscles primary muscles.';
     }
 
     String? stepError;
-    if (instructions.length < _minInstructions ||
+    if (isCardio) {
+      if (instructions.length > _maxInstructions) {
+        stepError = 'Enter up to $_maxInstructions instructions.';
+      }
+    } else if (instructions.length < _minInstructions ||
         instructions.length > _maxInstructions) {
       stepError =
           'Enter between $_minInstructions and $_maxInstructions non-empty instruction steps.';
@@ -938,8 +1059,6 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
       _saving = true;
       _error = null;
     });
-    final repository = ExerciseRepositoryScope.of(context);
-    final categoryId = _resolvedCategoryId(repository.categories);
     final initial = widget.initialExercise;
     final result = initial == null
         ? await repository.createCustomExercise(
@@ -1282,10 +1401,15 @@ class _MuscleEditorSubsection extends StatelessWidget {
 }
 
 class _StepCountLabel extends StatelessWidget {
-  const _StepCountLabel({required this.count, required this.max});
+  const _StepCountLabel({
+    required this.count,
+    required this.max,
+    required this.isCardio,
+  });
 
   final int count;
   final int max;
+  final bool isCardio;
 
   @override
   Widget build(BuildContext context) {
@@ -1302,7 +1426,7 @@ class _StepCountLabel extends StatelessWidget {
           vertical: AppSpacing.xs,
         ),
         child: Text(
-          '$count / $max steps',
+          '$count / $max ${isCardio ? 'instructions' : 'steps'}',
           style: theme.textTheme.labelMedium?.copyWith(
             color: colors.onSurfaceVariant,
           ),
@@ -1316,6 +1440,7 @@ class _InstructionStepField extends StatelessWidget {
   const _InstructionStepField({
     required this.index,
     required this.controller,
+    required this.isCardio,
     required this.canRemove,
     required this.validateEmpty,
     required this.onRemove,
@@ -1324,6 +1449,7 @@ class _InstructionStepField extends StatelessWidget {
 
   final int index;
   final TextEditingController controller;
+  final bool isCardio;
   final bool canRemove;
   final bool validateEmpty;
   final VoidCallback onRemove;
@@ -1376,10 +1502,14 @@ class _InstructionStepField extends StatelessWidget {
             textCapitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.newline,
             decoration: InputDecoration(
-              labelText: 'Step $stepNumber *',
-              hintText: stepNumber == 1
-                  ? 'Describe the setup, grip, or starting posture.'
-                  : 'Describe the movement path, tempo, or stopping cue.',
+              labelText: isCardio ? 'Instruction $stepNumber' : 'Step $stepNumber *',
+              hintText: isCardio
+                  ? (stepNumber == 1
+                        ? 'Optional: describe setup, target pace, or warm-up.'
+                        : 'Optional: describe effort intervals, cadence, or cool-down.')
+                  : (stepNumber == 1
+                        ? 'Describe the setup, grip, or starting posture.'
+                        : 'Describe the movement path, tempo, or stopping cue.'),
               alignLabelWithHint: true,
             ),
             onChanged: (_) => onChanged(),
@@ -1397,8 +1527,12 @@ class _InstructionStepField extends StatelessWidget {
           child: IconButton(
             key: Key('remove_instruction_step_$stepNumber'),
             tooltip: canRemove
-                ? 'Remove step $stepNumber'
-                : 'At least 2 steps are required',
+                ? (isCardio
+                      ? 'Remove instruction $stepNumber'
+                      : 'Remove step $stepNumber')
+                : (isCardio
+                      ? 'Cannot remove while saving'
+                      : 'At least 2 steps are required'),
             onPressed: canRemove ? onRemove : null,
             icon: const Icon(Icons.delete_outline),
           ),

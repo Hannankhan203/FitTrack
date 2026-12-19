@@ -588,12 +588,17 @@ class _ActivityListTile extends StatelessWidget {
           ? 'Calories not recorded'
           : '${activity.caloriesBurnedKcal} kcal',
     ].join(' · ');
-    final label = activity.title ?? activity.activityType.label;
+    final label = activity.displayTitle;
+    final metadataTags = activity.displayMetadataTags;
+    final metadataLine = [...metadataTags, dateTime].join(' · ');
+    final semanticsMetadata = metadataTags.isEmpty
+        ? ''
+        : '${metadataTags.join(', ')}, ';
     return Card(
       child: Semantics(
         button: true,
         label:
-            '$label, ${activity.activityType.label}, $dateTime, '
+            '$label, $semanticsMetadata$dateTime, '
             '${_formatDuration(activity.durationSeconds)}, $optionalFacts',
         child: ListTile(
           key: Key('cardio_history_item_${activity.id}'),
@@ -603,7 +608,7 @@ class _ActivityListTile extends StatelessWidget {
           ),
           title: Text(label),
           subtitle: Text(
-            '${activity.activityType.label} · $dateTime\n'
+            '$metadataLine\n'
             '${_formatDuration(activity.durationSeconds)} · $optionalFacts',
           ),
           isThreeLine: true,

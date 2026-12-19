@@ -258,6 +258,86 @@ void main() {
       ExerciseRepositoryFailureKind.permissionDenied,
     );
   });
+
+  test(
+    'creates, reads, and updates cardio custom exercise without optional muscles, equipment, or instructions',
+    () async {
+      final gateway = _FakeCustomExerciseGateway(_userId);
+      final repository = LocalExerciseRepository(customGateway: gateway);
+
+      final createResult = await repository.createCustomExercise(
+        const ExerciseDraft(
+          name: 'Recovery Walk',
+          categoryId: 'cardio',
+          description: 'Low-intensity outdoor recovery walk.',
+          instructions: [],
+          primaryMuscles: [],
+          secondaryMuscles: [],
+          equipment: [],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.cardio,
+        ),
+      );
+
+      expect(createResult, isA<ExerciseRepositorySuccess<Exercise>>());
+      final created = (createResult as ExerciseRepositorySuccess<Exercise>).value;
+      expect(created.categoryId, 'cardio');
+      expect(created.primaryMuscles, isEmpty);
+      expect(created.secondaryMuscles, isEmpty);
+      expect(created.equipment, isEmpty);
+      expect(created.instructions, isEmpty);
+
+      final updatedResult = await repository.updateCustomExercise(
+        Exercise(
+          id: created.id,
+          name: 'Recovery Walk',
+          categoryId: 'cardio',
+          description: 'Updated recovery walk.',
+          instructions: const ['Walk at an easy pace for 30 minutes.'],
+          primaryMuscles: const ['Legs'],
+          secondaryMuscles: const [],
+          equipment: const [],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.cardio,
+          source: ExerciseSource.custom,
+          ownerUserId: _userId,
+          createdAt: created.createdAt,
+          updatedAt: created.updatedAt,
+        ),
+      );
+      expect(updatedResult, isA<ExerciseRepositorySuccess<Exercise>>());
+      final updated =
+          (updatedResult as ExerciseRepositorySuccess<Exercise>).value;
+      expect(updated.instructions, ['Walk at an easy pace for 30 minutes.']);
+      expect(updated.primaryMuscles, ['Legs']);
+
+      // Existing Cardio rows with null/omitted optional arrays also load cleanly.
+      gateway.rows.add({
+        'id': '223e4567-e89b-42d3-a456-426614174055',
+        'user_id': _userId,
+        'name': 'Hill Sprints',
+        'category_id': 'cardio',
+        'description': 'Short uphill sprint efforts.',
+        'instructions': null,
+        'primary_muscles': null,
+        'secondary_muscles': null,
+        'equipment': null,
+        'difficulty': 'advanced',
+        'exercise_type': 'cardio',
+        'created_at': _time,
+        'updated_at': _time,
+      });
+      final loadedResult = await repository.getCustomExercises();
+      expect(loadedResult, isA<ExerciseRepositorySuccess<List<Exercise>>>());
+      final loaded =
+          (loadedResult as ExerciseRepositorySuccess<List<Exercise>>).value;
+      final sprints = loaded.firstWhere((e) => e.name == 'Hill Sprints');
+      expect(sprints.instructions, isEmpty);
+      expect(sprints.primaryMuscles, isEmpty);
+      expect(sprints.secondaryMuscles, isEmpty);
+      expect(sprints.equipment, isEmpty);
+    },
+  );
 }
 
 Map<String, dynamic> _customRow(String owner) => {

@@ -88,7 +88,7 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
       builder: (context) => AlertDialog(
         title: const Text('Delete cardio activity?'),
         content: Text(
-          'This will remove “${_activity!.title ?? _activity!.activityType.label}”.',
+          'This will remove “${_activity!.displayTitle}”.',
         ),
         actions: [
           TextButton(
@@ -183,7 +183,7 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
                     sliver: SliverList.list(
                       children: [
                         Text(
-                          activity.title ?? activity.activityType.label,
+                          activity.displayTitle,
                           key: const Key('cardio_details_title'),
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w700,
@@ -191,12 +191,23 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          activity.activityType.label,
+                          activity.exerciseSourceLabel == null
+                              ? activity.activityType.label
+                              : '${activity.exerciseSourceLabel!} library exercise · ${activity.activityType.label}',
+                          key: const Key('cardio_details_subtitle'),
                           style: theme.textTheme.titleMedium?.copyWith(
                             color: theme.colorScheme.primary,
                           ),
                         ),
                         const SizedBox(height: AppSpacing.lg),
+                        if (activity.hasExerciseReference &&
+                            activity.exerciseNameSnapshot != null)
+                          _DetailRow(
+                            label: 'Library exercise',
+                            value:
+                                '${activity.exerciseNameSnapshot!} · ${activity.exerciseSourceLabel!}',
+                            key: const Key('cardio_details_library_exercise'),
+                          ),
                         _DetailRow(
                           label: 'Date and time',
                           value: _localDateTime(context, activity.activityAt),

@@ -854,6 +854,523 @@ void main() {
       expect(primary, isNot(contains('Lower Back')));
     },
   );
+
+  testWidgets(
+    'selecting Cardio category automatically switches exercise type to Cardio and submits Cardio type',
+    (tester) async {
+      final repo = _FakeFormExerciseRepository();
+      bool? routeResult;
+
+      await _openInRoute(
+        tester,
+        repository: repo,
+        onResult: (value) => routeResult = value,
+      );
+
+      await _fillMinimumValidForm(tester);
+
+      final categoryField = find.byKey(const Key('custom_exercise_category'));
+      await _scrollToControl(tester, categoryField);
+      await tester.tap(categoryField);
+      await tester.pumpAndSettle();
+      final cardioCategory = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.text('Cardio'),
+          )
+          .last;
+      await tester.scrollUntilVisible(
+        cardioCategory,
+        200,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(cardioCategory);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<DropdownButtonFormField<ExerciseType>>(
+              find.byKey(const Key('custom_exercise_type')),
+            )
+            .initialValue,
+        ExerciseType.cardio,
+      );
+
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_save')),
+      );
+      await tester.tap(find.byKey(const Key('custom_exercise_save')));
+      await tester.pumpAndSettle();
+
+      expect(repo.createCalls, 1);
+      expect(repo.lastCreatedDraft?.categoryId, 'cardio');
+      expect(repo.lastCreatedDraft?.type, ExerciseType.cardio);
+      expect(routeResult, isTrue);
+    },
+  );
+
+  testWidgets(
+    'initialCategoryId cardio pre-selects Cardio category and type while respecting manual override',
+    (tester) async {
+      await _open(tester, initialCategoryId: 'cardio');
+
+      expect(
+        tester
+            .widget<DropdownButtonFormField<String>>(
+              find.byKey(const Key('custom_exercise_category')),
+            )
+            .initialValue,
+        'cardio',
+      );
+      expect(
+        tester
+            .widget<DropdownButtonFormField<ExerciseType>>(
+              find.byKey(const Key('custom_exercise_type')),
+            )
+            .initialValue,
+        ExerciseType.cardio,
+      );
+
+      // Switching away without manually setting type reverts default to Strength.
+      final categoryField = find.byKey(const Key('custom_exercise_category'));
+      await _scrollToControl(tester, categoryField);
+      await tester.tap(categoryField);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.text('Back'),
+            )
+            .last,
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<DropdownButtonFormField<ExerciseType>>(
+              find.byKey(const Key('custom_exercise_type')),
+            )
+            .initialValue,
+        ExerciseType.strength,
+      );
+    },
+  );
+
+  testWidgets(
+    'cardio category renders Instructions labels and allows saving without muscles, equipment, or instructions',
+    (tester) async {
+      final repo = _FakeFormExerciseRepository();
+      bool? routeResult;
+
+      await _openInRoute(
+        tester,
+        repository: repo,
+        onResult: (value) => routeResult = value,
+      );
+
+      final categoryField = find.byKey(const Key('custom_exercise_category'));
+      await _scrollToControl(tester, categoryField);
+      await tester.tap(categoryField);
+      await tester.pumpAndSettle();
+      final cardioCategory = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.text('Cardio'),
+          )
+          .last;
+      await tester.scrollUntilVisible(
+        cardioCategory,
+        200,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(cardioCategory);
+      await tester.pumpAndSettle();
+
+      // Cardio labels replace Steps labels and mark primary muscles optional.
+      expect(find.text('Primary muscles (optional)'), findsOneWidget);
+      expect(find.text('Primary muscles *'), findsNothing);
+      expect(find.text('Optional · none selected'), findsNWidgets(2));
+      expect(
+        find.text('Optional. Select any equipment used, or leave none selected.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Optional. Add up to 20 instructions.'),
+        findsOneWidget,
+      );
+      expect(find.text('2 / 20 instructions'), findsOneWidget);
+      expect(find.text('Instruction 1'), findsOneWidget);
+      expect(find.text('Instruction 2'), findsOneWidget);
+      expect(find.text('Add instruction'), findsOneWidget);
+      expect(find.text('Step 1 *'), findsNothing);
+      expect(find.text('Add step'), findsNothing);
+      expect(find.text('2 / 20 steps'), findsNothing);
+
+      // Clear default No equipment chip to verify empty equipment saves cleanly.
+      final noneChip = find.byKey(const Key('equipment_chip_none'));
+      await _scrollToControl(tester, noneChip);
+      await tester.tap(noneChip);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'No equipment selected — this exercise will save without required equipment.',
+        ),
+        findsOneWidget,
+      );
+
+      // Remove optional instruction fields down to zero and verify Add instruction still works.
+      final removeStep2 = find.byKey(const Key('remove_instruction_step_2'));
+      await _scrollToControl(tester, removeStep2);
+      await tester.tap(removeStep2);
+      await tester.pumpAndSettle();
+      final removeStep1 = find.byKey(const Key('remove_instruction_step_1'));
+      await _scrollToControl(tester, removeStep1);
+      await tester.tap(removeStep1);
+      await tester.pumpAndSettle();
+      expect(find.text('0 / 20 instructions'), findsOneWidget);
+      expect(
+        find.text('No instructions added yet. Add optional guidance below.'),
+        findsOneWidget,
+      );
+
+      await _scrollToControl(tester, find.byKey(const Key('custom_exercise_name')));
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'Tempo Trail Jog',
+      );
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_description')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_description')),
+        'Steady aerobic run over rolling terrain.',
+      );
+
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_save')),
+      );
+      await tester.tap(find.byKey(const Key('custom_exercise_save')));
+      await tester.pumpAndSettle();
+
+      expect(repo.createCalls, 1);
+      expect(repo.lastCreatedDraft?.categoryId, 'cardio');
+      expect(repo.lastCreatedDraft?.type, ExerciseType.cardio);
+      expect(repo.lastCreatedDraft?.primaryMuscles, isEmpty);
+      expect(repo.lastCreatedDraft?.secondaryMuscles, isEmpty);
+      expect(repo.lastCreatedDraft?.equipment, isEmpty);
+      expect(repo.lastCreatedDraft?.instructions, isEmpty);
+      expect(routeResult, isTrue);
+    },
+  );
+
+  testWidgets(
+    'cardio category keeps optional fields editable and saves 1 instruction cleanly',
+    (tester) async {
+      final repo = _FakeFormExerciseRepository();
+      await _open(
+        tester,
+        repository: repo,
+        initialCategoryId: 'cardio',
+      );
+
+      await _scrollToControl(tester, find.byKey(const Key('custom_exercise_name')));
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'Air Bike Cruise',
+      );
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_description')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_description')),
+        'Moderate-intensity steady ride.',
+      );
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_primary_muscles')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_primary_muscles')),
+        'Quadriceps',
+      );
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_secondary_muscles')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_secondary_muscles')),
+        'Calves',
+      );
+      final bikeChip = find.byKey(const Key('equipment_chip_stationaryBike'));
+      await _scrollToControl(tester, bikeChip);
+      await tester.tap(bikeChip);
+      await tester.pumpAndSettle();
+
+      // Enter only Instruction 1 and leave Instruction 2 blank.
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_instruction_1')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+        'Keep cadence between 60 and 70 RPM.',
+      );
+
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_save')),
+      );
+      await tester.tap(find.byKey(const Key('custom_exercise_save')));
+      await tester.pumpAndSettle();
+
+      expect(repo.createCalls, 1);
+      expect(repo.lastCreatedDraft?.primaryMuscles, ['Quadriceps']);
+      expect(repo.lastCreatedDraft?.secondaryMuscles, ['Calves']);
+      expect(repo.lastCreatedDraft?.equipment, [Equipment.stationaryBike]);
+      expect(
+        repo.lastCreatedDraft?.instructions,
+        ['Keep cadence between 60 and 70 RPM.'],
+      );
+    },
+  );
+
+  testWidgets(
+    'switching between Strength and Cardio updates labels and validation without losing entered values',
+    (tester) async {
+      final repo = _FakeFormExerciseRepository();
+      await _open(tester, repository: repo);
+
+      await _scrollToControl(tester, find.byKey(const Key('custom_exercise_name')));
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'Sled Conditioning',
+      );
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_description')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_description')),
+        'Short turf push efforts.',
+      );
+
+      // Add muscle, select dumbbell, enter one step, and trigger Strength validation.
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_primary_muscles')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_primary_muscles')),
+        'Quadriceps',
+      );
+      await _scrollToControl(tester, find.byKey(const Key('add_primary_muscle')));
+      await tester.tap(find.byKey(const Key('add_primary_muscle')));
+      await tester.pumpAndSettle();
+
+      final dumbbellChip = find.byKey(const Key('equipment_chip_dumbbell'));
+      await _scrollToControl(tester, dumbbellChip);
+      await tester.tap(dumbbellChip);
+      await tester.pumpAndSettle();
+
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_instruction_1')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+        'Drive through the balls of your feet.',
+      );
+
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_save')),
+      );
+      await tester.tap(find.byKey(const Key('custom_exercise_save')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('custom_exercise_instructions_error')),
+        findsOneWidget,
+      );
+
+      // Switch to Cardio: clears instruction requirement error and preserves entered data.
+      final categoryField = find.byKey(const Key('custom_exercise_category'));
+      await _scrollToControl(tester, categoryField);
+      await tester.tap(categoryField);
+      await tester.pumpAndSettle();
+      final cardioOption = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.text('Cardio'),
+          )
+          .last;
+      await tester.scrollUntilVisible(
+        cardioOption,
+        200,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(cardioOption);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('custom_exercise_instructions_error')),
+        findsNothing,
+      );
+      expect(find.text('Primary muscles (optional)'), findsOneWidget);
+      expect(find.text('2 / 20 instructions'), findsOneWidget);
+      expect(find.widgetWithText(InputChip, 'Quadriceps'), findsOneWidget);
+      expect(tester.widget<FilterChip>(dumbbellChip).selected, isTrue);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('custom_exercise_instruction_1')),
+            )
+            .controller!
+            .text,
+        'Drive through the balls of your feet.',
+      );
+
+      // Remove empty Instruction 2 while in Cardio, then switch back to Chest.
+      final removeStep2 = find.byKey(const Key('remove_instruction_step_2'));
+      await _scrollToControl(tester, removeStep2);
+      await tester.tap(removeStep2);
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 20 instructions'), findsOneWidget);
+
+      await _scrollToControl(tester, categoryField);
+      await tester.tap(categoryField);
+      await tester.pumpAndSettle();
+      final chestOption = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.text('Chest'),
+          )
+          .last;
+      await tester.scrollUntilVisible(
+        chestOption,
+        -200,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(chestOption);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Primary muscles *'), findsOneWidget);
+      expect(find.text('2 / 20 steps'), findsOneWidget);
+      expect(find.text('Step 1 *'), findsOneWidget);
+      expect(find.widgetWithText(InputChip, 'Quadriceps'), findsOneWidget);
+      expect(tester.widget<FilterChip>(dumbbellChip).selected, isTrue);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('custom_exercise_instruction_1')),
+            )
+            .controller!
+            .text,
+        'Drive through the balls of your feet.',
+      );
+
+      // Strength validation still blocks saving with a blank Step 2.
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_save')),
+      );
+      await tester.tap(find.byKey(const Key('custom_exercise_save')));
+      await tester.pumpAndSettle();
+      expect(repo.createCalls, 0);
+      expect(
+        find.byKey(const Key('custom_exercise_instructions_error')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'edits previously saved cardio exercise with empty optional fields and preserves updates',
+    (tester) async {
+      final savedCardio = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174030',
+        name: 'Easy Outdoor Walk',
+        categoryId: 'cardio',
+        description: 'Relaxed recovery walk.',
+        instructions: const [],
+        primaryMuscles: const [],
+        secondaryMuscles: const [],
+        equipment: const [],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+      );
+      final repo = _FakeFormExerciseRepository();
+      bool? routeResult;
+
+      await _openInRoute(
+        tester,
+        repository: repo,
+        initialExercise: savedCardio,
+        onResult: (value) => routeResult = value,
+      );
+
+      expect(find.text('Primary muscles (optional)'), findsOneWidget);
+      expect(find.text('Optional · none selected'), findsNWidgets(2));
+      expect(find.text('0 / 20 instructions'), findsOneWidget);
+      expect(
+        find.text(
+          'No equipment selected — this exercise will save without required equipment.',
+        ),
+        findsOneWidget,
+      );
+
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('add_instruction_step')),
+      );
+      await tester.tap(find.byKey(const Key('add_instruction_step')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 20 instructions'), findsOneWidget);
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_instruction_1')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+        'Walk smoothly for 25 minutes.',
+      );
+
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_save')),
+      );
+      await tester.tap(find.byKey(const Key('custom_exercise_save')));
+      await tester.pumpAndSettle();
+
+      expect(repo.updateCalls, 1);
+      expect(repo.lastUpdatedExercise?.primaryMuscles, isEmpty);
+      expect(repo.lastUpdatedExercise?.secondaryMuscles, isEmpty);
+      expect(repo.lastUpdatedExercise?.equipment, isEmpty);
+      expect(
+        repo.lastUpdatedExercise?.instructions,
+        ['Walk smoothly for 25 minutes.'],
+      );
+      expect(routeResult, isTrue);
+    },
+  );
 }
 
 Future<void> _fillBasicAndPrimaryMuscle(WidgetTester tester) async {
@@ -921,6 +1438,7 @@ Future<void> _open(
   WidgetTester tester, {
   ExerciseRepository? repository,
   Exercise? initialExercise,
+  String? initialCategoryId,
   ThemeMode themeMode = ThemeMode.light,
   double textScale = 1.0,
 }) async {
@@ -937,7 +1455,10 @@ Future<void> _open(
               .copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        home: ExerciseFormPage(initialExercise: initialExercise),
+        home: ExerciseFormPage(
+          initialExercise: initialExercise,
+          initialCategoryId: initialCategoryId,
+        ),
       ),
     ),
   );

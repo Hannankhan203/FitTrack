@@ -186,8 +186,9 @@ final class RepositoryProgressActivityHistory
         recordId: row.id,
         calendarDate: _localDate(row.activityAt),
         occurredAt: row.activityAt,
-        title: row.title ?? row.activityType.label,
+        title: row.displayTitle,
         description: [
+          ...row.displayMetadataTags,
           _duration(Duration(seconds: row.durationSeconds)),
           if (row.distanceKm != null) '${_number(row.distanceKm!)} km',
           if (row.caloriesBurnedKcal != null) '${row.caloriesBurnedKcal} kcal',

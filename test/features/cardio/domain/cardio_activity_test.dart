@@ -1,9 +1,12 @@
 import 'package:fittrack/core/constants/safe_integer.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
+import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const activityId = '123e4567-e89b-42d3-a456-426614174001';
 const ownerId = '123e4567-e89b-42d3-a456-426614174002';
+const foreignOwnerId = '123e4567-e89b-42d3-a456-426614174003';
+const customExerciseId = '123e4567-e89b-42d3-a456-426614174004';
 final activityAt = DateTime.utc(2026, 12, 8, 9, 30);
 final createdAt = DateTime.utc(2026, 12, 8, 10);
 
@@ -13,6 +16,8 @@ CardioActivity _activity({
   int? calories = 0,
   String? title = '  Morning run ',
   String? notes = '  Easy pace  ',
+  WorkoutExerciseReference? exerciseReference,
+  String? exerciseNameSnapshot,
 }) => CardioActivity(
   id: activityId,
   ownerUserId: ownerId,
@@ -23,6 +28,8 @@ CardioActivity _activity({
   caloriesBurnedKcal: calories,
   title: title,
   notes: notes,
+  exerciseReference: exerciseReference,
+  exerciseNameSnapshot: exerciseNameSnapshot,
   createdAt: createdAt,
   updatedAt: createdAt,
 );
@@ -200,5 +207,179 @@ void main() {
     expect(draft.toDatabaseJson().containsKey('owner_user_id'), isFalse);
     expect(draft.toDatabaseJson()['distance_km'], isNull);
     expect(draft.toDatabaseJson()['calories_burned_kcal'], isNull);
+    expect(draft.toDatabaseJson()['exercise_id'], isNull);
+    expect(draft.toDatabaseJson()['exercise_source'], isNull);
+    expect(draft.toDatabaseJson()['exercise_owner_id'], isNull);
+    expect(draft.toDatabaseJson()['exercise_name_snapshot'], isNull);
+  });
+
+  test('legacy reference-free JSON decodes with omitted or null fields', () {
+    final omitted = _activity().toJson()
+      ..remove('exercise_id')
+      ..remove('exercise_source')
+      ..remove('exercise_owner_id')
+      ..remove('exercise_name_snapshot');
+    final decodedOmitted = CardioActivity.fromJson(omitted);
+    expect(decodedOmitted.exerciseReference, isNull);
+    expect(decodedOmitted.exerciseNameSnapshot, isNull);
+
+    final allNull = _activity().toJson();
+    expect(allNull['exercise_id'], isNull);
+    expect(allNull['exercise_source'], isNull);
+    expect(allNull['exercise_owner_id'], isNull);
+    expect(allNull['exercise_name_snapshot'], isNull);
+    final decodedNull = CardioActivity.fromJson(allNull);
+    expect(decodedNull.exerciseReference, isNull);
+    expect(decodedNull.exerciseNameSnapshot, isNull);
+  });
+
+  test('built-in reference and trimmed snapshot round trip', () {
+    final reference = WorkoutExerciseReference(
+      exerciseId: 'jump_rope',
+      isCustom: false,
+    );
+    final activity = _activity(
+      type: CardioActivityType.jumpRope,
+      exerciseReference: reference,
+      exerciseNameSnapshot: '  Jump Rope  ',
+    );
+    final json = activity.toJson();
+    expect(json['exercise_id'], 'jump_rope');
+    expect(json['exercise_source'], 'built_in');
+    expect(json['exercise_owner_id'], isNull);
+    expect(json['exercise_name_snapshot'], 'Jump Rope');
+
+    final decoded = CardioActivity.fromJson(json);
+    expect(decoded.exerciseReference?.exerciseId, 'jump_rope');
+    expect(decoded.exerciseReference?.isCustom, isFalse);
+    expect(decoded.exerciseReference?.ownerUserId, isNull);
+    expect(decoded.exerciseNameSnapshot, 'Jump Rope');
+  });
+
+  test('custom reference requires matching owner and round trips', () {
+    final reference = WorkoutExerciseReference(
+      exerciseId: customExerciseId,
+      isCustom: true,
+      ownerUserId: ownerId,
+    );
+    final activity = _activity(
+      type: CardioActivityType.other,
+      exerciseReference: reference,
+      exerciseNameSnapshot: '  Trail Sprint  ',
+    );
+    final json = activity.toJson();
+    expect(json['activity_type_id'], 'other');
+    expect(json['exercise_id'], customExerciseId);
+    expect(json['exercise_source'], 'custom');
+    expect(json['exercise_owner_id'], ownerId);
+    expect(json['exercise_name_snapshot'], 'Trail Sprint');
+
+    final decoded = CardioActivity.fromJson(json);
+    expect(decoded.activityType, CardioActivityType.other);
+    expect(decoded.exerciseReference?.exerciseId, customExerciseId);
+    expect(decoded.exerciseReference?.isCustom, isTrue);
+    expect(decoded.exerciseReference?.ownerUserId, ownerId);
+    expect(decoded.exerciseNameSnapshot, 'Trail Sprint');
+
+    expect(
+      () => _activity(
+        type: CardioActivityType.other,
+        exerciseReference: WorkoutExerciseReference(
+          exerciseId: customExerciseId,
+          isCustom: true,
+          ownerUserId: foreignOwnerId,
+        ),
+        exerciseNameSnapshot: 'Foreign Sprint',
+      ),
+      throwsA(isA<CardioValidationException>()),
+    );
+  });
+
+  test('CardioActivityType.other remains valid when unlinked', () {
+    final activity = _activity(type: CardioActivityType.other);
+    final decoded = CardioActivity.fromJson(activity.toJson());
+    expect(decoded.activityType, CardioActivityType.other);
+    expect(decoded.exerciseReference, isNull);
+    expect(decoded.exerciseNameSnapshot, isNull);
+  });
+
+  test('invalid and incomplete exercise references are rejected', () {
+    final builtIn = WorkoutExerciseReference(
+      exerciseId: 'jump_rope',
+      isCustom: false,
+    );
+    expect(
+      () => _activity(exerciseReference: builtIn, exerciseNameSnapshot: null),
+      throwsA(isA<CardioValidationException>()),
+    );
+    expect(
+      () => _activity(exerciseReference: builtIn, exerciseNameSnapshot: '   '),
+      throwsA(isA<CardioValidationException>()),
+    );
+    expect(
+      () => _activity(
+        exerciseReference: builtIn,
+        exerciseNameSnapshot: List.filled(101, 'a').join(),
+      ),
+      throwsA(isA<CardioValidationException>()),
+    );
+    expect(
+      () => _activity(
+        exerciseReference: null,
+        exerciseNameSnapshot: 'Orphan snapshot',
+      ),
+      throwsA(isA<CardioValidationException>()),
+    );
+
+    final base = _activity().toJson();
+    final invalidPayloads = <Map<String, dynamic>>[
+      {...base, 'exercise_id': 'jump_rope'},
+      {
+        ...base,
+        'exercise_id': 'jump_rope',
+        'exercise_source': 'built_in',
+        'exercise_name_snapshot': null,
+      },
+      {
+        ...base,
+        'exercise_id': 'jump_rope',
+        'exercise_source': 'unknown',
+        'exercise_name_snapshot': 'Jump Rope',
+      },
+      {
+        ...base,
+        'exercise_id': 'jump_rope',
+        'exercise_source': 'built_in',
+        'exercise_owner_id': ownerId,
+        'exercise_name_snapshot': 'Jump Rope',
+      },
+      {
+        ...base,
+        'exercise_id': customExerciseId,
+        'exercise_source': 'custom',
+        'exercise_owner_id': null,
+        'exercise_name_snapshot': 'Custom Cardio',
+      },
+      {
+        ...base,
+        'exercise_id': customExerciseId,
+        'exercise_source': 'custom',
+        'exercise_owner_id': foreignOwnerId,
+        'exercise_name_snapshot': 'Custom Cardio',
+      },
+      {
+        ...base,
+        'exercise_id': 'jump_rope',
+        'exercise_source': 'built_in',
+        'exercise_name_snapshot': 123,
+      },
+      {...base, 'exercise_name_snapshot': 'Only snapshot'},
+    ];
+    for (final payload in invalidPayloads) {
+      expect(
+        () => CardioActivity.fromJson(payload),
+        throwsA(isA<CardioValidationException>()),
+      );
+    }
   });
 }

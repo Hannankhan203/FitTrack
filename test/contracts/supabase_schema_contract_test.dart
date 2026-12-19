@@ -126,6 +126,10 @@ const _tableColumns = <String, Map<String, String>>{
     'distance_km': 'double precision',
     'calories_burned_kcal': 'integer',
     'notes': 'text',
+    'exercise_id': 'text',
+    'exercise_source': 'text',
+    'exercise_owner_id': 'uuid',
+    'exercise_name_snapshot': 'text',
     'created_at': 'timestamptz',
     'updated_at': 'timestamptz',
   },
@@ -469,6 +473,10 @@ const _nullableColumns = <String, Set<String>>{
     'distance_km',
     'calories_burned_kcal',
     'notes',
+    'exercise_id',
+    'exercise_source',
+    'exercise_owner_id',
+    'exercise_name_snapshot',
   },
   'food_items': {
     'owner_user_id',
@@ -541,7 +549,7 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(18));
+    expect(migrationFiles, hasLength(21));
     expect(_tableColumns, hasLength(21));
     for (final table in _tableColumns.keys) {
       expect(
@@ -723,6 +731,172 @@ void main() {
         contains('duration_seconds between 1 and 9007199254740991'),
         reason: 'Database storage must match the Dart Web-safe integer bound.',
       );
+      expect(cardio, contains("'other'"));
+
+      final cardioRefs =
+          migrationByName['202612190019_cardio_exercise_references.sql']!;
+      for (final column in [
+        'add column if not exists exercise_id text',
+        'add column if not exists exercise_source text',
+        'add column if not exists exercise_owner_id uuid',
+        'add column if not exists exercise_name_snapshot text',
+      ]) {
+        expect(cardioRefs, contains(column), reason: column);
+      }
+      expect(
+        cardioRefs,
+        contains('add constraint cardio_activities_exercise_reference_check'),
+      );
+      expect(
+        cardioRefs,
+        contains("exercise_source is not null and exercise_source = 'built_in'"),
+      );
+      expect(
+        cardioRefs,
+        contains("exercise_source is not null and exercise_source = 'custom'"),
+      );
+      expect(
+        cardioRefs,
+        contains('exercise_owner_id is not null and exercise_owner_id = owner_user_id'),
+      );
+      expect(
+        cardioRefs,
+        isNot(contains('references public.custom_exercises')),
+        reason:
+            'Deleting a custom exercise must not cascade or block historical cardio rows.',
+      );
+      expect(cardioRefs, isNot(contains('on delete cascade')));
+      expect(
+        cardioRefs,
+        contains('index if not exists cardio_activities_owner_exercise_idx'),
+      );
+      expect(
+        cardioRefs,
+        contains(
+          'create or replace function public.fittrack_validate_cardio_exercise_reference()',
+        ),
+      );
+      expect(
+        cardioRefs,
+        contains('security invoker set search_path = pg_catalog, public'),
+      );
+      expect(
+        cardioRefs,
+        contains(
+          'revoke all on function public.fittrack_validate_cardio_exercise_reference() from public, anon, authenticated',
+        ),
+      );
+      expect(cardioRefs, contains('c.user_id = new.owner_user_id'));
+      expect(cardioRefs, contains("matched_exercise_type <> 'cardio'"));
+      expect(
+        cardioRefs,
+        contains('before insert or update on public.cardio_activities'),
+      );
+      expect(
+        cardioRefs,
+        contains(
+          'create or replace function public.fittrack_log_manual_strength_exercise(',
+        ),
+      );
+      expect(cardioRefs, contains("and c.exercise_type <> 'cardio'"));
+      expect(
+        cardioRefs,
+        contains('security definer set search_path = pg_catalog, public, auth'),
+      );
+      expect(
+        cardioRefs,
+        contains(
+          'grant execute on function public.fittrack_log_manual_strength_exercise( text, text, uuid, text, bigint, jsonb ) to authenticated',
+        ),
+      );
+
+      final builtInCardioValidation =
+          migrationByName['202612190020_cardio_builtin_exercise_validation.sql']!;
+      expect(
+        builtInCardioValidation,
+        contains(
+          'create or replace function public.fittrack_validate_cardio_exercise_reference()',
+        ),
+      );
+      expect(
+        builtInCardioValidation,
+        contains('security invoker set search_path = pg_catalog, public'),
+      );
+      expect(
+        builtInCardioValidation,
+        contains(
+          'revoke all on function public.fittrack_validate_cardio_exercise_reference() from public, anon, authenticated',
+        ),
+      );
+      for (final pair in [
+        "when 'treadmill_brisk_walk' then 'treadmill brisk walk'",
+        "when 'stationary_bike' then 'stationary bike'",
+        "when 'rowing_machine' then 'rowing machine'",
+        "when 'jump_rope' then 'jump rope'",
+      ]) {
+        expect(builtInCardioValidation, contains(pair), reason: pair);
+      }
+      expect(
+        builtInCardioValidation,
+        contains('new.exercise_name_snapshot := canonical_built_in_name;'),
+      );
+      expect(
+        builtInCardioValidation,
+        contains('new.exercise_name_snapshot := matched_exercise_name;'),
+      );
+      expect(
+        builtInCardioValidation,
+        contains('historical exercise snapshot cannot be edited directly.'),
+      );
+      expect(
+        builtInCardioValidation,
+        contains('built-in cardio exercise unavailable.'),
+      );
+      expect(
+        builtInCardioValidation,
+        isNot(contains('grant insert')),
+      );
+      expect(
+        builtInCardioValidation,
+        isNot(contains('grant update')),
+      );
+
+      final cardioOptionalFields =
+          migrationByName['202612190021_cardio_optional_exercise_fields.sql']!;
+      expect(
+        cardioOptionalFields,
+        contains('add constraint custom_exercises_instructions_check check'),
+      );
+      expect(
+        cardioOptionalFields,
+        contains('add constraint custom_exercises_primary_muscles_check check'),
+      );
+      expect(
+        cardioOptionalFields,
+        contains("category_id = 'cardio' and cardinality(instructions) between 0 and 20"),
+      );
+      expect(
+        cardioOptionalFields,
+        contains('or cardinality(instructions) between 2 and 20'),
+      );
+      expect(
+        cardioOptionalFields,
+        contains("category_id = 'cardio' and cardinality(primary_muscles) between 0 and 10"),
+      );
+      expect(
+        cardioOptionalFields,
+        contains('or cardinality(primary_muscles) between 1 and 10'),
+      );
+      expect(
+        cardioOptionalFields,
+        contains('public.fittrack_is_trimmed_nonempty_text_array(instructions)'),
+      );
+      expect(
+        cardioOptionalFields,
+        contains('public.fittrack_is_trimmed_nonempty_text_array(primary_muscles)'),
+      );
+      expect(cardioOptionalFields, isNot(contains('grant insert')));
+      expect(cardioOptionalFields, isNot(contains('grant update')));
     },
   );
 

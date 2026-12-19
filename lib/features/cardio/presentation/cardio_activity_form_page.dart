@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/safe_integer.dart';
+import '../../workouts/domain/workout_models.dart';
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
 import 'cardio_repository_scope.dart';
@@ -37,6 +38,8 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
 
   CardioActivityRepository? _repository;
   CardioActivityType _activityType = CardioActivityType.running;
+  WorkoutExerciseReference? _exerciseReference;
+  String? _exerciseNameSnapshot;
   late DateTime _activityAt;
   bool _started = false;
   bool _loading = false;
@@ -98,6 +101,8 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
           return;
         }
         _activityType = value.activityType;
+        _exerciseReference = value.exerciseReference;
+        _exerciseNameSnapshot = value.exerciseNameSnapshot;
         _activityAt = value.activityAt.toLocal();
         _title.text = value.title ?? '';
         _hours.text = '${value.durationSeconds ~/ 3600}';
@@ -259,6 +264,8 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
       caloriesBurnedKcal: caloriesText.isEmpty ? null : int.parse(caloriesText),
       title: _title.text,
       notes: _notes.text,
+      exerciseReference: _exerciseReference,
+      exerciseNameSnapshot: _exerciseNameSnapshot,
     );
     setState(() => _saving = true);
     final activityId = widget.activityId;
@@ -317,6 +324,53 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                           ),
                         ),
                         const SizedBox(height: AppSpacing.md),
+                        if (editing &&
+                            _exerciseReference != null &&
+                            _exerciseNameSnapshot != null) ...[
+                          Card(
+                            key: const Key('cardio_linked_exercise_banner'),
+                            margin: EdgeInsets.zero,
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Linked library exercise',
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text(
+                                    '$_exerciseNameSnapshot · ${_exerciseReference!.isCustom ? 'Custom' : 'Built-in'}',
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text(
+                                    'Saved exercise identity is kept when you edit this activity.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  TextButton.icon(
+                                    key: const Key('clear_cardio_exercise_link'),
+                                    onPressed: _saving
+                                        ? null
+                                        : () => setState(() {
+                                            _exerciseReference = null;
+                                            _exerciseNameSnapshot = null;
+                                          }),
+                                    icon: const Icon(Icons.link_off_outlined),
+                                    label: const Text('Clear library link'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
                         DropdownButtonFormField<CardioActivityType>(
                           key: const Key('cardio_activity_type'),
                           initialValue: _activityType,

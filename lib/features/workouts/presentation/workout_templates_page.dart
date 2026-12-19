@@ -34,7 +34,8 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
   WorkoutTemplateRepository? _repository;
   ExerciseRepository? _exercises;
   List<WorkoutTemplate> _templates = const [];
-  Map<String, String> _exerciseNames = const {};
+  Map<String, Exercise> _exercisesByKey = const {};
+  String? _customExercisesError;
   bool _loading = true;
   String? _error;
   bool _started = false;
@@ -69,33 +70,38 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _customExercisesError = null;
     });
     final result = await repository.listTemplates();
     if (!mounted || request != _requestGeneration) return;
     switch (result) {
       case WorkoutSuccess<List<WorkoutTemplate>>(:final value):
-        final names = {
+        final byKey = {
           for (final exercise in _exercises!.getAllBuiltInExercises())
-            '${exercise.source.name}:${exercise.id}': exercise.name,
+            '${exercise.source.name}:${exercise.id}': exercise,
         };
+        String? customError;
         if (value.any(
           (template) =>
               template.exercises.any((item) => item.exercise.isCustom),
         )) {
           final custom = await _exercises!.getCustomExercises();
           if (!mounted || request != _requestGeneration) return;
-          if (custom case ExerciseRepositorySuccess<List<Exercise>>(
-            :final value,
-          )) {
-            names.addAll({
-              for (final exercise in value)
-                '${exercise.source.name}:${exercise.id}': exercise.name,
-            });
+          switch (custom) {
+            case ExerciseRepositorySuccess<List<Exercise>>(:final value):
+              byKey.addAll({
+                for (final exercise in value)
+                  '${exercise.source.name}:${exercise.id}': exercise,
+              });
+            case ExerciseRepositoryFailure<List<Exercise>>():
+              customError =
+                  'Custom exercises could not be loaded. Retry to verify custom template references.';
           }
         }
         setState(() {
           _templates = value;
-          _exerciseNames = names;
+          _exercisesByKey = byKey;
+          _customExercisesError = customError;
           _loading = false;
         });
       case WorkoutFailure<List<WorkoutTemplate>>(:final kind):
@@ -134,19 +140,36 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
     (total, exercise) => total + exercise.plannedSets,
   );
 
-  String _exerciseName(WorkoutTemplateExercise item) =>
-      _exerciseNames['${item.exercise.isCustom ? 'custom' : 'builtIn'}:${item.exercise.exerciseId}'] ??
-      (item.exercise.isCustom
-          ? 'Unavailable custom exercise'
-          : 'Unavailable built-in exercise');
+  Exercise? _resolvedExercise(WorkoutTemplateExercise item) =>
+      _exercisesByKey['${item.exercise.isCustom ? 'custom' : 'builtIn'}:${item.exercise.exerciseId}'];
 
-  String _plannedDetails(WorkoutTemplateExercise exercise) => [
-    '${exercise.plannedSets} planned ${exercise.plannedSets == 1 ? 'set' : 'sets'}',
-    if (exercise.targetRepetitions != null)
-      '${exercise.targetRepetitions} target ${exercise.targetRepetitions == 1 ? 'rep' : 'reps'}',
-    if (exercise.targetWeightKg != null)
-      '${exercise.targetWeightKg} kg target weight',
-  ].join(' · ');
+  bool _containsCardio(WorkoutTemplate template) => template.exercises.any(
+    (item) => _resolvedExercise(item)?.type == ExerciseType.cardio,
+  );
+
+  String _exerciseName(WorkoutTemplateExercise item) {
+    final resolved = _resolvedExercise(item);
+    if (resolved != null) return resolved.name;
+    if (item.exercise.isCustom) {
+      return _customExercisesError != null
+          ? 'Custom exercise (could not load)'
+          : 'Unavailable custom exercise';
+    }
+    return 'Unavailable built-in exercise';
+  }
+
+  String _plannedDetails(WorkoutTemplateExercise exercise) {
+    final resolved = _resolvedExercise(exercise);
+    return [
+      if (resolved?.type == ExerciseType.cardio) 'Cardio',
+      if (resolved?.source == ExerciseSource.custom) 'Custom',
+      '${exercise.plannedSets} planned ${exercise.plannedSets == 1 ? 'set' : 'sets'}',
+      if (exercise.targetRepetitions != null)
+        '${exercise.targetRepetitions} target ${exercise.targetRepetitions == 1 ? 'rep' : 'reps'}',
+      if (exercise.targetWeightKg != null)
+        '${exercise.targetWeightKg} kg target weight',
+    ].join(' · ');
+  }
 
   Future<void> _delete(WorkoutTemplate template) async {
     final confirmed = await showDialog<bool>(
@@ -238,6 +261,41 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                           ),
                       ],
                     ),
+                    if (_customExercisesError != null) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Material(
+                        key: const Key('templates_custom_exercise_error'),
+                        color: theme.colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm,
+                          ),
+                          child: Wrap(
+                            spacing: AppSpacing.sm,
+                            runSpacing: AppSpacing.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                _customExercisesError!,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onErrorContainer,
+                                ),
+                              ),
+                              TextButton.icon(
+                                key: const Key(
+                                  'templates_custom_exercise_retry',
+                                ),
+                                onPressed: _load,
+                                icon: const Icon(Icons.refresh, size: 16),
+                                label: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -426,6 +484,18 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                                   ),
                                 ),
                               ],
+                              if (_containsCardio(template)) ...[
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  'Includes cardio · log cardio through the Cardio workflow in Log Workout; strength batch logging does not support cardio.',
+                                  key: Key(
+                                    'template_cardio_note_${template.id}',
+                                  ),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                               Align(
                                 alignment: Alignment.centerRight,
                                 child: Wrap(
@@ -538,14 +608,18 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
     final builtIns = repository.getAllBuiltInExercises();
     final result = await repository.getCustomExercises();
     if (!mounted) return;
+    var customLoadFailed = false;
     switch (result) {
       case ExerciseRepositorySuccess<List<Exercise>>(:final value):
         _library = [...builtIns, ...value];
         _exerciseError = null;
       case ExerciseRepositoryFailure<List<Exercise>>():
+        customLoadFailed = true;
         _library = builtIns;
         _exerciseError = 'Custom exercises could not be loaded. Built-in exercises remain available.';
     }
+    var hasUnavailableBuiltIn = false;
+    var hasUnavailableCustom = false;
     if (widget.template != null) {
       final byId = {
         for (final exercise in _library)
@@ -559,11 +633,20 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
           _entries.add(_TemplateEntry.fromModel(exercise, item));
         } else {
           _hasMissingReferences = true;
+          if (item.exercise.isCustom) {
+            hasUnavailableCustom = true;
+          } else {
+            hasUnavailableBuiltIn = true;
+          }
         }
       }
     }
     if (_hasMissingReferences) {
-      _exerciseError = 'One or more saved exercises are no longer available. The template is read-only so those entries are not silently removed.';
+      if (customLoadFailed && hasUnavailableCustom && !hasUnavailableBuiltIn) {
+        _exerciseError = 'Custom exercises could not be loaded. The template is read-only until all custom exercises are available.';
+      } else {
+        _exerciseError = 'One or more saved exercises are no longer available. The template is read-only so those entries are not silently removed.';
+      }
     }
     setState(() => _loadingExercises = false);
   }
@@ -1049,9 +1132,12 @@ class _ExercisePickerState extends State<_ExercisePicker> {
                     key: Key('pick_${exercise.source.name}_${exercise.id}'),
                     title: Text(exercise.name),
                     subtitle: Text(
-                      exercise.source == ExerciseSource.custom
-                          ? 'Custom exercise'
-                          : 'Built-in',
+                      [
+                        exercise.source == ExerciseSource.custom
+                            ? 'Custom exercise'
+                            : 'Built-in',
+                        if (exercise.type == ExerciseType.cardio) 'Cardio',
+                      ].join(' · '),
                     ),
                     onTap: () => Navigator.pop(context, exercise),
                   );

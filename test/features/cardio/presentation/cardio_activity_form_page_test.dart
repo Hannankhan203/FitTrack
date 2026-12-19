@@ -5,6 +5,7 @@ import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_activity_form_page.dart';
+import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -210,6 +211,91 @@ void main() {
     );
     expect(find.byKey(const Key('save_cardio_activity')), findsNothing);
   });
+
+  testWidgets(
+    'editing a linked custom cardio activity preserves reference and snapshot',
+    (tester) async {
+      final reference = WorkoutExerciseReference(
+        exerciseId: '223e4567-e89b-42d3-a456-426614174901',
+        isCustom: true,
+        ownerUserId: cardioTestOwner,
+      );
+      final existing = _activity(
+        id: '123e4567-e89b-42d3-a456-426614174101',
+        at: now.subtract(const Duration(days: 1)),
+        title: 'Hill intervals',
+        distance: 3.0,
+        notes: 'Original notes',
+        exerciseReference: reference,
+        exerciseNameSnapshot: 'Incline Tempo Walk',
+      );
+      final repository = FakeCardioActivityRepository(
+        clock: () => now,
+        initial: [existing],
+      );
+      await _open(tester, repository, activityId: existing.id);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('cardio_linked_exercise_banner')),
+        findsOneWidget,
+      );
+      expect(find.text('Incline Tempo Walk · Custom'), findsOneWidget);
+
+      await _enter(tester, 'cardio_notes', 'Updated notes');
+      await _visible(tester, 'save_cardio_activity');
+      await tester.tap(find.byKey(const Key('save_cardio_activity')));
+      await tester.pumpAndSettle();
+
+      expect(repository.updateCalls, 1);
+      final updated = repository.activities.single;
+      expect(updated.notes, 'Updated notes');
+      expect(updated.exerciseReference?.exerciseId, reference.exerciseId);
+      expect(updated.exerciseReference?.isCustom, isTrue);
+      expect(updated.exerciseReference?.ownerUserId, cardioTestOwner);
+      expect(updated.exerciseNameSnapshot, 'Incline Tempo Walk');
+    },
+  );
+
+  testWidgets(
+    'clearing a linked cardio exercise removes both reference and snapshot',
+    (tester) async {
+      final reference = WorkoutExerciseReference(
+        exerciseId: 'stationary_bike',
+        isCustom: false,
+      );
+      final existing = _activity(
+        id: '123e4567-e89b-42d3-a456-426614174102',
+        at: now.subtract(const Duration(days: 1)),
+        title: 'Easy spin',
+        exerciseReference: reference,
+        exerciseNameSnapshot: 'Stationary Bike',
+      );
+      final repository = FakeCardioActivityRepository(
+        clock: () => now,
+        initial: [existing],
+      );
+      await _open(tester, repository, activityId: existing.id);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Stationary Bike · Built-in'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('clear_cardio_exercise_link')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('cardio_linked_exercise_banner')),
+        findsNothing,
+      );
+
+      await _visible(tester, 'save_cardio_activity');
+      await tester.tap(find.byKey(const Key('save_cardio_activity')));
+      await tester.pumpAndSettle();
+
+      final updated = repository.activities.single;
+      expect(updated.exerciseReference, isNull);
+      expect(updated.exerciseNameSnapshot, isNull);
+      expect(updated.title, 'Easy spin');
+    },
+  );
 }
 
 Future<void> _open(
@@ -260,6 +346,8 @@ CardioActivity _activity({
   double? distance,
   int? calories,
   String? notes,
+  WorkoutExerciseReference? exerciseReference,
+  String? exerciseNameSnapshot,
 }) => CardioActivity(
   id: id,
   ownerUserId: cardioTestOwner,
@@ -270,6 +358,8 @@ CardioActivity _activity({
   caloriesBurnedKcal: calories,
   title: title,
   notes: notes,
+  exerciseReference: exerciseReference,
+  exerciseNameSnapshot: exerciseNameSnapshot,
   createdAt: at,
   updatedAt: at,
 );

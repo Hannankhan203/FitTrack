@@ -614,6 +614,41 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'displays custom cardio exercise cleanly when optional muscles, equipment, and instructions are empty',
+    (tester) async {
+      final minimalCardio = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174077',
+        name: 'Easy Tempo Jog',
+        categoryId: 'cardio',
+        description: 'Relaxed aerobic run.',
+        instructions: const [],
+        primaryMuscles: const [],
+        secondaryMuscles: const [],
+        equipment: const [],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+      );
+
+      await _openDetails(
+        tester,
+        minimalCardio.id,
+        repository: _FakeExerciseRepository(
+          exercise: minimalCardio,
+          ownsExercise: true,
+        ),
+      );
+
+      expect(find.text('Easy Tempo Jog'), findsOneWidget);
+      expect(find.text('None listed'), findsOneWidget);
+      expect(find.text('No equipment required'), findsOneWidget);
+      expect(find.text('No instructions listed'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<void> _openDetails(

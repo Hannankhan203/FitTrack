@@ -779,6 +779,31 @@ void main() {
   );
 
   test(
+    'manual log accepts owned custom exercise reference and forwards it to RPC',
+    () async {
+      const customId = '123e4567-e89b-42d3-a456-426614174088';
+      final result = await sessions.logManualExercise(
+        WorkoutManualExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: customId,
+            isCustom: true,
+            ownerUserId: user,
+          ),
+          exerciseName: 'Single-Arm Cable Press',
+          sets: [
+            WorkoutSetDraft(repetitions: 10, weightKg: 17.5, isCompleted: true),
+          ],
+        ),
+      );
+      expect(result, isA<WorkoutSuccess<WorkoutSession>>());
+      final sessionExercise = gateway.exercises.values.single;
+      expect(sessionExercise['exercise_id'], customId);
+      expect(sessionExercise['exercise_source'], 'custom');
+      expect(sessionExercise['exercise_owner_id'], user);
+    },
+  );
+
+  test(
     'template batch logs all actual sets in one repository operation',
     () async {
       final selected = exercises.getAllBuiltInExercises().take(2).toList();

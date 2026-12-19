@@ -31,7 +31,10 @@ Future<void> startFitTrack({
     startup,
     exerciseRepository: exerciseRepository,
   );
-  final cardioActivityRepository = cardioActivityRepositoryForStartup(startup);
+  final cardioActivityRepository = cardioActivityRepositoryForStartup(
+    startup,
+    exerciseRepository: exerciseRepository,
+  );
   final dailyStepsRepository = dailyStepsRepositoryForStartup(startup);
   final foodRepository = foodRepositoryForStartup(startup);
   final mealRepository = mealRepositoryForStartup(startup);

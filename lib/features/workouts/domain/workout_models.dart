@@ -74,12 +74,21 @@ class WorkoutExerciseReference {
     'exercise_source': isCustom ? 'custom' : 'built_in',
     'exercise_owner_id': ownerUserId,
   };
-  factory WorkoutExerciseReference.fromJson(Map<String, dynamic> json) =>
-      WorkoutExerciseReference(
-        exerciseId: json['exercise_id'] as String,
-        isCustom: json['exercise_source'] == 'custom',
-        ownerUserId: json['exercise_owner_id'] as String?,
-      );
+  factory WorkoutExerciseReference.fromJson(Map<String, dynamic> json) {
+    final rawId = json['exercise_id'];
+    final rawSource = json['exercise_source'];
+    final rawOwner = json['exercise_owner_id'];
+    if (rawId is! String ||
+        (rawSource != 'custom' && rawSource != 'built_in') ||
+        (rawOwner != null && rawOwner is! String)) {
+      throw const WorkoutValidationException('exercise_reference');
+    }
+    return WorkoutExerciseReference(
+      exerciseId: rawId,
+      isCustom: rawSource == 'custom',
+      ownerUserId: rawOwner as String?,
+    );
+  }
 }
 
 class WorkoutTemplateExercise {

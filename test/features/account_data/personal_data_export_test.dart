@@ -74,6 +74,29 @@ void main() {
           'id': 'cardio-1',
           'activity_at': '2026-12-10T12:34:56Z',
           'distance_km': 3.25,
+          'exercise_id': '123e4567-e89b-42d3-a456-426614174055',
+          'exercise_source': 'custom',
+          'exercise_owner_id': owner,
+          'exercise_name_snapshot': 'Morning Stair Run',
+        },
+        {
+          'id': 'cardio-2',
+          'activity_at': '2026-12-09T10:00:00Z',
+          'distance_km': 1.5,
+          'exercise_id': 'stationary_bike',
+          'exercise_source': 'built_in',
+          'exercise_owner_id': null,
+          'exercise_name_snapshot': 'Stationary Bike',
+        },
+        {
+          'id': 'cardio-3',
+          'activity_at': '2026-12-08T08:00:00Z',
+          'activity_type_id': 'other',
+          'distance_km': null,
+          'exercise_id': null,
+          'exercise_source': null,
+          'exercise_owner_id': null,
+          'exercise_name_snapshot': null,
         },
       ];
       final result = await PersonalDataExportService(gateway).export(owner);
@@ -92,10 +115,32 @@ void main() {
           (_readJson(archive, 'workout_sessions.json') as List).single as Map;
       expect(session['source_template_id'], 'template-1');
       expect(session['started_at'], '2026-12-10T12:34:56Z');
-      final cardio =
-          (_readJson(archive, 'cardio_activities.json') as List).single as Map;
+      final cardioRows =
+          (_readJson(archive, 'cardio_activities.json') as List).cast<Map>();
+      expect(cardioRows, hasLength(3));
+      final cardio = cardioRows.first;
       expect(cardio['activity_at'], '2026-12-10T12:34:56Z');
       expect(cardio['distance_km'], 3.25);
+      expect(cardio['exercise_id'], '123e4567-e89b-42d3-a456-426614174055');
+      expect(cardio['exercise_source'], 'custom');
+      expect(cardio['exercise_owner_id'], owner);
+      expect(cardio['exercise_name_snapshot'], 'Morning Stair Run');
+      final builtInCardio = cardioRows[1];
+      expect(builtInCardio['exercise_id'], 'stationary_bike');
+      expect(builtInCardio['exercise_source'], 'built_in');
+      expect(builtInCardio['exercise_owner_id'], isNull);
+      expect(builtInCardio['exercise_name_snapshot'], 'Stationary Bike');
+      final legacyCardio = cardioRows[2];
+      expect(legacyCardio['activity_type_id'], 'other');
+      expect(legacyCardio['exercise_id'], isNull);
+      expect(legacyCardio['exercise_source'], isNull);
+      expect(legacyCardio['exercise_owner_id'], isNull);
+      expect(legacyCardio['exercise_name_snapshot'], isNull);
+      final readme = utf8.decode(
+        archive.findFile('README.md')!.content as List<int>,
+      );
+      expect(readme, contains('exercise_name_snapshot'));
+      expect(readme, contains('exercise_source'));
       final manifest = _readJson(archive, 'manifest.json') as Map;
       expect(manifest['complete'], isTrue);
       final empty = (manifest['categories'] as List).cast<Map>().singleWhere(

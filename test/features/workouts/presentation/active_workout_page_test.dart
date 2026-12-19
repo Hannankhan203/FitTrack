@@ -879,6 +879,79 @@ void main() {
     expect(find.textContaining('Duration not recorded'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'deleted custom manual strength log preserves historical session name and provenance',
+    (tester) async {
+      final deletedCustomRef = WorkoutExerciseReference(
+        exerciseId: '223e4567-e89b-42d3-a456-426614174777',
+        isCustom: true,
+        ownerUserId: ownerId,
+      );
+      final entry = WorkoutSessionExercise(
+        id: exerciseRow1,
+        sessionId: sessionId,
+        exercise: deletedCustomRef,
+        order: 1,
+        plannedSets: 1,
+      );
+      final sessions = _SessionRepository(
+        session: WorkoutSession(
+          id: sessionId,
+          ownerId: ownerId,
+          name: 'Legacy Kettlebell Press',
+          startedAt: now,
+          completedAt: now.add(const Duration(minutes: 20)),
+          isManualLog: true,
+          status: WorkoutSessionStatus.completed,
+        ),
+        exercises: [entry],
+      );
+      final sets = _SetRepository()
+        ..values = {
+          entry.id: [
+            WorkoutSet(
+              id: setId1,
+              ownerId: ownerId,
+              sessionExerciseId: entry.id,
+              setNumber: 1,
+              repetitions: 10,
+              weightKg: 24,
+              isCompleted: true,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+        };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          home: WorkoutHistoryPage(
+            sessions: sessions,
+            sets: sets,
+            exercises: const LocalExerciseRepository(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(Key('history_$sessionId')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1. Legacy Kettlebell Press'), findsOneWidget);
+      expect(find.text('Custom'), findsOneWidget);
+      expect(
+        find.text(
+          'This custom exercise was removed from the Library. Logged workout data and name are preserved.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Unavailable custom exercise'), findsNothing);
+      expect(find.textContaining('10 reps · 24 kg'), findsOneWidget);
+    },
+  );
 }
 
 Finder _historyScrollable(WidgetTester tester) {

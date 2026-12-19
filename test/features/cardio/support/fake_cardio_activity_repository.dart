@@ -118,6 +118,8 @@ class FakeCardioActivityRepository implements CardioActivityRepository {
       caloriesBurnedKcal: draft.caloriesBurnedKcal,
       title: draft.title,
       notes: draft.notes,
+      exerciseReference: draft.exerciseReference,
+      exerciseNameSnapshot: draft.exerciseNameSnapshot,
       createdAt: now,
       updatedAt: now,
     );
@@ -152,6 +154,8 @@ class FakeCardioActivityRepository implements CardioActivityRepository {
       caloriesBurnedKcal: draft.caloriesBurnedKcal,
       title: draft.title,
       notes: draft.notes,
+      exerciseReference: draft.exerciseReference,
+      exerciseNameSnapshot: draft.exerciseNameSnapshot,
       createdAt: current.createdAt,
       updatedAt: now.isBefore(current.createdAt) ? current.createdAt : now,
     );

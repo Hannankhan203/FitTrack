@@ -463,21 +463,29 @@ class _ExerciseDetailsContent extends StatelessWidget {
               const SizedBox(height: AppSpacing.md),
               _DetailsSection(
                 title: 'Instructions',
-                child: Column(
-                  children: [
-                    for (
-                      var index = 0;
-                      index < exercise.instructions.length;
-                      index++
-                    )
-                      _InstructionStep(
-                        key: Key('exercise_instruction_${index + 1}'),
-                        number: index + 1,
-                        text: exercise.instructions[index],
-                        isLast: index == exercise.instructions.length - 1,
+                child: exercise.instructions.isEmpty
+                    ? Text(
+                        'No instructions listed',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      )
+                    : Column(
+                        children: [
+                          for (
+                            var index = 0;
+                            index < exercise.instructions.length;
+                            index++
+                          )
+                            _InstructionStep(
+                              key: Key('exercise_instruction_${index + 1}'),
+                              number: index + 1,
+                              text: exercise.instructions[index],
+                              isLast:
+                                  index == exercise.instructions.length - 1,
+                            ),
+                        ],
                       ),
-                  ],
-                ),
               ),
             ],
           ),

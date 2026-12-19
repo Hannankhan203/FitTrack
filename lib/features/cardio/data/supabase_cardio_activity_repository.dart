@@ -1,3 +1,7 @@
+import '../../workouts/data/exercise_repository.dart';
+import '../../workouts/domain/exercise.dart';
+import '../../workouts/domain/exercise_repository.dart';
+import '../../workouts/domain/workout_models.dart';
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
 import '../domain/cardio_analytics.dart';
@@ -6,8 +10,12 @@ import 'cardio_activity_gateway.dart';
 /// Supabase cardio persistence. User identity is taken from the gateway's
 /// current auth session, never from a caller or activity draft.
 class SupabaseCardioActivityRepository implements CardioActivityRepository {
-  const SupabaseCardioActivityRepository(this._gateway);
+  const SupabaseCardioActivityRepository(
+    this._gateway, {
+    ExerciseRepository? exercises,
+  }) : _exercises = exercises ?? const LocalExerciseRepository();
   final CardioActivityGateway _gateway;
+  final ExerciseRepository _exercises;
 
   String? get _userId {
     final id = _gateway.authenticatedUserId;
@@ -18,6 +26,11 @@ class SupabaseCardioActivityRepository implements CardioActivityRepository {
   Future<CardioResult<CardioActivity>> create(CardioActivityDraft draft) async {
     final userId = _userId;
     if (userId == null) return _failure(CardioFailureKind.unauthenticated);
+    final referenceFailure = _validateReference(
+      draft.exerciseReference,
+      userId,
+    );
+    if (referenceFailure != null) return _failure(referenceFailure);
     final raw = await _capture(
       userId,
       () => _gateway.insertOwned(userId, draft.toDatabaseJson()),
@@ -60,6 +73,11 @@ class SupabaseCardioActivityRepository implements CardioActivityRepository {
     final userId = _userId;
     if (userId == null) return _failure(CardioFailureKind.unauthenticated);
     if (!_isUuid(id)) return _failure(CardioFailureKind.invalidData);
+    final referenceFailure = _validateReference(
+      draft.exerciseReference,
+      userId,
+    );
+    if (referenceFailure != null) return _failure(referenceFailure);
     final raw = await _capture(
       userId,
       () => _gateway.updateOwned(userId, id, draft.toDatabaseJson()),
@@ -174,10 +192,40 @@ class SupabaseCardioActivityRepository implements CardioActivityRepository {
     }
   }
 
+  CardioFailureKind? _validateReference(
+    WorkoutExerciseReference? reference,
+    String userId,
+  ) {
+    if (reference == null) return null;
+    if (reference.isCustom) {
+      return reference.ownerUserId == userId
+          ? null
+          : CardioFailureKind.ownershipMismatch;
+    }
+    final builtIn = _exercises.getBuiltInExerciseById(reference.exerciseId);
+    if (builtIn == null || builtIn.type != ExerciseType.cardio) {
+      return CardioFailureKind.invalidData;
+    }
+    return null;
+  }
+
   CardioActivity _decode(CardioDataRow row, String userId) {
     final activity = CardioActivity.fromJson(row);
     if (activity.ownerUserId != userId) {
       throw const CardioValidationException('owner_user_id');
+    }
+    final reference = activity.exerciseReference;
+    if (reference != null) {
+      if (reference.isCustom) {
+        if (reference.ownerUserId != userId) {
+          throw const CardioValidationException('exercise_owner_id');
+        }
+      } else {
+        final builtIn = _exercises.getBuiltInExerciseById(reference.exerciseId);
+        if (builtIn == null || builtIn.type != ExerciseType.cardio) {
+          throw const CardioValidationException('exercise_reference');
+        }
+      }
     }
     return activity;
   }
