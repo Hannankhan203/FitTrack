@@ -2731,11 +2731,17 @@ void main() {
       expect(find.text('0/120'), findsNothing);
       expect(find.text('0/600'), findsNothing);
 
-      // Explicit spacing separates every adjacent field in Food details.
+      // Explicit spacing separates every adjacent field in single-column layout.
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpAndSettle();
+
       final fieldFinders = [
         find.widgetWithText(TextFormField, 'Food name *'),
-        find.widgetWithText(TextField, 'Urdu/local name (optional)'),
         find.widgetWithText(DropdownButtonFormField<FoodCategory>, 'Category *'),
+        find.widgetWithText(TextField, 'Urdu/local name (optional)'),
         find.widgetWithText(TextFormField, 'Description (optional)'),
         find.widgetWithText(
           TextFormField,
@@ -2924,6 +2930,134 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('* Required'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'food details card aligns copy, responsive wide/narrow layout, and category helper text',
+    (tester) async {
+      final repository = _FakeCustomFoods();
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Wide layout: Food name and Category sit side by side.
+      tester.view.physicalSize = const Size(1024, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // CFD-08: AppBar copy and Food details subtitle.
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Create custom food'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Name, category, and search terms. Your foods remain private to your account.',
+        ),
+        findsOneWidget,
+      );
+
+      // CFD-10: Category helper text and default FoodCategory.ingredients.
+      expect(find.text('Organizes and labels this food.'), findsOneWidget);
+      final nameFinder = find.widgetWithText(TextFormField, 'Food name *');
+      final categoryFinder = find.widgetWithText(
+        DropdownButtonFormField<FoodCategory>,
+        'Category *',
+      );
+      final localFinder = find.widgetWithText(
+        TextField,
+        'Urdu/local name (optional)',
+      );
+      expect(
+        tester
+            .widget<DropdownButtonFormField<FoodCategory>>(categoryFinder)
+            .initialValue,
+        FoodCategory.ingredients,
+      );
+
+      // CFD-09: Wide-screen side-by-side identity row, full-width lower fields.
+      final wideName = tester.getRect(nameFinder);
+      final wideCategory = tester.getRect(categoryFinder);
+      final wideLocal = tester.getRect(localFinder);
+      expect(wideName.top, closeTo(wideCategory.top, 0.5));
+      expect(wideCategory.left - wideName.right, closeTo(AppSpacing.md, 0.5));
+      expect(wideName.width, greaterThan(wideCategory.width));
+      expect(wideLocal.top, greaterThan(wideName.bottom));
+      expect(wideLocal.width, closeTo(wideCategory.right - wideName.left, 0.5));
+      expect(tester.takeException(), isNull);
+
+      // Category selection still updates and saves.
+      await tester.tap(categoryFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(FoodCategory.lentils.label).last);
+      await tester.pumpAndSettle();
+      await _enterForm(tester, 'Food name *', 'Masoor dal');
+      await _enterForm(tester, 'Calories (kcal) *', '116');
+      await _enterForm(tester, 'Protein (g) *', '9');
+      await _enterForm(tester, 'Carbohydrates (g) *', '20');
+      await _enterForm(tester, 'Fat (g) *', '0.4');
+      await tester.scrollUntilVisible(
+        find.text('Save food'),
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(find.text('Save food'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save food'));
+      await tester.pumpAndSettle();
+      expect(repository.created, hasLength(1));
+      expect(repository.created.single.category, FoodCategory.lentils);
+
+      // Narrow phone: single-column stacked layout with no overflow.
+      tester.view.physicalSize = const Size(360, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('narrow_food_details_app'),
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final narrowName = tester.getRect(nameFinder);
+      final narrowCategory = tester.getRect(categoryFinder);
+      expect(
+        narrowCategory.top - narrowName.bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+      expect(narrowName.left, closeTo(narrowCategory.left, 0.5));
+      expect(tester.takeException(), isNull);
+
+      // Wide screen with enlarged text scale falls back to single column cleanly.
+      tester.view.physicalSize = const Size(1024, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('scaled_wide_food_details_app'),
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scaledName = tester.getRect(nameFinder);
+      final scaledCategory = tester.getRect(categoryFinder);
+      expect(
+        scaledCategory.top - scaledName.bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
       expect(tester.takeException(), isNull);
     },
   );

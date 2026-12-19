@@ -374,7 +374,7 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
       return Scaffold(
         appBar: AppBar(
           title: Text(
-            widget.existing == null ? 'Create food' : 'Edit custom food',
+            widget.existing == null ? 'Create custom food' : 'Edit custom food',
           ),
         ),
         body: Center(
@@ -435,10 +435,55 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
         ),
       );
     }
+    final nameField = TextFormField(
+      controller: _name,
+      maxLength: 120,
+      textInputAction: TextInputAction.next,
+      textCapitalization: TextCapitalization.sentences,
+      buildCounter: _buildOptionalCounter,
+      decoration: const InputDecoration(
+        labelText: 'Food name *',
+        hintText: 'e.g. Homemade dal',
+      ),
+      validator: (v) =>
+          v == null || v.trim().isEmpty ? 'Enter a food name.' : null,
+    );
+    final categoryField = DropdownButtonFormField<FoodCategory>(
+      initialValue: _category,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Category *',
+        helperText: 'Organizes and labels this food.',
+        helperMaxLines: 2,
+      ),
+      items: [
+        for (final item in FoodCategory.values)
+          DropdownMenuItem(
+            value: item,
+            child: Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      selectedItemBuilder: (context) => [
+        for (final item in FoodCategory.values)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: (v) => v == null ? null : setState(() => _category = v),
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.existing == null ? 'Create food' : 'Edit custom food',
+          widget.existing == null ? 'Create custom food' : 'Edit custom food',
         ),
       ),
       body: Form(
@@ -463,7 +508,8 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
           _formSection(
             context,
             title: 'Food details',
-            description: 'Your foods remain private to your account.',
+            description:
+                'Name, category, and search terms. Your foods remain private to your account.',
             children: [
               Text(
                 '* Required',
@@ -472,18 +518,31 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              TextFormField(
-                controller: _name,
-                maxLength: 120,
-                textInputAction: TextInputAction.next,
-                textCapitalization: TextCapitalization.sentences,
-                buildCounter: _buildOptionalCounter,
-                decoration: const InputDecoration(
-                  labelText: 'Food name *',
-                  hintText: 'e.g. Homemade dal',
-                ),
-                validator: (v) =>
-                    v == null || v.trim().isEmpty ? 'Enter a food name.' : null,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1);
+                  final useTwoColumns =
+                      constraints.maxWidth >= AppSizes.pageContentCompact &&
+                      textScale <= 1.35;
+                  if (useTwoColumns) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 3, child: nameField),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(flex: 2, child: categoryField),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      nameField,
+                      const SizedBox(height: AppSpacing.md),
+                      categoryField,
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: AppSpacing.md),
               ValueListenableBuilder<TextEditingValue>(
@@ -505,36 +564,6 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                     ),
                   );
                 },
-              ),
-              const SizedBox(height: AppSpacing.md),
-              DropdownButtonFormField<FoodCategory>(
-                initialValue: _category,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Category *'),
-                items: [
-                  for (final item in FoodCategory.values)
-                    DropdownMenuItem(
-                      value: item,
-                      child: Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                selectedItemBuilder: (context) => [
-                  for (final item in FoodCategory.values)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (v) =>
-                    v == null ? null : setState(() => _category = v),
               ),
               const SizedBox(height: AppSpacing.md),
               TextFormField(
