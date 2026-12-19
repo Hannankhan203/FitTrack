@@ -285,10 +285,28 @@ void main() {
     await _pump(tester, repository, textScale: 2);
     await _openTemplates(tester);
 
+    expect(find.byKey(const Key('workout_section_switcher')), findsOneWidget);
     expect(find.byKey(const Key('workout_templates_heading')), findsOneWidget);
-    expect(find.byKey(const Key('templates_back_to_library')), findsOneWidget);
-    expect(find.byKey(const Key('templates_open_logging')), findsOneWidget);
+    expect(find.byKey(const Key('templates_back_to_library')), findsNothing);
+    expect(find.byKey(const Key('templates_open_logging')), findsNothing);
     expect(find.byKey(const Key('create_workout_template')), findsOneWidget);
+    expect(
+      find.text(
+        'Create and organize reusable workout plans so you can log routines faster.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('live session'), findsNothing);
+    final headerRect = tester.getRect(
+      find.byKey(const Key('workout_templates_heading')),
+    );
+    final titleRect = tester.getRect(find.text('Workout Templates'));
+    final createRect = tester.getRect(
+      find.byKey(const Key('create_workout_template')),
+    );
+    expect(createRect.top, greaterThanOrEqualTo(titleRect.bottom));
+    expect(createRect.left, closeTo(headerRect.left, 0.01));
+    expect(createRect.height, greaterThanOrEqualTo(48));
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byKey(const Key('create_workout_template')));
@@ -340,7 +358,12 @@ void main() {
       await tester.pumpAndSettle();
       await _openTemplates(tester);
       expect(find.text('No workout templates yet.'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('templates_back_to_library')));
+      final switcher = find.byKey(const Key('workout_section_switcher'));
+      expect(switcher, findsOneWidget);
+      expect(find.byKey(const Key('templates_back_to_library')), findsNothing);
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Library')),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('exercise_search_field')), findsOneWidget);
       expect(

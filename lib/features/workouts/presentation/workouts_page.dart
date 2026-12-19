@@ -230,6 +230,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     if (_selectedSection == 2) {
       return WorkoutTemplatesPage(
         refreshVersion: widget.refreshVersion,
+        sectionSwitcher: _buildSectionSwitcher(),
         onLibraryPressed: () => _selectSection(0),
         onLogPressed: () => _selectSection(1),
         onLogTemplate: (template) => _selectSection(1, template: template),

@@ -2170,9 +2170,17 @@ void main() {
       await tester.tap(cardioChip);
       await tester.pumpAndSettle();
 
-      final addButton = find.byKey(const Key('add_custom_exercise'));
-      await tester.ensureVisible(addButton);
+      final addButtonOffstage = find.byKey(
+        const Key('add_custom_exercise'),
+        skipOffstage: false,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(addButtonOffstage),
+        alignment: 0.5,
+      );
       await tester.pumpAndSettle();
+      final addButton = find.byKey(const Key('add_custom_exercise'));
+      expect(addButton, findsOneWidget);
       await tester.tap(addButton);
       await tester.pumpAndSettle();
 
@@ -2218,14 +2226,96 @@ void main() {
         find.byKey(const Key('custom_exercise_instruction_2')),
         'Alternate 30 seconds hard with 60 seconds recovery.',
       );
-      final formSave = find.byKey(const Key('custom_exercise_save'));
-      await tester.ensureVisible(formSave);
+      // Clear focus so EditableText's delayed _showCaretOnScreen callback does
+      // not scroll the form back up and push Save below the viewport.
+      FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
+
+      final formScrollView = find.byKey(const Key('exercise_form_scroll'));
+      final formScrollable = find.descendant(
+        of: formScrollView,
+        matching: find.byElementPredicate((element) {
+          final widget = element.widget;
+          if (widget is! Scrollable ||
+              widget.axisDirection != AxisDirection.down) {
+            return false;
+          }
+          var isNested = false;
+          element.visitAncestorElements((ancestor) {
+            if (ancestor.widget.key == const Key('exercise_form_scroll')) {
+              return false;
+            }
+            if (ancestor.widget is Scrollable ||
+                ancestor.widget is EditableText) {
+              isNested = true;
+              return false;
+            }
+            return true;
+          });
+          return !isNested;
+        }),
+      );
+      expect(formScrollable, findsOneWidget);
+
+      final formSave = find.byKey(const Key('custom_exercise_save'));
+      await tester.scrollUntilVisible(
+        formSave,
+        200,
+        scrollable: formScrollable,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(formSave),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+
+      final formViewportRect = tester.getRect(formScrollView);
+      final saveRect = tester.getRect(formSave);
+      expect(
+        saveRect.top,
+        greaterThanOrEqualTo(formViewportRect.top - 0.01),
+      );
+      expect(
+        saveRect.bottom,
+        lessThanOrEqualTo(formViewportRect.bottom + 0.01),
+      );
+      expect(saveRect.left, greaterThanOrEqualTo(0));
+      expect(saveRect.right, lessThanOrEqualTo(800));
+      expect(saveRect.top, greaterThanOrEqualTo(0));
+      expect(saveRect.bottom, lessThanOrEqualTo(600));
+
       await tester.tap(formSave);
       await tester.pumpAndSettle();
 
+      expect(find.byKey(const Key('exercise_form_scroll')), findsNothing);
+      expect(find.byKey(const Key('exercise_library_scroll')), findsOneWidget);
+
+      final libraryScrollable = find.descendant(
+        of: find.byKey(const Key('exercise_library_scroll')),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      expect(libraryScrollable, findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Harbor Sprint Intervals'),
+        200,
+        scrollable: libraryScrollable,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Harbor Sprint Intervals'), findsOneWidget);
 
+      await Scrollable.ensureVisible(
+        tester.element(
+          find.byKey(
+            const Key('workout_section_switcher'),
+            skipOffstage: false,
+          ),
+        ),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
       await _openManualStrengthLogger(tester);
       await _switchLogMode(tester, 'Cardio');
 
@@ -2947,9 +3037,31 @@ void main() {
           find.byKey(const Key('workout_templates_heading')),
           findsOneWidget,
         );
+        expect(switcher, findsOneWidget);
+        expect(find.byKey(const Key('templates_back_to_library')), findsNothing);
+        expect(find.byKey(const Key('templates_open_logging')), findsNothing);
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Library',
+          expectedSelected: false,
+        );
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Log Workout',
+          expectedSelected: false,
+        );
+        _expectSwitcherSegmentSemantics(
+          tester,
+          switcher,
+          'Templates',
+          expectedSelected: true,
+        );
 
-        final templatesBack = find.byKey(
-          const Key('templates_back_to_library'),
+        final templatesBack = find.descendant(
+          of: switcher,
+          matching: find.text('Library'),
         );
         await tester.ensureVisible(templatesBack);
         await tester.pumpAndSettle();
@@ -3489,6 +3601,7 @@ void main() {
         find.byKey(const Key('workout_templates_heading')),
         findsOneWidget,
       );
+      expect(switcher, findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -3539,6 +3652,232 @@ void main() {
           expect(tapSize.width, greaterThanOrEqualTo(48));
           expect(tapSize.height, greaterThanOrEqualTo(48));
         }
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'templates subpage shows section switcher at top with Templates selected, no redundant buttons, and working navigation',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await _open(tester);
+
+        final switcher = find.byKey(const Key('workout_section_switcher'));
+        await tester.tap(
+          find.descendant(of: switcher, matching: find.text('Templates')),
+        );
+        await tester.pumpAndSettle();
+
+        final heading = find.byKey(const Key('workout_templates_heading'));
+        expect(switcher, findsOneWidget);
+        expect(heading, findsOneWidget);
+
+        // Redundant lower navigation controls are removed.
+        expect(find.byKey(const Key('templates_back_to_library')), findsNothing);
+        expect(find.byKey(const Key('templates_open_logging')), findsNothing);
+        expect(find.widgetWithText(TextButton, 'Library'), findsNothing);
+        expect(find.widgetWithText(TextButton, 'Log Workout'), findsNothing);
+
+        // Switcher sits at the top with consistent 16px top padding, left alignment, and 16px gap above heading.
+        final switcherRect = tester.getRect(switcher);
+        final headingRect = tester.getRect(heading);
+        expect(switcherRect.top, closeTo(16, 0.01));
+        expect(switcherRect.left, closeTo(headingRect.left, 0.01));
+        expect(headingRect.top - switcherRect.bottom, closeTo(16, 0.01));
+
+        // Templates segment is visibly and semantically selected.
+        final theme = Theme.of(tester.element(switcher));
+        for (final label in const ['Library', 'Log Workout', 'Templates']) {
+          final labelFinder = find.descendant(
+            of: switcher,
+            matching: find.text(label),
+          );
+          expect(labelFinder, findsOneWidget);
+
+          final pillFinder = find.ancestor(
+            of: labelFinder,
+            matching: find.byType(DecoratedBox),
+          );
+          final pillDecoration =
+              tester.widget<DecoratedBox>(pillFinder.first).decoration
+                  as BoxDecoration;
+          final textStyle = tester.widget<Text>(labelFinder).style;
+          if (label == 'Templates') {
+            expect(pillDecoration.color, theme.colorScheme.primaryContainer);
+            expect(textStyle?.color, theme.colorScheme.onPrimaryContainer);
+            expect(textStyle?.fontWeight, FontWeight.w700);
+          } else {
+            expect(pillDecoration.color, Colors.transparent);
+            expect(textStyle?.color, theme.colorScheme.onSurfaceVariant);
+            expect(textStyle?.fontWeight, FontWeight.w500);
+          }
+
+          _expectSwitcherSegmentSemantics(
+            tester,
+            switcher,
+            label,
+            expectedSelected: label == 'Templates',
+          );
+        }
+
+        // Templates -> Log Workout via shared top navigation.
+        await tester.tap(
+          find.descendant(of: switcher, matching: find.text('Log Workout')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('manual_workout_heading')), findsOneWidget);
+        expect(switcher, findsOneWidget);
+
+        // Log Workout -> Templates -> Library via shared top navigation.
+        await tester.tap(
+          find.descendant(of: switcher, matching: find.text('Templates')),
+        );
+        await tester.pumpAndSettle();
+        expect(heading, findsOneWidget);
+
+        await tester.tap(
+          find.descendant(of: switcher, matching: find.text('Library')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('exercise_library_heading')),
+          findsOneWidget,
+        );
+        expect(switcher, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'templates subpage displays updated subtitle without live-session wording',
+    (tester) async {
+      await _open(tester);
+      final switcher = find.byKey(const Key('workout_section_switcher'));
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Templates')),
+      );
+      await tester.pumpAndSettle();
+
+      final heading = find.byKey(const Key('workout_templates_heading'));
+      expect(heading, findsOneWidget);
+      final titleFinder = find.descendant(
+        of: heading,
+        matching: find.text('Workout Templates'),
+      );
+      expect(titleFinder, findsOneWidget);
+
+      const expectedSubtitle =
+          'Create and organize reusable workout plans so you can log routines faster.';
+      final subtitleFinder = find.descendant(
+        of: heading,
+        matching: find.text(expectedSubtitle),
+      );
+      expect(subtitleFinder, findsOneWidget);
+
+      final theme = Theme.of(tester.element(heading));
+      expect(
+        tester.widget<Text>(titleFinder).style?.fontSize,
+        theme.textTheme.headlineSmall?.fontSize,
+      );
+      final subtitleStyle = tester.widget<Text>(subtitleFinder).style;
+      expect(subtitleStyle?.fontSize, theme.textTheme.bodyMedium?.fontSize);
+      expect(subtitleStyle?.color, theme.colorScheme.onSurfaceVariant);
+
+      expect(
+        find.text(
+          'Saved plans for recording completed workouts. Templates do not start a live session.',
+        ),
+        findsNothing,
+      );
+      expect(find.textContaining('live session'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'templates header aligns heading and Create across widths and enlarged text without overflow',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      const widths = <double>[320, 360, 390, 480, 600, 720, 840, 1280];
+      for (final width in widths) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _open(tester);
+
+        final switcher = find.byKey(const Key('workout_section_switcher'));
+        await tester.tap(
+          find.descendant(of: switcher, matching: find.text('Templates')),
+        );
+        await tester.pumpAndSettle();
+
+        final headerRect = tester.getRect(
+          find.byKey(const Key('workout_templates_heading')),
+        );
+        final titleFinder = find.text('Workout Templates');
+        final titleRect = tester.getRect(titleFinder);
+        final buttonRect = tester.getRect(
+          find.byKey(const Key('create_workout_template')),
+        );
+        final subtitleRect = tester.getRect(
+          find.text(
+            'Create and organize reusable workout plans so you can log routines faster.',
+          ),
+        );
+
+        expect(titleRect.left, closeTo(headerRect.left, 0.01));
+        expect(buttonRect.height, greaterThanOrEqualTo(48));
+        if (width >= 600) {
+          expect(titleRect.right, lessThan(buttonRect.left));
+          expect(buttonRect.right, closeTo(headerRect.right, 0.01));
+          expect(
+            (buttonRect.center.dy - titleRect.center.dy).abs(),
+            lessThan(2.0),
+          );
+          expect(subtitleRect.top, greaterThanOrEqualTo(buttonRect.bottom));
+        } else {
+          expect(buttonRect.top, greaterThanOrEqualTo(titleRect.bottom));
+          expect(buttonRect.left, closeTo(headerRect.left, 0.01));
+          expect(subtitleRect.top, greaterThanOrEqualTo(buttonRect.bottom));
+        }
+        expect(subtitleRect.top, greaterThanOrEqualTo(titleRect.bottom));
+        expect(tester.takeException(), isNull);
+      }
+
+      const scaledCases = <({double width, ThemeMode theme, double textScale})>[
+        (width: 320, theme: ThemeMode.dark, textScale: 2.0),
+        (width: 720, theme: ThemeMode.dark, textScale: 1.5),
+      ];
+      for (final testCase in scaledCases) {
+        tester.view.physicalSize = Size(testCase.width, 900);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _open(
+          tester,
+          themeMode: testCase.theme,
+          textScale: testCase.textScale,
+        );
+
+        final switcher = find.byKey(const Key('workout_section_switcher'));
+        await tester.tap(
+          find.descendant(of: switcher, matching: find.text('Templates')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(switcher, findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_templates_heading')),
+          findsOneWidget,
+        );
+        final createRect = tester.getRect(
+          find.byKey(const Key('create_workout_template')),
+        );
+        expect(createRect.height, greaterThanOrEqualTo(48));
         expect(tester.takeException(), isNull);
       }
     },

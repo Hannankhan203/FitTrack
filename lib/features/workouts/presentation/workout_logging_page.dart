@@ -1474,6 +1474,26 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                   labelText: 'Cardio Activity',
                   helperText: _cardioActivityHelperText(selectedOption),
                 ),
+                selectedItemBuilder: (context) {
+                  final stacked = _usesStackedExerciseOption(context);
+                  return [
+                    for (final option in options)
+                      option.exercise?.source == ExerciseSource.custom
+                          ? _CardioCustomExerciseOption(
+                              name: option.label,
+                              disambiguator: option.disambiguator,
+                              singleLine: !stacked,
+                            )
+                          : Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                option.label,
+                                maxLines: stacked ? 2 : 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                  ];
+                },
                 items: [
                   for (final option in options)
                     DropdownMenuItem<String>(
@@ -3378,10 +3398,15 @@ class _CardioActivityOption {
 }
 
 class _CardioCustomExerciseOption extends StatelessWidget {
-  const _CardioCustomExerciseOption({required this.name, this.disambiguator});
+  const _CardioCustomExerciseOption({
+    required this.name,
+    this.disambiguator,
+    this.singleLine = false,
+  });
 
   final String name;
   final String? disambiguator;
+  final bool singleLine;
 
   @override
   Widget build(BuildContext context) {
@@ -3394,6 +3419,33 @@ class _CardioCustomExerciseOption extends StatelessWidget {
         color: theme.colorScheme.primary,
       ),
     );
+    if (singleLine) {
+      return Row(
+        children: [
+          Expanded(
+            child: disambiguator == null
+                ? Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)
+                : Text.rich(
+                    TextSpan(
+                      text: name,
+                      children: [
+                        TextSpan(
+                          text: ' · $disambiguator',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          badge,
+        ],
+      );
+    }
     final secondary = disambiguator == null
         ? null
         : Text(

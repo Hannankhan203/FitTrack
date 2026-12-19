@@ -869,26 +869,11 @@ void main() {
 
       await _fillMinimumValidForm(tester);
 
-      final categoryField = find.byKey(const Key('custom_exercise_category'));
-      await _scrollToControl(tester, categoryField);
-      await tester.tap(categoryField);
-      await tester.pumpAndSettle();
-      final cardioCategory = find
-          .descendant(
-            of: find.byType(ListView),
-            matching: find.text('Cardio'),
-          )
-          .last;
-      await tester.scrollUntilVisible(
-        cardioCategory,
-        200,
-        scrollable: find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ),
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_category'),
+        'Cardio',
       );
-      await tester.tap(cardioCategory);
-      await tester.pumpAndSettle();
 
       expect(
         tester
@@ -936,19 +921,11 @@ void main() {
       );
 
       // Switching away without manually setting type reverts default to Strength.
-      final categoryField = find.byKey(const Key('custom_exercise_category'));
-      await _scrollToControl(tester, categoryField);
-      await tester.tap(categoryField);
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(ListView),
-              matching: find.text('Back'),
-            )
-            .last,
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_category'),
+        'Back',
       );
-      await tester.pumpAndSettle();
 
       expect(
         tester
@@ -957,6 +934,50 @@ void main() {
             )
             .initialValue,
         ExerciseType.strength,
+      );
+
+      // Selecting Cardio re-syncs to Cardio, and manually overriding type is
+      // preserved when switching away from Cardio.
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_category'),
+        'Cardio',
+      );
+      expect(
+        tester
+            .widget<DropdownButtonFormField<ExerciseType>>(
+              find.byKey(const Key('custom_exercise_type')),
+            )
+            .initialValue,
+        ExerciseType.cardio,
+      );
+
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_type'),
+        'Bodyweight',
+      );
+      expect(
+        tester
+            .widget<DropdownButtonFormField<ExerciseType>>(
+              find.byKey(const Key('custom_exercise_type')),
+            )
+            .initialValue,
+        ExerciseType.bodyweight,
+      );
+
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_category'),
+        'Chest',
+      );
+      expect(
+        tester
+            .widget<DropdownButtonFormField<ExerciseType>>(
+              find.byKey(const Key('custom_exercise_type')),
+            )
+            .initialValue,
+        ExerciseType.bodyweight,
       );
     },
   );
@@ -973,26 +994,11 @@ void main() {
         onResult: (value) => routeResult = value,
       );
 
-      final categoryField = find.byKey(const Key('custom_exercise_category'));
-      await _scrollToControl(tester, categoryField);
-      await tester.tap(categoryField);
-      await tester.pumpAndSettle();
-      final cardioCategory = find
-          .descendant(
-            of: find.byType(ListView),
-            matching: find.text('Cardio'),
-          )
-          .last;
-      await tester.scrollUntilVisible(
-        cardioCategory,
-        200,
-        scrollable: find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ),
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_category'),
+        'Cardio',
       );
-      await tester.tap(cardioCategory);
-      await tester.pumpAndSettle();
 
       // Cardio labels replace Steps labels and mark primary muscles optional.
       expect(find.text('Primary muscles (optional)'), findsOneWidget);
@@ -1204,26 +1210,11 @@ void main() {
       );
 
       // Switch to Cardio: clears instruction requirement error and preserves entered data.
-      final categoryField = find.byKey(const Key('custom_exercise_category'));
-      await _scrollToControl(tester, categoryField);
-      await tester.tap(categoryField);
-      await tester.pumpAndSettle();
-      final cardioOption = find
-          .descendant(
-            of: find.byType(ListView),
-            matching: find.text('Cardio'),
-          )
-          .last;
-      await tester.scrollUntilVisible(
-        cardioOption,
-        200,
-        scrollable: find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ),
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_category'),
+        'Cardio',
       );
-      await tester.tap(cardioOption);
-      await tester.pumpAndSettle();
 
       expect(
         find.byKey(const Key('custom_exercise_instructions_error')),
@@ -1250,25 +1241,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('1 / 20 instructions'), findsOneWidget);
 
-      await _scrollToControl(tester, categoryField);
-      await tester.tap(categoryField);
-      await tester.pumpAndSettle();
-      final chestOption = find
-          .descendant(
-            of: find.byType(ListView),
-            matching: find.text('Chest'),
-          )
-          .last;
-      await tester.scrollUntilVisible(
-        chestOption,
-        -200,
-        scrollable: find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ),
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_category'),
+        'Chest',
       );
-      await tester.tap(chestOption);
-      await tester.pumpAndSettle();
 
       expect(find.text('Primary muscles *'), findsOneWidget);
       expect(find.text('2 / 20 steps'), findsOneWidget);
@@ -1432,6 +1409,58 @@ Future<void> _scrollToControl(WidgetTester tester, Finder target) async {
   final targetRect = tester.getRect(target);
   expect(targetRect.top, greaterThanOrEqualTo(viewportRect.top - 0.01));
   expect(targetRect.bottom, lessThanOrEqualTo(viewportRect.bottom + 0.01));
+}
+
+Future<void> _selectDropdownOption(
+  WidgetTester tester,
+  Key fieldKey,
+  String label,
+) async {
+  final field = find.byKey(fieldKey);
+  await _scrollToControl(tester, field);
+  await tester.tap(field);
+  await tester.pumpAndSettle();
+
+  final menuListView = find.byType(ListView);
+  expect(menuListView, findsOneWidget);
+  final menuScrollable = find.descendant(
+    of: menuListView,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    ),
+  );
+  expect(menuScrollable, findsOneWidget);
+
+  final option = find.descendant(
+    of: menuListView,
+    matching: find.text(label),
+  );
+  if (option.evaluate().isEmpty) {
+    await tester.drag(menuScrollable, const Offset(0, 2000));
+    await tester.pumpAndSettle();
+  }
+  if (option.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      option,
+      200,
+      scrollable: menuScrollable,
+    );
+    await tester.pumpAndSettle();
+  }
+  expect(option, findsOneWidget);
+
+  await Scrollable.ensureVisible(tester.element(option), alignment: 0.5);
+  await tester.pumpAndSettle();
+
+  final menuRect = tester.getRect(menuListView);
+  final optionRect = tester.getRect(option);
+  expect(optionRect.top, greaterThanOrEqualTo(menuRect.top - 0.01));
+  expect(optionRect.bottom, lessThanOrEqualTo(menuRect.bottom + 0.01));
+
+  await tester.tap(option);
+  await tester.pumpAndSettle();
+  expect(find.byType(ListView), findsNothing);
 }
 
 Future<void> _open(

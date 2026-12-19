@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -15,13 +17,15 @@ import 'workout_repository_scope.dart';
 
 class WorkoutTemplatesPage extends StatefulWidget {
   const WorkoutTemplatesPage({
-    required this.onLibraryPressed,
+    this.sectionSwitcher,
+    this.onLibraryPressed,
     this.onLogPressed,
     this.onLogTemplate,
     this.refreshVersion = 0,
     super.key,
   });
-  final VoidCallback onLibraryPressed;
+  final Widget? sectionSwitcher;
+  final VoidCallback? onLibraryPressed;
   final VoidCallback? onLogPressed;
   final ValueChanged<WorkoutTemplate>? onLogTemplate;
   final int refreshVersion;
@@ -217,7 +221,7 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.lg,
-              AppSpacing.sm,
+              AppSpacing.md,
               AppSpacing.lg,
               AppSpacing.sm,
             ),
@@ -229,37 +233,19 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SectionHeader(
+                    if (widget.sectionSwitcher != null) ...[
+                      widget.sectionSwitcher!,
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    _WorkoutTemplatesHeader(
                       key: const Key('workout_templates_heading'),
                       title: 'Workout Templates',
-                      prominent: true,
-                      subtitle: 'Saved plans for recording completed workouts. Templates do not start a live session.',
-                      action: FilledButton.icon(
-                        key: const Key('create_workout_template'),
-                        onPressed: _repository == null ? null : () => _edit(),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Create'),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Wrap(
-                      spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xs,
-                      children: [
-                        TextButton.icon(
-                          key: const Key('templates_back_to_library'),
-                          onPressed: widget.onLibraryPressed,
-                          icon: const Icon(Icons.arrow_back),
-                          label: const Text('Library'),
-                        ),
-                        if (widget.onLogPressed != null)
-                          TextButton.icon(
-                            key: const Key('templates_open_logging'),
-                            onPressed: widget.onLogPressed,
-                            icon: const Icon(Icons.edit_note_outlined),
-                            label: const Text('Log Workout'),
-                          ),
-                      ],
+                      subtitle:
+                          'Create and organize reusable workout plans so you can log routines faster.',
+                      actionLabel: 'Create',
+                      onActionPressed: _repository == null
+                          ? null
+                          : () => _edit(),
                     ),
                     if (_customExercisesError != null) ...[
                       const SizedBox(height: AppSpacing.xs),
@@ -542,6 +528,120 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
               }, childCount: _templates.length),
             ),
           ),
+      ],
+    );
+  }
+}
+
+class _WorkoutTemplatesHeader extends StatelessWidget {
+  const _WorkoutTemplatesHeader({
+    required this.title,
+    required this.subtitle,
+    required this.actionLabel,
+    required this.onActionPressed,
+    super.key,
+  });
+
+  final String title;
+  final String subtitle;
+  final String actionLabel;
+  final VoidCallback? onActionPressed;
+
+  bool _canFitInline(
+    BuildContext context,
+    ThemeData theme,
+    double maxWidth,
+  ) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final titleStyle =
+        theme.textTheme.headlineSmall ??
+        const TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+    final buttonStyle =
+        theme.textTheme.labelLarge ??
+        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+
+    final titlePainter = TextPainter(
+      text: TextSpan(text: title, style: titleStyle),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final fullTitleWidth = titlePainter.width.ceilToDouble();
+    titlePainter.dispose();
+
+    final buttonLabelPainter = TextPainter(
+      text: TextSpan(text: actionLabel, style: buttonStyle),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final estimatedButtonWidth = math.max(
+      buttonLabelPainter.width.ceilToDouble() + 16 + AppSpacing.sm + 32,
+      AppSizes.minimumTapTarget,
+    );
+    buttonLabelPainter.dispose();
+
+    return fullTitleWidth + AppSpacing.md + estimatedButtonWidth <= maxWidth;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final titleWidget = Text(
+      title,
+      style: theme.textTheme.headlineSmall,
+    );
+    final actionButton = FilledButton.icon(
+      key: const Key('create_workout_template'),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(AppSizes.minimumTapTarget, 36),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: AppSpacing.xs,
+        ),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      onPressed: onActionPressed,
+      icon: const Icon(Icons.add, size: 16),
+      label: Text(actionLabel),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (_canFitInline(context, theme, constraints.maxWidth)) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: titleWidget),
+                  const SizedBox(width: AppSpacing.md),
+                  actionButton,
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                titleWidget,
+                const SizedBox(height: AppSpacing.sm),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: actionButton,
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
       ],
     );
   }
