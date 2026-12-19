@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/custom_exercise_gateway.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
@@ -328,11 +329,17 @@ void main() {
     await tester.pumpAndSettle();
     await _scrollEditorUntilBuilt(tester, find.text('Exercise plan'));
     expect(find.text('Exercise plan'), findsOneWidget);
-    await _scrollEditorUntilBuilt(
-      tester,
-      find.textContaining('Built-in exercise'),
+    final firstExerciseCard = find.byKey(
+      const Key('template_editor_exercise_card_0'),
     );
-    expect(find.textContaining('Built-in exercise'), findsOneWidget);
+    await _scrollEditorUntilBuilt(tester, firstExerciseCard);
+    expect(
+      find.descendant(
+        of: firstExerciseCard,
+        matching: find.textContaining('Built-in exercise'),
+      ),
+      findsOneWidget,
+    );
     await _scrollEditorUntilBuilt(
       tester,
       find.byKey(const Key('template_remove_0')),
@@ -1316,8 +1323,19 @@ void main() {
         find.descendant(of: metadata, matching: find.textContaining('Updated ')),
         findsOneWidget,
       );
+      final metadataSeparator = find.descendant(
+        of: metadata,
+        matching: find.text('·'),
+      );
+      expect(metadataSeparator, findsOneWidget);
       expect(
-        find.descendant(of: metadata, matching: find.byType(ExcludeSemantics)),
+        find.descendant(
+          of: metadata,
+          matching: find.ancestor(
+            of: metadataSeparator,
+            matching: find.byType(ExcludeSemantics),
+          ),
+        ),
         findsOneWidget,
       );
 
@@ -1637,7 +1655,15 @@ void main() {
       await _openTemplates(tester);
 
       expect(tester.takeException(), isNull);
-      expect(find.text(longName), findsOneWidget);
+      final longNameFinder = find.text(longName);
+      await tester.scrollUntilVisible(
+        longNameFinder,
+        200,
+        scrollable: _templatesScrollable(),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(longNameFinder, findsOneWidget);
 
       final populatedCard = find.byKey(Key('workout_template_$templateKey'));
       final cardRect = tester.getRect(populatedCard);
@@ -1732,6 +1758,621 @@ void main() {
         darkDelete.style?.foregroundColor?.resolve(<WidgetState>{}),
         AppTheme.dark.colorScheme.error,
       );
+    },
+  );
+
+  testWidgets(
+    'editor adapts cleanly across 320 to 1280 px, centers within 720 px, places Planned configuration before Planned sets, and stacks Save before Cancel on narrow screens',
+    (tester) async {
+      final library = const LocalExerciseRepository();
+      final bench = library.getAllBuiltInExercises().firstWhere(
+        (item) => item.id == 'barbell_bench_press',
+      );
+      final repository = _TemplateRepository()..values = [_seed(bench)];
+
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 900);
+
+      await _pump(tester, repository);
+      await _openTemplates(tester);
+      await _scrollTemplatesAndTap(
+        tester,
+        find.byKey(Key('edit_workout_template_$templateKey')),
+      );
+      expect(find.byType(WorkoutTemplateEditorPage), findsOneWidget);
+
+      for (final width in const [320.0, 360.0, 400.0, 840.0, 1280.0]) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'width=$width');
+
+        final contentRect = tester.getRect(
+          find.byKey(const Key('workout_template_editor_content')),
+        );
+        expect(
+          contentRect.width,
+          lessThanOrEqualTo(AppSizes.pageContentReading + 0.5),
+          reason: '720 px max width at width=$width',
+        );
+        if (width >= 840) {
+          expect(
+            contentRect.width,
+            closeTo(AppSizes.pageContentReading, 0.5),
+            reason: 'reading width reached at width=$width',
+          );
+          expect(
+            contentRect.center.dx,
+            closeTo(width / 2, 1.0),
+            reason: 'centered content at width=$width',
+          );
+        }
+
+        final plannedHeading = find.byKey(
+          const Key('template_planned_config_heading_0'),
+        );
+        final setsField = find.widgetWithText(TextField, 'Planned sets *');
+        await _scrollEditorUntilBuilt(tester, plannedHeading);
+        await _scrollEditorUntilBuilt(tester, setsField);
+        expect(
+          tester.getRect(plannedHeading).bottom,
+          lessThanOrEqualTo(tester.getRect(setsField).top + 0.5),
+          reason: 'Planned configuration above Planned sets at width=$width',
+        );
+
+        final saveFinder = find.byKey(const Key('save_workout_template'));
+        final cancelFinder = find.byKey(const Key('cancel_workout_template'));
+        await _scrollEditorUntilBuilt(tester, cancelFinder);
+        await _scrollEditorUntilBuilt(tester, saveFinder);
+        final saveRect = tester.getRect(saveFinder);
+        final cancelRect = tester.getRect(cancelFinder);
+
+        expect(saveRect.height, greaterThanOrEqualTo(48));
+        expect(cancelRect.height, greaterThanOrEqualTo(48));
+
+        if (width <= 400) {
+          expect(
+            saveRect.bottom,
+            lessThanOrEqualTo(cancelRect.top - AppSpacing.sm + 0.5),
+            reason: 'Save above Cancel with AppSpacing.sm gap at width=$width',
+          );
+        } else {
+          expect(
+            cancelRect.right,
+            lessThanOrEqualTo(saveRect.left - AppSpacing.sm + 0.5),
+            reason: 'Cancel left of Save on wide layout at width=$width',
+          );
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'editor handles 1.5x and 2.0x text scaling without overflow and keeps touch targets accessible',
+    (tester) async {
+      final library = const LocalExerciseRepository();
+      final bench = library.getAllBuiltInExercises().firstWhere(
+        (item) => item.id == 'barbell_bench_press',
+      );
+      final repository = _TemplateRepository()..values = [_seed(bench)];
+
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+
+      for (final scale in const [1.5, 2.0]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: WorkoutTemplateEditorPage(
+              repository: repository,
+              exerciseRepository: library,
+              template: _seed(bench),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'scale=$scale');
+
+        final removeButton = find.byKey(const Key('template_remove_0'));
+        await _scrollEditorUntilBuilt(tester, removeButton);
+        final removeRect = tester.getRect(removeButton);
+        expect(removeRect.width, greaterThanOrEqualTo(48));
+        expect(removeRect.height, greaterThanOrEqualTo(48));
+
+        final saveFinder = find.byKey(const Key('save_workout_template'));
+        final cancelFinder = find.byKey(const Key('cancel_workout_template'));
+        await _scrollEditorUntilBuilt(tester, cancelFinder);
+        await _scrollEditorUntilBuilt(tester, saveFinder);
+        expect(
+          tester.getRect(saveFinder).bottom,
+          lessThanOrEqualTo(tester.getRect(cancelFinder).top + 0.5),
+          reason: 'stacked Save before Cancel at text scale $scale',
+        );
+        expect(tester.takeException(), isNull, reason: 'post-scroll $scale');
+      }
+    },
+  );
+
+  testWidgets(
+    'editor validates name, sets, reps, and weight inline while synchronizing the live-region summary banner',
+    (tester) async {
+      final library = const LocalExerciseRepository();
+      final chosen = library.getAllBuiltInExercises().first;
+      final repository = _TemplateRepository();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: WorkoutTemplateEditorPage(
+            repository: repository,
+            exerciseRepository: library,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Blank name triggers inline and summary validation.
+      await _scrollEditorToEnd(tester);
+      await tester.tap(find.byKey(const Key('save_workout_template')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter a template name between 1 and 100 characters.'),
+        findsAtLeastNWidgets(2),
+      );
+      expect(find.byKey(const Key('template_form_error')), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('template_form_error')),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      await _scrollEditorToStart(tester);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Template name'),
+        'Validation Check',
+      );
+      await _dismissKeyboard(tester);
+
+      final addButton = find.byKey(const Key('add_template_exercise'));
+      await _scrollEditorUntilBuilt(tester, addButton);
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('pick_builtIn_${chosen.id}')));
+      await tester.pumpAndSettle();
+
+      // Newly added exercise keeps Planned sets initially empty.
+      final setsField = find.widgetWithText(TextField, 'Planned sets *');
+      await _scrollEditorUntilBuilt(tester, setsField);
+      expect(tester.widget<TextField>(setsField).controller?.text, isEmpty);
+
+      // Invalid numeric inputs are accepted into fields and caught inline + summary.
+      await tester.enterText(setsField, 'abc');
+      final repsField = find.widgetWithText(TextField, 'Target reps');
+      await _scrollEditorUntilBuilt(tester, repsField);
+      await tester.enterText(repsField, '0');
+      final weightField = find.widgetWithText(
+        TextField,
+        'Target weight (kg, optional)',
+      );
+      await _scrollEditorUntilBuilt(tester, weightField);
+      await tester.enterText(weightField, '-5');
+      await _dismissKeyboard(tester);
+
+      await _scrollEditorToEnd(tester);
+      await tester.tap(find.byKey(const Key('save_workout_template')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('template_form_error')), findsOneWidget);
+      expect(find.text('Use a whole number.'), findsOneWidget);
+      expect(find.text('Use at least 1 rep.'), findsOneWidget);
+      expect(find.text('Weight must be 0 or more.'), findsOneWidget);
+      expect(repository.values, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'exercise picker adapts to narrow and wide viewports, supports search clearing, source and category filters, empty state, and Added indicators',
+    (tester) async {
+      final gateway = _FakeTemplateCustomGateway(
+        rows: [
+          {
+            'id': '223e4567-e89b-42d3-a456-426614174088',
+            'user_id': ownerId,
+            'name': 'Kettlebell Floor Press',
+            'category_id': 'chest',
+            'description': 'Custom press variation.',
+            'instructions': ['Press evenly.', 'Lower with control.'],
+            'primary_muscles': ['Chest'],
+            'secondary_muscles': const <String>[],
+            'equipment': ['kettlebell'],
+            'difficulty': 'beginner',
+            'exercise_type': 'strength',
+            'created_at': '2026-12-08T00:00:00.000Z',
+            'updated_at': '2026-12-08T00:00:00.000Z',
+          },
+        ],
+      );
+      final library = LocalExerciseRepository(customGateway: gateway);
+      final bench = library.getAllBuiltInExercises().firstWhere(
+        (item) => item.id == 'barbell_bench_press',
+      );
+      final repository = _TemplateRepository();
+
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: WorkoutTemplateEditorPage(
+            repository: repository,
+            exerciseRepository: library,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Compact screen opens responsive bottom sheet.
+      await _scrollEditorUntilBuilt(
+        tester,
+        find.byKey(const Key('add_template_exercise')),
+      );
+      await tester.tap(find.byKey(const Key('add_template_exercise')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('template_exercise_picker_sheet')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Search with no matches shows empty state and Clear search recovers.
+      await tester.enterText(
+        find.byKey(const Key('template_exercise_search')),
+        'zzzz-nonexistent',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('template_picker_empty_state')), findsOneWidget);
+      expect(
+        find.byKey(const Key('template_exercise_search_clear')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('template_picker_clear_filters')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('template_picker_empty_state')), findsNothing);
+
+      // Source filter isolates Custom exercises.
+      await tester.tap(find.byKey(const Key('template_picker_source_custom')));
+      await tester.pumpAndSettle();
+      expect(find.text('Kettlebell Floor Press'), findsOneWidget);
+      expect(find.byKey(Key('pick_builtIn_${bench.id}')), findsNothing);
+
+      // Switch to Built-in + Chest category and select Bench Press.
+      await tester.tap(find.byKey(const Key('template_picker_source_built_in')));
+      await tester.pumpAndSettle();
+      final chestChip = find.byKey(const Key('template_picker_category_chest'));
+      await Scrollable.ensureVisible(
+        tester.element(chestChip),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(chestChip);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('pick_builtIn_${bench.id}')));
+      await tester.pumpAndSettle();
+
+      // Reopen on wide viewport: opens constrained dialog <= 520 px and marks Added.
+      tester.view.physicalSize = const Size(1024, 800);
+      await tester.pumpAndSettle();
+      await _scrollEditorUntilBuilt(
+        tester,
+        find.byKey(const Key('add_template_exercise')),
+      );
+      await tester.tap(find.byKey(const Key('add_template_exercise')));
+      await tester.pumpAndSettle();
+      final dialog = find.byKey(const Key('template_exercise_picker_dialog'));
+      expect(dialog, findsOneWidget);
+      final dialogSurface = find
+          .descendant(of: dialog, matching: find.byType(Material))
+          .first;
+      final dialogSurfaceRect = tester.getRect(dialogSurface);
+      expect(dialogSurfaceRect.width, greaterThanOrEqualTo(280));
+      expect(dialogSurfaceRect.width, lessThanOrEqualTo(520.5));
+      expect(dialogSurfaceRect.center.dx, closeTo(512, 0.5));
+      await tester.enterText(
+        find.byKey(const Key('template_exercise_search')),
+        bench.name,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(Key('pick_added_builtIn_${bench.id}')),
+        findsOneWidget,
+      );
+
+      // Defensive duplicate-selection SnackBar still fires if tapped again.
+      await tester.tap(find.byKey(Key('pick_builtIn_${bench.id}')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('That exercise is already in this template.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'retrying custom exercise load failure restores saved custom exercise and preserves entered edits',
+    (tester) async {
+      final gateway = _FakeTemplateCustomGateway(
+        failReads: true,
+        rows: [
+          {
+            'id': '223e4567-e89b-42d3-a456-426614174088',
+            'user_id': ownerId,
+            'name': 'Kettlebell Floor Press',
+            'category_id': 'chest',
+            'description': 'Custom press variation.',
+            'instructions': ['Press evenly.', 'Lower with control.'],
+            'primary_muscles': ['Chest'],
+            'secondary_muscles': const <String>[],
+            'equipment': ['kettlebell'],
+            'difficulty': 'beginner',
+            'exercise_type': 'strength',
+            'created_at': '2026-12-08T00:00:00.000Z',
+            'updated_at': '2026-12-08T00:00:00.000Z',
+          },
+        ],
+      );
+      final template = WorkoutTemplate(
+        id: templateKey,
+        ownerId: ownerId,
+        name: 'Custom Strength Plan',
+        createdAt: created,
+        updatedAt: created,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: exerciseKey,
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: '223e4567-e89b-42d3-a456-426614174088',
+              isCustom: true,
+              ownerUserId: ownerId,
+            ),
+            order: 1,
+            plannedSets: 3,
+          ),
+        ],
+      );
+      final repository = _TemplateRepository()..values = [template];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: WorkoutTemplateEditorPage(
+            repository: repository,
+            exerciseRepository: LocalExerciseRepository(customGateway: gateway),
+            template: template,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Distinguishes recoverable load failure from permanently unavailable reference.
+      expect(find.textContaining('no longer available'), findsNothing);
+      expect(
+        find.byKey(const Key('template_editor_retry_exercises')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('template_unavailable_exercise_1')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Custom exercise (could not load)'),
+        findsOneWidget,
+      );
+
+      // Enter edits before retrying; Retry must preserve them.
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Template name'),
+        'Updated Custom Plan',
+      );
+      await _dismissKeyboard(tester);
+
+      gateway.failReads = false;
+      final retryButton = find.byKey(
+        const Key('template_editor_retry_exercises'),
+      );
+      await _scrollEditorUntilBuilt(tester, retryButton);
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('template_editor_exercise_status')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('template_unavailable_exercise_1')),
+        findsNothing,
+      );
+      expect(find.text('Kettlebell Floor Press'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Template name'))
+            .controller
+            ?.text,
+        'Updated Custom Plan',
+      );
+      await _scrollEditorToEnd(tester);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('save_workout_template')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'unavailable saved references show read-only count, visible placeholders, and disable mutations',
+    (tester) async {
+      final template = WorkoutTemplate(
+        id: templateKey,
+        ownerId: ownerId,
+        name: 'Missing Reference Plan',
+        createdAt: created,
+        updatedAt: created,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: exerciseKey,
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: '123e4567-e89b-42d3-a456-426614174099',
+              isCustom: true,
+              ownerUserId: ownerId,
+            ),
+            order: 1,
+            plannedSets: 4,
+          ),
+        ],
+      );
+      final repository = _TemplateRepository()..values = [template];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: WorkoutTemplateEditorPage(
+            repository: repository,
+            exerciseRepository: LocalExerciseRepository(
+              customGateway: _FakeTemplateCustomGateway(),
+            ),
+            template: template,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('1 unavailable saved entry'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('no longer available'), findsOneWidget);
+      expect(
+        find.byKey(const Key('template_unavailable_exercise_1')),
+        findsOneWidget,
+      );
+      expect(find.text('Unavailable saved exercise'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Template name'))
+            .enabled,
+        isFalse,
+      );
+      expect(
+        tester
+            .widget<ButtonStyleButton>(
+              find.byKey(const Key('add_template_exercise')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await _scrollEditorToEnd(tester);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('save_workout_template')),
+            )
+            .onPressed,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'editor displays Cardio metadata, guidance, duplicate name clamping, dark theme, and destructive Remove styling',
+    (tester) async {
+      final library = const LocalExerciseRepository();
+      final bike = library.getAllBuiltInExercises().firstWhere(
+        (item) => item.id == 'stationary_bike',
+      );
+      final longName = 'A' * 98;
+      final cardioTemplate = WorkoutTemplate(
+        id: templateKey,
+        ownerId: ownerId,
+        name: longName,
+        createdAt: created,
+        updatedAt: created,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: exerciseKey,
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: bike.id,
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 2,
+          ),
+        ],
+      );
+      final repository = _TemplateRepository()..values = [cardioTemplate];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: WorkoutTemplateEditorPage(
+            repository: repository,
+            exerciseRepository: library,
+            template: cardioTemplate,
+            duplicate: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Duplicate prefill is clamped to <= 100 chars.
+      final prefilledName = tester
+          .widget<TextField>(find.widgetWithText(TextField, 'Template name'))
+          .controller!
+          .text;
+      expect(prefilledName.length, lessThanOrEqualTo(100));
+      expect(prefilledName.startsWith('Copy of '), isTrue);
+
+      // Cardio badge and guidance render cleanly in dark theme.
+      final cardioBadge = find.byKey(const Key('template_editor_cardio_badge_0'));
+      await _scrollEditorUntilBuilt(tester, cardioBadge);
+      expect(cardioBadge, findsOneWidget);
+      expect(
+        find.byKey(const Key('template_editor_cardio_note_0')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('logged through the Cardio workflow'),
+        findsOneWidget,
+      );
+
+      // Remove icon uses dark theme destructive error color.
+      final removeButton = tester.widget<IconButton>(
+        find.byKey(const Key('template_remove_0')),
+      );
+      expect(removeButton.color, AppTheme.dark.colorScheme.error);
+      expect(tester.takeException(), isNull);
     },
   );
 }
