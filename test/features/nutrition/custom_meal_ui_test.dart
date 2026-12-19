@@ -25,6 +25,7 @@ import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/nutrition/domain/food_serving.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/app_loading_indicator.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
 
@@ -4102,6 +4103,383 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'daily meals header aligns with NutritionPage gutters, highlights Today vs selected date, and adapts at narrow/scaled widths',
+    (tester) async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final pastDate = DateTime(2026, 12, 3);
+      final semanticsHandle = tester.ensureSemantics();
+      addTearDown(semanticsHandle.dispose);
+
+      // 1. Mobile width inside NutritionPage: horizontal gutters match SectionSwitcher & Nutrition heading (AppSpacing.lg = 24 px).
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final meals = _FakeMeals();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: NutritionPage(
+              repository: const BuiltInFoodRepository(),
+              mealRepository: meals,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nutrition_section_meals')));
+      await tester.pumpAndSettle();
+
+      final switcherRect = tester.getRect(
+        find.byKey(const Key('nutrition_section_switcher')),
+      );
+      final headingRect = tester.getRect(
+        find.byKey(const Key('nutrition_page_heading')),
+      );
+      final dateCardRect = tester.getRect(
+        find.byKey(const Key('daily_meals_date_card')),
+      );
+      expect(dateCardRect.left, closeTo(headingRect.left, 0.5));
+      expect(dateCardRect.left, closeTo(switcherRect.left, 0.5));
+      expect(dateCardRect.left, closeTo(AppSpacing.lg, 0.5));
+      expect(dateCardRect.right, closeTo(390 - AppSpacing.lg, 0.5));
+
+      final formattedToday = MaterialLocalizations.of(
+        tester.element(find.byType(DailyMealsPage)),
+      ).formatMediumDate(today);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('daily_meals_date_card')),
+          matching: find.text('Today'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('daily_meals_date_card')),
+          matching: find.text(formattedToday),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('daily_meals_date_card')),
+          matching: find.text('Meals'),
+        ),
+        findsNothing,
+      );
+
+      final summaryRect = tester.getRect(
+        find.byKey(const Key('daily_meals_date_summary')),
+      );
+      final chooseDateFinder = find.byKey(const Key('daily_meals_choose_date'));
+      final chooseDateRect = tester.getRect(chooseDateFinder);
+      expect(
+        chooseDateRect.height,
+        greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+      );
+      expect(
+        chooseDateRect.left - summaryRect.right,
+        greaterThanOrEqualTo(AppSpacing.md - 0.5),
+      );
+      expect(
+        find.descendant(
+          of: chooseDateFinder,
+          matching: find.byIcon(Icons.calendar_month_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: chooseDateFinder,
+          matching: find.text('Choose date'),
+        ),
+        findsOneWidget,
+      );
+
+      final todayHeaderFinder = find.descendant(
+        of: find.byKey(const Key('daily_meals_date_summary')),
+        matching: find.bySemanticsLabel('Today'),
+      );
+      expect(
+        tester.getSemantics(todayHeaderFinder).flagsCollection.isHeader,
+        isTrue,
+      );
+
+      // 2. Desktop width (> AppSizes.pageContentWide): preserves centered 840 px maxWidth alignment.
+      tester.view.physicalSize = const Size(1280, 900);
+      await tester.pumpAndSettle();
+      final wideHeadingRect = tester.getRect(
+        find.byKey(const Key('nutrition_page_heading')),
+      );
+      final wideDateCardRect = tester.getRect(
+        find.byKey(const Key('daily_meals_date_card')),
+      );
+      expect(wideDateCardRect.width, lessThanOrEqualTo(AppSizes.pageContentWide + 0.5));
+      expect(wideDateCardRect.left, closeTo(wideHeadingRect.left, 0.5));
+      expect(wideDateCardRect.right, closeTo(wideHeadingRect.right, 0.5));
+
+      // 3. Past date on narrow 320 px viewport with 2.0x text scale in light & dark themes.
+      tester.view.physicalSize = const Size(320, 640);
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: DailyMealsPage(
+              repository: _FakeMeals(),
+              foodRepository: const BuiltInFoodRepository(),
+              date: pastDate,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final displayedPastDate = MaterialLocalizations.of(
+          tester.element(find.byType(DailyMealsPage)),
+        ).formatMediumDate(pastDate);
+        expect(find.text(displayedPastDate), findsOneWidget);
+        expect(find.text('Selected date'), findsOneWidget);
+        expect(find.text('Today'), findsNothing);
+        expect(find.text('Choose date'), findsOneWidget);
+        expect(find.text('Nothing logged for this day'), findsOneWidget);
+        expect(find.text('0 entries · 0 kcal'), findsOneWidget);
+
+        final pastHeaderFinder = find.descendant(
+          of: find.byKey(const Key('daily_meals_date_summary')),
+          matching: find.bySemanticsLabel(displayedPastDate),
+        );
+        expect(
+          tester.getSemantics(pastHeaderFinder).flagsCollection.isHeader,
+          isTrue,
+        );
+        final cardBounds = tester.getRect(
+          find.byKey(const Key('daily_meals_date_card')),
+        );
+        final buttonBounds = tester.getRect(chooseDateFinder);
+        expect(buttonBounds.right, lessThanOrEqualTo(cardBounds.right + 0.5));
+        expect(
+          buttonBounds.height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'daily meals date picker shares selected date with Overview, bounds lastDate to today, and reloads on repository or refreshVersion updates',
+    (tester) async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final targetDate = today.day > 1
+          ? DateTime(today.year, today.month, 1)
+          : DateTime(today.year, today.month, 0);
+
+      final mealsRepoA = _CountingMeals()
+        ..entries.add(
+          _entry(
+            MealType.breakfast,
+            date: targetDate,
+            foodName: 'Repo A Oatmeal',
+          ),
+        );
+      final mealsRepoB = _CountingMeals()
+        ..entries.add(
+          _entry(
+            MealType.dinner,
+            date: targetDate,
+            foodName: 'Repo B Lentils',
+          ),
+        );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: NutritionPage(
+              repository: const BuiltInFoodRepository(),
+              mealRepository: mealsRepoA,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch to Meals, open date picker, verify lastDate == today, and select targetDate.
+      await tester.tap(find.byKey(const Key('nutrition_section_meals')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('daily_meals_choose_date')));
+      await tester.pumpAndSettle();
+
+      final picker = tester.widget<CalendarDatePicker>(
+        find.byType(CalendarDatePicker),
+      );
+      expect(picker.lastDate, today);
+
+      if (today.day == 1) {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(CalendarDatePicker),
+            matching: find.byIcon(Icons.chevron_left),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('${targetDate.day}'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      final formattedTargetDate = MaterialLocalizations.of(
+        tester.element(find.byType(DailyMealsPage)),
+      ).formatMediumDate(targetDate);
+      expect(find.text(formattedTargetDate), findsOneWidget);
+      expect(find.text('Repo A Oatmeal'), findsOneWidget);
+      expect(find.text('1 meal entry'), findsOneWidget);
+      expect(find.text('70 kcal'), findsWidgets);
+
+      // Overview tab immediately reflects the exact same selected date.
+      await tester.tap(find.byKey(const Key('nutrition_section_overview')));
+      await tester.pumpAndSettle();
+      expect(find.text(formattedTargetDate), findsOneWidget);
+      expect(find.text('Selected date'), findsOneWidget);
+
+      // Standalone DailyMealsPage reloads on repository swap without refreshVersion change,
+      // and reloads on refreshVersion increment.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: DailyMealsPage(
+            repository: mealsRepoA,
+            foodRepository: const BuiltInFoodRepository(),
+            date: targetDate,
+            refreshVersion: 0,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Repo A Oatmeal'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: DailyMealsPage(
+            repository: mealsRepoB,
+            foodRepository: const BuiltInFoodRepository(),
+            date: targetDate,
+            refreshVersion: 0,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Repo A Oatmeal'), findsNothing);
+      expect(find.text('Repo B Lentils'), findsOneWidget);
+
+      final callsBeforeRefresh = mealsRepoB.listCalls;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: DailyMealsPage(
+            repository: mealsRepoB,
+            foodRepository: const BuiltInFoodRepository(),
+            date: targetDate,
+            refreshVersion: 1,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(mealsRepoB.listCalls, greaterThan(callsBeforeRefresh));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'daily meals loading and unavailable states use standardized FitTrack components and live-region semantics',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      addTearDown(semanticsHandle.dispose);
+
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final pending = Completer<MealRepositoryResult<List<MealEntry>>>();
+      final meals = _FakeMeals()..pendingList = pending;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: DailyMealsPage(
+            repository: meals,
+            foodRepository: const BuiltInFoodRepository(),
+            date: DateTime(2026, 12, 3),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(AppLoadingIndicator), findsOneWidget);
+      expect(find.text('Loading meals…'), findsOneWidget);
+      expect(
+        tester
+            .getSemantics(find.byType(AppLoadingIndicator))
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      expect(find.text('Meals are unavailable'), findsNothing);
+      expect(find.text('Nothing logged for this day'), findsNothing);
+
+      meals.pendingList = null;
+      pending.complete(
+        const MealRepositoryFailure(MealRepositoryFailureKind.unavailable),
+      );
+      await tester.pumpAndSettle();
+
+      final unavailableCard = find.byKey(
+        const Key('daily_meals_unavailable_card'),
+      );
+      expect(unavailableCard, findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text('Meals are unavailable'),
+          matching: find.byType(AppCard),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.no_food_outlined), findsNothing);
+      expect(
+        tester.getSemantics(unavailableCard).flagsCollection.isLiveRegion,
+        isTrue,
+      );
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing logged for this day'), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 FoodItem _detailFoodWithServing(FoodItem base) => FoodItem(
@@ -4221,6 +4599,7 @@ class _FakeMeals implements MealRepository {
   bool failAdd = false;
   bool throwNextAdd = false;
   bool failList = false;
+  Completer<MealRepositoryResult<List<MealEntry>>>? pendingList;
   @override
   String? get currentUserId => '123e4567-e89b-42d3-a456-426614174000';
   @override
@@ -4254,19 +4633,24 @@ class _FakeMeals implements MealRepository {
     DateTime date, {
     MealType? mealType,
     int limit = 100,
-  }) async => failList
-      ? const MealRepositoryFailure(MealRepositoryFailureKind.unavailable)
-      : MealRepositorySuccess(
-          entries
-              .where(
-                (e) =>
-                    e.calendarDate.year == date.year &&
-                    e.calendarDate.month == date.month &&
-                    e.calendarDate.day == date.day &&
-                    (mealType == null || e.mealType == mealType),
-              )
-              .toList(),
-        );
+  }) async {
+    if (pendingList != null) {
+      return pendingList!.future;
+    }
+    return failList
+        ? const MealRepositoryFailure(MealRepositoryFailureKind.unavailable)
+        : MealRepositorySuccess(
+            entries
+                .where(
+                  (e) =>
+                      e.calendarDate.year == date.year &&
+                      e.calendarDate.month == date.month &&
+                      e.calendarDate.day == date.day &&
+                      (mealType == null || e.mealType == mealType),
+                )
+                .toList(),
+          );
+  }
   @override
   Future<MealRepositoryResult<List<MealEntry>>> listHistory({
     required DateTime from,

@@ -1,6 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../core/theme/app_surface_colors.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
 import '../domain/meal_entry.dart';
 import '../domain/meal_repository.dart';
 import '../domain/food_repository.dart';
@@ -39,16 +46,19 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
     _entries = Future.value(
       const MealRepositoryFailure(MealRepositoryFailureKind.unavailable),
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refresh();
+    });
   }
 
   @override
   void didUpdateWidget(DailyMealsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.date != widget.date && widget.date != null) {
-      _entries = _loadFor(widget.date!);
-    } else if (oldWidget.refreshVersion != widget.refreshVersion) {
-      _refresh();
+    final dateChanged = oldWidget.date != widget.date;
+    final repositoryChanged = oldWidget.repository != widget.repository;
+    final refreshChanged = oldWidget.refreshVersion != widget.refreshVersion;
+    if (dateChanged || repositoryChanged || refreshChanged) {
+      _entries = _loadFor(_date);
     }
   }
 
@@ -76,17 +86,25 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
   }
 
   Future<void> _chooseDate() async {
+    final today = _today();
+    final initialDate = _date.isAfter(today) ? today : _date;
     final selected = await showDatePicker(
       context: context,
-      initialDate: _date,
+      initialDate: initialDate,
       firstDate: DateTime(1900),
-      lastDate: DateTime.now(),
+      lastDate: today,
     );
     if (selected == null || !mounted) return;
     final next = DateTime(selected.year, selected.month, selected.day);
-    if (widget.date == null) setState(() => _localDate = next);
+    if (widget.date == null) {
+      setState(() {
+        _localDate = next;
+        _entries = _loadFor(next);
+      });
+    } else if (widget.onDateChanged == null) {
+      _refresh();
+    }
     widget.onDateChanged?.call(next);
-    _refresh();
   }
 
   Future<void> _add({MealType? mealType}) async {
@@ -160,87 +178,68 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-    children: [
-      Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 840),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Card(
-                color: Theme.of(context).colorScheme.surfaceContainerLow,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Meals',
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              MaterialLocalizations.of(context)
-                                  .formatMediumDate(_date),
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton.filledTonal(
-                        tooltip: 'Choose meal date',
-                        onPressed: _chooseDate,
-                        icon: const Icon(Icons.calendar_month),
-                      ),
-                    ],
-                  ),
+  Widget build(BuildContext context) {
+    final today = _today();
+    final isToday =
+        _date.year == today.year &&
+        _date.month == today.month &&
+        _date.day == today.day;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.pageContentWide,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _MealsDateCard(
+                  date: _date,
+                  isToday: isToday,
+                  onChooseDate: _chooseDate,
                 ),
-              ),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                onPressed: _add,
-                icon: const Icon(Icons.add),
-                label: const Text('Log a food'),
-              ),
-              const SizedBox(height: 8),
-              FutureBuilder<MealRepositoryResult<List<MealEntry>>>(
-                future: _entries,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return Padding(
-                      padding: const EdgeInsets.all(36),
-                      child: Center(
-                        child: Semantics(
-                          label: 'Loading meals',
-                          liveRegion: true,
-                          child: CircularProgressIndicator(),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: _add,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Log a food'),
+                ),
+                const SizedBox(height: 8),
+                FutureBuilder<MealRepositoryResult<List<MealEntry>>>(
+                  future: _entries,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                        child: Center(
+                          child: AppLoadingIndicator(
+                            message: 'Loading meals…',
+                            presentation: LoadingPresentation.section,
+                          ),
                         ),
-                      ),
-                    );
-                  }
-                  if (!snapshot.hasData ||
-                      snapshot.data is MealRepositoryFailure<List<MealEntry>>) {
-                    return _state(
-                      context,
-                      'Meals are unavailable',
-                      'Your saved entries are unchanged. Check your connection and retry.',
-                      FilledButton.tonalIcon(
-                        onPressed: _refresh,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Retry'),
-                      ),
-                    );
-                  }
+                      );
+                    }
+                    if (!snapshot.hasData ||
+                        snapshot.data
+                            is MealRepositoryFailure<List<MealEntry>>) {
+                      return _MealsUnavailableCard(
+                        title: 'Meals are unavailable',
+                        message:
+                            'Your saved entries are unchanged. Check your connection and retry.',
+                        action: FilledButton.tonalIcon(
+                          onPressed: _refresh,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Retry'),
+                        ),
+                      );
+                    }
                   final entries =
                       (snapshot.data as MealRepositorySuccess<List<MealEntry>>)
                           .value;
@@ -450,15 +449,16 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                         );
                       }),
                     ],
-                  );
-                },
-              ),
-            ],
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 IconData _mealIcon(MealType meal) => switch (meal) {
@@ -583,25 +583,224 @@ class _NutritionValue extends StatelessWidget {
   }
 }
 
-Widget _state(
-  BuildContext context,
-  String title,
-  String message,
-  Widget action,
-) => Padding(
-  padding: const EdgeInsets.all(24),
-  child: Column(
-    children: [
-      Icon(
-        Icons.no_food_outlined,
-        size: 40,
-        color: Theme.of(context).colorScheme.primary,
+class _MealsDateCard extends StatelessWidget {
+  const _MealsDateCard({
+    required this.date,
+    required this.isToday,
+    required this.onChooseDate,
+  });
+
+  final DateTime date;
+  final bool isToday;
+  final VoidCallback onChooseDate;
+
+  static double _measureWidth(
+    String text,
+    TextStyle style,
+    TextDirection textDirection,
+    TextScaler textScaler,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final formattedDate = MaterialLocalizations.of(
+      context,
+    ).formatMediumDate(date);
+    final primaryLabel = isToday ? 'Today' : formattedDate;
+    final subtitleLabel = isToday ? formattedDate : 'Selected date';
+    final titleStyle =
+        theme.textTheme.titleLarge ??
+        const TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+    final subtitleStyle =
+        (isToday ? theme.textTheme.bodyMedium : theme.textTheme.bodySmall)
+            ?.copyWith(color: colors.onSurfaceVariant) ??
+        TextStyle(fontSize: 14, color: colors.onSurfaceVariant);
+    final buttonLabelStyle =
+        theme.textTheme.labelLarge ??
+        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+
+    final dateSummary = Column(
+      key: const Key('daily_meals_date_summary'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          container: true,
+          header: true,
+          label: primaryLabel,
+          child: ExcludeSemantics(child: Text(primaryLabel, style: titleStyle)),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          subtitleLabel,
+          key: const Key('daily_meals_date_subtitle'),
+          style: subtitleStyle,
+        ),
+      ],
+    );
+
+    final chooseDateButton = OutlinedButton.icon(
+      key: const Key('daily_meals_choose_date'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: colors.primary,
+        side: BorderSide(color: colors.outlineVariant),
+        minimumSize: const Size(
+          AppSizes.minimumTapTarget,
+          AppSizes.minimumTapTarget,
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.compact),
+        ),
       ),
-      const SizedBox(height: 10),
-      Text(title, style: Theme.of(context).textTheme.titleMedium),
-      Text(message, textAlign: TextAlign.center),
-      const SizedBox(height: 10),
-      action,
-    ],
-  ),
-);
+      onPressed: onChooseDate,
+      icon: const Icon(
+        Icons.calendar_month_outlined,
+        size: AppIconSizes.standard,
+      ),
+      label: const Text('Choose date'),
+    );
+
+    final dateWidth = math.max(
+      _measureWidth(primaryLabel, titleStyle, textDirection, textScaler),
+      _measureWidth(subtitleLabel, subtitleStyle, textDirection, textScaler),
+    );
+    final estimatedChooseButtonWidth = math.max(
+      _measureWidth('Choose date', buttonLabelStyle, textDirection, textScaler) +
+          AppIconSizes.standard +
+          AppSpacing.sm +
+          AppSpacing.md * 2 +
+          AppSpacing.sm,
+      AppSizes.minimumTapTarget,
+    );
+
+    return AppCard(
+      key: const Key('daily_meals_date_card'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final fitsInline =
+              textScaler.scale(1) < 1.6 &&
+              dateWidth + AppSpacing.md + estimatedChooseButtonWidth <=
+                  constraints.maxWidth;
+          if (fitsInline) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: dateSummary),
+                const SizedBox(width: AppSpacing.md),
+                chooseDateButton,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              dateSummary,
+              const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: chooseDateButton,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _MealsUnavailableCard extends StatelessWidget {
+  const _MealsUnavailableCard({
+    required this.title,
+    required this.message,
+    required this.action,
+  });
+
+  final String title;
+  final String message;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final hasExtensions =
+        surfaces != null && theme.extension<AppSemanticColors>() != null;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: AppCard(
+        key: const Key('daily_meals_unavailable_card'),
+        color: surfaces?.raised ?? colors.surfaceContainerLow,
+        padding: const EdgeInsets.all(AppSpacing.card),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: AppSizes.compactIconWell,
+                  height: AppSizes.compactIconWell,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: hasExtensions
+                      ? const FitTrackIcon(
+                          icon: Icons.cloud_off_outlined,
+                          role: AppIconRole.error,
+                          size: AppIconSizes.standard,
+                        )
+                      : Icon(
+                          Icons.cloud_off_outlined,
+                          color: colors.error,
+                          size: AppIconSizes.standard,
+                        ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: theme.textTheme.titleMedium),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        message,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Align(alignment: AlignmentDirectional.centerEnd, child: action),
+          ],
+        ),
+      ),
+    );
+  }
+}
