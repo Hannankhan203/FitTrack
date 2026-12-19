@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fittrack/features/nutrition/data/pakistani_food_catalog.dart';
+import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
 import 'package:fittrack/features/nutrition/domain/food_category.dart';
 import 'package:fittrack/features/nutrition/domain/food_item.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
@@ -31,7 +31,7 @@ void main() {
   });
 
   test('food item serializes and validates stable built-in identity', () {
-    final original = pakistaniFoodCatalog.first;
+    final original = builtInFoodCatalog.first;
     final decoded = FoodItem.fromJson(original.toJson());
     expect(decoded.id, original.id);
     expect(decoded.nutrition?.caloriesKcal, original.nutrition?.caloriesKcal);
@@ -48,7 +48,7 @@ void main() {
   });
 
   test('portion nutrients scale from canonical 100 gram values', () {
-    final food = pakistaniFoodCatalog.firstWhere((item) => item.id == 'banana');
+    final food = builtInFoodCatalog.firstWhere((item) => item.id == 'banana');
     final portion = food.nutrition!.forServing(
       FoodServing(id: 'portion', label: '150 g', weightGrams: 150),
     );
@@ -59,19 +59,19 @@ void main() {
   test(
     'bundled catalog contains exactly the fruit entries and works offline',
     () async {
-      expect(pakistaniFoodCatalog.map((food) => food.id).toSet(), {
+      expect(builtInFoodCatalog.map((food) => food.id).toSet(), {
         'banana',
         'apple',
         'mango',
       });
-      expect(pakistaniFoodCatalog, hasLength(3));
+      expect(builtInFoodCatalog, hasLength(3));
       expect(
-        pakistaniFoodCatalog.map((food) => food.id).toSet().length,
-        pakistaniFoodCatalog.length,
+        builtInFoodCatalog.map((food) => food.id).toSet().length,
+        builtInFoodCatalog.length,
       );
-      expect(pakistaniFoodCatalog.every((food) => food.isBuiltIn), isTrue);
+      expect(builtInFoodCatalog.every((food) => food.isBuiltIn), isTrue);
       expect(
-        pakistaniFoodCatalog.every(
+        builtInFoodCatalog.every(
           (food) => food.category == FoodCategory.fruits,
         ),
         isTrue,
@@ -86,7 +86,7 @@ void main() {
   test(
     'fruit values, servings, aliases, and provenance remain stable',
     () async {
-      final banana = pakistaniFoodCatalog.firstWhere(
+      final banana = builtInFoodCatalog.firstWhere(
         (food) => food.id == 'banana',
       );
       expect(banana.englishName, 'Banana');
@@ -104,9 +104,9 @@ void main() {
       expect(banana.provenance.quality, FoodDataQuality.reference);
       expect(banana.provenance.sourceReference, contains('fao.org'));
       expect((await repository.browse(query: '  KELA ')).foods, [banana]);
-      final apple = pakistaniFoodCatalog.firstWhere(
-        (food) => food.id == 'apple',
-      );
+      final apple = builtInFoodCatalog.firstWhere((food) => food.id == 'apple');
+      expect(apple.englishName, 'Apple');
+      expect(apple.localName, 'سیب');
       expect((await repository.browse(query: 'سیب')).foods, [apple]);
     },
   );

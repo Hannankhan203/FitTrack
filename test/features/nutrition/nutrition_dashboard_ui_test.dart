@@ -6,7 +6,7 @@ import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
-import 'package:fittrack/features/nutrition/data/pakistani_food_catalog.dart';
+import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';

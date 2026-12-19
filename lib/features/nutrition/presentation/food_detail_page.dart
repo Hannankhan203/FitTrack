@@ -11,6 +11,7 @@ import '../../../shared/widgets/section_header.dart';
 import '../../steps/domain/daily_steps_values.dart';
 import '../domain/food_item.dart';
 import '../domain/food_nutrition.dart';
+import '../domain/food_provenance.dart';
 import '../domain/meal_repository.dart';
 import '../domain/food_repository.dart';
 import '../domain/food_serving.dart';
@@ -39,7 +40,10 @@ class FoodDetailPage extends StatefulWidget {
 }
 
 class _FoodDetailPageState extends State<FoodDetailPage> {
-  late Future<FoodItem?> _food;
+  FoodItem? _latestFood;
+  Object? _loadError;
+  bool _loading = true;
+  int _loadGeneration = 0;
   double _weight = 100;
   String _selection = '100';
   bool _foodChanged = false;
@@ -48,15 +52,76 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
   @override
   void initState() {
     super.initState();
-    _food = _loadFood();
+    _loadFood();
   }
 
-  Future<FoodItem?> _loadFood() => widget.repository.getById(widget.foodId);
+  @override
+  void didUpdateWidget(covariant FoodDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.foodId != widget.foodId ||
+        oldWidget.repository != widget.repository) {
+      _selection = '100';
+      _weight = 100;
+      _foodChanged = false;
+      _deleting = false;
+      _loading = true;
+      _loadError = null;
+      _latestFood = null;
+      _loadFood();
+    }
+  }
 
-  void _select(String id, double grams) => setState(() {
-    _selection = id;
-    _weight = grams;
-  });
+  Future<void> _loadFood() async {
+    final generation = ++_loadGeneration;
+    try {
+      final food = await widget.repository.getById(widget.foodId);
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _latestFood = food;
+        _loadError = null;
+        _loading = false;
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _loadError = error;
+        _loading = false;
+      });
+    }
+  }
+
+  void _showSnackBar(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _select(String id, double grams) {
+    if (_selection == id && _weight == grams) return;
+    setState(() {
+      _selection = id;
+      _weight = grams;
+    });
+  }
+
+  void _reconcileSelection(FoodItem food) {
+    if (_selection == '100') {
+      _weight = 100;
+      return;
+    }
+    if (_selection == '150') {
+      _weight = 150;
+      return;
+    }
+    for (final serving in food.servings) {
+      if (serving.id == _selection) {
+        _weight = serving.weightGrams;
+        return;
+      }
+    }
+    _selection = '100';
+    _weight = 100;
+  }
 
   Future<void> _edit(FoodItem food) async {
     if (_deleting) return;
@@ -72,11 +137,26 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
       ),
     );
     if (!mounted || updated == null) return;
-    final refreshedFood = widget.repository.getById(widget.foodId);
+    final generation = ++_loadGeneration;
     setState(() {
       _foodChanged = true;
-      _food = refreshedFood;
+      _reconcileSelection(updated);
+      _latestFood = updated;
+      _loadError = null;
+      _loading = false;
     });
+    try {
+      final refreshed = await widget.repository.getById(widget.foodId);
+      if (!mounted || generation != _loadGeneration || refreshed == null) {
+        return;
+      }
+      setState(() {
+        _reconcileSelection(refreshed);
+        _latestFood = refreshed;
+      });
+    } on Object {
+      // Keep the saved food visible when background refresh fails.
+    }
   }
 
   Future<void> _delete(FoodItem food) async {
@@ -91,6 +171,7 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
       builder: (dialogContext) {
         final colors = Theme.of(dialogContext).colorScheme;
         return AlertDialog(
+          scrollable: true,
           title: const Text('Delete custom food?'),
           content: Text(
             'Delete ${food.englishName}? Existing meal entries remain in your history.',
@@ -121,24 +202,17 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
         expectedUpdatedAt: food.updatedAt,
       );
       if (!mounted) return;
-      if (result is CustomFoodSuccess<void>) {
-        succeeded = true;
-        _foodChanged = true;
-        Navigator.of(context).pop(true);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Food could not be deleted. Refresh and try again.'),
-          ),
-        );
+      switch (result) {
+        case CustomFoodSuccess<void>():
+          succeeded = true;
+          _foodChanged = true;
+          Navigator.of(context).pop(true);
+        case CustomFoodFailure<void>(:final kind):
+          _showSnackBar(_deleteFailureMessage(kind));
       }
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Food could not be deleted. Refresh and try again.'),
-          ),
-        );
+        _showSnackBar('Food could not be deleted. Refresh and try again.');
       }
     } finally {
       if (mounted && !succeeded) {
@@ -167,250 +241,303 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
     widget.onMealLogged?.call(saved);
     final formattedDate = MaterialLocalizations.of(context)
         .formatMediumDate(saved.calendarDate);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            'Logged ${saved.foodName} for ${saved.mealType.label} ($formattedDate).',
-          ),
-        ),
-      );
+    _showSnackBar(
+      'Logged ${saved.foodName} for ${saved.mealType.label} ($formattedDate).',
+    );
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_foodChanged,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && mounted) {
-        Navigator.of(context).pop(true);
-      }
-    },
-    child: Scaffold(
-      appBar: AppBar(
-        title: const Text('Food details'),
-        leading: BackButton(onPressed: () => Navigator.of(context).maybePop()),
-      ),
-      body: FutureBuilder<FoodItem?>(
-        future: _food,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(
-              child: AppLoadingIndicator(
-                message: 'Loading food details…',
-                presentation: LoadingPresentation.page,
+  Widget build(BuildContext context) {
+    final mealRepository =
+        widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
+    final hasMealRepository = mealRepository != null;
+    Widget body;
+    if (_loading) {
+      body = const Center(
+        child: AppLoadingIndicator(
+          message: 'Loading food details…',
+          presentation: LoadingPresentation.page,
+        ),
+      );
+    } else if (_loadError != null) {
+      body = _detailMessage(
+        context,
+        icon: Icons.cloud_off_outlined,
+        iconRole: AppIconRole.error,
+        title: 'Food details could not be loaded',
+        message: 'Check your connection or sign-in, then retry.',
+        action: FilledButton.tonal(
+          onPressed: () {
+            setState(() {
+              _loading = true;
+              _loadError = null;
+            });
+            _loadFood();
+          },
+          child: const Text('Retry'),
+        ),
+      );
+    } else if (_latestFood == null) {
+      body = _detailMessage(
+        context,
+        icon: Icons.no_food_outlined,
+        iconRole: AppIconRole.muted,
+        title: 'Food not found',
+        message: 'This food may have been removed from the catalog.',
+      );
+    } else {
+      final food = _latestFood!;
+      final theme = Theme.of(context);
+      final nutrition = food.nutrition?.forServing(_displayServing(_weight));
+      body = ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          AppSpacing.xl,
+        ),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSizes.pageContentReading,
               ),
-            );
-          }
-          if (snapshot.hasError) {
-            return _detailMessage(
-              context,
-              icon: Icons.cloud_off_outlined,
-              iconRole: AppIconRole.error,
-              title: 'Food details could not be loaded',
-              message: 'Check your connection or sign-in, then retry.',
-              action: FilledButton.tonal(
-                onPressed: () => setState(() => _food = _loadFood()),
-                child: const Text('Retry'),
-              ),
-            );
-          }
-          final food = snapshot.data;
-          if (food == null) {
-            return _detailMessage(
-              context,
-              icon: Icons.no_food_outlined,
-              iconRole: AppIconRole.muted,
-              title: 'Food not found',
-              message: 'This food may have been removed from the catalog.',
-            );
-          }
-          final theme = Theme.of(context);
-          final nutrition = food.nutrition?.forServing(
-            _displayServing(_weight),
-          );
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.sm,
-              AppSpacing.lg,
-              AppSpacing.xl,
-            ),
-            children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppSizes.pageContentWide,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Semantics(
-                        container: true,
-                        header: true,
-                        label: food.englishName,
-                        child: ExcludeSemantics(
-                          child: Text(
-                            food.englishName,
-                            style: theme.textTheme.headlineSmall,
-                          ),
-                        ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    container: true,
+                    header: true,
+                    label: food.englishName,
+                    child: ExcludeSemantics(
+                      child: Text(
+                        food.englishName,
+                        style: theme.textTheme.headlineSmall,
                       ),
-                      if (food.localName != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.xs),
-                          child: Text(
-                            food.localName!,
-                            textDirection: TextDirection.rtl,
-                            style: theme.textTheme.titleMedium?.copyWith(
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      Chip(
+                        avatar: const Icon(
+                          Icons.restaurant_menu,
+                          size: AppIconSizes.small,
+                        ),
+                        label: Text(food.category.label),
+                      ),
+                      Chip(label: Text(_qualityChipLabel(food))),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(food.description, style: theme.textTheme.bodyLarge),
+                  if (hasMealRepository)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.md),
+                      child: Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: _deleting ? null : () => _log(food),
+                            icon: const Icon(Icons.add),
+                            label: Semantics(
+                              hint: food.nutrition == null
+                                  ? 'Nutrition values are unavailable for this food'
+                                  : 'Logs ${_formatServingWeight(_weight)} g serving',
+                              child: const Text('Log this food'),
+                            ),
+                          ),
+                          Text(
+                            food.nutrition == null
+                                ? 'Nutrition unavailable; complete values required to save.'
+                                : 'Pre-fills ${_formatServingWeight(_weight)} g',
+                            style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                        ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Wrap(
+                        ],
+                      ),
+                    ),
+                  if (widget.repository case final CustomFoodRepository custom
+                      when custom.canManage(food))
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: hasMealRepository ? AppSpacing.sm : AppSpacing.md,
+                      ),
+                      child: Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(
+                                AppSizes.minimumTapTarget,
+                                36,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: AppSpacing.xs,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                            ),
+                            onPressed: _deleting ? null : () => _edit(food),
+                            icon: const Icon(
+                              Icons.edit_outlined,
+                              size: AppIconSizes.small,
+                            ),
+                            label: const Text('Edit custom food'),
+                          ),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: theme.colorScheme.error,
+                              minimumSize: const Size(
+                                AppSizes.minimumTapTarget,
+                                36,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: AppSpacing.xs,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                            ),
+                            onPressed: _deleting ? null : () => _delete(food),
+                            icon: _deleting
+                                ? const SizedBox.square(
+                                    dimension: AppIconSizes.small,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.delete_outline,
+                                    size: AppIconSizes.small,
+                                  ),
+                            label: _deleting
+                                ? Semantics(
+                                    container: true,
+                                    liveRegion: true,
+                                    label: 'Deleting ${food.englishName}',
+                                    child: const ExcludeSemantics(
+                                      child: Text('Deleting…'),
+                                    ),
+                                  )
+                                : const Text('Delete'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.lg),
+                  SectionHeader(
+                    title: 'Nutrition',
+                    subtitle: food.nutrition == null
+                        ? 'Nutrition values are not reported for this food.'
+                        : 'Values are calculated from the canonical per 100 g reference.',
+                  ),
+                  if (food.nutrition != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Text('Serving size', style: theme.textTheme.labelLarge),
+                    const SizedBox(height: AppSpacing.xs),
+                    Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      label: 'Serving size options',
+                      child: Wrap(
                         spacing: AppSpacing.sm,
                         runSpacing: AppSpacing.xs,
                         children: [
-                          Chip(
-                            avatar: const Icon(Icons.restaurant_menu, size: 18),
-                            label: Text(food.category.label),
+                          ChoiceChip(
+                            label: const Text('100 g'),
+                            selected: _selection == '100',
+                            onSelected: (_) => _select('100', 100),
                           ),
-                          if (!food.isBuiltIn)
-                            const Chip(label: Text('Custom · user provided')),
+                          ChoiceChip(
+                            label: const Text('150 g'),
+                            selected: _selection == '150',
+                            onSelected: (_) => _select('150', 150),
+                          ),
+                          for (final serving in food.servings)
+                            ChoiceChip(
+                              label: Text(serving.label),
+                              selected: _selection == serving.id,
+                              onSelected: (_) =>
+                                  _select(serving.id, serving.weightGrams),
+                            ),
                         ],
                       ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(food.description, style: theme.textTheme.bodyLarge),
-                      if (widget.repository
-                          case final CustomFoodRepository custom
-                          when custom.canManage(food))
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.md),
-                          child: Wrap(
-                            spacing: AppSpacing.sm,
-                            runSpacing: AppSpacing.xs,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: _deleting ? null : () => _edit(food),
-                                icon: const Icon(Icons.edit_outlined),
-                                label: const Text('Edit custom food'),
-                              ),
-                              TextButton.icon(
-                                style: TextButton.styleFrom(
-                                  foregroundColor: theme.colorScheme.error,
-                                ),
-                                onPressed: _deleting
-                                    ? null
-                                    : () => _delete(food),
-                                icon: _deleting
-                                    ? const SizedBox.square(
-                                        dimension: AppIconSizes.small,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.delete_outline),
-                                label: Text(_deleting ? 'Deleting…' : 'Delete'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if ((widget.mealRepository ??
-                              FoodRepositoryScope.mealOf(context)) !=
-                          null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.sm),
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: FilledButton.icon(
-                              onPressed: _deleting ? null : () => _log(food),
-                              icon: const Icon(Icons.add),
-                              label: const Text('Log this food'),
-                            ),
-                          ),
-                        ),
-                      const SizedBox(height: AppSpacing.lg),
-                      SectionHeader(
-                        title: 'Nutrition',
-                        subtitle: food.nutrition == null
-                            ? 'Nutrition values are not reported for this food.'
-                            : 'Values are calculated from the canonical per 100 g reference.',
-                      ),
-                      if (food.nutrition != null) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        Wrap(
-                          spacing: AppSpacing.sm,
-                          runSpacing: AppSpacing.xs,
-                          children: [
-                            ChoiceChip(
-                              label: const Text('100 g'),
-                              selected: _selection == '100',
-                              onSelected: (_) => _select('100', 100),
-                            ),
-                            ChoiceChip(
-                              label: const Text('150 g'),
-                              selected: _selection == '150',
-                              onSelected: (_) => _select('150', 150),
-                            ),
-                            for (final serving in food.servings)
-                              ChoiceChip(
-                                label: Text(serving.label),
-                                selected: _selection == serving.id,
-                                onSelected: (_) =>
-                                    _select(serving.id, serving.weightGrams),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          '${_formatServingWeight(_weight)} g serving',
-                          style: theme.textTheme.labelLarge,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        _nutritionCard(context, nutrition!),
-                      ],
-                      const SizedBox(height: AppSpacing.lg),
-                      const SectionHeader(title: 'Data source'),
-                      const SizedBox(height: AppSpacing.xs),
-                      AppCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              food.provenance.sourceName,
-                              style: theme.textTheme.titleSmall,
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              food.provenance.notes,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            SelectableText(
-                              food.provenance.sourceReference,
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      '${_formatServingWeight(_weight)} g serving',
+                      style: theme.textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _nutritionCard(context, nutrition!),
+                  ],
+                ],
               ),
-            ],
-          );
-        },
+            ),
+          ),
+        ],
+      );
+    }
+
+    return PopScope(
+      canPop: !_foodChanged,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && mounted) {
+          Navigator.of(context).pop(true);
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Food details'),
+          leading: BackButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+        ),
+        body: body,
       ),
-    ),
-  );
+    );
+  }
+}
+
+String _deleteFailureMessage(CustomFoodFailureKind kind) => switch (kind) {
+  CustomFoodFailureKind.conflict =>
+    'This food changed elsewhere. Refresh before deleting it.',
+  CustomFoodFailureKind.notFound => 'This custom food no longer exists.',
+  CustomFoodFailureKind.permissionDenied ||
+  CustomFoodFailureKind.ownershipMismatch =>
+    'You do not have access to this custom food.',
+  CustomFoodFailureKind.unauthenticated => 'Sign in to manage custom foods.',
+  CustomFoodFailureKind.invalidData =>
+    'This custom food could not be deleted. Refresh and try again.',
+  CustomFoodFailureKind.unavailable || CustomFoodFailureKind.unexpected =>
+    'Food could not be deleted. Refresh and try again.',
+};
+
+String _qualityChipLabel(FoodItem food) {
+  if (!food.isBuiltIn &&
+      food.provenance.quality == FoodDataQuality.userProvided) {
+    return 'Custom · user provided';
+  }
+  return switch (food.provenance.quality) {
+    FoodDataQuality.reference => 'Built-in · reference data',
+    FoodDataQuality.estimated => 'Built-in · estimated',
+    FoodDataQuality.userProvided => 'Custom · user provided',
+    FoodDataQuality.unavailable => 'Nutrition unavailable',
+  };
 }
 
 String _formatServingWeight(double grams) {
   if (grams == grams.roundToDouble()) return grams.toStringAsFixed(0);
-  return grams.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  final rounded = grams.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  final wasRounded = (grams * 100 - (grams * 100).roundToDouble()).abs() > 1e-6;
+  return wasRounded ? '≈ $rounded' : rounded;
 }
 
 String _formatDetailNutrientValue(double value, String unit) {
@@ -427,41 +554,207 @@ String _formatDetailNutrientValue(double value, String unit) {
 FoodServing _displayServing(double grams) =>
     FoodServing(id: 'display', label: 'Selected portion', weightGrams: grams);
 
-Widget _nutritionCard(BuildContext context, FoodNutrition n) => AppCard(
-  child: Column(
-    children: [
-      _nutrientRow(context, 'Energy', n.caloriesKcal, 'kcal'),
-      _nutrientRow(context, 'Protein', n.proteinG, 'g'),
-      _nutrientRow(context, 'Carbohydrates', n.carbohydratesG, 'g'),
-      _nutrientRow(context, 'Fat', n.fatG, 'g'),
-      _nutrientRow(context, 'Fiber', n.fiberG, 'g'),
-      _nutrientRow(context, 'Sugar', n.sugarG, 'g'),
-      _nutrientRow(context, 'Saturated fat', n.saturatedFatG, 'g'),
-    ],
-  ),
-);
+Color _nutritionAccentColor(BuildContext context) {
+  final theme = Theme.of(context);
+  final hasExtensions =
+      theme.extension<AppSemanticColors>() != null &&
+      theme.extension<AppSurfaceColors>() != null;
+  return hasExtensions
+      ? AppIconStyle.colorFor(context, AppIconRole.nutrition)
+      : theme.colorScheme.tertiary;
+}
+
+Widget _nutritionCard(BuildContext context, FoodNutrition n) {
+  final theme = Theme.of(context);
+  final colors = theme.colorScheme;
+  final primaryLabelStyle = theme.textTheme.bodyMedium?.copyWith(
+    fontWeight: FontWeight.w600,
+  );
+  final secondaryLabelStyle = theme.textTheme.bodyMedium?.copyWith(
+    color: colors.onSurfaceVariant,
+  );
+  return AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          decoration: BoxDecoration(
+            color: colors.primaryContainer,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
+          ),
+          child: _nutrientRow(
+            context,
+            'Energy',
+            n.caloriesKcal,
+            'kcal',
+            leadingIcon: Icons.local_fire_department_outlined,
+            leadingColor: colors.onPrimaryContainer,
+            labelStyle: theme.textTheme.titleSmall?.copyWith(
+              color: colors.onPrimaryContainer,
+            ),
+            valueStyle: AppTypography.metricCompact(theme.brightness)
+                .copyWith(color: colors.onPrimaryContainer),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _nutrientRow(
+          context,
+          'Protein',
+          n.proteinG,
+          'g',
+          accentColor: colors.primary,
+          labelStyle: primaryLabelStyle,
+        ),
+        _nutrientRow(
+          context,
+          'Carbohydrates',
+          n.carbohydratesG,
+          'g',
+          accentColor: colors.secondary,
+          labelStyle: primaryLabelStyle,
+        ),
+        _nutrientRow(
+          context,
+          'Fat',
+          n.fatG,
+          'g',
+          accentColor: _nutritionAccentColor(context),
+          labelStyle: primaryLabelStyle,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Divider(height: AppSpacing.md, color: colors.outlineVariant),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'Other nutrients',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        _nutrientRow(
+          context,
+          'Fiber',
+          n.fiberG,
+          'g',
+          labelStyle: secondaryLabelStyle,
+        ),
+        _nutrientRow(
+          context,
+          'Sugar',
+          n.sugarG,
+          'g',
+          labelStyle: secondaryLabelStyle,
+        ),
+        _nutrientRow(
+          context,
+          'Saturated fat',
+          n.saturatedFatG,
+          'g',
+          labelStyle: secondaryLabelStyle,
+        ),
+      ],
+    ),
+  );
+}
 
 Widget _nutrientRow(
   BuildContext context,
   String label,
   double? value,
-  String unit,
-) {
+  String unit, {
+  Color? accentColor,
+  IconData? leadingIcon,
+  Color? leadingColor,
+  TextStyle? labelStyle,
+  TextStyle? valueStyle,
+}) {
   final theme = Theme.of(context);
+  final effectiveLabelStyle = labelStyle ?? theme.textTheme.bodyMedium;
+  final effectiveValueStyle =
+      valueStyle ?? AppTypography.metricSmall(theme.brightness);
   final display = value == null
       ? 'Not reported'
       : _formatDetailNutrientValue(value, unit);
+  final textScaler = MediaQuery.textScalerOf(context);
+  final textDirection = Directionality.of(context);
+  final leadingWidth = leadingIcon != null
+      ? AppIconSizes.small + AppSpacing.sm
+      : accentColor != null
+      ? AppSpacing.sm + AppSpacing.sm
+      : 0.0;
+  final labelWidget = Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (leadingIcon != null) ...[
+        Icon(leadingIcon, size: AppIconSizes.small, color: leadingColor),
+        const SizedBox(width: AppSpacing.sm),
+      ] else if (accentColor != null) ...[
+        Container(
+          width: AppSpacing.sm,
+          height: AppSpacing.sm,
+          decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+      ],
+      Flexible(child: Text(label, style: effectiveLabelStyle)),
+    ],
+  );
   return Semantics(
     container: true,
     label: value == null ? '$label, not reported' : '$label, $display',
     child: ExcludeSemantics(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm - 1),
-        child: Row(
-          children: [
-            Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
-            Text(display, style: AppTypography.metricSmall(theme.brightness)),
-          ],
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final labelPainter = TextPainter(
+              text: TextSpan(text: label, style: effectiveLabelStyle),
+              textDirection: textDirection,
+              textScaler: textScaler,
+              maxLines: 1,
+            )..layout();
+            final valuePainter = TextPainter(
+              text: TextSpan(text: display, style: effectiveValueStyle),
+              textDirection: textDirection,
+              textScaler: textScaler,
+              maxLines: 1,
+            )..layout();
+            final shouldStack =
+                leadingWidth +
+                    labelPainter.width.ceilToDouble() +
+                    AppSpacing.md +
+                    valuePainter.width.ceilToDouble() >
+                constraints.maxWidth;
+            labelPainter.dispose();
+            valuePainter.dispose();
+
+            if (shouldStack) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  labelWidget,
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(display, style: effectiveValueStyle),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Expanded(child: labelWidget),
+                const SizedBox(width: AppSpacing.md),
+                Text(
+                  display,
+                  style: effectiveValueStyle,
+                  textAlign: TextAlign.end,
+                ),
+              ],
+            );
+          },
         ),
       ),
     ),
@@ -486,6 +779,9 @@ Widget _detailMessage(
     AppIconRole.muted => colors.onSurfaceVariant,
     _ => colors.primary,
   };
+  final iconWellColor = iconRole == AppIconRole.error
+      ? colors.errorContainer
+      : (surfaces?.selected ?? colors.primaryContainer);
   return Center(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: AppSizes.pageContentCompact),
@@ -504,7 +800,7 @@ Widget _detailMessage(
                   height: AppSizes.compactIconWell + AppSpacing.sm,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: surfaces?.selected ?? colors.primaryContainer,
+                    color: iconWellColor,
                     borderRadius: BorderRadius.circular(AppRadii.control),
                   ),
                   child: hasIconTheme

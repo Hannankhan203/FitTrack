@@ -5,7 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
-import 'package:fittrack/features/nutrition/data/pakistani_food_catalog.dart';
+import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
 import 'package:fittrack/features/nutrition/domain/custom_food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_item.dart';
 import 'package:fittrack/features/nutrition/domain/food_category.dart';
@@ -783,7 +783,7 @@ void main() {
     await tester.tap(find.byKey(const Key('nutrition_section_foods')));
     await tester.pumpAndSettle();
 
-    // Built-in catalog sorts alphabetically: Apple with skin (col 0), Banana (col 1).
+    // Built-in catalog sorts alphabetically: Apple (col 0), Banana (col 1).
     final appleWide = tester.getRect(find.byKey(const Key('food_result_apple')));
     final bananaWide = tester.getRect(find.byKey(const Key('food_result_banana')));
     expect(bananaWide.top, closeTo(appleWide.top, 0.5));

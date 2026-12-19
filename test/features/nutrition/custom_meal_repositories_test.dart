@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/nutrition/data/combined_food_repository.dart';
 import 'package:fittrack/features/nutrition/data/custom_food_gateway.dart';
-import 'package:fittrack/features/nutrition/data/pakistani_food_catalog.dart';
+import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
 import 'package:fittrack/features/nutrition/data/supabase_custom_food_repository.dart';
 import 'package:fittrack/features/nutrition/data/meal_gateway.dart';
 import 'package:fittrack/features/nutrition/data/supabase_meal_repository.dart';
@@ -187,7 +187,7 @@ void main() {
     expect(results.foods.single.englishName, 'Homemade protein mix');
     final matchesFruit = await combined.browse(query: 'banana');
     expect(matchesFruit.foods.any((f) => f.id == 'banana'), isTrue);
-    expect(combined.canManage(pakistaniFoodCatalog.first), isFalse);
+    expect(combined.canManage(builtInFoodCatalog.first), isFalse);
     expect(await combined.getById('banana'), isNotNull);
   });
 
@@ -262,7 +262,7 @@ void main() {
   test(
     'meal draft calculates a quantity-specific immutable nutrient snapshot',
     () {
-      final food = pakistaniFoodCatalog.firstWhere(
+      final food = builtInFoodCatalog.firstWhere(
         (item) => item.id == 'banana',
       );
       final draft = MealEntryDraft(
@@ -314,7 +314,7 @@ void main() {
   test('meal repository derives owner, stores snapshots, lists by day, updates and deletes', () async {
     final gateway = _MealGateway()..authenticatedUserIdValue = owner;
     final repository = SupabaseMealRepository(gateway);
-    final food = pakistaniFoodCatalog.firstWhere((item) => item.id == 'banana');
+    final food = builtInFoodCatalog.firstWhere((item) => item.id == 'banana');
     final draft = MealEntryDraft(
       food: food,
       mealType: MealType.breakfast,
@@ -359,7 +359,7 @@ void main() {
     final gateway = _MealGateway();
     final repository = SupabaseMealRepository(gateway);
     final valid = MealEntryDraft(
-      food: pakistaniFoodCatalog.first,
+      food: builtInFoodCatalog.first,
       mealType: MealType.snacks,
       calendarDate: DateTime.now(),
       quantityGrams: 100,

@@ -6,7 +6,7 @@ import '../features/cardio/domain/cardio_activity_repository.dart';
 import '../features/cardio/presentation/cardio_repository_scope.dart';
 import '../features/steps/domain/daily_steps_repository.dart';
 import '../features/steps/presentation/daily_steps_repository_scope.dart';
-import '../features/nutrition/data/pakistani_food_catalog.dart';
+import '../features/nutrition/data/built_in_food_catalog.dart';
 import '../features/nutrition/domain/food_repository.dart';
 import '../features/nutrition/presentation/food_repository_scope.dart';
 import '../features/nutrition/domain/meal_repository.dart';

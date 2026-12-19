@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fittrack/features/nutrition/data/pakistani_food_catalog.dart';
+import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
+import 'package:fittrack/features/nutrition/data/combined_food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/custom_food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_category.dart';
 import 'package:fittrack/features/nutrition/domain/food_item.dart';
@@ -21,6 +22,7 @@ import 'package:fittrack/features/nutrition/presentation/food_detail_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/nutrition/domain/food_serving.dart';
 import 'package:fittrack/shared/widgets/app_loading_indicator.dart';
@@ -88,7 +90,7 @@ void main() {
     tester,
   ) async {
     final repository = _FakeMeals();
-    final food = pakistaniFoodCatalog.firstWhere((f) => f.id == 'banana');
+    final food = builtInFoodCatalog.firstWhere((f) => f.id == 'banana');
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.dark,
@@ -531,7 +533,7 @@ void main() {
           date: DateTime(2026, 12, 3),
           repository: const BuiltInFoodRepository(),
           mealRepository: meals,
-          initialFood: pakistaniFoodCatalog.firstWhere((f) => f.id == 'banana'),
+          initialFood: builtInFoodCatalog.firstWhere((f) => f.id == 'banana'),
         ),
       ),
     );
@@ -648,9 +650,7 @@ void main() {
             date: DateTime(2026, 12, 3),
             repository: const BuiltInFoodRepository(),
             mealRepository: _FakeMeals(),
-            initialFood: pakistaniFoodCatalog.firstWhere(
-              (f) => f.id == 'banana',
-            ),
+            initialFood: builtInFoodCatalog.firstWhere((f) => f.id == 'banana'),
           ),
         ),
       );
@@ -1059,7 +1059,9 @@ void main() {
         FoodCategory.ingredients.label,
       );
       expect(tester.getRect(categoryChip).width, lessThan(400));
-      expect(find.byType(SectionHeader), findsNWidgets(2));
+      expect(find.byType(SectionHeader), findsOneWidget);
+      expect(find.text('Data source'), findsNothing);
+      expect(find.text('Custom food entry'), findsNothing);
 
       await tester.tap(find.text('1 spoon (12.5 g)'));
       await tester.pumpAndSettle();
@@ -1330,9 +1332,7 @@ void main() {
             date: DateTime(2026, 12, 3),
             repository: const BuiltInFoodRepository(),
             mealRepository: meals,
-            initialFood: pakistaniFoodCatalog.firstWhere(
-              (f) => f.id == 'banana',
-            ),
+            initialFood: builtInFoodCatalog.firstWhere((f) => f.id == 'banana'),
           ),
         ),
       );
@@ -1547,7 +1547,1116 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'food detail retry reloads after initial load failure without setState assertion',
+    (tester) async {
+      final repository = _DetailCustomRepository()..throwNextGetById = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: FoodDetailPage(
+            foodId: repository.food.id,
+            repository: repository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repository.getByIdCalls, 1);
+      expect(find.text('Food details could not be loaded'), findsOneWidget);
+      final retryButton = find.widgetWithText(FilledButton, 'Retry');
+      expect(retryButton, findsOneWidget);
+
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+
+      expect(repository.getByIdCalls, 2);
+      expect(find.text('Custom detail sample'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'food detail reconciles selected custom serving weight after editing and carries updated weight to meal form',
+    (tester) async {
+      final repository = _DetailCustomRepository();
+      repository.food = _detailFoodWithServing(repository.food);
+      final meals = _FakeMeals();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: FoodDetailPage(
+            foodId: repository.food.id,
+            repository: repository,
+            mealRepository: meals,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '1 bowl'));
+      await tester.pumpAndSettle();
+      expect(find.text('50 g serving'), findsOneWidget);
+      expect(find.text('60.0 kcal'), findsOneWidget);
+
+      await tester.tap(find.text('Edit custom food'));
+      await tester.pumpAndSettle();
+      final row1 = find.byKey(const ValueKey('serving_row_serving-1'));
+      final row1Weight = find.descendant(
+        of: row1,
+        matching: find.widgetWithText(TextFormField, 'Weight (g)'),
+      );
+      await tester.ensureVisible(row1Weight);
+      await tester.pumpAndSettle();
+      await tester.enterText(row1Weight, '250');
+      await tester.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
+      await tester.ensureVisible(saveChanges);
+      await tester.pumpAndSettle();
+      await tester.tap(saveChanges);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '1 bowl'))
+            .selected,
+        isTrue,
+      );
+      expect(find.text('250 g serving'), findsOneWidget);
+      expect(find.text('300.0 kcal'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Log this food'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log this food'));
+      await tester.pumpAndSettle();
+      final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
+      await tester.scrollUntilVisible(
+        quantity,
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(quantity);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(quantity).controller!.text, '250');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'food detail resets deleted custom serving selection to 100 g and carries 100 g to meal form',
+    (tester) async {
+      final repository = _DetailCustomRepository();
+      repository.food = _detailFoodWithServing(repository.food);
+      final meals = _FakeMeals();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: FoodDetailPage(
+            foodId: repository.food.id,
+            repository: repository,
+            mealRepository: meals,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '1 bowl'));
+      await tester.pumpAndSettle();
+      expect(find.text('50 g serving'), findsOneWidget);
+      expect(find.text('60.0 kcal'), findsOneWidget);
+
+      await tester.tap(find.text('Edit custom food'));
+      await tester.pumpAndSettle();
+      final row1 = find.byKey(const ValueKey('serving_row_serving-1'));
+      final removeRow1 = find.descendant(
+        of: row1,
+        matching: find.byTooltip('Remove serving'),
+      );
+      await tester.ensureVisible(removeRow1);
+      await tester.pumpAndSettle();
+      await tester.tap(removeRow1);
+      await tester.pumpAndSettle();
+      final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
+      await tester.ensureVisible(saveChanges);
+      await tester.pumpAndSettle();
+      await tester.tap(saveChanges);
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(ChoiceChip, '1 bowl'), findsNothing);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '100 g'))
+            .selected,
+        isTrue,
+      );
+      expect(find.text('100 g serving'), findsOneWidget);
+      expect(find.text('120.0 kcal'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Log this food'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log this food'));
+      await tester.pumpAndSettle();
+      final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
+      await tester.scrollUntilVisible(
+        quantity,
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(quantity);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(quantity).controller!.text, '100');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'food detail nutrient rows avoid overflow and preserve combined semantics across narrow widths, high text scale, and themes',
+    (tester) async {
+      final repository = _DetailCustomRepository();
+      repository.food = FoodItem(
+        id: repository.food.id,
+        englishName: 'High energy detail sample',
+        category: FoodCategory.ingredients,
+        description: 'Large nutrient values for responsive verification.',
+        nutrition: FoodNutrition(
+          caloriesKcal: 12345.6,
+          proteinG: 250.5,
+          carbohydratesG: 1234.5,
+          fatG: 98.7,
+          fiberG: 120.4,
+          sugarG: 345.6,
+        ),
+        servings: const [],
+        isBuiltIn: false,
+        ownerUserId: _DetailCustomRepository._owner,
+        aliases: const [],
+        provenance: repository.food.provenance,
+        createdAt: repository.food.createdAt,
+        updatedAt: repository.food.updatedAt,
+      );
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        for (final scenario in const [
+          (size: Size(320, 568), scale: 2.0, dark: true, expectStacked: true),
+          (size: Size(360, 800), scale: 1.8, dark: false, expectStacked: true),
+          (size: Size(390, 844), scale: 1.0, dark: false, expectStacked: false),
+        ]) {
+          tester.view.physicalSize = scenario.size;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: scenario.dark ? AppTheme.dark : AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scenario.scale)),
+                child: child!,
+              ),
+              home: FoodDetailPage(
+                foodId: repository.food.id,
+                repository: repository,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final energyValue = find.text('12,345.6 kcal');
+          await tester.ensureVisible(energyValue);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .getSemantics(find.bySemanticsLabel('Energy, 12,345.6 kcal'))
+                .getSemanticsData()
+                .label,
+            'Energy, 12,345.6 kcal',
+          );
+
+          final carbsLabel = find.text('Carbohydrates');
+          final carbsValue = find.text('1234.5 g');
+          await tester.ensureVisible(carbsValue);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .getSemantics(find.bySemanticsLabel('Carbohydrates, 1234.5 g'))
+                .getSemanticsData()
+                .label,
+            'Carbohydrates, 1234.5 g',
+          );
+          if (scenario.expectStacked) {
+            expect(
+              tester.getRect(carbsValue).top,
+              greaterThan(tester.getRect(carbsLabel).bottom),
+            );
+          }
+
+          await tester.ensureVisible(find.text('Saturated fat'));
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .getSemantics(
+                  find.bySemanticsLabel('Saturated fat, not reported'),
+                )
+                .getSemanticsData()
+                .label,
+            'Saturated fat, not reported',
+          );
+          expect(tester.takeException(), isNull);
+        }
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'food detail places Log this food before compact secondary Edit and Delete actions without overflow',
+    (tester) async {
+      final repository = _DetailCustomRepository();
+      bool? popResult;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    popResult = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => FoodDetailPage(
+                          foodId: repository.food.id,
+                          repository: repository,
+                          mealRepository: _FakeMeals(),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Open detail'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open detail'));
+      await tester.pumpAndSettle();
+
+      final logFinder = find.widgetWithText(FilledButton, 'Log this food');
+      final editFinder = find.widgetWithText(
+        OutlinedButton,
+        'Edit custom food',
+      );
+      final deleteFinder = find.widgetWithText(TextButton, 'Delete');
+
+      final logRect = tester.getRect(logFinder);
+      final editRect = tester.getRect(editFinder);
+      final deleteRect = tester.getRect(deleteFinder);
+      expect(logRect.bottom, lessThanOrEqualTo(editRect.top));
+      expect(logRect.bottom, lessThanOrEqualTo(deleteRect.top));
+
+      final editButton = tester.widget<OutlinedButton>(editFinder);
+      final deleteButton = tester.widget<TextButton>(deleteFinder);
+      expect(
+        editButton.style?.minimumSize?.resolve(const <WidgetState>{}),
+        const Size(AppSizes.minimumTapTarget, 36),
+      );
+      expect(
+        deleteButton.style?.minimumSize?.resolve(const <WidgetState>{}),
+        const Size(AppSizes.minimumTapTarget, 36),
+      );
+      expect(
+        editButton.style?.padding?.resolve(const <WidgetState>{}),
+        const EdgeInsets.symmetric(horizontal: 14, vertical: AppSpacing.xs),
+      );
+      expect(
+        deleteButton.style?.padding?.resolve(const <WidgetState>{}),
+        const EdgeInsets.symmetric(horizontal: 14, vertical: AppSpacing.xs),
+      );
+      expect(editButton.style?.tapTargetSize, MaterialTapTargetSize.padded);
+      expect(deleteButton.style?.tapTargetSize, MaterialTapTargetSize.padded);
+      expect(editRect.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+      expect(
+        deleteRect.height,
+        greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+      );
+
+      // Verify narrow viewport + enlarged text scale does not overflow.
+      tester.view.physicalSize = const Size(320, 568);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('narrow_dark_app'),
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    popResult = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => FoodDetailPage(
+                          foodId: repository.food.id,
+                          repository: repository,
+                          mealRepository: _FakeMeals(),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Open detail'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open detail'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Edit and Delete remain functional.
+      await tester.ensureVisible(editFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(editFinder);
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomFoodFormPage), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(deleteFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(deleteFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('Delete custom food?'), findsOneWidget);
+      final confirmDelete = find.widgetWithText(FilledButton, 'Delete');
+      await tester.ensureVisible(confirmDelete);
+      await tester.pumpAndSettle();
+      await tester.tap(confirmDelete);
+      await tester.pumpAndSettle();
+      expect(repository.deleteCalls, 1);
+      expect(popResult, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'food detail constrains and centers content at reading width on wide screens while filling narrow viewports',
+    (tester) async {
+      final repository = _DetailCustomRepository();
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        tester.view.physicalSize = const Size(1024, 800);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: repository.food.id,
+              repository: repository,
+              mealRepository: _FakeMeals(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final wideCardRect = tester.getRect(find.byType(Card).first);
+        expect(wideCardRect.width, closeTo(AppSizes.pageContentReading, 0.5));
+        expect(
+          wideCardRect.left,
+          closeTo((1024 - AppSizes.pageContentReading) / 2, 0.5),
+        );
+        expect(
+          wideCardRect.right,
+          closeTo(1024 - (1024 - AppSizes.pageContentReading) / 2, 0.5),
+        );
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel('Energy, 120.0 kcal'))
+              .getSemanticsData()
+              .label,
+          'Energy, 120.0 kcal',
+        );
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel('Carbohydrates, 14.0 g'))
+              .getSemanticsData()
+              .label,
+          'Carbohydrates, 14.0 g',
+        );
+        expect(
+          tester
+              .getSemantics(
+                find.bySemanticsLabel('Saturated fat, not reported'),
+              )
+              .getSemanticsData()
+              .label,
+          'Saturated fat, not reported',
+        );
+        expect(tester.takeException(), isNull);
+
+        tester.view.physicalSize = const Size(360, 800);
+        await tester.pumpAndSettle();
+        final narrowCardRect = tester.getRect(find.byType(Card).first);
+        expect(narrowCardRect.left, closeTo(AppSpacing.lg, 0.5));
+        expect(narrowCardRect.right, closeTo(360 - AppSpacing.lg, 0.5));
+        expect(narrowCardRect.width, closeTo(360 - (AppSpacing.lg * 2), 0.5));
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'food detail highlights Energy and core macros, separates secondary nutrients, and shows data-quality chip',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const FoodDetailPage(
+              foodId: 'banana',
+              repository: BuiltInFoodRepository(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.widgetWithText(Chip, 'Built-in · reference data'),
+          findsOneWidget,
+        );
+        expect(
+          find.byIcon(Icons.local_fire_department_outlined),
+          findsOneWidget,
+        );
+        expect(find.byType(Divider), findsOneWidget);
+        expect(find.text('Other nutrients'), findsOneWidget);
+
+        final energyRect = tester.getRect(find.text('Energy'));
+        final proteinRect = tester.getRect(find.text('Protein'));
+        final dividerRect = tester.getRect(find.byType(Divider));
+        final fiberRect = tester.getRect(find.text('Fiber'));
+        expect(energyRect.bottom, lessThan(proteinRect.top));
+        expect(proteinRect.bottom, lessThan(dividerRect.top));
+        expect(dividerRect.bottom, lessThan(fiberRect.top));
+
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel('Energy, 89.0 kcal'))
+              .getSemanticsData()
+              .label,
+          'Energy, 89.0 kcal',
+        );
+        expect(tester.takeException(), isNull);
+
+        final estimatedRepo = _DetailCustomRepository()
+          ..food = FoodItem(
+            id: 'estimated-sample',
+            englishName: 'Estimated built-in sample',
+            category: FoodCategory.ingredients,
+            description: 'Estimated data quality sample.',
+            nutrition: FoodNutrition(
+              caloriesKcal: 100,
+              proteinG: 5,
+              carbohydratesG: 10,
+              fatG: 4,
+            ),
+            servings: const [],
+            isBuiltIn: true,
+            aliases: const [],
+            provenance: FoodProvenance(
+              sourceName: 'Estimated source',
+              sourceReference: 'Estimated reference',
+              quality: FoodDataQuality.estimated,
+              notes: 'Estimated values.',
+            ),
+            createdAt: DateTime.utc(2026, 12, 18),
+            updatedAt: DateTime.utc(2026, 12, 18),
+          );
+        await tester.pumpWidget(
+          MaterialApp(
+            key: const ValueKey('estimated_food_app'),
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: estimatedRepo.food.id,
+              repository: estimatedRepo,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.widgetWithText(Chip, 'Built-in · estimated'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'food detail maps delete failure kinds to specific messages and replaces stale SnackBars',
+    (tester) async {
+      final repository = _DetailCustomRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: FoodDetailPage(
+            foodId: repository.food.id,
+            repository: repository,
+            mealRepository: _FakeMeals(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> attemptDelete(CustomFoodFailureKind kind) async {
+        repository.nextDeleteFailure = kind;
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+        await tester.pumpAndSettle();
+      }
+
+      await attemptDelete(CustomFoodFailureKind.conflict);
+      expect(
+        find.text('This food changed elsewhere. Refresh before deleting it.'),
+        findsOneWidget,
+      );
+
+      await attemptDelete(CustomFoodFailureKind.notFound);
+      expect(find.text('This custom food no longer exists.'), findsOneWidget);
+      expect(
+        find.text('This food changed elsewhere. Refresh before deleting it.'),
+        findsNothing,
+      );
+
+      await attemptDelete(CustomFoodFailureKind.permissionDenied);
+      expect(
+        find.text('You do not have access to this custom food.'),
+        findsOneWidget,
+      );
+      expect(find.text('This custom food no longer exists.'), findsNothing);
+
+      await attemptDelete(CustomFoodFailureKind.unauthenticated);
+      expect(find.text('Sign in to manage custom foods.'), findsOneWidget);
+      expect(
+        find.text('You do not have access to this custom food.'),
+        findsNothing,
+      );
+
+      await attemptDelete(CustomFoodFailureKind.unavailable);
+      expect(
+        find.text('Food could not be deleted. Refresh and try again.'),
+        findsOneWidget,
+      );
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'food detail deleting label exposes live-region semantics and confirmation dialog scrolls at enlarged scale',
+    (tester) async {
+      final longName =
+          'Custom roasted lentil and chickpea salad bowl with lemon dressing '
+          'and toasted sesame garnish extra large portion sample';
+      final repository = _DetailCustomRepository()
+        ..pendingDelete = Completer<CustomFoodResult<void>>();
+      repository.food = FoodItem(
+        id: repository.food.id,
+        englishName: longName,
+        category: repository.food.category,
+        description: repository.food.description,
+        nutrition: repository.food.nutrition,
+        servings: repository.food.servings,
+        isBuiltIn: false,
+        ownerUserId: _DetailCustomRepository._owner,
+        aliases: const [],
+        provenance: repository.food.provenance,
+        createdAt: repository.food.createdAt,
+        updatedAt: repository.food.updatedAt,
+      );
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: FoodDetailPage(
+              foodId: repository.food.id,
+              repository: repository,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final deleteButton = find.widgetWithText(TextButton, 'Delete');
+        await tester.ensureVisible(deleteButton);
+        await tester.pumpAndSettle();
+        await tester.tap(deleteButton);
+        await tester.pumpAndSettle();
+
+        final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
+        expect(dialog.scrollable, isTrue);
+        expect(tester.takeException(), isNull);
+
+        final confirmDelete = find.widgetWithText(FilledButton, 'Delete');
+        await tester.ensureVisible(confirmDelete);
+        await tester.pumpAndSettle();
+        await tester.tap(confirmDelete);
+        await tester.pump();
+
+        final deletingNode = tester.getSemantics(
+          find.bySemanticsLabel('Deleting $longName'),
+        );
+        expect(deletingNode.flagsCollection.isLiveRegion, isTrue);
+
+        repository.pendingDelete!.complete(
+          const CustomFoodFailure(CustomFoodFailureKind.unavailable),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'food detail keeps updated food visible and preserves scroll position during post-edit refresh',
+    (tester) async {
+      final repository = _DetailCustomRepository();
+      tester.view.physicalSize = const Size(390, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: FoodDetailPage(
+            foodId: repository.food.id,
+            repository: repository,
+            mealRepository: _FakeMeals(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scrollable = find.byType(Scrollable).first;
+      await tester.drag(scrollable, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      final scrollPosition = tester.state<ScrollableState>(scrollable).position;
+      final offsetBeforeEdit = scrollPosition.pixels;
+      expect(offsetBeforeEdit, greaterThan(0));
+
+      final editButton = find.widgetWithText(
+        OutlinedButton,
+        'Edit custom food',
+      );
+      await tester.ensureVisible(editButton);
+      await tester.pumpAndSettle();
+      await tester.tap(editButton);
+      await tester.pumpAndSettle();
+
+      final nameField = find.widgetWithText(TextFormField, 'Food name *');
+      await tester.enterText(nameField, 'Updated without flash');
+      await tester.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+
+      final pendingRefresh = Completer<FoodItem?>();
+      repository.pendingGetById = pendingRefresh;
+      final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
+      await tester.ensureVisible(saveChanges);
+      await tester.pumpAndSettle();
+      await tester.tap(saveChanges);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CustomFoodFormPage), findsNothing);
+      expect(pendingRefresh.isCompleted, isFalse);
+      expect(find.byType(AppLoadingIndicator), findsNothing);
+      expect(find.text('Updated without flash'), findsOneWidget);
+      expect(
+        tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position
+            .pixels,
+        greaterThan(0),
+      );
+
+      repository.pendingGetById = null;
+      pendingRefresh.completeError(StateError('background refresh failed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Updated without flash'), findsOneWidget);
+      expect(find.text('Food details could not be loaded'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'food detail labels serving selector, exposes log quantity context, ignores repeat selection, notes rounded weights, and handles unavailable nutrition',
+    (tester) async {
+      final repository = _DetailCustomRepository();
+      repository.food = FoodItem(
+        id: repository.food.id,
+        englishName: 'Precision custom food',
+        category: FoodCategory.ingredients,
+        description: 'Has a 12.345 g serving.',
+        nutrition: repository.food.nutrition,
+        servings: [
+          FoodServing(
+            id: 'serving-precise',
+            label: 'Pinch (12.345 g)',
+            weightGrams: 12.345,
+          ),
+        ],
+        isBuiltIn: false,
+        ownerUserId: _DetailCustomRepository._owner,
+        aliases: const [],
+        provenance: repository.food.provenance,
+        createdAt: repository.food.createdAt,
+        updatedAt: repository.food.updatedAt,
+      );
+
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: repository.food.id,
+              repository: repository,
+              mealRepository: _FakeMeals(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Serving size'), findsOneWidget);
+        expect(find.bySemanticsLabel('Serving size options'), findsOneWidget);
+        expect(find.text('Pre-fills 100 g'), findsOneWidget);
+        expect(
+          tester
+              .getSemantics(find.widgetWithText(FilledButton, 'Log this food'))
+              .getSemanticsData()
+              .hint,
+          'Logs 100 g serving',
+        );
+
+        await tester.tap(find.widgetWithText(ChoiceChip, '100 g'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '100 g'))
+              .selected,
+          isTrue,
+        );
+
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Pinch (12.345 g)'));
+        await tester.pumpAndSettle();
+        expect(find.text('≈ 12.35 g serving'), findsOneWidget);
+        expect(find.text('Pre-fills ≈ 12.35 g'), findsOneWidget);
+        expect(
+          tester
+              .getSemantics(find.widgetWithText(FilledButton, 'Log this food'))
+              .getSemanticsData()
+              .hint,
+          'Logs ≈ 12.35 g serving',
+        );
+
+        repository.food = FoodItem(
+          id: 'unavailable-sample',
+          englishName: 'Unavailable food detail',
+          category: FoodCategory.fruits,
+          description: 'No nutrition data reported.',
+          nutrition: null,
+          servings: const [],
+          isBuiltIn: true,
+          aliases: const [],
+          provenance: FoodProvenance(
+            sourceName: 'Unavailable source',
+            sourceReference: 'No source supplied',
+            quality: FoodDataQuality.unavailable,
+            notes: 'Nutrition was not reported.',
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            key: const ValueKey('unavailable_food_app'),
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: repository.food.id,
+              repository: repository,
+              mealRepository: _FakeMeals(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.widgetWithText(Chip, 'Nutrition unavailable'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Nutrition unavailable; complete values required to save.'),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Log this food'),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          tester
+              .getSemantics(find.widgetWithText(FilledButton, 'Log this food'))
+              .getSemanticsData()
+              .hint,
+          'Nutrition values are unavailable for this food',
+        );
+        expect(find.text('Serving size'), findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'food detail omits localName, reloads on foodId change, and uses consistent tokens',
+    (tester) async {
+      final repository = _DetailCustomRepository()..throwNextGetById = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: FoodDetailPage(
+            foodId: repository.food.id,
+            repository: repository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final errorIconWell = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.byIcon(Icons.cloud_off_outlined),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final errorDecoration = errorIconWell.decoration! as BoxDecoration;
+      expect(errorDecoration.color, AppTheme.light.colorScheme.errorContainer);
+
+      final latinFood = FoodItem(
+        id: 'latin-local',
+        englishName: 'Banana',
+        localName: 'Kela (banana)',
+        category: FoodCategory.fruits,
+        description: 'Latin transliteration local name.',
+        nutrition: FoodNutrition(
+          caloriesKcal: 89,
+          proteinG: 1.1,
+          carbohydratesG: 22.8,
+          fatG: 0.3,
+        ),
+        servings: const [],
+        isBuiltIn: true,
+        aliases: const [],
+        provenance: FoodProvenance(
+          sourceName: 'Fixture',
+          sourceReference: 'Fixture ref',
+          quality: FoodDataQuality.reference,
+          notes: 'Reference data.',
+        ),
+      );
+      final urduFood = FoodItem(
+        id: 'urdu-local',
+        englishName: 'Banana Urdu',
+        localName: 'کیلا',
+        category: FoodCategory.fruits,
+        description: 'Urdu script local name.',
+        nutrition: latinFood.nutrition,
+        servings: const [],
+        isBuiltIn: true,
+        aliases: const [],
+        provenance: latinFood.provenance,
+      );
+      final multiRepo = _StaticFoodsRepository([latinFood, urduFood]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('direction_app'),
+          theme: AppTheme.light,
+          home: FoodDetailPage(foodId: 'latin-local', repository: multiRepo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Kela (banana)'), findsNothing);
+      final categoryIcon = tester.widget<Icon>(
+        find.byIcon(Icons.restaurant_menu),
+      );
+      expect(categoryIcon.size, AppIconSizes.small);
+
+      // Updating foodId in place triggers didUpdateWidget reload.
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('direction_app'),
+          theme: AppTheme.light,
+          home: FoodDetailPage(foodId: 'urdu-local', repository: multiRepo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Banana Urdu'), findsOneWidget);
+      expect(find.text('کیلا'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'food detail shows Apple through CombinedFoodRepository without Urdu text or Data source section',
+    (tester) async {
+      final combinedRepository = CombinedFoodRepository(
+        builtIn: const BuiltInFoodRepository(),
+        custom: _FakeCustomFoods(),
+      );
+      final resolvedApple = await combinedRepository.getById('apple');
+      expect(resolvedApple, isNotNull);
+      expect(resolvedApple!.id, 'apple');
+      expect(resolvedApple.englishName, 'Apple');
+      expect(resolvedApple.localName, 'سیب');
+      expect(resolvedApple.aliases, ['seb']);
+      expect(resolvedApple.nutrition!.caloriesKcal, 52);
+      expect(resolvedApple.servings.single.weightGrams, 182);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: FoodDetailPage(foodId: 'apple', repository: combinedRepository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Apple'), findsOneWidget);
+      expect(find.text('Apple with skin'), findsNothing);
+      expect(find.text('سیب'), findsNothing);
+      expect(
+        find.widgetWithText(Chip, 'Built-in · reference data'),
+        findsOneWidget,
+      );
+      expect(find.text('52.0 kcal'), findsOneWidget);
+      expect(find.text('1 serving (182 g)'), findsOneWidget);
+      expect(find.text('Data source'), findsNothing);
+      expect(find.textContaining('Food Composition Table'), findsNothing);
+      expect(find.textContaining('Prepared dishes vary'), findsNothing);
+      expect(find.textContaining('https://www.fao.org/'), findsNothing);
+      expect(find.text('Copy source link'), findsNothing);
+      expect(find.byType(SectionHeader), findsOneWidget);
+
+      // Verify custom/non-URL attribution also renders no Data source section.
+      final nonUrlFood = FoodItem(
+        id: 'manual-ref-food',
+        englishName: 'Manual reference sample',
+        category: FoodCategory.fruits,
+        description: 'Has a print reference only.',
+        nutrition: FoodNutrition(
+          caloriesKcal: 45,
+          proteinG: 1,
+          carbohydratesG: 10,
+          fatG: 0.2,
+        ),
+        servings: const [],
+        isBuiltIn: true,
+        aliases: const [],
+        provenance: FoodProvenance(
+          sourceName: 'Regional Nutrition Handbook',
+          sourceReference: 'Print edition 2024',
+          quality: FoodDataQuality.reference,
+          notes: 'Not online.',
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('non_url_source_app'),
+          theme: AppTheme.light,
+          home: FoodDetailPage(
+            foodId: 'manual-ref-food',
+            repository: _StaticFoodsRepository([nonUrlFood]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Manual reference sample'), findsOneWidget);
+      expect(find.text('Data source'), findsNothing);
+      expect(find.text('Regional Nutrition Handbook'), findsNothing);
+      expect(find.text('Print edition 2024'), findsNothing);
+      expect(find.text('Not online.'), findsNothing);
+      expect(find.text('Copy source link'), findsNothing);
+
+      // Verify Mango remains intact without Data source section.
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('mango_detail_app'),
+          theme: AppTheme.light,
+          home: FoodDetailPage(foodId: 'mango', repository: combinedRepository),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Mango'), findsOneWidget);
+      expect(find.text('آم'), findsNothing);
+      expect(find.text('60.0 kcal'), findsOneWidget);
+      expect(find.text('Data source'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
+
+FoodItem _detailFoodWithServing(FoodItem base) => FoodItem(
+  id: base.id,
+  englishName: base.englishName,
+  localName: base.localName,
+  category: base.category,
+  description: base.description,
+  nutrition: base.nutrition,
+  servings: [FoodServing(id: 'serving-1', label: '1 bowl', weightGrams: 50)],
+  isBuiltIn: base.isBuiltIn,
+  ownerUserId: base.ownerUserId,
+  aliases: base.aliases,
+  provenance: base.provenance,
+  createdAt: base.createdAt,
+  updatedAt: base.updatedAt,
+);
 
 Future<void> _enterForm(WidgetTester tester, String label, String value) async {
   final field = find.widgetWithText(TextFormField, label);
@@ -1798,9 +2907,7 @@ class _FailingOriginalFoodRepository
 
 class _PagedFoodRepository implements FoodRepository {
   late final List<FoodItem> foods = List.generate(115, (index) {
-    final banana = pakistaniFoodCatalog.firstWhere(
-      (food) => food.id == 'banana',
-    );
+    final banana = builtInFoodCatalog.firstWhere((food) => food.id == 'banana');
     final timestamp = DateTime.now().toUtc().toIso8601String();
     return FoodItem.fromJson({
       ...banana.toJson(),
@@ -1896,7 +3003,11 @@ class _DetailCustomRepository implements FoodRepository, CustomFoodRepository {
   static const _owner = '123e4567-e89b-42d3-a456-426614174000';
   late FoodItem food;
   int deleteCalls = 0;
+  int getByIdCalls = 0;
   bool throwNextDelete = false;
+  bool throwNextGetById = false;
+  CustomFoodFailureKind? nextDeleteFailure;
+  Completer<FoodItem?>? pendingGetById;
   Completer<CustomFoodResult<void>>? pendingDelete;
 
   @override
@@ -1915,7 +3026,15 @@ class _DetailCustomRepository implements FoodRepository, CustomFoodRepository {
   }) async => FoodPage(foods: [food], totalCount: 1, offset: offset);
 
   @override
-  Future<FoodItem?> getById(String id) async => food.id == id ? food : null;
+  Future<FoodItem?> getById(String id) async {
+    getByIdCalls++;
+    if (pendingGetById != null) return pendingGetById!.future;
+    if (throwNextGetById) {
+      throwNextGetById = false;
+      throw StateError('food detail fetch failed');
+    }
+    return food.id == id ? food : null;
+  }
 
   @override
   Future<CustomFoodResult<List<FoodItem>>> searchCustom({
@@ -1965,6 +3084,11 @@ class _DetailCustomRepository implements FoodRepository, CustomFoodRepository {
       throwNextDelete = false;
       throw StateError('custom food delete failed');
     }
+    if (nextDeleteFailure != null) {
+      final kind = nextDeleteFailure!;
+      nextDeleteFailure = null;
+      return CustomFoodFailure(kind);
+    }
     if (pendingDelete != null) return pendingDelete!.future;
     return const CustomFoodSuccess(null);
   }
@@ -1982,4 +3106,25 @@ class _CountingMeals extends _FakeMeals {
     listCalls++;
     return super.listForDate(date, mealType: mealType, limit: limit);
   }
+}
+
+class _StaticFoodsRepository implements FoodRepository {
+  const _StaticFoodsRepository(this.foods);
+  final List<FoodItem> foods;
+
+  @override
+  Future<FoodPage> browse({
+    String query = '',
+    FoodSourceView sourceView = FoodSourceView.allFoods,
+    int offset = 0,
+    int limit = 30,
+  }) async => FoodPage(
+    foods: foods.skip(offset).take(limit).toList(),
+    totalCount: foods.length,
+    offset: offset,
+  );
+
+  @override
+  Future<FoodItem?> getById(String id) async =>
+      foods.where((food) => food.id == id).firstOrNull;
 }

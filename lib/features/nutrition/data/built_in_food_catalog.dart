@@ -7,9 +7,9 @@ import '../domain/food_repository.dart';
 import '../domain/food_serving.dart';
 import '../domain/food_source_view.dart';
 
-const _pakTable =
+const _referenceTable =
     'Food Composition Table for Pakistan (FAO/INFOODS, 1985; reprint 1990)';
-const _pakRef =
+const _referenceUrl =
     'https://www.fao.org/fileadmin/templates/food_composition/documents/regional/Book_Food_Composition_Table_for_Pakistan_.pdf';
 
 FoodItem _fruit({
@@ -48,16 +48,16 @@ FoodItem _fruit({
   isBuiltIn: true,
   aliases: aliases,
   provenance: FoodProvenance(
-    sourceName: _pakTable,
-    sourceReference: _pakRef,
+    sourceName: _referenceTable,
+    sourceReference: _referenceUrl,
     quality: FoodDataQuality.reference,
     notes: 'Values are reported per 100 g edible portion. Prepared dishes vary by recipe and cooking method; values are reference data, not a guarantee for every serving.',
   ),
 );
 
-/// Curated offline fruit catalog. Historical meal entries retain their own
+/// Built-in offline food catalog. Historical meal entries retain their own
 /// food-name and nutrient snapshots independently of this current catalog.
-final List<FoodItem> pakistaniFoodCatalog = List.unmodifiable([
+final List<FoodItem> builtInFoodCatalog = List.unmodifiable([
   _fruit(
     id: 'banana',
     name: 'Banana',
@@ -73,7 +73,7 @@ final List<FoodItem> pakistaniFoodCatalog = List.unmodifiable([
   ),
   _fruit(
     id: 'apple',
-    name: 'Apple with skin',
+    name: 'Apple',
     local: 'سیب',
     aliases: ['seb'],
     kcal: 52,
@@ -116,7 +116,7 @@ final class BuiltInFoodRepository implements FoodRepository {
       return FoodPage(foods: const [], totalCount: 0, offset: offset);
     }
     final term = query.trim().toLowerCase();
-    final matches = pakistaniFoodCatalog.where((food) {
+    final matches = builtInFoodCatalog.where((food) {
       final textMatches =
           term.isEmpty ||
           [
@@ -134,7 +134,7 @@ final class BuiltInFoodRepository implements FoodRepository {
 
   @override
   Future<FoodItem?> getById(String id) async {
-    for (final food in pakistaniFoodCatalog) {
+    for (final food in builtInFoodCatalog) {
       if (food.id == id) return food;
     }
     return null;

@@ -20,7 +20,7 @@ import '../core/services/supabase_initializer.dart';
 import '../features/nutrition/data/combined_food_repository.dart';
 import '../features/nutrition/data/custom_food_gateway.dart';
 import '../features/nutrition/data/meal_gateway.dart';
-import '../features/nutrition/data/pakistani_food_catalog.dart';
+import '../features/nutrition/data/built_in_food_catalog.dart';
 import '../features/nutrition/data/supabase_custom_food_repository.dart';
 import '../features/nutrition/data/supabase_meal_repository.dart';
 import '../features/nutrition/data/nutrition_goals_gateway.dart';
