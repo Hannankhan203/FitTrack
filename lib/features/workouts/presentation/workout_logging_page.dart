@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/safe_integer.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_surface_colors.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/feature_surface.dart';
-import '../../../shared/widgets/metric_tile.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/timeline_row.dart';
 import '../../cardio/domain/cardio_activity_repository.dart';
@@ -67,10 +68,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   HomeDashboardWeeklySummary? _weekly;
   bool _loadingDaily = true;
   bool _loadingWeekly = true;
+  bool _summariesInFlight = false;
   bool _loadingExercises = true;
   bool _loadingHistory = false;
   bool _saving = false;
-  String? _summaryError;
+  String? _dailyError;
+  String? _weeklyError;
   String? _historyError;
   String? _templateError;
   int _summaryGeneration = 0;
@@ -167,6 +170,11 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     });
   }
 
+  void _handleManualSummaryRefresh() {
+    if (_summariesInFlight) return;
+    _refreshSummaries();
+  }
+
   Future<void> _refreshSummaries() async {
     final generation = ++_summaryGeneration;
     final repository = widget.dashboard;
@@ -176,20 +184,30 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         _weekly = null;
         _loadingDaily = false;
         _loadingWeekly = false;
-        _summaryError = 'Activity summaries are unavailable.';
+        _summariesInFlight = false;
+        _dailyError = 'Today’s activity is unavailable.';
+        _weeklyError = 'Weekly activity is unavailable.';
       });
       return;
     }
     setState(() {
+      _summariesInFlight = true;
       _loadingDaily = true;
       _loadingWeekly = true;
-      _summaryError = null;
+      _dailyError = null;
+      _weeklyError = null;
     });
     final today = DateTime.now();
-    await Future.wait([
-      _loadDailySummary(repository, today, generation),
-      _loadWeeklySummary(repository, today, generation),
-    ]);
+    try {
+      await Future.wait([
+        _loadDailySummary(repository, today, generation),
+        _loadWeeklySummary(repository, today, generation),
+      ]);
+    } finally {
+      if (mounted && generation == _summaryGeneration) {
+        setState(() => _summariesInFlight = false);
+      }
+    }
   }
 
   Future<void> _loadDailySummary(
@@ -203,16 +221,16 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       setState(() {
         _daily = result is HomeDashboardLoaded ? result.summary : null;
         _loadingDaily = false;
-        if (_daily == null) {
-          _summaryError = 'Today’s activity could not be loaded.';
-        }
+        _dailyError = _daily == null
+            ? 'Today’s activity could not be loaded.'
+            : null;
       });
     } catch (_) {
       if (!mounted || generation != _summaryGeneration) return;
       setState(() {
         _daily = null;
         _loadingDaily = false;
-        _summaryError = 'Today’s activity could not be loaded.';
+        _dailyError = 'Today’s activity could not be loaded.';
       });
     }
   }
@@ -228,16 +246,16 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       setState(() {
         _weekly = result is HomeDashboardWeeklyLoaded ? result.summary : null;
         _loadingWeekly = false;
-        if (_weekly == null) {
-          _summaryError = 'Weekly activity could not be loaded.';
-        }
+        _weeklyError = _weekly == null
+            ? 'Weekly activity could not be loaded.'
+            : null;
       });
     } catch (_) {
       if (!mounted || generation != _summaryGeneration) return;
       setState(() {
         _weekly = null;
         _loadingWeekly = false;
-        _summaryError = 'Weekly activity could not be loaded.';
+        _weeklyError = 'Weekly activity could not be loaded.';
       });
     }
   }
@@ -952,8 +970,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                     const SectionHeader(
                       title: 'Log Workout',
                       prominent: true,
-                      subtitle:
-                          'Record your completed exercise, track your performance, and keep your workout history up to date.',
+                      subtitle: 'Record your completed exercise, track your performance, and keep your workout history up to date.',
                       key: Key('manual_workout_heading'),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -962,8 +979,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                       weekly: _weekly,
                       loadingDaily: _loadingDaily,
                       loadingWeekly: _loadingWeekly,
-                      error: _summaryError,
-                      onRetry: _refreshSummaries,
+                      dailyError: _dailyError,
+                      weeklyError: _weeklyError,
+                      onRetry: _handleManualSummaryRefresh,
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     if (widget.template == null)
@@ -1047,23 +1065,33 @@ class _ActivitySummary extends StatelessWidget {
     required this.weekly,
     required this.loadingDaily,
     required this.loadingWeekly,
-    required this.error,
+    required this.dailyError,
+    required this.weeklyError,
     required this.onRetry,
   });
+
   final HomeDashboardDailySummary? daily;
   final HomeDashboardWeeklySummary? weekly;
-  final bool loadingDaily, loadingWeekly;
-  final String? error;
+  final bool loadingDaily;
+  final bool loadingWeekly;
+  final String? dailyError;
+  final String? weeklyError;
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final isDark = theme.brightness == Brightness.dark;
+    final isLoading = loadingDaily || loadingWeekly;
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+
     final workout = daily?.workouts;
-    HomeDashboardWorkoutSummary? summary;
-    if (workout is HomeDashboardAvailable<HomeDashboardWorkoutSummary>) {
-      summary = workout.value;
-    }
+    final summary =
+        workout is HomeDashboardAvailable<HomeDashboardWorkoutSummary>
+        ? workout.value
+        : null;
     final strengthCountSection = summary?.completedStrengthSessions;
     final strengthCount = strengthCountSection is HomeDashboardAvailable<int>
         ? strengthCountSection.value
@@ -1077,34 +1105,44 @@ class _ActivitySummary extends StatelessWidget {
         cardioSection is HomeDashboardAvailable<CardioAnalytics>
         ? cardioSection.value
         : null;
+    final cardioCount = cardioSummary?.activityCount;
+
     int? strengthSeconds;
     int? cardioSeconds;
     var strengthDurationUnavailable = summary == null;
     var cardioDurationUnavailable = summary == null;
     if (summary != null) {
-      final strength = summary.completedStrengthDurationSeconds;
-      if (strength is HomeDashboardAvailable<int?>) {
-        strengthSeconds = strength.value;
+      final strengthDuration = summary.completedStrengthDurationSeconds;
+      if (strengthDuration is HomeDashboardAvailable<int?>) {
+        strengthSeconds = strengthDuration.value;
       } else {
         strengthDurationUnavailable = true;
       }
-      final cardio = summary.cardio;
-      if (cardio is HomeDashboardAvailable<CardioAnalytics>) {
-        cardioSeconds = cardio.value.durationSeconds;
+      if (cardioSection is HomeDashboardAvailable<CardioAnalytics>) {
+        cardioSeconds = cardioSection.value.durationSeconds;
       } else {
         cardioDurationUnavailable = true;
       }
     }
     if (strengthCount == 0) strengthSeconds = 0;
-    final cardioCount = cardioSummary?.activityCount;
+
+    final dailyPartialUnavailable =
+        !loadingDaily &&
+        daily != null &&
+        dailyError == null &&
+        (strengthCountSection is! HomeDashboardAvailable<int> ||
+            cardioSection is! HomeDashboardAvailable<CardioAnalytics>);
+
     final noActivities =
         !loadingDaily &&
+        dailyError == null &&
         strengthCount == 0 &&
         cardioCount == 0 &&
         strengthCountSection is HomeDashboardAvailable<int> &&
         !strengthCountSection.partial &&
         cardioSection is HomeDashboardAvailable<CardioAnalytics> &&
         !cardioSection.partial;
+
     final activityDate = daily?.date;
     final dateLabel = activityDate == null
         ? null
@@ -1114,289 +1152,545 @@ class _ActivitySummary extends StatelessWidget {
     final dailyTotal = strengthSeconds == null || cardioSeconds == null
         ? null
         : strengthSeconds + cardioSeconds;
-    Widget section({required Widget child}) => child;
+
+    final strengthDurationLabel = strengthSeconds == null
+        ? (strengthDurationUnavailable ? 'Unavailable' : 'Not recorded')
+        : strengthCount == 0
+        ? 'No activity'
+        : _duration(strengthSeconds);
+    final cardioDurationLabel = cardioSeconds == null
+        ? (cardioDurationUnavailable ? 'Unavailable' : 'Not recorded')
+        : cardioCount == 0
+        ? 'No activity'
+        : _duration(cardioSeconds);
+    final combinedDurationLabel = dailyTotal == null
+        ? (strengthDurationUnavailable || cardioDurationUnavailable
+              ? 'Unavailable'
+              : 'Not recorded')
+        : noActivities
+        ? 'No activity'
+        : _duration(dailyTotal);
+
+    final cardioEntries =
+        cardioSummary?.byType
+            .where((entry) => entry.activityCount > 0)
+            .toList(growable: false) ??
+        const <CardioActivityTypeAnalytics>[];
+
+    final strengthColor = colors.primary;
+    final strengthContainer = colors.primaryContainer;
+    final cardioColor = isDark ? colors.tertiary : AppColors.deepCoral;
+    final cardioContainer = isDark
+        ? colors.tertiaryContainer
+        : AppColors.deepCoral.withValues(alpha: 0.12);
 
     return FeatureSurface(
+      key: const Key('today_activity_summary'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          section(
-            child: SectionHeader(
-              title: 'Today’s activity',
-              subtitle: dateLabel,
-              action: IconButton(
-                onPressed: onRetry,
-                tooltip: 'Refresh activity summaries',
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Today’s activity', style: theme.textTheme.titleLarge),
+                    if (dateLabel != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        dateLabel,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              IconButton(
+                key: const Key('refresh_today_activity'),
+                onPressed: isLoading ? null : onRetry,
+                tooltip: isLoading
+                    ? 'Refreshing activity summaries'
+                    : 'Refresh activity summaries',
                 icon: const Icon(Icons.refresh),
               ),
+            ],
+          ),
+          if (isLoading) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const ClipRRect(
+              borderRadius: BorderRadius.all(Radius.circular(AppRadii.pill)),
+              child: LinearProgressIndicator(
+                key: Key('today_activity_loading'),
+                semanticsLabel: 'Loading activity summaries',
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Text('Completed activities', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 2),
+          Text(
+            'Your completed workouts and cardio activities for today.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          section(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SectionHeader(
-                  title: 'Completed activities',
-                  subtitle: 'Records for this local calendar day, grouped by activity type.',
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                if (loadingDaily)
-                  const LinearProgressIndicator()
-                else if (noActivities)
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(AppRadii.control),
+          if (loadingDaily && daily == null)
+            Text(
+              'Loading today’s activity…',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            )
+          else if (dailyError != null && daily == null)
+            _InlineErrorNotice(
+              key: const Key('today_activity_daily_error'),
+              message: dailyError!,
+              onRetry: isLoading ? null : onRetry,
+            )
+          else if (noActivities)
+            Container(
+              key: const Key('today_activity_empty'),
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: surfaces?.raised ?? colors.surfaceContainer,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.event_note_outlined,
+                    size: 20,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      'No completed strength workouts or cardio activities recorded today.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
-                    child: const Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            if (dailyError != null) ...[
+              _InlineErrorNotice(
+                key: const Key('today_activity_daily_error'),
+                message: dailyError!,
+                onRetry: isLoading ? null : onRetry,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ] else if (dailyPartialUnavailable) ...[
+              _InlineErrorNotice(
+                key: const Key('today_activity_partial_error'),
+                message: 'Some activity data could not be loaded.',
+                onRetry: isLoading ? null : onRetry,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final strengthCard = _ActivityCountCard(
+                  label: 'Strength workouts',
+                  value: strengthCount?.toString() ?? 'Unavailable',
+                  supportingText: strengthCount == null
+                      ? 'Workout records unavailable.'
+                      : strengthCount == 0
+                      ? 'None logged today.'
+                      : latestName == null
+                      ? 'Completed today.'
+                      : 'Latest: $latestName',
+                  icon: Icons.fitness_center_outlined,
+                  iconColor: strengthColor,
+                  iconBackground: strengthContainer,
+                );
+                final cardioCard = _ActivityCountCard(
+                  label: 'Cardio activities',
+                  value: cardioCount?.toString() ?? 'Unavailable',
+                  supportingText: cardioCount == null
+                      ? 'Cardio records unavailable.'
+                      : cardioCount == 0
+                      ? 'None logged today.'
+                      : 'Completed today.',
+                  icon: Icons.directions_run_outlined,
+                  iconColor: cardioColor,
+                  iconBackground: cardioContainer,
+                );
+                final sideBySide =
+                    constraints.maxWidth >= 460 && textScale < 1.5;
+                if (sideBySide) {
+                  return IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Icon(Icons.event_note_outlined),
-                        SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            'No completed strength workouts or cardio activities recorded today.',
-                          ),
-                        ),
+                        Expanded(child: strengthCard),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: cardioCard),
                       ],
                     ),
-                  )
-                else ...[
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columns = constraints.maxWidth >= 520 ? 2 : 1;
-                      final width =
-                          (constraints.maxWidth -
-                              AppSpacing.sm * (columns - 1)) /
-                          columns;
-                      return Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: [
-                          SizedBox(
-                            width: width,
-                            child: MetricTile(
-                              label: 'Strength workouts',
-                              value: strengthCount?.toString() ?? 'Unavailable',
-                              supportingText: strengthCount == null
-                                  ? 'Workout records are unavailable.'
-                                  : strengthCount == 0
-                                  ? 'No strength workout logged today.'
-                                  : latestName == null
-                                  ? 'Completed today.'
-                                  : 'Latest: $latestName',
-                            ),
-                          ),
-                          SizedBox(
-                            width: width,
-                            child: MetricTile(
-                              label: 'Cardio activities',
-                              value: cardioCount?.toString() ?? 'Unavailable',
-                              supportingText: cardioCount == null
-                                  ? 'Cardio records are unavailable.'
-                                  : cardioCount == 0
-                                  ? 'No cardio activity logged today.'
-                                  : 'Completed today.',
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                  if (cardioSummary != null &&
-                      cardioSummary.activityCount > 0) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    Text('Cardio by type', style: theme.textTheme.titleSmall),
-                    const SizedBox(height: AppSpacing.xs),
-                    for (final (index, entry)
-                        in cardioSummary.byType
-                            .where((entry) => entry.activityCount > 0)
-                            .indexed)
-                      TimelineRow(
-                        title: entry.activityType.label,
-                        metadata:
-                            '${entry.activityCount} ${entry.activityCount == 1 ? 'activity' : 'activities'} · ${_duration(entry.durationSeconds)}',
-                        leading: Icon(
-                          Icons.directions_run_outlined,
-                          color: theme.brightness == Brightness.dark
-                              ? theme.colorScheme.tertiary
-                              : AppColors.deepCoral,
-                          size: 20,
-                        ),
-                        isLast:
-                            index ==
-                            cardioSummary.byType
-                                    .where((item) => item.activityCount > 0)
-                                    .length -
-                                1,
-                      ),
-                  ],
-                  if (strengthCount != null &&
-                      strengthCount > 0 &&
-                      latestName != null)
-                    TimelineRow(
-                      title: latestName,
-                      metadata: 'Latest completed strength workout',
-                      leading: Icon(
-                        Icons.fitness_center_outlined,
-                        color: theme.colorScheme.primary,
-                        size: 20,
-                      ),
-                    ),
-                  if (error != null && !loadingDaily)
-                    Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.sm),
-                      child: Text(
-                        'Some activity data could not be loaded. Refresh to retry.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.error,
-                        ),
-                      ),
-                    ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          section(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Recorded duration', style: theme.textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.xs),
-                if (loadingDaily)
-                  const LinearProgressIndicator()
-                else
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      const spacing = AppSpacing.sm;
-                      final columns = constraints.maxWidth >= 620
-                          ? 3
-                          : constraints.maxWidth >= 360
-                          ? 2
-                          : 1;
-                      final width =
-                          (constraints.maxWidth - spacing * (columns - 1)) /
-                          columns;
-                      return Wrap(
-                        spacing: spacing,
-                        runSpacing: spacing,
-                        children: [
-                          SizedBox(
-                            width: width,
-                            child: _SummaryValue(
-                              label: 'Strength',
-                              value: strengthSeconds == null
-                                  ? (strengthDurationUnavailable
-                                        ? 'Unavailable'
-                                        : 'Not recorded')
-                                  : strengthCount == 0
-                                  ? 'No activity'
-                                  : _duration(strengthSeconds),
-                            ),
-                          ),
-                          SizedBox(
-                            width: width,
-                            child: _SummaryValue(
-                              label: 'Cardio',
-                              value: cardioSeconds == null
-                                  ? (cardioDurationUnavailable
-                                        ? 'Unavailable'
-                                        : 'Not recorded')
-                                  : cardioCount == 0
-                                  ? 'No activity'
-                                  : _duration(cardioSeconds),
-                            ),
-                          ),
-                          SizedBox(
-                            width: width,
-                            child: _SummaryValue(
-                              label: 'Combined recorded duration',
-                              value: dailyTotal == null
-                                  ? (strengthDurationUnavailable ||
-                                            cardioDurationUnavailable
-                                        ? 'Unavailable'
-                                        : 'Not recorded')
-                                  : noActivities
-                                  ? 'No activity'
-                                  : _duration(dailyTotal),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          section(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Today by activity', style: theme.textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.xs,
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _Legend(
-                      color: theme.colorScheme.primary,
-                      label: 'Recorded strength',
-                    ),
-                    _Legend(
-                      color: theme.brightness == Brightness.dark
-                          ? theme.colorScheme.tertiary
-                          : AppColors.deepCoral,
-                      label: 'Recorded cardio',
-                    ),
+                    strengthCard,
+                    const SizedBox(height: AppSpacing.sm),
+                    cardioCard,
                   ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _DailyBars(strength: strengthSeconds, cardio: cardioSeconds),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Only user-entered strength duration and logged cardio duration are included. Unknown strength duration is not inferred from timestamps.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                );
+              },
+            ),
+            if (cardioEntries.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text('Cardio by type', style: theme.textTheme.titleSmall),
+              const SizedBox(height: AppSpacing.xs),
+              for (final (index, entry) in cardioEntries.indexed)
+                TimelineRow(
+                  title: entry.activityType.label,
+                  metadata:
+                      '${entry.activityCount} ${entry.activityCount == 1 ? 'activity' : 'activities'} · ${_duration(entry.durationSeconds)}',
+                  leading: Icon(
+                    Icons.directions_run_outlined,
+                    color: cardioColor,
+                    size: 20,
                   ),
+                  isLast: index == cardioEntries.length - 1,
                 ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            Text('Recorded duration', style: theme.textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final strengthTile = _DurationTile(
+                  label: 'Strength',
+                  value: strengthDurationLabel,
+                );
+                final cardioTile = _DurationTile(
+                  label: 'Cardio',
+                  value: cardioDurationLabel,
+                );
+                final combinedTile = _DurationTile(
+                  label: 'Combined recorded duration',
+                  value: combinedDurationLabel,
+                  emphasized: true,
+                );
+                if (constraints.maxWidth >= 600 && textScale < 1.5) {
+                  return IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: strengthTile),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: cardioTile),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: combinedTile),
+                      ],
+                    ),
+                  );
+                }
+                if (constraints.maxWidth >= 320 && textScale < 1.5) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: strengthTile),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(child: cardioTile),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      combinedTile,
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    strengthTile,
+                    const SizedBox(height: AppSpacing.sm),
+                    cardioTile,
+                    const SizedBox(height: AppSpacing.sm),
+                    combinedTile,
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Today by activity', style: theme.textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.xs,
+              children: [
+                _Legend(color: strengthColor, label: 'Recorded strength'),
+                _Legend(color: cardioColor, label: 'Recorded cardio'),
               ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _DailyBars(
+              strength: strengthSeconds,
+              cardio: cardioSeconds,
+              strengthCount: strengthCount,
+              cardioCount: cardioCount,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Includes logged cardio and manually entered strength duration.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          Divider(
+            height: 1,
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text('This week', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 2),
+          Text(
+            'Recorded activity duration by day',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          section(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('This week', style: theme.textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Recorded activity duration by day',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                if (loadingWeekly)
-                  const LinearProgressIndicator()
-                else if (weekly == null)
-                  Text(error ?? 'Weekly activity is unavailable.')
-                else
-                  _WeeklyBars(days: weekly!.days),
-                if (error != null && !loadingDaily && !loadingWeekly)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: onRetry,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Retry summaries'),
+          if (loadingWeekly && weekly == null)
+            Text(
+              'Loading weekly activity…',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            )
+          else if (weeklyError != null && weekly == null)
+            _InlineErrorNotice(
+              key: const Key('today_activity_weekly_error'),
+              message: weeklyError!,
+              onRetry: isLoading ? null : onRetry,
+            )
+          else if (weekly != null) ...[
+            if (weeklyError != null) ...[
+              _InlineErrorNotice(
+                key: const Key('today_activity_weekly_error'),
+                message: weeklyError!,
+                onRetry: isLoading ? null : onRetry,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            _WeeklyBars(days: weekly!.days),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityCountCard extends StatelessWidget {
+  const _ActivityCountCard({
+    required this.label,
+    required this.value,
+    required this.supportingText,
+    required this.icon,
+    required this.iconColor,
+    required this.iconBackground,
+  });
+
+  final String label;
+  final String value;
+  final String supportingText;
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBackground;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    return Semantics(
+      container: true,
+      label: '$label: $value. $supportingText',
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: surfaces?.raised ?? colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  SizedBox.square(
+                    dimension: 32,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: iconBackground,
+                        borderRadius: BorderRadius.circular(AppRadii.compact),
+                      ),
+                      child: Icon(icon, size: 18, color: iconColor),
                     ),
                   ),
-              ],
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(value, style: AppTypography.metricMedium(theme.brightness)),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                supportingText,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DurationTile extends StatelessWidget {
+  const _DurationTile({
+    required this.label,
+    required this.value,
+    this.emphasized = false,
+  });
+
+  final String label;
+  final String value;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final background = emphasized
+        ? colors.primaryContainer
+        : surfaces?.raised ?? colors.surfaceContainer;
+    final labelColor = emphasized
+        ? colors.onPrimaryContainer
+        : colors.onSurfaceVariant;
+    final valueColor = emphasized
+        ? colors.onPrimaryContainer
+        : colors.onSurface;
+    return Semantics(
+      container: true,
+      label: '$label: $value',
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(color: labelColor),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                value,
+                style:
+                    (emphasized
+                            ? AppTypography.metricMedium(theme.brightness)
+                            : AppTypography.metricCompact(theme.brightness))
+                        .copyWith(color: valueColor),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InlineErrorNotice extends StatelessWidget {
+  const _InlineErrorNotice({
+    required this.message,
+    required this.onRetry,
+    super.key,
+  });
+
+  final String message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: colors.errorContainer,
+        borderRadius: BorderRadius.circular(AppRadii.control),
+      ),
+      child: Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.error_outline,
+                size: 18,
+                color: colors.onErrorContainer,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Flexible(
+                child: Text(
+                  message,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onErrorContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          TextButton.icon(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(
+              foregroundColor: colors.onErrorContainer,
+              visualDensity: VisualDensity.compact,
             ),
+            icon: const Icon(Icons.refresh, size: 16),
+            label: const Text('Retry'),
           ),
         ],
       ),
@@ -1405,59 +1699,99 @@ class _ActivitySummary extends StatelessWidget {
 }
 
 class _DailyBars extends StatelessWidget {
-  const _DailyBars({required this.strength, required this.cardio});
-  final int? strength, cardio;
+  const _DailyBars({
+    required this.strength,
+    required this.cardio,
+    required this.strengthCount,
+    required this.cardioCount,
+  });
+
+  final int? strength;
+  final int? cardio;
+  final int? strengthCount;
+  final int? cardioCount;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final values = [strength, cardio];
-    final maxValue = values.whereType<int>().fold<int>(
-      1,
-      (a, b) => a > b ? a : b,
-    );
-    return Row(
+    final colors = theme.colorScheme;
+    final items = [
+      (
+        label: 'Strength',
+        seconds: strength,
+        count: strengthCount,
+        color: colors.primary,
+      ),
+      (
+        label: 'Cardio',
+        seconds: cardio,
+        count: cardioCount,
+        color: theme.brightness == Brightness.dark
+            ? colors.tertiary
+            : AppColors.deepCoral,
+      ),
+    ];
+    final maxValue = items
+        .map((item) => item.seconds)
+        .whereType<int>()
+        .fold<int>(1, (a, b) => a > b ? a : b);
+    return Column(
+      key: const Key('today_daily_bars'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var index = 0; index < values.length; index++)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-              child: Semantics(
-                label:
-                    '${index == 0 ? 'Strength' : 'Cardio'} recorded duration: ${values[index] == null ? 'unavailable' : _duration(values[index]!)}',
+        for (var index = 0; index < items.length; index++) ...[
+          if (index > 0) const SizedBox(height: AppSpacing.sm),
+          Builder(
+            builder: (context) {
+              final item = items[index];
+              final valueText = item.seconds == null
+                  ? 'Unavailable'
+                  : item.count == 0
+                  ? 'No activity'
+                  : _duration(item.seconds!);
+              final fraction = item.seconds == null || item.count == 0
+                  ? 0.0
+                  : item.seconds! / maxValue;
+              return Semantics(
+                label: '${item.label} recorded duration: $valueText',
                 child: ExcludeSemantics(
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        values[index] == null
-                            ? 'Unavailable'
-                            : _duration(values[index]!),
-                        textAlign: TextAlign.center,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              item.label,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(
+                            valueText,
+                            style: AppTypography.metricSmall(theme.brightness),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(AppRadii.compact),
                         child: LinearProgressIndicator(
-                          minHeight: 12,
-                          value: values[index] == null
-                              ? 0
-                              : values[index]! / maxValue,
-                          backgroundColor:
-                              theme.colorScheme.surfaceContainerHighest,
-                          color: index == 0
-                              ? theme.colorScheme.primary
-                              : theme.brightness == Brightness.dark
-                              ? theme.colorScheme.tertiary
-                              : AppColors.deepCoral,
+                          minHeight: 10,
+                          value: fraction,
+                          backgroundColor: colors.surfaceContainerHighest,
+                          color: item.color,
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(index == 0 ? 'Strength' : 'Cardio'),
                     ],
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
+        ],
       ],
     );
   }
@@ -1469,6 +1803,7 @@ class _WeeklyBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final maximum = days
         .map(
           (day) =>
@@ -1478,7 +1813,8 @@ class _WeeklyBars extends StatelessWidget {
         .fold<int>(1, (a, b) => a > b ? a : b);
     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
     return SizedBox(
-      height: (112 * scale).toDouble(),
+      key: const Key('today_weekly_bars'),
+      height: (116 * scale).toDouble(),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -1501,9 +1837,17 @@ class _WeeklyBars extends StatelessWidget {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            Text(
-                              unavailable ? '—' : _compactDuration(total),
-                              style: theme.textTheme.labelSmall,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                unavailable ? '—' : _compactDuration(total),
+                                maxLines: 1,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: unavailable
+                                      ? colors.onSurfaceVariant
+                                      : colors.onSurface,
+                                ),
+                              ),
                             ),
                             const SizedBox(height: 4),
                             Expanded(
@@ -1516,7 +1860,7 @@ class _WeeklyBars extends StatelessWidget {
                                   widthFactor: 0.62,
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
-                                      color: theme.colorScheme.primary,
+                                      color: colors.primary,
                                       borderRadius: BorderRadius.circular(5),
                                     ),
                                   ),
@@ -1524,9 +1868,15 @@ class _WeeklyBars extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            Text(
-                              _weekday(day.date),
-                              style: theme.textTheme.labelSmall,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _weekday(day.date),
+                                maxLines: 1,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -1542,63 +1892,32 @@ class _WeeklyBars extends StatelessWidget {
   }
 }
 
-class _SummaryValue extends StatelessWidget {
-  const _SummaryValue({required this.label, required this.value});
-  final String label, value;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            value,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _Legend extends StatelessWidget {
   const _Legend({required this.color, required this.label});
   final Color color;
   final String label;
+
   @override
   Widget build(BuildContext context) {
-    final availableWidth = MediaQuery.sizeOf(context).width - 80;
-    final width = availableWidth.clamp(160.0, 320.0).toDouble();
-    return SizedBox(
-      width: width,
-      child: Row(
-        children: [
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-          const SizedBox(width: 5),
-          Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.labelSmall),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

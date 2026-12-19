@@ -221,13 +221,27 @@ void main() {
     await _open(tester, dashboard: dashboard);
     await _openManualStrengthLogger(tester);
 
+    expect(find.byKey(const Key('refresh_today_activity')), findsOneWidget);
     expect(find.text('Completed activities'), findsOneWidget);
     expect(find.text('Strength workouts'), findsOneWidget);
     expect(find.text('1'), findsWidgets);
     expect(find.text('Latest: Upper Body Day'), findsOneWidget);
+    expect(find.text('Latest completed strength workout'), findsNothing);
+    expect(find.text('Upper Body Day'), findsNothing);
     expect(find.text('Cardio activities'), findsOneWidget);
     expect(find.text('Running'), findsOneWidget);
     expect(find.text('1 activity · 0h 30m'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('today_activity_summary')), matching: find.text('Recorded duration')), findsOneWidget);
+    expect(find.text('Combined recorded duration'), findsOneWidget);
+    expect(find.text('0h 40m'), findsWidgets);
+    expect(find.text('0h 30m'), findsWidgets);
+    expect(find.text('1h 10m'), findsOneWidget);
+    expect(
+      find.text(
+        'Includes logged cardio and manually entered strength duration.',
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -262,6 +276,7 @@ void main() {
       await _open(tester, dashboard: dashboard);
       await _openManualStrengthLogger(tester);
 
+      expect(find.byKey(const Key('today_activity_empty')), findsOneWidget);
       expect(
         find.text(
           'No completed strength workouts or cardio activities recorded today.',
@@ -270,6 +285,9 @@ void main() {
       );
       expect(find.text('Strength workouts'), findsNothing);
       expect(find.text('Cardio activities'), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('today_activity_summary')), matching: find.text('Recorded duration')), findsNothing);
+      expect(find.byKey(const Key('today_daily_bars')), findsNothing);
+      expect(find.byKey(const Key('today_weekly_bars')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -281,16 +299,189 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await _open(tester, textScale: 2);
+    final now = DateTime.now();
+    final activityAt = DateTime(now.year, now.month, now.day, 10).toUtc();
+    final strength = WorkoutSession(
+      id: '123e4567-e89b-42d3-a456-426614174211',
+      ownerId: cardioTestOwner,
+      name: 'Morning Strength',
+      startedAt: activityAt,
+      completedAt: activityAt,
+      recordedDurationSeconds: 1800,
+      isManualLog: true,
+      status: WorkoutSessionStatus.completed,
+    );
+    final cardio = CardioActivity(
+      id: '123e4567-e89b-42d3-a456-426614174212',
+      ownerUserId: cardioTestOwner,
+      activityType: CardioActivityType.walking,
+      activityAt: activityAt,
+      durationSeconds: 1200,
+      createdAt: activityAt,
+      updatedAt: activityAt,
+    );
+    final dashboard = HomeDashboardRepository(
+      currentUserId: () => cardioTestOwner,
+      workouts: _HistorySummaryRepository([strength]),
+      cardio: FakeCardioActivityRepository(initial: [cardio]),
+    );
+    addTearDown(dashboard.dispose);
+    await _open(tester, dashboard: dashboard, textScale: 2);
     await tester.tap(find.text('Log Workout'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Today’s activity'), findsOneWidget);
-    expect(find.text('Recorded duration'), findsWidgets);
+    final titleRect = tester.getRect(find.text('Today’s activity'));
+    final reloadRect = tester.getRect(
+      find.byKey(const Key('refresh_today_activity')),
+    );
+    expect(reloadRect.left, greaterThanOrEqualTo(titleRect.right - 1));
+    expect(reloadRect.top, lessThan(titleRect.bottom));
+    expect(find.descendant(of: find.byKey(const Key('today_activity_summary')), matching: find.text('Recorded duration')), findsOneWidget);
     expect(find.text('Today by activity'), findsOneWidget);
     expect(find.text('This week'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'reload button disables during loading with a single progress indicator',
+    (tester) async {
+      final gate = Completer<void>();
+      final history = _GatedHistorySummaryRepository(gate: gate);
+      final dashboard = HomeDashboardRepository(
+        currentUserId: () => cardioTestOwner,
+        workouts: history,
+        cardio: FakeCardioActivityRepository(),
+      );
+      addTearDown(dashboard.dispose);
+
+      await _open(tester, dashboard: dashboard);
+      await tester.tap(find.text('Log Workout'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byKey(const Key('today_activity_loading')), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      final loadingButton = tester.widget<IconButton>(
+        find.byKey(const Key('refresh_today_activity')),
+      );
+      expect(loadingButton.onPressed, isNull);
+      final callsWhileLoading = history.calls;
+      await tester.tap(
+        find.byKey(const Key('refresh_today_activity')),
+        warnIfMissed: false,
+      );
+      await tester.pump();
+      expect(history.calls, callsWhileLoading);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('today_activity_loading')), findsNothing);
+      final idleButton = tester.widget<IconButton>(
+        find.byKey(const Key('refresh_today_activity')),
+      );
+      expect(idleButton.onPressed, isNotNull);
+      await tester.tap(find.byKey(const Key('refresh_today_activity')));
+      await tester.pumpAndSettle();
+      expect(history.calls, greaterThan(callsWhileLoading));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'partial failure is not treated as an empty day and unavailable dashboard shows independent notices',
+    (tester) async {
+      final partialDashboard = HomeDashboardRepository(
+        currentUserId: () => cardioTestOwner,
+        workouts: _FailingHistorySummaryRepository(),
+        cardio: FakeCardioActivityRepository(),
+      );
+      addTearDown(partialDashboard.dispose);
+      await _open(tester, dashboard: partialDashboard);
+      await _openManualStrengthLogger(tester);
+
+      expect(find.byKey(const Key('today_activity_empty')), findsNothing);
+      expect(
+        find.byKey(const Key('today_activity_partial_error')),
+        findsOneWidget,
+      );
+      expect(find.text('Unavailable'), findsWidgets);
+      expect(find.byKey(const Key('today_weekly_bars')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final unavailableDashboard = HomeDashboardRepository(
+        currentUserId: () => null,
+      );
+      addTearDown(unavailableDashboard.dispose);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _open(tester, dashboard: unavailableDashboard);
+      await _openManualStrengthLogger(tester);
+
+      expect(
+        find.byKey(const Key('today_activity_partial_error')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('today_activity_weekly_error')),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'medium viewport places combined recorded duration full width below strength and cardio',
+    (tester) async {
+      tester.view.physicalSize = const Size(480, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final now = DateTime.now();
+      final activityAt = DateTime(now.year, now.month, now.day, 9).toUtc();
+      final dashboard = HomeDashboardRepository(
+        currentUserId: () => cardioTestOwner,
+        workouts: _HistorySummaryRepository([
+          WorkoutSession(
+            id: '123e4567-e89b-42d3-a456-426614174221',
+            ownerId: cardioTestOwner,
+            name: 'Push Session',
+            startedAt: activityAt,
+            completedAt: activityAt,
+            recordedDurationSeconds: 1800,
+            isManualLog: true,
+            status: WorkoutSessionStatus.completed,
+          ),
+        ]),
+        cardio: FakeCardioActivityRepository(
+          initial: [
+            CardioActivity(
+              id: '123e4567-e89b-42d3-a456-426614174222',
+              ownerUserId: cardioTestOwner,
+              activityType: CardioActivityType.outdoorCycling,
+              activityAt: activityAt,
+              durationSeconds: 900,
+              createdAt: activityAt,
+              updatedAt: activityAt,
+            ),
+          ],
+        ),
+      );
+      addTearDown(dashboard.dispose);
+      await _open(tester, dashboard: dashboard);
+      await _openManualStrengthLogger(tester);
+
+      final strengthLabelRect = tester.getRect(find.text('Strength').first);
+      final cardioLabelRect = tester.getRect(find.text('Cardio').first);
+      final combinedLabelRect = tester.getRect(
+        find.text('Combined recorded duration'),
+      );
+      expect(strengthLabelRect.top, closeTo(cardioLabelRect.top, 2));
+      expect(cardioLabelRect.left, greaterThan(strengthLabelRect.right));
+      expect(combinedLabelRect.top, greaterThan(strengthLabelRect.bottom));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('shows the complete offline catalog and all categories', (
     tester,
@@ -1986,6 +2177,42 @@ class _HistorySummaryRepository implements WorkoutHistoryRepository {
     WorkoutSession? before,
     int limit = 20,
   }) async => WorkoutSuccess(sessions.take(limit).toList());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _GatedHistorySummaryRepository implements WorkoutHistoryRepository {
+  _GatedHistorySummaryRepository({required this.gate});
+  final Completer<void> gate;
+  int calls = 0;
+
+  @override
+  Future<WorkoutResult<List<WorkoutSession>>> history({
+    WorkoutSessionStatus? status,
+    DateTime? from,
+    DateTime? through,
+    WorkoutSession? before,
+    int limit = 20,
+  }) async {
+    calls++;
+    await gate.future;
+    return const WorkoutSuccess([]);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FailingHistorySummaryRepository implements WorkoutHistoryRepository {
+  @override
+  Future<WorkoutResult<List<WorkoutSession>>> history({
+    WorkoutSessionStatus? status,
+    DateTime? from,
+    DateTime? through,
+    WorkoutSession? before,
+    int limit = 20,
+  }) async => const WorkoutFailure(WorkoutFailureKind.unavailable);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
