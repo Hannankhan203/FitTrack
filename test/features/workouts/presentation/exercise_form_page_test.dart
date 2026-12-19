@@ -14,7 +14,10 @@ import 'package:fittrack/features/workouts/presentation/exercise_repository_scop
 void main() {
   testWidgets('validates required exercise fields', (tester) async {
     await _open(tester);
-    await tester.ensureVisible(find.byKey(const Key('custom_exercise_save')));
+    await _scrollToControl(
+      tester,
+      find.byKey(const Key('custom_exercise_save')),
+    );
     await tester.tap(find.byKey(const Key('custom_exercise_save')));
     await tester.pumpAndSettle();
     expect(find.text('This field is required.'), findsWidgets);
@@ -31,6 +34,7 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const Key('custom_exercise_description')),
     );
+    await tester.pump();
     await tester.enterText(
       find.byKey(const Key('custom_exercise_description')),
       'A description entered by the user.',
@@ -38,6 +42,7 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const Key('custom_exercise_primary_muscles')),
     );
+    await tester.pump();
     await tester.enterText(
       find.byKey(const Key('custom_exercise_primary_muscles')),
       'Chest',
@@ -45,6 +50,7 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const Key('custom_exercise_instruction_1')),
     );
+    await tester.pump();
     await tester.enterText(
       find.byKey(const Key('custom_exercise_instruction_1')),
       'Set up carefully.',
@@ -52,11 +58,15 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const Key('custom_exercise_instruction_2')),
     );
+    await tester.pump();
     await tester.enterText(
       find.byKey(const Key('custom_exercise_instruction_2')),
       'Move with control.',
     );
-    await tester.ensureVisible(find.byKey(const Key('custom_exercise_save')));
+    await _scrollToControl(
+      tester,
+      find.byKey(const Key('custom_exercise_save')),
+    );
     await tester.tap(find.byKey(const Key('custom_exercise_save')));
     await tester.pumpAndSettle();
 
@@ -77,49 +87,50 @@ void main() {
     expect(find.textContaining('Your changes are still here'), findsOneWidget);
   });
 
-  testWidgets('renders all five structured sections and required/optional labels', (
-    tester,
-  ) async {
-    await _open(tester);
+  testWidgets(
+    'renders all five structured sections and required/optional labels',
+    (tester) async {
+      await _open(tester);
 
-    expect(find.text('Add exercise'), findsOneWidget);
-    expect(
-      find.byKey(const Key('exercise_form_section_basic')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('exercise_form_section_classification')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('exercise_form_section_muscles')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('exercise_form_section_equipment')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('exercise_form_section_instructions')),
-      findsOneWidget,
-    );
+      expect(find.text('Add exercise'), findsOneWidget);
+      expect(
+        find.byKey(const Key('exercise_form_section_basic')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('exercise_form_section_classification')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('exercise_form_section_muscles')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('exercise_form_section_equipment')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('exercise_form_section_instructions')),
+        findsOneWidget,
+      );
 
-    expect(find.text('Basic details'), findsOneWidget);
-    expect(find.text('Classification'), findsOneWidget);
-    expect(find.text('Muscles targeted'), findsOneWidget);
-    expect(find.text('Equipment'), findsOneWidget);
-    expect(find.text('Instructions'), findsOneWidget);
+      expect(find.text('Basic details'), findsOneWidget);
+      expect(find.text('Classification'), findsOneWidget);
+      expect(find.text('Muscles targeted'), findsOneWidget);
+      expect(find.text('Equipment'), findsOneWidget);
+      expect(find.text('Instructions'), findsOneWidget);
 
-    expect(find.text('Exercise name *'), findsOneWidget);
-    expect(find.text('Description *'), findsOneWidget);
-    expect(find.text('Category *'), findsOneWidget);
-    expect(find.text('Difficulty *'), findsOneWidget);
-    expect(find.text('Exercise type *'), findsOneWidget);
-    expect(find.text('Primary muscles *'), findsOneWidget);
-    expect(find.text('Secondary muscles (optional)'), findsOneWidget);
-    expect(find.text('Create exercise'), findsOneWidget);
-    expect(find.text('Cancel'), findsOneWidget);
-  });
+      expect(find.text('Exercise name *'), findsOneWidget);
+      expect(find.text('Description *'), findsOneWidget);
+      expect(find.text('Category *'), findsOneWidget);
+      expect(find.text('Difficulty *'), findsOneWidget);
+      expect(find.text('Exercise type *'), findsOneWidget);
+      expect(find.text('Primary muscles *'), findsOneWidget);
+      expect(find.text('Secondary muscles (optional)'), findsOneWidget);
+      expect(find.text('Create exercise'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'regression: submits valid default category without manually changing dropdown and pops true',
@@ -134,7 +145,10 @@ void main() {
       );
 
       await _fillMinimumValidForm(tester);
-      await tester.ensureVisible(find.byKey(const Key('custom_exercise_save')));
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_save')),
+      );
       await tester.tap(find.byKey(const Key('custom_exercise_save')));
       await tester.pumpAndSettle();
 
@@ -184,12 +198,20 @@ void main() {
       expect(find.text('Save changes'), findsOneWidget);
       expect(
         tester
-            .widget<TextFormField>(find.byKey(const Key('custom_exercise_name')))
+            .widget<TextFormField>(
+              find.byKey(const Key('custom_exercise_name')),
+            )
             .controller!
             .text,
         'Custom Landmine Press',
       );
-      expect(find.text('Shoulders'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('custom_exercise_category')),
+          matching: find.text('Shoulders'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Intermediate'), findsOneWidget);
       expect(find.text('Strength'), findsOneWidget);
       expect(find.text('Front Deltoids'), findsWidgets);
@@ -206,11 +228,18 @@ void main() {
         'Lower under control without leaning back.',
       );
 
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_instruction_2')),
+      );
+      await tester.pump();
       await tester.enterText(
         find.byKey(const Key('custom_exercise_instruction_2')),
         '   Press smoothly upward and slightly forward.   ',
       );
-      await tester.ensureVisible(find.byKey(const Key('custom_exercise_save')));
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_save')),
+      );
       await tester.tap(find.byKey(const Key('custom_exercise_save')));
       await tester.pumpAndSettle();
 
@@ -261,9 +290,13 @@ void main() {
       final primaryInput = find.byKey(
         const Key('custom_exercise_primary_muscles'),
       );
+      final addPrimaryButton = find.byKey(const Key('add_primary_muscle'));
       await tester.ensureVisible(primaryInput);
+      await tester.pump();
       await tester.enterText(primaryInput, 'Serratus Anterior');
-      await tester.tap(find.byKey(const Key('add_primary_muscle')));
+      await tester.ensureVisible(addPrimaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(addPrimaryButton);
       await tester.pumpAndSettle();
 
       expect(
@@ -286,11 +319,14 @@ void main() {
       );
 
       // Selecting a suggestion chip adds it and removes it from suggestions.
-      final chestSuggestion = find.descendant(
-        of: find.byKey(const Key('exercise_form_section_muscles')),
-        matching: find.widgetWithText(ActionChip, 'Chest'),
-      ).first;
+      final chestSuggestion = find
+          .descendant(
+            of: find.byKey(const Key('exercise_form_section_muscles')),
+            matching: find.widgetWithText(ActionChip, 'Chest'),
+          )
+          .first;
       await tester.ensureVisible(chestSuggestion);
+      await tester.pumpAndSettle();
       await tester.tap(chestSuggestion);
       await tester.pumpAndSettle();
       expect(find.widgetWithText(InputChip, 'Chest'), findsOneWidget);
@@ -307,37 +343,41 @@ void main() {
     },
   );
 
-  testWidgets('enforces Equipment.none mutual exclusivity with other equipment', (
-    tester,
-  ) async {
-    final repo = _FakeFormExerciseRepository();
-    await _open(tester, repository: repo);
+  testWidgets(
+    'enforces Equipment.none mutual exclusivity with other equipment',
+    (tester) async {
+      final repo = _FakeFormExerciseRepository();
+      await _open(tester, repository: repo);
 
-    final noneChip = find.byKey(const Key('equipment_chip_none'));
-    final barbellChip = find.byKey(const Key('equipment_chip_barbell'));
-    final benchChip = find.byKey(const Key('equipment_chip_bench'));
+      final noneChip = find.byKey(const Key('equipment_chip_none'));
+      final barbellChip = find.byKey(const Key('equipment_chip_barbell'));
+      final benchChip = find.byKey(const Key('equipment_chip_bench'));
 
-    expect(find.text('No equipment'), findsOneWidget);
-    expect(tester.widget<FilterChip>(noneChip).selected, isTrue);
+      expect(find.text('No equipment'), findsOneWidget);
+      expect(tester.widget<FilterChip>(noneChip).selected, isTrue);
 
-    await tester.ensureVisible(barbellChip);
-    await tester.tap(barbellChip);
-    await tester.pumpAndSettle();
-    expect(tester.widget<FilterChip>(barbellChip).selected, isTrue);
-    expect(tester.widget<FilterChip>(noneChip).selected, isFalse);
+      await tester.ensureVisible(barbellChip);
+      await tester.pumpAndSettle();
+      await tester.tap(barbellChip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(barbellChip).selected, isTrue);
+      expect(tester.widget<FilterChip>(noneChip).selected, isFalse);
 
-    await tester.ensureVisible(benchChip);
-    await tester.tap(benchChip);
-    await tester.pumpAndSettle();
-    expect(tester.widget<FilterChip>(benchChip).selected, isTrue);
+      await tester.ensureVisible(benchChip);
+      await tester.pumpAndSettle();
+      await tester.tap(benchChip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(benchChip).selected, isTrue);
 
-    await tester.ensureVisible(noneChip);
-    await tester.tap(noneChip);
-    await tester.pumpAndSettle();
-    expect(tester.widget<FilterChip>(noneChip).selected, isTrue);
-    expect(tester.widget<FilterChip>(barbellChip).selected, isFalse);
-    expect(tester.widget<FilterChip>(benchChip).selected, isFalse);
-  });
+      await tester.ensureVisible(noneChip);
+      await tester.pumpAndSettle();
+      await tester.tap(noneChip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(noneChip).selected, isTrue);
+      expect(tester.widget<FilterChip>(barbellChip).selected, isFalse);
+      expect(tester.widget<FilterChip>(benchChip).selected, isFalse);
+    },
+  );
 
   testWidgets(
     'instruction builder starts with 2 steps, adds/removes steps, enforces 2-20 bounds, and blocks blank steps',
@@ -353,7 +393,10 @@ void main() {
         find.byKey(const Key('custom_exercise_instruction_2')),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('custom_exercise_instruction_3')), findsNothing);
+      expect(
+        find.byKey(const Key('custom_exercise_instruction_3')),
+        findsNothing,
+      );
       expect(find.text('2 / 20 steps'), findsOneWidget);
 
       // Remove buttons disabled at minimum of 2 steps.
@@ -370,6 +413,7 @@ void main() {
       final addStepButton = find.byKey(const Key('add_instruction_step'));
       for (var step = 3; step <= 20; step++) {
         await tester.ensureVisible(addStepButton);
+        await tester.pump();
         await tester.tap(addStepButton);
         await tester.pump();
       }
@@ -386,6 +430,7 @@ void main() {
       // Removing a step drops back down and re-enables Add step.
       final remove20 = find.byKey(const Key('remove_instruction_step_20'));
       await tester.ensureVisible(remove20);
+      await tester.pumpAndSettle();
       await tester.tap(remove20);
       await tester.pumpAndSettle();
       expect(find.text('19 / 20 steps'), findsOneWidget);
@@ -396,11 +441,15 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const Key('custom_exercise_instruction_1')),
       );
+      await tester.pump();
       await tester.enterText(
         find.byKey(const Key('custom_exercise_instruction_1')),
         'Step one only.',
       );
-      await tester.ensureVisible(find.byKey(const Key('custom_exercise_save')));
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_save')),
+      );
       await tester.tap(find.byKey(const Key('custom_exercise_save')));
       await tester.pumpAndSettle();
 
@@ -422,18 +471,17 @@ void main() {
       await _fillMinimumValidForm(tester);
 
       final saveFinder = find.byKey(const Key('custom_exercise_save'));
-      await tester.ensureVisible(saveFinder);
+      await _scrollToControl(tester, saveFinder);
       await tester.tap(saveFinder);
       await tester.pump();
 
       expect(find.text('Saving…'), findsOneWidget);
-      expect(
-        tester.widget<FilledButton>(saveFinder).onPressed,
-        isNull,
-      );
+      expect(tester.widget<FilledButton>(saveFinder).onPressed, isNull);
       expect(
         tester
-            .widget<OutlinedButton>(find.byKey(const Key('custom_exercise_cancel')))
+            .widget<OutlinedButton>(
+              find.byKey(const Key('custom_exercise_cancel')),
+            )
             .onPressed,
         isNull,
       );
@@ -454,7 +502,9 @@ void main() {
       );
       expect(
         tester
-            .widget<TextFormField>(find.byKey(const Key('custom_exercise_name')))
+            .widget<TextFormField>(
+              find.byKey(const Key('custom_exercise_name')),
+            )
             .controller!
             .text,
         'Custom Press Variation',
@@ -462,7 +512,9 @@ void main() {
     },
   );
 
-  testWidgets('cancel returns false without calling repository', (tester) async {
+  testWidgets('cancel returns false without calling repository', (
+    tester,
+  ) async {
     final repo = _FakeFormExerciseRepository();
     bool? routeResult;
 
@@ -471,7 +523,10 @@ void main() {
       repository: repo,
       onResult: (value) => routeResult = value,
     );
-    await tester.ensureVisible(find.byKey(const Key('custom_exercise_cancel')));
+    await _scrollToControl(
+      tester,
+      find.byKey(const Key('custom_exercise_cancel')),
+    );
     await tester.tap(find.byKey(const Key('custom_exercise_cancel')));
     await tester.pumpAndSettle();
 
@@ -538,7 +593,7 @@ void main() {
 
         final saveButton = find.byKey(const Key('custom_exercise_save'));
         final cancelButton = find.byKey(const Key('custom_exercise_cancel'));
-        await tester.ensureVisible(saveButton);
+        await _scrollToControl(tester, saveButton);
         expect(
           tester.getSize(saveButton).height,
           greaterThanOrEqualTo(AppSizes.minimumTapTarget),
@@ -648,11 +703,13 @@ void main() {
       );
       expect(
         secondary.map((m) => m.toLowerCase()),
-        isNot(anyOf(
-          contains('front deltoids'),
-          contains('upper chest'),
-          contains('triceps'),
-        )),
+        isNot(
+          anyOf(
+            contains('front deltoids'),
+            contains('upper chest'),
+            contains('triceps'),
+          ),
+        ),
       );
     },
   );
@@ -665,9 +722,13 @@ void main() {
       final primaryInput = find.byKey(
         const Key('custom_exercise_primary_muscles'),
       );
+      final addPrimaryButton = find.byKey(const Key('add_primary_muscle'));
       await tester.ensureVisible(primaryInput);
+      await tester.pump();
       await tester.enterText(primaryInput, '  chest  ');
-      await tester.tap(find.byKey(const Key('add_primary_muscle')));
+      await tester.ensureVisible(addPrimaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(addPrimaryButton);
       await tester.pumpAndSettle();
 
       var primary = _suggestionLabels(
@@ -689,9 +750,13 @@ void main() {
       final secondaryInput = find.byKey(
         const Key('custom_exercise_secondary_muscles'),
       );
+      final addSecondaryButton = find.byKey(const Key('add_secondary_muscle'));
       await tester.ensureVisible(secondaryInput);
+      await tester.pump();
       await tester.enterText(secondaryInput, 'TRICEPS');
-      await tester.tap(find.byKey(const Key('add_secondary_muscle')));
+      await tester.ensureVisible(addSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(addSecondaryButton);
       await tester.pumpAndSettle();
 
       primary = _suggestionLabels(
@@ -793,6 +858,7 @@ void main() {
 
 Future<void> _fillBasicAndPrimaryMuscle(WidgetTester tester) async {
   await tester.ensureVisible(find.byKey(const Key('custom_exercise_name')));
+  await tester.pump();
   await tester.enterText(
     find.byKey(const Key('custom_exercise_name')),
     'Custom Press Variation',
@@ -800,6 +866,7 @@ Future<void> _fillBasicAndPrimaryMuscle(WidgetTester tester) async {
   await tester.ensureVisible(
     find.byKey(const Key('custom_exercise_description')),
   );
+  await tester.pump();
   await tester.enterText(
     find.byKey(const Key('custom_exercise_description')),
     'A controlled pressing movement for upper-body strength.',
@@ -807,6 +874,7 @@ Future<void> _fillBasicAndPrimaryMuscle(WidgetTester tester) async {
   await tester.ensureVisible(
     find.byKey(const Key('custom_exercise_primary_muscles')),
   );
+  await tester.pump();
   await tester.enterText(
     find.byKey(const Key('custom_exercise_primary_muscles')),
     'Chest',
@@ -818,6 +886,7 @@ Future<void> _fillMinimumValidForm(WidgetTester tester) async {
   await tester.ensureVisible(
     find.byKey(const Key('custom_exercise_instruction_1')),
   );
+  await tester.pump();
   await tester.enterText(
     find.byKey(const Key('custom_exercise_instruction_1')),
     'Set shoulders down and brace trunk.',
@@ -825,10 +894,27 @@ Future<void> _fillMinimumValidForm(WidgetTester tester) async {
   await tester.ensureVisible(
     find.byKey(const Key('custom_exercise_instruction_2')),
   );
+  await tester.pump();
   await tester.enterText(
     find.byKey(const Key('custom_exercise_instruction_2')),
     'Press steadily and return under control.',
   );
+}
+
+Future<void> _scrollToControl(WidgetTester tester, Finder target) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+  final scrollView = find.byKey(const Key('exercise_form_scroll'));
+  final scrollable = find
+      .descendant(of: scrollView, matching: find.byType(Scrollable))
+      .first;
+  await tester.scrollUntilVisible(target, 200, scrollable: scrollable);
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+  await tester.pumpAndSettle();
+  final viewportRect = tester.getRect(scrollView);
+  final targetRect = tester.getRect(target);
+  expect(targetRect.top, greaterThanOrEqualTo(viewportRect.top - 0.01));
+  expect(targetRect.bottom, lessThanOrEqualTo(viewportRect.bottom + 0.01));
 }
 
 Future<void> _open(
@@ -930,7 +1016,8 @@ class _FakeFormExerciseRepository implements ExerciseRepository {
 
   @override
   List<Exercise> getAllBuiltInExercises() =>
-      builtInExercises ?? const LocalExerciseRepository().getAllBuiltInExercises();
+      builtInExercises ??
+      const LocalExerciseRepository().getAllBuiltInExercises();
 
   @override
   List<Exercise> getBuiltInExercisesByCategory(String categoryId) =>

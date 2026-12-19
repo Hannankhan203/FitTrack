@@ -53,9 +53,23 @@ void main() {
     await tester.pumpAndSettle();
     final bicepsChip = find.byKey(const Key('exercise_category_biceps'));
     await tester.ensureVisible(bicepsChip);
+    await tester.pumpAndSettle();
     await tester.tap(bicepsChip);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('exercise_item_barbell_curl')));
+    final barbellCurlItem = find.byKey(const Key('exercise_item_barbell_curl'));
+    await tester.scrollUntilVisible(
+      barbellCurlItem,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('exercise_library_scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(barbellCurlItem);
+    await tester.pumpAndSettle();
+    await tester.tap(barbellCurlItem);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('exercise_details_name')), findsOneWidget);
 
@@ -208,7 +222,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester.widget<Text>(find.byKey(const Key('exercise_details_name'))).data,
+        tester
+            .widget<Text>(find.byKey(const Key('exercise_details_name')))
+            .data,
         'Barbell Bench Press',
       );
       // Exercise name is not duplicated inside the AppBar.
@@ -289,11 +305,7 @@ void main() {
         source: ExerciseSource.builtIn,
       );
 
-      const cases = <({
-        double width,
-        double textScale,
-        bool expectTwoColumns,
-      })>[
+      const cases = <({double width, double textScale, bool expectTwoColumns})>[
         (width: 320, textScale: 1.0, expectTwoColumns: false),
         (width: 320, textScale: 1.5, expectTwoColumns: false),
         (width: 320, textScale: 2.0, expectTwoColumns: false),
@@ -471,8 +483,9 @@ void main() {
     (tester) async {
       final semantics = tester.ensureSemantics();
       try {
-        final bench = const LocalExerciseRepository()
-            .getBuiltInExerciseById('barbell_bench_press')!;
+        final bench = const LocalExerciseRepository().getBuiltInExerciseById(
+          'barbell_bench_press',
+        )!;
         final custom = Exercise(
           id: '223e4567-e89b-42d3-a456-426614174003',
           name: bench.name,
@@ -525,8 +538,14 @@ void main() {
         expect(find.bySemanticsLabel('Chest category'), findsNothing);
         expect(find.bySemanticsLabel('1'), findsNothing);
 
+        final step1SemanticsFinder = find
+            .descendant(
+              of: find.byKey(const Key('exercise_instruction_1')),
+              matching: find.byType(Semantics),
+            )
+            .first;
         final step1Semantics = tester
-            .getSemantics(find.byKey(const Key('exercise_instruction_1')))
+            .getSemantics(step1SemanticsFinder)
             .getSemanticsData();
         expect(step1Semantics.label, 'Step 1: ${bench.instructions.first}');
 

@@ -9,9 +9,9 @@ import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/feature_surface.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/timeline_row.dart';
+import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_activity_repository.dart';
 import '../../cardio/domain/cardio_analytics.dart';
-import '../../cardio/presentation/cardio_section_page.dart';
 import '../../home/domain/home_dashboard.dart';
 import '../../home/domain/home_dashboard_repository.dart';
 import '../../profile/domain/profile_values.dart';
@@ -21,8 +21,10 @@ import '../domain/strength_duration_estimator.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
 
-/// Manual strength logging plus read-only activity summaries. Cardio entry
-/// reuses the existing cardio feature and repository.
+enum _WorkoutLogMode { strength, cardio }
+
+/// Manual strength and cardio logging plus read-only activity summaries.
+/// Cardio persistence reuses the existing cardio domain model and repository.
 class WorkoutLoggingPage extends StatefulWidget {
   const WorkoutLoggingPage({
     required this.exercises,
@@ -52,15 +54,28 @@ class WorkoutLoggingPage extends StatefulWidget {
 }
 
 class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
+  static const _maxCardioCalories = 2147483647;
+
   final _formKey = GlobalKey<FormState>();
+  final _cardioFormKey = GlobalKey<FormState>();
   final List<_SetControllers> _sets = [];
   final _durationMinutes = TextEditingController();
+  final _cardioTitle = TextEditingController();
+  final _cardioHours = TextEditingController(text: '0');
+  final _cardioMinutes = TextEditingController(text: '0');
+  final _cardioSeconds = TextEditingController(text: '0');
+  final _cardioDistance = TextEditingController();
+  final _cardioCalories = TextEditingController();
+  final _cardioNotes = TextEditingController();
   final List<_TemplateLogEntry> _templateEntries = [];
   List<Exercise> _availableExercises = const [];
   List<WorkoutSession> _recent = const [];
+  _WorkoutLogMode _mode = _WorkoutLogMode.strength;
   String? _categoryId;
   Exercise? _exercise;
   WeightUnit _unit = WeightUnit.kg;
+  CardioActivityType _cardioType = CardioActivityType.running;
+  int _cardioResetCount = 0;
   HomeDashboardDailySummary? _daily;
   HomeDashboardWeeklySummary? _weekly;
   bool _loadingDaily = true;
@@ -69,11 +84,14 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   bool _loadingExercises = true;
   bool _loadingHistory = false;
   bool _saving = false;
+  bool _savingCardio = false;
   bool _updatingManualSetControllers = false;
   String? _dailyError;
   String? _weeklyError;
   String? _historyError;
   String? _templateError;
+  String? _cardioDurationError;
+  String? _cardioError;
   int _summaryGeneration = 0;
   int _historyGeneration = 0;
 
@@ -93,6 +111,13 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   @override
   void dispose() {
     _durationMinutes.dispose();
+    _cardioTitle.dispose();
+    _cardioHours.dispose();
+    _cardioMinutes.dispose();
+    _cardioSeconds.dispose();
+    _cardioDistance.dispose();
+    _cardioCalories.dispose();
+    _cardioNotes.dispose();
     for (final set in _sets) {
       _disposeManualSetControllers(set);
     }
@@ -423,8 +448,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
           isCompleted: true,
         ),
     ];
-    final estimatedDurationSeconds =
-        estimateStrengthDurationSecondsFromDrafts(sets);
+    final estimatedDurationSeconds = estimateStrengthDurationSecondsFromDrafts(
+      sets,
+    );
     final draft = WorkoutManualExerciseDraft(
       exercise: WorkoutExerciseReference(
         exerciseId: _exercise!.id,
@@ -549,178 +575,211 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     }
   }
 
-  Widget _manualStrengthForm(ThemeData theme) {
+  Widget _manualLogCard(ThemeData theme) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(1);
+              final showIcons = constraints.maxWidth >= 340 || textScale < 1.5;
+              return SegmentedButton<_WorkoutLogMode>(
+                key: const Key('workout_log_mode_toggle'),
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: _WorkoutLogMode.strength,
+                    icon: showIcons
+                        ? const Icon(Icons.fitness_center_outlined)
+                        : null,
+                    label: const Text(
+                      'Strength',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: _WorkoutLogMode.cardio,
+                    icon: showIcons
+                        ? const Icon(Icons.directions_run_outlined)
+                        : null,
+                    label: const Text(
+                      'Cardio',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (selection) => setState(() {
+                  _mode = selection.first;
+                }),
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (_mode == _WorkoutLogMode.strength)
+            ..._manualStrengthFormContent(theme)
+          else
+            ..._inlineCardioFormContent(theme),
+        ],
+      ),
+    ),
+  );
+
+  List<Widget> _manualStrengthFormContent(ThemeData theme) {
     final estimatedDurationSeconds = _estimateManualDurationSeconds();
     final surfaces = theme.extension<AppSurfaceColors>();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SectionHeader(
-              title: 'Strength exercise',
-              subtitle:
-                  'Record one completed exercise and the sets you performed.',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            if (_bodyParts.isEmpty)
-              const Text('No strength or bodyweight exercises are available.')
-            else ...[
-              DropdownButtonFormField<String>(
-                key: const Key('manual_body_part'),
-                isExpanded: true,
-                initialValue: _categoryId,
-                decoration: const InputDecoration(labelText: 'Body part'),
-                items: [
-                  for (final id in _bodyParts)
-                    DropdownMenuItem(value: id, child: Text(_categoryLabel(id))),
-                ],
-                onChanged: (value) => setState(() {
-                  _categoryId = value;
-                  _exercise = null;
-                }),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              DropdownButtonFormField<Exercise>(
-                key: const Key('manual_exercise'),
-                isExpanded: true,
-                initialValue: _filteredExercises.contains(_exercise)
-                    ? _exercise
-                    : null,
-                decoration: InputDecoration(
-                  labelText: 'Exercise',
-                  helperText: _loadingExercises
-                      ? 'Loading custom exercises…'
-                      : null,
+    return [
+      const SectionHeader(
+        title: 'Strength exercise',
+        subtitle: 'Record one completed exercise and the sets you performed.',
+      ),
+      const SizedBox(height: AppSpacing.md),
+      if (_bodyParts.isEmpty)
+        const Text('No strength or bodyweight exercises are available.')
+      else ...[
+        DropdownButtonFormField<String>(
+          key: const Key('manual_body_part'),
+          isExpanded: true,
+          initialValue: _categoryId,
+          decoration: const InputDecoration(labelText: 'Body part'),
+          items: [
+            for (final id in _bodyParts)
+              DropdownMenuItem(value: id, child: Text(_categoryLabel(id))),
+          ],
+          onChanged: (value) => setState(() {
+            _categoryId = value;
+            _exercise = null;
+          }),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        DropdownButtonFormField<Exercise>(
+          key: const Key('manual_exercise'),
+          isExpanded: true,
+          initialValue: _filteredExercises.contains(_exercise)
+              ? _exercise
+              : null,
+          decoration: InputDecoration(
+            labelText: 'Exercise',
+            helperText: _loadingExercises ? 'Loading custom exercises…' : null,
+          ),
+          items: [
+            for (final exercise in _filteredExercises)
+              DropdownMenuItem(
+                value: exercise,
+                child: Text(
+                  exercise.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                items: [
-                  for (final exercise in _filteredExercises)
-                    DropdownMenuItem(
-                      value: exercise,
-                      child: Text(
-                        exercise.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _exercise = value),
               ),
-              const SizedBox(height: AppSpacing.lg),
-              const SectionHeader(
-                title: 'Completed sets',
-                subtitle: 'Enter the actual repetitions and weight for each set.',
+          ],
+          onChanged: (value) => setState(() => _exercise = value),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        const SectionHeader(
+          title: 'Completed sets',
+          subtitle: 'Enter the actual repetitions and weight for each set.',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        DropdownButtonFormField<WeightUnit>(
+          key: const Key('manual_weight_unit'),
+          isExpanded: true,
+          initialValue: _unit,
+          decoration: const InputDecoration(labelText: 'Weight unit'),
+          items: const [
+            DropdownMenuItem(value: WeightUnit.kg, child: Text('kg')),
+            DropdownMenuItem(value: WeightUnit.lb, child: Text('lb')),
+          ],
+          onChanged: _changeUnit,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < _sets.length; index++)
+                Padding(
+                  key: ObjectKey(_sets[index]),
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: _ManualSetFields(
+                    key: Key('manual_set_group_$index'),
+                    index: index,
+                    repetitions: _sets[index].repetitions,
+                    weight: _sets[index].weight,
+                    unit: _unit,
+                    onRemove: _sets.length > 1 ? () => _removeSet(index) : null,
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: const Key('manual_add_set'),
+                  onPressed: _sets.length >= maxManualWorkoutSetCount
+                      ? null
+                      : _addSet,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add set'),
+                ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              DropdownButtonFormField<WeightUnit>(
-                key: const Key('manual_weight_unit'),
-                isExpanded: true,
-                initialValue: _unit,
-                decoration: const InputDecoration(labelText: 'Weight unit'),
-                items: const [
-                  DropdownMenuItem(value: WeightUnit.kg, child: Text('kg')),
-                  DropdownMenuItem(value: WeightUnit.lb, child: Text('lb')),
-                ],
-                onChanged: _changeUnit,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              if (_sets.length >= maxManualWorkoutSetCount) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Maximum of $maxManualWorkoutSetCount sets reached.',
+                  key: const Key('manual_set_limit_note'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              Container(
+                key: const Key('manual_estimated_duration'),
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: surfaces?.raised ?? theme.colorScheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (var index = 0; index < _sets.length; index++)
-                      Padding(
-                        key: ObjectKey(_sets[index]),
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: _ManualSetFields(
-                          key: Key('manual_set_group_$index'),
-                          index: index,
-                          repetitions: _sets[index].repetitions,
-                          weight: _sets[index].weight,
-                          unit: _unit,
-                          onRemove: _sets.length > 1
-                              ? () => _removeSet(index)
-                              : null,
-                        ),
-                      ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        key: const Key('manual_add_set'),
-                        onPressed: _sets.length >= maxManualWorkoutSetCount
-                            ? null
-                            : _addSet,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add set'),
-                      ),
+                    Icon(
+                      Icons.schedule_outlined,
+                      size: 20,
+                      color: theme.colorScheme.primary,
                     ),
-                    if (_sets.length >= maxManualWorkoutSetCount) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        'Maximum of $maxManualWorkoutSetCount sets reached.',
-                        key: const Key('manual_set_limit_note'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.md),
-                    Container(
-                      key: const Key('manual_estimated_duration'),
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        color:
-                            surfaces?.raised ??
-                            theme.colorScheme.surfaceContainer,
-                        borderRadius: BorderRadius.circular(AppRadii.control),
-                      ),
-                      child: Row(
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.schedule_outlined,
-                            size: 20,
-                            color: theme.colorScheme.primary,
+                          Text(
+                            'Estimated Duration',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Estimated Duration',
-                                  style: theme.textTheme.labelMedium?.copyWith(
+                          const SizedBox(height: 2),
+                          Text(
+                            estimatedDurationSeconds == null
+                                ? 'Enter valid sets to estimate'
+                                : '~${_duration(estimatedDurationSeconds)}',
+                            key: const Key('manual_estimated_duration_value'),
+                            style: estimatedDurationSeconds == null
+                                ? theme.textTheme.bodyMedium?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  estimatedDurationSeconds == null
-                                      ? 'Enter valid sets to estimate'
-                                      : '~${_duration(estimatedDurationSeconds)}',
-                                  key: const Key(
-                                    'manual_estimated_duration_value',
-                                  ),
-                                  style: estimatedDurationSeconds == null
-                                      ? theme.textTheme.bodyMedium?.copyWith(
-                                          color: theme
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                        )
-                                      : AppTypography.metricCompact(
-                                          theme.brightness,
-                                        ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Approximate estimate based on your sets, repetitions, and weights — not an actual timer measurement.',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
+                                  )
+                                : AppTypography.metricCompact(theme.brightness),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Approximate estimate based on your sets, repetitions, and weights — not an actual timer measurement.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -729,31 +788,402 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              AppActionButton(
-                key: const Key('save_manual_workout'),
-                label: _saving ? 'Saving exercise…' : 'Save completed exercise',
-                leadingIcon: Icons.save_outlined,
-                onPressed: widget.sessions == null ? null : _save,
-                isLoading: _saving,
-                expand: true,
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        AppActionButton(
+          key: const Key('save_manual_workout'),
+          label: _saving ? 'Saving exercise…' : 'Save completed exercise',
+          leadingIcon: Icons.save_outlined,
+          onPressed: widget.sessions == null ? null : _save,
+          isLoading: _saving,
+          expand: true,
+        ),
+        if (widget.sessions == null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Text(
+              'Workout logging is unavailable until services are configured.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
-              if (widget.sessions == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.sm),
-                  child: Text(
-                    'Workout logging is unavailable until services are configured.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+            ),
+          ),
+      ],
+    ];
+  }
+
+  int? _readCardioDurationSeconds() {
+    final hours = int.tryParse(
+      _cardioHours.text.trim().isEmpty ? '0' : _cardioHours.text.trim(),
+    );
+    final minutes = int.tryParse(
+      _cardioMinutes.text.trim().isEmpty ? '0' : _cardioMinutes.text.trim(),
+    );
+    final seconds = int.tryParse(
+      _cardioSeconds.text.trim().isEmpty ? '0' : _cardioSeconds.text.trim(),
+    );
+    if (hours == null ||
+        minutes == null ||
+        seconds == null ||
+        minutes < 0 ||
+        minutes > 59 ||
+        seconds < 0 ||
+        seconds > 59 ||
+        hours < 0) {
+      return null;
+    }
+    if (hours > (maxSafeJavaScriptInteger - minutes * 60 - seconds) ~/ 3600) {
+      return null;
+    }
+    return hours * 3600 + minutes * 60 + seconds;
+  }
+
+  String? _cardioComponentValidator(String? value, String field) {
+    final parsed = int.tryParse(
+      value?.trim().isEmpty == true ? '0' : value?.trim() ?? '0',
+    );
+    if (parsed == null) return 'Enter whole-number $field.';
+    if (parsed < 0) return '$field cannot be negative.';
+    if (field == 'minutes' && parsed > 59) return 'Use 0 to 59 minutes.';
+    if (field == 'seconds' && parsed > 59) return 'Use 0 to 59 seconds.';
+    if (field == 'hours' && parsed > maxSafeJavaScriptInteger ~/ 3600) {
+      return 'Hours value is too large.';
+    }
+    return null;
+  }
+
+  String? _cardioWholeNumber(String? value, String label, {int? max}) {
+    if (value == null || value.trim().isEmpty) return null;
+    final parsed = int.tryParse(value.trim());
+    if (parsed == null) return 'Enter whole-number $label.';
+    if (parsed < 0 || (max != null && parsed > max)) {
+      return '$label must be between 0 and ${max ?? maxSafeJavaScriptInteger}.';
+    }
+    return null;
+  }
+
+  Future<void> _saveCardio() async {
+    if (_savingCardio) return;
+    FocusScope.of(context).unfocus();
+    final repository = widget.cardio;
+    if (repository == null) {
+      setState(
+        () => _cardioError =
+            'Cardio logging is unavailable until services are configured.',
+      );
+      return;
+    }
+    final validForm = _cardioFormKey.currentState?.validate() ?? false;
+    final duration = _readCardioDurationSeconds();
+    setState(() {
+      _cardioDurationError = duration == null || duration <= 0
+          ? 'Enter a positive duration.'
+          : null;
+      _cardioError = null;
+    });
+    if (!validForm || duration == null || duration <= 0) return;
+
+    final distanceText = _cardioDistance.text.trim();
+    final caloriesText = _cardioCalories.text.trim();
+    final CardioActivityDraft draft;
+    try {
+      draft = CardioActivityDraft(
+        activityType: _cardioType,
+        activityAt: DateTime.now().toUtc(),
+        durationSeconds: duration,
+        distanceKm: distanceText.isEmpty ? null : double.parse(distanceText),
+        caloriesBurnedKcal: caloriesText.isEmpty
+            ? null
+            : int.parse(caloriesText),
+        title: _cardioTitle.text,
+        notes: _cardioNotes.text,
+      );
+    } on CardioValidationException {
+      setState(
+        () => _cardioError = 'Review the cardio activity values and try again.',
+      );
+      return;
+    }
+
+    setState(() => _savingCardio = true);
+    final result = await repository.create(draft);
+    if (!mounted) return;
+    switch (result) {
+      case CardioSuccess<CardioActivity>(:final value):
+        _cardioFormKey.currentState?.reset();
+        setState(() {
+          _savingCardio = false;
+          _cardioType = CardioActivityType.running;
+          _cardioResetCount++;
+          _cardioHours.text = '0';
+          _cardioMinutes.text = '0';
+          _cardioSeconds.text = '0';
+          _cardioDistance.clear();
+          _cardioCalories.clear();
+          _cardioTitle.clear();
+          _cardioNotes.clear();
+          _cardioDurationError = null;
+          _cardioError = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Cardio activity logged · ${value.activityType.label} (${_duration(value.durationSeconds)})',
+            ),
+          ),
+        );
+        await _refreshSummaries();
+      case CardioFailure<CardioActivity>(:final kind):
+        final message = _cardioFailureMessage(kind);
+        setState(() {
+          _savingCardio = false;
+          _cardioError = message;
+        });
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  List<Widget> _inlineCardioFormContent(ThemeData theme) {
+    final cardioAvailable = widget.cardio != null;
+    return [
+      const SectionHeader(
+        title: 'Cardio activity',
+        subtitle:
+            'Record a completed cardio session with its type and duration.',
+      ),
+      const SizedBox(height: AppSpacing.md),
+      Form(
+        key: _cardioFormKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            KeyedSubtree(
+              key: ValueKey('cardio_type_reset_$_cardioResetCount'),
+              child: DropdownButtonFormField<CardioActivityType>(
+                key: const Key('inline_cardio_activity_type'),
+                isExpanded: true,
+                initialValue: _cardioType,
+                decoration: const InputDecoration(labelText: 'Activity type'),
+                items: [
+                  for (final type in CardioActivityTypes.all)
+                    DropdownMenuItem(value: type, child: Text(type.label)),
+                ],
+                onChanged: _savingCardio
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          setState(() => _cardioType = value);
+                        }
+                      },
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text('Duration', style: theme.textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.xs),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale = MediaQuery.textScalerOf(context).scale(14);
+                final stacked = constraints.maxWidth < 360 || textScale > 18;
+                final hoursField = _inlineCardioDurationField(
+                  key: const Key('inline_cardio_duration_hours'),
+                  controller: _cardioHours,
+                  label: 'Hours',
+                  validator: (value) =>
+                      _cardioComponentValidator(value, 'hours'),
+                );
+                final minutesField = _inlineCardioDurationField(
+                  key: const Key('inline_cardio_duration_minutes'),
+                  controller: _cardioMinutes,
+                  label: 'Minutes',
+                  validator: (value) =>
+                      _cardioComponentValidator(value, 'minutes'),
+                );
+                final secondsField = _inlineCardioDurationField(
+                  key: const Key('inline_cardio_duration_seconds'),
+                  controller: _cardioSeconds,
+                  label: 'Seconds',
+                  validator: (value) =>
+                      _cardioComponentValidator(value, 'seconds'),
+                );
+                if (stacked) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      hoursField,
+                      const SizedBox(height: AppSpacing.sm),
+                      minutesField,
+                      const SizedBox(height: AppSpacing.sm),
+                      secondsField,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: hoursField),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: minutesField),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: secondsField),
+                  ],
+                );
+              },
+            ),
+            if (_cardioDurationError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Text(
+                  _cardioDurationError!,
+                  key: const Key('inline_cardio_duration_error'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
                   ),
                 ),
+              ),
+            const SizedBox(height: AppSpacing.md),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale = MediaQuery.textScalerOf(context).scale(14);
+                final stacked = constraints.maxWidth < 460 || textScale > 18;
+                final caloriesField = TextFormField(
+                  key: const Key('inline_cardio_calories'),
+                  controller: _cardioCalories,
+                  enabled: !_savingCardio,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Calories burned (kcal, optional)',
+                    helperText: 'Enter a value only when manually recorded.',
+                  ),
+                  validator: (value) => _cardioWholeNumber(
+                    value,
+                    'calories',
+                    max: _maxCardioCalories,
+                  ),
+                );
+                final distanceField = TextFormField(
+                  key: const Key('inline_cardio_distance_km'),
+                  controller: _cardioDistance,
+                  enabled: !_savingCardio,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Distance (km, optional)',
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) return null;
+                    final parsed = double.tryParse(value.trim());
+                    if (parsed == null || !parsed.isFinite) {
+                      return 'Enter a finite distance in kilometers.';
+                    }
+                    if (parsed < 0) return 'Distance cannot be negative.';
+                    return null;
+                  },
+                );
+                if (stacked) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      caloriesField,
+                      const SizedBox(height: AppSpacing.sm),
+                      distanceField,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: caloriesField),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: distanceField),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              key: const Key('inline_cardio_title'),
+              controller: _cardioTitle,
+              enabled: !_savingCardio,
+              textCapitalization: TextCapitalization.sentences,
+              maxLength: 100,
+              decoration: const InputDecoration(
+                labelText: 'Title (optional)',
+                hintText: 'For example, Morning run',
+              ),
+              validator: (value) => (value?.trim().length ?? 0) > 100
+                  ? 'Title must be 100 characters or fewer.'
+                  : null,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextFormField(
+              key: const Key('inline_cardio_notes'),
+              controller: _cardioNotes,
+              enabled: !_savingCardio,
+              minLines: 2,
+              maxLines: 3,
+              maxLength: 1000,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Notes (optional)'),
+              validator: (value) => (value?.trim().length ?? 0) > 1000
+                  ? 'Notes must be 1000 characters or fewer.'
+                  : null,
+            ),
+            if (_cardioError != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                _cardioError!,
+                key: const Key('inline_cardio_error'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
             ],
+            const SizedBox(height: AppSpacing.md),
+            AppActionButton(
+              key: const Key('save_inline_cardio'),
+              label: _savingCardio
+                  ? 'Saving activity…'
+                  : 'Save cardio activity',
+              leadingIcon: Icons.save_outlined,
+              onPressed: cardioAvailable && !_savingCardio ? _saveCardio : null,
+              isLoading: _savingCardio,
+              expand: true,
+            ),
+            if (!cardioAvailable)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(
+                  'Cardio logging is unavailable until services are configured.',
+                  key: const Key('inline_cardio_unavailable'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
           ],
         ),
       ),
-    );
+    ];
   }
+
+  Widget _inlineCardioDurationField({
+    required Key key,
+    required TextEditingController controller,
+    required String label,
+    required String? Function(String?) validator,
+  }) => TextFormField(
+    key: key,
+    controller: controller,
+    enabled: !_savingCardio,
+    keyboardType: TextInputType.number,
+    textInputAction: TextInputAction.next,
+    decoration: InputDecoration(labelText: label),
+    validator: validator,
+  );
 
   Widget _templateBatchCard(ThemeData theme) {
     final template = widget.template!;
@@ -1031,16 +1461,6 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     }
   }
 
-  Future<void> _openCardio() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => CardioSectionPage(repository: widget.cardio),
-      ),
-    );
-    if (!mounted) return;
-    await _refreshSummaries();
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1069,8 +1489,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                     const SectionHeader(
                       title: 'Log Workout',
                       prominent: true,
-                      subtitle:
-                          'Record your completed exercise, track your performance, and keep your workout history up to date.',
+                      subtitle: 'Record your completed exercise, track your performance, and keep your workout history up to date.',
                       key: Key('manual_workout_heading'),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -1085,22 +1504,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     if (widget.template == null)
-                      _manualStrengthForm(theme)
+                      _manualLogCard(theme)
                     else
                       _templateBatchCard(theme),
-                    const SizedBox(height: AppSpacing.md),
-                    Card(
-                      child: ListTile(
-                        key: const Key('open_cardio_logging'),
-                        leading: const Icon(Icons.directions_run_outlined),
-                        title: const Text('Log cardio activity'),
-                        subtitle: const Text(
-                          'Running, walking, cycling, swimming, and more',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: _openCardio,
-                      ),
-                    ),
                     const SizedBox(height: AppSpacing.md),
                     const SectionHeader(
                       title: 'Recent manual exercise logs',
@@ -1721,10 +2127,11 @@ class _DurationTile extends StatelessWidget {
               const SizedBox(height: AppSpacing.xs),
               Text(
                 value,
-                style: (emphasized
-                        ? AppTypography.metricMedium(theme.brightness)
-                        : AppTypography.metricCompact(theme.brightness))
-                    .copyWith(color: valueColor),
+                style:
+                    (emphasized
+                            ? AppTypography.metricMedium(theme.brightness)
+                            : AppTypography.metricCompact(theme.brightness))
+                        .copyWith(color: valueColor),
               ),
             ],
           ),
@@ -2212,4 +2619,17 @@ String _saveError(WorkoutFailureKind kind) => switch (kind) {
   WorkoutFailureKind.conflict =>
     'The exercise could not be saved because it conflicts with existing data.',
   WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected => 'The workout could not be saved. Your entries are still here; retry when available.',
+};
+
+String _cardioFailureMessage(CardioFailureKind kind) => switch (kind) {
+  CardioFailureKind.unauthenticated =>
+    'Sign in again before saving cardio activities.',
+  CardioFailureKind.permissionDenied || CardioFailureKind.ownershipMismatch =>
+    'Your account changed. Reopen Cardio to continue.',
+  CardioFailureKind.notFound => 'This cardio activity is no longer available.',
+  CardioFailureKind.invalidData =>
+    'Review the cardio activity values and try again.',
+  CardioFailureKind.conflict =>
+    'This activity changed elsewhere. Please try again.',
+  CardioFailureKind.unavailable || CardioFailureKind.unexpected => 'Cardio activities are temporarily unavailable. Your entries are still here; please try again.',
 };

@@ -416,8 +416,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                           textInputAction: TextInputAction.next,
                           decoration: const InputDecoration(
                             labelText: 'Description *',
-                            hintText:
-                                'Summarize the movement focus and key form intent.',
+                            hintText: 'Summarize the movement focus and key form intent.',
                             alignLabelWithHint: true,
                           ),
                           validator: (value) {
@@ -565,9 +564,13 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                           selectedMuscles: _primaryMuscles,
                           suggestions: primarySuggestions,
                           controller: _primaryMuscleInput,
-                          fieldKey: const Key('custom_exercise_primary_muscles'),
+                          fieldKey: const Key(
+                            'custom_exercise_primary_muscles',
+                          ),
                           addButtonKey: const Key('add_primary_muscle'),
-                          suggestionsKey: const Key('primary_muscle_suggestions'),
+                          suggestionsKey: const Key(
+                            'primary_muscle_suggestions',
+                          ),
                           hintText: 'e.g., Chest',
                           inlineError: _primaryMuscleError,
                           canEdit: !_saving,
@@ -632,8 +635,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                     _FormSectionCard(
                       key: const Key('exercise_form_section_equipment'),
                       title: 'Equipment',
-                      subtitle:
-                          'Select all required equipment. Selecting No equipment clears other choices.',
+                      subtitle: 'Select all required equipment. Selecting No equipment clears other choices.',
                       children: [
                         Wrap(
                           spacing: AppSpacing.sm,
@@ -642,7 +644,10 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                             for (final equipment in Equipment.values)
                               FilterChip(
                                 key: Key('equipment_chip_${equipment.name}'),
-                                avatar: Icon(_equipmentIcon(equipment), size: 18),
+                                avatar: Icon(
+                                  _equipmentIcon(equipment),
+                                  size: 18,
+                                ),
                                 label: Text(_equipmentLabel(equipment)),
                                 selected: _equipment.contains(equipment),
                                 onSelected: _saving
@@ -784,7 +789,9 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                                 Expanded(
                                   child: Text(
                                     error,
-                                    key: const Key('custom_exercise_form_error'),
+                                    key: const Key(
+                                      'custom_exercise_form_error',
+                                    ),
                                     style: theme.textTheme.bodyMedium?.copyWith(
                                       color: colors.onErrorContainer,
                                     ),
@@ -912,9 +919,10 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
         _primaryMuscleError = primaryError;
         _instructionsError = stepError;
       });
-      final nameValid = _name.text.trim().isNotEmpty &&
-          _name.text.trim().length <= 100;
-      final descValid = _description.text.trim().isNotEmpty &&
+      final nameValid =
+          _name.text.trim().isNotEmpty && _name.text.trim().length <= 100;
+      final descValid =
+          _description.text.trim().isNotEmpty &&
           _description.text.trim().length <= 600;
       if (!nameValid || !descValid) {
         _scrollToSection(_basicSectionKey);
@@ -1009,29 +1017,50 @@ class _FormSectionCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      container: true,
-                      header: true,
-                      label: title,
-                      child: ExcludeSemantics(
-                        child: Text(
-                          title,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+              Builder(
+                builder: (context) {
+                  final heading = Semantics(
+                    container: true,
+                    header: true,
+                    label: title,
+                    child: ExcludeSemantics(
+                      child: Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                  ),
-                  if (trailing != null) ...[
-                    const SizedBox(width: AppSpacing.sm),
-                    trailing!,
-                  ],
-                ],
+                  );
+                  if (trailing == null) return heading;
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final textScale = math.max(
+                        1.0,
+                        MediaQuery.textScalerOf(context).scale(14) / 14,
+                      );
+                      final stacked = constraints.maxWidth < 280 * textScale;
+                      if (stacked) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            heading,
+                            const SizedBox(height: AppSpacing.xs),
+                            trailing!,
+                          ],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: heading),
+                          const SizedBox(width: AppSpacing.sm),
+                          Flexible(child: trailing!),
+                        ],
+                      );
+                    },
+                  );
+                },
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: AppSpacing.xs),
@@ -1169,36 +1198,58 @@ class _MuscleEditorSubsection extends StatelessWidget {
           ),
         ],
         const SizedBox(height: AppSpacing.sm),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextFormField(
-                key: fieldKey,
-                controller: controller,
-                enabled: canAdd,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.done,
-                decoration: InputDecoration(
-                  labelText: inputLabel,
-                  hintText: hintText,
-                  errorText: inlineError,
-                ),
-                onChanged: (_) => onInputChanged(),
-                onFieldSubmitted: onAddSubmitted,
-                validator: validator,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = math.max(
+              1.0,
+              MediaQuery.textScalerOf(context).scale(14) / 14,
+            );
+            final input = TextFormField(
+              key: fieldKey,
+              controller: controller,
+              enabled: canAdd,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: inputLabel,
+                hintText: hintText,
+                errorText: inlineError,
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            SizedBox(
-              height: AppSizes.buttonHeight,
+              onChanged: (_) => onInputChanged(),
+              onFieldSubmitted: onAddSubmitted,
+              validator: validator,
+            );
+            final addButton = ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppSizes.buttonHeight,
+              ),
               child: OutlinedButton(
                 key: addButtonKey,
-                onPressed: canAdd ? () => onAddSubmitted(controller.text) : null,
+                onPressed: canAdd
+                    ? () => onAddSubmitted(controller.text)
+                    : null,
                 child: const Text('Add'),
               ),
-            ),
-          ],
+            );
+            if (constraints.maxWidth < 300 && textScale >= 1.5) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  input,
+                  const SizedBox(height: AppSpacing.sm),
+                  Align(alignment: Alignment.centerLeft, child: addButton),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: input),
+                const SizedBox(width: AppSpacing.sm),
+                addButton,
+              ],
+            );
+          },
         ),
         if (suggestions.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -1360,8 +1411,7 @@ class _InstructionStepField extends StatelessWidget {
 String _failureMessage(ExerciseRepositoryFailureKind kind) => switch (kind) {
   ExerciseRepositoryFailureKind.unauthenticated =>
     'Sign in again before saving custom exercises.',
-  ExerciseRepositoryFailureKind.unavailable =>
-    'Custom exercise management requires an available Supabase connection. Your changes are still here; retry when connected.',
+  ExerciseRepositoryFailureKind.unavailable => 'Custom exercise management requires an available Supabase connection. Your changes are still here; retry when connected.',
   ExerciseRepositoryFailureKind.permissionDenied ||
   ExerciseRepositoryFailureKind.ownershipMismatch =>
     'This exercise cannot be changed by the current account.',
@@ -1369,8 +1419,7 @@ String _failureMessage(ExerciseRepositoryFailureKind kind) => switch (kind) {
     'Some exercise values are invalid. Review the fields and try again.',
   ExerciseRepositoryFailureKind.duplicateName =>
     'You already have a custom exercise with this name.',
-  ExerciseRepositoryFailureKind.unexpected =>
-    'The exercise could not be saved. Your entries are still here; please retry.',
+  ExerciseRepositoryFailureKind.unexpected => 'The exercise could not be saved. Your entries are still here; please retry.',
 };
 
 String _typeLabel(ExerciseType type) => switch (type) {

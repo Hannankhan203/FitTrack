@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
+import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_repository_scope.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
@@ -220,6 +221,7 @@ void main() {
 
       final reps0 = find.byKey(const Key('manual_set_reps_0'));
       await tester.ensureVisible(reps0);
+      await tester.pump();
       await tester.enterText(reps0, '10');
       await tester.enterText(find.byKey(const Key('manual_set_weight_0')), '0');
       await tester.pump();
@@ -245,18 +247,22 @@ void main() {
       final addSet = find.byKey(const Key('manual_add_set'));
       for (var expected = 2; expected <= 4; expected++) {
         await tester.ensureVisible(addSet);
+        await tester.pump();
         await tester.tap(addSet);
         await tester.pump();
         expect(find.text('Set $expected'), findsOneWidget);
       }
 
       await tester.ensureVisible(find.byKey(const Key('manual_set_reps_1')));
+      await tester.pump();
       await tester.enterText(find.byKey(const Key('manual_set_reps_1')), '12');
       await tester.enterText(find.byKey(const Key('manual_set_weight_1')), '0');
       await tester.ensureVisible(find.byKey(const Key('manual_set_reps_2')));
+      await tester.pump();
       await tester.enterText(find.byKey(const Key('manual_set_reps_2')), '14');
       await tester.enterText(find.byKey(const Key('manual_set_weight_2')), '0');
       await tester.ensureVisible(find.byKey(const Key('manual_set_reps_3')));
+      await tester.pump();
       await tester.enterText(find.byKey(const Key('manual_set_reps_3')), '16');
       await tester.enterText(find.byKey(const Key('manual_set_weight_3')), '0');
       await tester.pump();
@@ -270,13 +276,32 @@ void main() {
 
       final removeSet2 = find.byKey(const Key('manual_set_remove_1'));
       await tester.ensureVisible(removeSet2);
+      await tester.pumpAndSettle();
       await tester.tap(removeSet2);
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.text('Set 1'), findsOneWidget);
       expect(find.text('Set 2'), findsOneWidget);
       expect(find.text('Set 3'), findsOneWidget);
       expect(find.text('Set 4'), findsNothing);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('manual_set_remove_0')))
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('manual_set_remove_1')))
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('manual_set_remove_2')))
+            .onPressed,
+        isNotNull,
+      );
       expect(
         tester
             .widget<TextFormField>(find.byKey(const Key('manual_set_reps_0')))
@@ -307,13 +332,40 @@ void main() {
       );
 
       final removeLast = find.byKey(const Key('manual_set_remove_2'));
-      await tester.ensureVisible(removeLast);
+      await Scrollable.ensureVisible(
+        tester.element(removeLast),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(removeLast).onPressed, isNotNull);
       await tester.tap(removeLast);
-      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Set 1'), findsOneWidget);
+      expect(find.text('Set 2'), findsOneWidget);
+      expect(find.text('Set 3'), findsNothing);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('manual_set_remove_0')))
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('manual_set_remove_1')))
+            .onPressed,
+        isNotNull,
+      );
+
       final removeSecond = find.byKey(const Key('manual_set_remove_1'));
-      await tester.ensureVisible(removeSecond);
+      await Scrollable.ensureVisible(
+        tester.element(removeSecond),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(removeSecond).onPressed, isNotNull);
       await tester.tap(removeSecond);
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.text('Set 1'), findsOneWidget);
       expect(find.text('Set 2'), findsNothing);
@@ -336,6 +388,7 @@ void main() {
     final addSet = find.byKey(const Key('manual_add_set'));
     for (var count = 1; count < maxManualWorkoutSetCount; count++) {
       await tester.ensureVisible(addSet);
+      await tester.pump();
       await tester.tap(addSet);
       await tester.pump();
     }
@@ -617,7 +670,7 @@ void main() {
             CardioActivity(
               id: '123e4567-e89b-42d3-a456-426614174222',
               ownerUserId: cardioTestOwner,
-              activityType: CardioActivityType.cycling,
+              activityType: CardioActivityType.outdoorCycling,
               activityAt: activityAt,
               durationSeconds: 900,
               createdAt: activityAt,
@@ -778,6 +831,7 @@ void main() {
     );
     expect(legsChip.selected, isFalse);
     await tester.ensureVisible(find.byKey(const Key('exercise_category_legs')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('exercise_category_legs')));
     await tester.pumpAndSettle();
 
@@ -791,6 +845,7 @@ void main() {
     expect(find.text('Leg Press'), findsOneWidget);
     expect(find.text('Barbell Curl'), findsNothing);
     await tester.ensureVisible(find.byKey(const Key('exercise_category_all')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('exercise_category_all')));
     await tester.pumpAndSettle();
     expect(find.text('54 exercises'), findsOneWidget);
@@ -848,7 +903,7 @@ void main() {
   });
 
   testWidgets(
-    'Log Workout reuses cardio history and preserves the library filters',
+    'Log Workout uses inline cardio mode, removes separate cardio card, and preserves library filters',
     (tester) async {
       await tester.pumpWidget(
         CardioRepositoryScope(
@@ -882,19 +937,17 @@ void main() {
       await tester.tap(find.text('Log Workout'));
       await tester.pumpAndSettle();
       expect(find.text('Strength exercise'), findsOneWidget);
-      await tester.drag(
-        find.byKey(const Key('workout_logging_scroll')),
-        const Offset(0, -800),
-      );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('open_cardio_logging')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('open_cardio_logging')));
-      await tester.pumpAndSettle();
-      expect(find.text('Cardio history'), findsOneWidget);
-      expect(find.byKey(const Key('log_cardio_activity')), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.arrow_back));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('open_cardio_logging')), findsNothing);
+      expect(find.text('Log cardio activity'), findsNothing);
+
+      await _switchLogMode(tester, 'Cardio');
+      expect(find.text('Cardio activity'), findsOneWidget);
+      expect(find.byKey(const Key('inline_cardio_activity_type')), findsOneWidget);
+      expect(find.byKey(const Key('save_inline_cardio')), findsOneWidget);
+
+      await _switchLogMode(tester, 'Strength');
+      expect(find.text('Strength exercise'), findsOneWidget);
+
       final library = find.descendant(
         of: find.byKey(const Key('workout_section_switcher')),
         matching: find.text('Library'),
@@ -906,6 +959,399 @@ void main() {
       expect(tester.widget<TextField>(search).controller!.text, 'curl');
       expect(tester.widget<FilterChip>(biceps).selected, isTrue);
       expect(find.text('Barbell Curl'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'mode toggle defaults to Strength and preserves entered values across switches',
+    (tester) async {
+      final sessions = _ManualSessionRepository();
+      final cardio = FakeCardioActivityRepository();
+      await _open(tester, sessions: sessions, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+
+      expect(find.text('Strength exercise'), findsOneWidget);
+      expect(find.byKey(const Key('inline_cardio_activity_type')), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('manual_set_reps_0')), '12');
+      await tester.enterText(find.byKey(const Key('manual_set_weight_0')), '50');
+
+      await _switchLogMode(tester, 'Cardio');
+      expect(find.text('Cardio activity'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('inline_cardio_duration_minutes')),
+        '25',
+      );
+      await tester.enterText(find.byKey(const Key('inline_cardio_notes')), 'Steady');
+
+      await _switchLogMode(tester, 'Strength');
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_reps_0')))
+            .controller!
+            .text,
+        '12',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_weight_0')))
+            .controller!
+            .text,
+        '50',
+      );
+
+      await _switchLogMode(tester, 'Cardio');
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('inline_cardio_duration_minutes')),
+            )
+            .controller!
+            .text,
+        '25',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('inline_cardio_notes')))
+            .controller!
+            .text,
+        'Steady',
+      );
+      expect(sessions.saveCalls, 0);
+      expect(cardio.createCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'inline cardio lists all supported activity types and validates required duration',
+    (tester) async {
+      final cardio = FakeCardioActivityRepository();
+      await _open(tester, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+      await _switchLogMode(tester, 'Cardio');
+
+      final typeField = find.byKey(const Key('inline_cardio_activity_type'));
+      for (final type in CardioActivityTypes.all) {
+        await tester.ensureVisible(typeField);
+        await tester.pumpAndSettle();
+        await tester.tap(typeField);
+        await tester.pumpAndSettle();
+        final option = find.text(type.label).last;
+        await tester.ensureVisible(option);
+        await tester.pumpAndSettle();
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+      }
+      expect(CardioActivityTypes.all.length, 12);
+
+      // Default 0h 0m 0s is rejected.
+      final saveButton = find.byKey(const Key('save_inline_cardio'));
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('inline_cardio_duration_error')), findsOneWidget);
+      expect(find.text('Enter a positive duration.'), findsOneWidget);
+      expect(cardio.createCalls, 0);
+
+      // Out-of-range minutes/seconds rejected.
+      await tester.enterText(
+        find.byKey(const Key('inline_cardio_duration_minutes')),
+        '75',
+      );
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Use 0 to 59 minutes.'), findsOneWidget);
+      expect(cardio.createCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'inline cardio saves without forcing optional distance or calories',
+    (tester) async {
+      final cardio = FakeCardioActivityRepository();
+      await _open(tester, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+      await _switchLogMode(tester, 'Cardio');
+
+      final typeField = find.byKey(const Key('inline_cardio_activity_type'));
+      await tester.ensureVisible(typeField);
+      await tester.pumpAndSettle();
+      await tester.tap(typeField);
+      await tester.pumpAndSettle();
+      final jumpRope = find.text(CardioActivityType.jumpRope.label).last;
+      await tester.ensureVisible(jumpRope);
+      await tester.pumpAndSettle();
+      await tester.tap(jumpRope);
+      await tester.pumpAndSettle();
+
+      final minutesField = find.byKey(const Key('inline_cardio_duration_minutes'));
+      await tester.ensureVisible(minutesField);
+      await tester.enterText(minutesField, '15');
+      final secondsField = find.byKey(const Key('inline_cardio_duration_seconds'));
+      await tester.ensureVisible(secondsField);
+      await tester.enterText(secondsField, '30');
+
+      final saveButton = find.byKey(const Key('save_inline_cardio'));
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(cardio.createCalls, 1);
+      final saved = cardio.activities.single;
+      expect(saved.activityType, CardioActivityType.jumpRope);
+      expect(saved.durationSeconds, 930);
+      expect(saved.distanceKm, isNull);
+      expect(saved.caloriesBurnedKcal, isNull);
+      expect(saved.title, isNull);
+      expect(saved.notes, isNull);
+    },
+  );
+
+  testWidgets(
+    'inline cardio saves activity, resets form, and refreshes Today\'s Activity summaries',
+    (tester) async {
+      final cardio = FakeCardioActivityRepository();
+      final dashboard = HomeDashboardRepository(
+        currentUserId: () => cardioTestOwner,
+        workouts: _HistorySummaryRepository(const []),
+        cardio: cardio,
+      );
+      addTearDown(dashboard.dispose);
+      await _open(tester, cardio: cardio, dashboard: dashboard);
+      await _openManualStrengthLogger(tester);
+      expect(find.byKey(const Key('today_activity_empty')), findsOneWidget);
+      final analyticsCallsBeforeSave = cardio.analyticsCalls;
+
+      await _switchLogMode(tester, 'Cardio');
+      final typeField = find.byKey(const Key('inline_cardio_activity_type'));
+      await tester.ensureVisible(typeField);
+      await tester.pumpAndSettle();
+      await tester.tap(typeField);
+      await tester.pumpAndSettle();
+      final swimming = find.text(CardioActivityType.swimming.label).last;
+      await tester.ensureVisible(swimming);
+      await tester.pumpAndSettle();
+      await tester.tap(swimming);
+      await tester.pumpAndSettle();
+      for (final entry in {
+        'inline_cardio_duration_hours': '1',
+        'inline_cardio_duration_minutes': '5',
+        'inline_cardio_duration_seconds': '10',
+        'inline_cardio_calories': '420',
+        'inline_cardio_distance_km': '2.5',
+        'inline_cardio_title': 'Lap swim',
+        'inline_cardio_notes': 'Felt smooth',
+      }.entries) {
+        final field = find.byKey(Key(entry.key));
+        await tester.ensureVisible(field);
+        await tester.enterText(field, entry.value);
+      }
+
+      final saveButton = find.byKey(const Key('save_inline_cardio'));
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(cardio.createCalls, 1);
+      final saved = cardio.activities.single;
+      expect(saved.activityType, CardioActivityType.swimming);
+      expect(saved.durationSeconds, 3910);
+      expect(saved.caloriesBurnedKcal, 420);
+      expect(saved.distanceKm, 2.5);
+      expect(saved.title, 'Lap swim');
+      expect(saved.notes, 'Felt smooth');
+      expect(
+        find.text('Cardio activity logged · Swimming (1h 5m)'),
+        findsOneWidget,
+      );
+
+      // Form resets to Running and default empty/zero fields.
+      expect(
+        tester
+            .widget<DropdownButtonFormField<CardioActivityType>>(
+              find.byKey(const Key('inline_cardio_activity_type')),
+            )
+            .initialValue,
+        CardioActivityType.running,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('inline_cardio_duration_hours')),
+            )
+            .controller!
+            .text,
+        '0',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('inline_cardio_duration_minutes')),
+            )
+            .controller!
+            .text,
+        '0',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('inline_cardio_duration_seconds')),
+            )
+            .controller!
+            .text,
+        '0',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('inline_cardio_calories')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('inline_cardio_distance_km')),
+            )
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('inline_cardio_title')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('inline_cardio_notes')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+
+      // Today's Activity refreshed.
+      expect(cardio.analyticsCalls, greaterThan(analyticsCallsBeforeSave));
+      expect(find.byKey(const Key('today_activity_empty')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'inline cardio failed save retains entered values and shows error',
+    (tester) async {
+      final cardio = FakeCardioActivityRepository()
+        ..createFailure = CardioFailureKind.unavailable;
+      await _open(tester, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+      await _switchLogMode(tester, 'Cardio');
+
+      for (final entry in {
+        'inline_cardio_duration_minutes': '30',
+        'inline_cardio_calories': '280',
+        'inline_cardio_distance_km': '4.2',
+        'inline_cardio_notes': 'Keep me on retry',
+      }.entries) {
+        final field = find.byKey(Key(entry.key));
+        await tester.ensureVisible(field);
+        await tester.enterText(field, entry.value);
+      }
+
+      final saveButton = find.byKey(const Key('save_inline_cardio'));
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(cardio.createCalls, 1);
+      expect(cardio.activities, isEmpty);
+      expect(find.byKey(const Key('inline_cardio_error')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('inline_cardio_duration_minutes')),
+            )
+            .controller!
+            .text,
+        '30',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('inline_cardio_calories')))
+            .controller!
+            .text,
+        '280',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('inline_cardio_distance_km')),
+            )
+            .controller!
+            .text,
+        '4.2',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('inline_cardio_notes')))
+            .controller!
+            .text,
+        'Keep me on retry',
+      );
+    },
+  );
+
+  testWidgets(
+    'inline cardio prevents duplicate submissions while save is in flight',
+    (tester) async {
+      final gate = Completer<void>();
+      final cardio = FakeCardioActivityRepository()..createGate = gate;
+      await _open(tester, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+      await _switchLogMode(tester, 'Cardio');
+
+      await tester.enterText(
+        find.byKey(const Key('inline_cardio_duration_minutes')),
+        '20',
+      );
+      final saveButton = find.byKey(const Key('save_inline_cardio'));
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pump();
+      await tester.tap(saveButton, warnIfMissed: false);
+      await tester.pump();
+
+      expect(cardio.createCalls, 1);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(cardio.createCalls, 1);
+      expect(cardio.activities.length, 1);
+    },
+  );
+
+  testWidgets(
+    'inline cardio shows unavailable state when repository is missing',
+    (tester) async {
+      await _open(tester, cardio: null);
+      await _openManualStrengthLogger(tester);
+      await _switchLogMode(tester, 'Cardio');
+
+      expect(find.byKey(const Key('inline_cardio_unavailable')), findsOneWidget);
+      expect(
+        find.text('Cardio logging is unavailable until services are configured.'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const Key('save_inline_cardio')),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -1255,24 +1701,41 @@ void main() {
 
       for (final entry in matrix) {
         tester.view.physicalSize = Size(entry.width, 900);
+        await tester.pumpWidget(const SizedBox.shrink());
         await _open(
           tester,
           themeMode: entry.theme,
           textScale: entry.textScale,
         );
-        expect(
-          find.byKey(const Key('exercise_library_heading')),
-          findsOneWidget,
+        final scrollable = find
+            .descendant(
+              of: find.byKey(const Key('exercise_library_scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final headingFinder = find.byKey(const Key('exercise_library_heading'));
+        final searchFinder = find.byKey(const Key('exercise_search_field'));
+        final filtersFinder = find.byKey(const Key('exercise_category_filters'));
+        final countFinder = find.byKey(
+          const Key('exercise_library_result_count'),
         );
-        expect(find.byKey(const Key('exercise_search_field')), findsOneWidget);
-        expect(
-          find.byKey(const Key('exercise_category_filters')),
-          findsOneWidget,
+
+        expect(headingFinder, findsOneWidget);
+        expect(searchFinder, findsOneWidget);
+        await tester.scrollUntilVisible(
+          filtersFinder,
+          200,
+          scrollable: scrollable,
         );
-        expect(
-          find.byKey(const Key('exercise_library_result_count')),
-          findsOneWidget,
+        await tester.pumpAndSettle();
+        expect(filtersFinder, findsOneWidget);
+        await tester.scrollUntilVisible(
+          countFinder,
+          200,
+          scrollable: scrollable,
         );
+        await tester.pumpAndSettle();
+        expect(countFinder, findsOneWidget);
         expect(tester.takeException(), isNull);
       }
     },
@@ -1632,9 +2095,12 @@ void main() {
         final heading = find.byKey(const Key('exercise_library_heading'));
         expect(switcher, findsOneWidget);
 
-        final switcherRect = tester.getRect(switcher);
+        final track = find
+            .descendant(of: switcher, matching: find.byType(DecoratedBox))
+            .first;
+        final trackRect = tester.getRect(track);
         final headingRect = tester.getRect(heading);
-        expect(switcherRect.left, closeTo(headingRect.left, 0.01));
+        expect(trackRect.left, closeTo(headingRect.left, 0.01));
 
         final segmentCentersY = <double>[];
         for (final label in const ['Library', 'Log Workout', 'Templates']) {
@@ -1657,7 +2123,7 @@ void main() {
         }
 
         if (width >= 600) {
-          expect(switcherRect.width, lessThanOrEqualTo(460.01));
+          expect(trackRect.width, lessThanOrEqualTo(460.01));
           expect(
             (segmentCentersY[0] - segmentCentersY[1]).abs(),
             lessThan(1.0),
@@ -1667,7 +2133,7 @@ void main() {
             lessThan(1.0),
           );
         } else {
-          expect(switcherRect.width, lessThanOrEqualTo(headingRect.width + 0.01));
+          expect(trackRect.width, lessThanOrEqualTo(headingRect.width + 0.01));
         }
         expect(tester.takeException(), isNull);
       }
@@ -1851,7 +2317,25 @@ void main() {
           onExerciseSelected: (exercise) async => selected = exercise,
         );
 
+        final scrollable = find
+            .descendant(
+              of: find.byKey(const Key('exercise_library_scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final countFinder = find.byKey(
+          const Key('exercise_library_result_count'),
+        );
+        await tester.scrollUntilVisible(
+          countFinder,
+          200,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(countFinder).data, '54 exercises');
+
         final row = find.byKey(const Key('exercise_item_barbell_bench_press'));
+        await tester.scrollUntilVisible(row, 200, scrollable: scrollable);
         await tester.ensureVisible(row);
         await tester.pumpAndSettle();
 
@@ -1878,13 +2362,6 @@ void main() {
         );
         expect(semanticsData.label, contains('Targets Chest'));
         expect(semanticsData.label, isNot(contains('·')));
-
-        expect(
-          tester
-              .widget<Text>(find.byKey(const Key('exercise_library_result_count')))
-              .data,
-          '54 exercises',
-        );
 
         await tester.tap(row);
         await tester.pumpAndSettle();
@@ -1917,6 +2394,7 @@ void main() {
 
       for (final testCase in cases) {
         tester.view.physicalSize = Size(testCase.width, 900);
+        await tester.pumpWidget(const SizedBox.shrink());
         await _open(
           tester,
           repository: repository,
@@ -1924,9 +2402,21 @@ void main() {
           textScale: testCase.textScale,
         );
 
+        final scrollable = find
+            .descendant(
+              of: find.byKey(const Key('exercise_library_scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
         final countFinder = find.byKey(
           const Key('exercise_library_result_count'),
         );
+        await tester.scrollUntilVisible(
+          countFinder,
+          200,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
         expect(countFinder, findsOneWidget);
         expect(
           Theme.of(tester.element(countFinder)).brightness,
@@ -1940,12 +2430,7 @@ void main() {
         await tester.scrollUntilVisible(
           benchRow,
           200,
-          scrollable: find
-              .descendant(
-                of: find.byKey(const Key('exercise_library_scroll')),
-                matching: find.byType(Scrollable),
-              )
-              .first,
+          scrollable: scrollable,
         );
         await tester.pumpAndSettle();
         expect(benchRow, findsOneWidget);
@@ -2139,6 +2624,7 @@ void main() {
 
       for (final testCase in cases) {
         tester.view.physicalSize = Size(testCase.width, 900);
+        await tester.pumpWidget(const SizedBox.shrink());
         await _open(
           tester,
           themeMode: testCase.theme,
@@ -2213,33 +2699,37 @@ Future<void> _open(
   Future<void> Function(Exercise)? onExerciseSelected,
   LocalExerciseRepository? repository,
   WorkoutSessionRepository? sessions,
+  CardioActivityRepository? cardio,
   HomeDashboardRepository? dashboard,
   ThemeMode themeMode = ThemeMode.light,
   double textScale = 1,
 }) async {
   await tester.pumpWidget(
-    ExerciseRepositoryScope(
-      repository: repository ?? const LocalExerciseRepository(),
-      child: WorkoutRepositoryScope(
-        repositories: sessions == null
-            ? null
-            : WorkoutRepositories(
-                templates: _UnusedTemplateRepository(),
-                sessions: sessions,
+    CardioRepositoryScope(
+      repository: cardio,
+      child: ExerciseRepositoryScope(
+        repository: repository ?? const LocalExerciseRepository(),
+        child: WorkoutRepositoryScope(
+          repositories: sessions == null
+              ? null
+              : WorkoutRepositories(
+                  templates: _UnusedTemplateRepository(),
+                  sessions: sessions,
+                ),
+          child: HomeDashboardRepositoryScope(
+            repository: dashboard,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              darkTheme: AppTheme.dark,
+              themeMode: themeMode,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(textScale)),
+                child: child!,
               ),
-        child: HomeDashboardRepositoryScope(
-          repository: dashboard,
-          child: MaterialApp(
-            theme: AppTheme.light,
-            darkTheme: AppTheme.dark,
-            themeMode: themeMode,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(textScale)),
-              child: child!,
-            ),
-            home: Scaffold(
-              body: WorkoutsPage(onExerciseSelected: onExerciseSelected),
+              home: Scaffold(
+                body: WorkoutsPage(onExerciseSelected: onExerciseSelected),
+              ),
             ),
           ),
         ),
@@ -2250,7 +2740,23 @@ Future<void> _open(
 }
 
 Future<void> _openManualStrengthLogger(WidgetTester tester) async {
-  await tester.tap(find.text('Log Workout'));
+  await tester.tap(
+    find.descendant(
+      of: find.byKey(const Key('workout_section_switcher')),
+      matching: find.text('Log Workout'),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _switchLogMode(WidgetTester tester, String label) async {
+  final target = find.descendant(
+    of: find.byKey(const Key('workout_log_mode_toggle')),
+    matching: find.text(label),
+  );
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
   await tester.pumpAndSettle();
 }
 
