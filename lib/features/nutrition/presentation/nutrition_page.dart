@@ -571,7 +571,8 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
                           icon: Icons.cloud_off_outlined,
                           iconRole: AppIconRole.warning,
                           title: 'Could not refresh foods',
-                          message: 'Showing the previously loaded list. Check your connection and retry.',
+                          message:
+                              'Showing the previously loaded list. Check your connection and retry.',
                           action: FilledButton.tonal(
                             onPressed: () => _refresh(preserveResults: true),
                             child: const Text('Retry'),
@@ -635,8 +636,9 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
                       const SizedBox(height: AppSpacing.sm),
                       LayoutBuilder(
                         builder: (context, constraints) {
-                          final textScale = MediaQuery.textScalerOf(context)
-                              .scale(1);
+                          final textScale = MediaQuery.textScalerOf(
+                            context,
+                          ).scale(1);
                           final useTwoColumns =
                               constraints.maxWidth >= 680 &&
                               textScale <= 1.35 &&
@@ -845,173 +847,175 @@ class _FoodCard extends StatelessWidget {
                         onTapHint: 'Open food details',
                         onTap: onTap,
                         child: ExcludeSemantics(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: AppSizes.compactIconWell,
-                                height: AppSizes.compactIconWell,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: leadingWellColor,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadii.control,
-                                  ),
-                                ),
-                                child: FitTrackIcon(
-                                  icon: food.isBuiltIn
-                                      ? Icons.eco_outlined
-                                      : Icons.restaurant_menu_outlined,
-                                  role: leadingRole,
-                                  size: AppIconSizes.standard,
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      food.englishName,
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    if (food.localName != null)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          top: AppSpacing.xs / 2,
-                                        ),
-                                        child: Text(
-                                          food.localName!,
-                                          textDirection: TextDirection.rtl,
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: colors.onSurfaceVariant,
-                                              ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    trailing,
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.xs + 2,
-                  runSpacing: AppSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _FoodTag(
-                      icon: food.isBuiltIn
-                          ? Icons.eco_outlined
-                          : Icons.person_outline,
-                      label: food.isBuiltIn ? 'Built-in fruit' : 'Custom food',
-                      emphasized: true,
-                    ),
-                    _FoodTag(label: food.category.label, emphasized: false),
-                    if (canManage)
-                      ExcludeSemantics(
                         child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Details',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.onSurfaceVariant,
+                            Container(
+                              width: AppSizes.compactIconWell,
+                              height: AppSizes.compactIconWell,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: leadingWellColor,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.control,
+                                ),
+                              ),
+                              child: FitTrackIcon(
+                                icon: food.isBuiltIn
+                                    ? Icons.eco_outlined
+                                    : Icons.restaurant_menu_outlined,
+                                role: leadingRole,
+                                size: AppIconSizes.standard,
                               ),
                             ),
-                            Icon(
-                              Icons.chevron_right,
-                              size: AppIconSizes.small,
-                              color: colors.onSurfaceVariant,
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    food.englishName,
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  if (food.localName != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        top: AppSpacing.xs / 2,
+                                      ),
+                                      child: Text(
+                                        food.localName!,
+                                        textDirection: TextDirection.rtl,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
                       ),
-                  ],
-                ),
-                if (food.description.trim().isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.xs),
-                    child: Text(
-                      food.description,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
                     ),
                   ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  nutrition == null
-                      ? 'Nutrition not reported'
-                      : 'Per 100 g reference',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+                  const SizedBox(width: AppSpacing.xs),
+                  trailing,
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.xs + 2,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _FoodTag(
+                    icon: food.isBuiltIn
+                        ? Icons.eco_outlined
+                        : Icons.person_outline,
+                    label: food.isBuiltIn ? 'Built-in fruit' : 'Custom food',
+                    emphasized: true,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                if (nutrition == null)
-                  Text(
-                    'Nutrition values are unavailable for this food.',
+                  _FoodTag(label: food.category.label, emphasized: false),
+                  if (canManage)
+                    ExcludeSemantics(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Details',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right,
+                            size: AppIconSizes.small,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              if (food.description.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
+                  child: Text(
+                    food.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
-                  )
-                else
-                  Wrap(
-                    spacing: AppSpacing.md,
-                    runSpacing: AppSpacing.sm,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _FoodEnergySummary(food: food),
-                      _macroMetric(
-                        context,
-                        'Protein',
-                        nutrition.proteinG,
-                        'g',
-                        accentColor: colors.primary,
-                      ),
-                      _macroMetric(
-                        context,
-                        'Carbohydrates',
-                        nutrition.carbohydratesG,
-                        'g',
-                        accentColor: colors.secondary,
-                      ),
-                      _macroMetric(
-                        context,
-                        'Fat',
-                        nutrition.fatG,
-                        'g',
-                        accentColor: AppIconStyle.colorFor(
-                          context,
-                          AppIconRole.nutrition,
-                        ),
-                      ),
-                    ],
                   ),
-              ],
-            ),
+                ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                nutrition == null
+                    ? 'Nutrition not reported'
+                    : 'Per 100 g reference',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              if (nutrition == null)
+                Text(
+                  'Nutrition values are unavailable for this food.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _FoodEnergySummary(food: food),
+                    _macroMetric(
+                      context,
+                      'Protein',
+                      nutrition.proteinG,
+                      'g',
+                      accentColor: colors.primary,
+                    ),
+                    _macroMetric(
+                      context,
+                      'Carbohydrates',
+                      nutrition.carbohydratesG,
+                      'g',
+                      accentColor: colors.secondary,
+                    ),
+                    _macroMetric(
+                      context,
+                      'Fat',
+                      nutrition.fatG,
+                      'g',
+                      accentColor: AppIconStyle.colorFor(
+                        context,
+                        AppIconRole.nutrition,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
           ),
         ),
+      ),
       ),
     );
   }
 }
 
 class _FoodTag extends StatelessWidget {
-  const _FoodTag({this.icon, required this.label, required this.emphasized});
+  const _FoodTag({
+    this.icon,
+    required this.label,
+    required this.emphasized,
+  });
   final IconData? icon;
   final String label;
   final bool emphasized;
@@ -1065,7 +1069,9 @@ class _FoodEnergySummary extends StatelessWidget {
         : _formatEnergyKcal(calories);
     return Semantics(
       container: true,
-      label: calories == null ? 'Energy, not reported' : 'Energy, $display',
+      label: calories == null
+          ? 'Energy, not reported'
+          : 'Energy, $display',
       child: ExcludeSemantics(
         child: Container(
           key: Key('food_result_energy_${food.id}'),
@@ -1252,9 +1258,17 @@ class _FoodLibraryHeader extends StatelessWidget {
     const heading = SectionHeader(title: 'Food Library');
     final createButton = onCreateCustomFood == null
         ? null
-        : FilledButton.tonalIcon(
+        : FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(AppSizes.minimumTapTarget, 36),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: AppSpacing.xs,
+              ),
+              tapTargetSize: MaterialTapTargetSize.padded,
+            ),
             onPressed: onCreateCustomFood,
-            icon: const Icon(Icons.add),
+            icon: const Icon(Icons.add, size: 16),
             label: const Text('Create custom food'),
           );
 
