@@ -3834,6 +3834,274 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'optional servings updates subtitle, enforces 48 px Add serving target, and adapts serving row layout by width and text scale',
+    (tester) async {
+      final repository = _FakeCustomFoods();
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Wide screen: updated subtitle, 48 px Add serving target, and two-column serving rows.
+      tester.view.physicalSize = const Size(1024, 900);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Add portions like 1 bowl or 1 scoop. You can always log in grams.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Define common portions; users can always enter grams.'),
+        findsNothing,
+      );
+
+      final addServingFinder = find.widgetWithText(TextButton, 'Add serving');
+      await tester.ensureVisible(addServingFinder);
+      await tester.pumpAndSettle();
+      final addServingButton = tester.widget<TextButton>(addServingFinder);
+      expect(
+        addServingButton.style?.minimumSize?.resolve(const <WidgetState>{}),
+        const Size(AppSizes.minimumTapTarget, AppSizes.minimumTapTarget),
+      );
+      expect(addServingButton.style?.tapTargetSize, MaterialTapTargetSize.padded);
+      expect(
+        tester.getRect(addServingFinder).height,
+        greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+      );
+
+      await tester.tap(addServingFinder);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(addServingFinder);
+      await tester.tap(addServingFinder);
+      await tester.pumpAndSettle();
+
+      final row1 = find.byKey(const ValueKey('serving_row_serving-1'));
+      final row1Label = find.descendant(
+        of: row1,
+        matching: find.widgetWithText(TextFormField, 'Serving name'),
+      );
+      final row1Weight = find.descendant(
+        of: row1,
+        matching: find.widgetWithText(TextFormField, 'Weight (g)'),
+      );
+      final row1Remove = find.byTooltip('Remove serving 1');
+
+      final row2 = find.byKey(const ValueKey('serving_row_serving-2'));
+      final row2Label = find.descendant(
+        of: row2,
+        matching: find.widgetWithText(TextFormField, 'Serving name'),
+      );
+      final row2Weight = find.descendant(
+        of: row2,
+        matching: find.widgetWithText(TextFormField, 'Weight (g)'),
+      );
+
+      final wideLabel1 = tester.getRect(row1Label);
+      final wideWeight1 = tester.getRect(row1Weight);
+      final wideRemove1 = tester.getRect(row1Remove);
+      final wideLabel2 = tester.getRect(row2Label);
+      expect(wideLabel1.top, closeTo(wideWeight1.top, 0.5));
+      expect(wideLabel1.top, closeTo(wideRemove1.top, 0.5));
+      expect(wideWeight1.left - wideLabel1.right, closeTo(AppSpacing.md, 0.5));
+      expect(wideRemove1.left - wideWeight1.right, closeTo(AppSpacing.sm, 0.5));
+      expect(wideLabel1.width, greaterThan(wideWeight1.width));
+      expect(
+        wideLabel2.top - wideLabel1.bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+      expect(
+        tester.getRect(addServingFinder).top - tester.getRect(row2Weight).bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+      expect(tester.takeException(), isNull);
+
+      // Narrow screen stacks serving name above weight + remove without overflow.
+      tester.view.physicalSize = const Size(360, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('narrow_serving_layout_app'),
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(addServingFinder);
+      await tester.tap(addServingFinder);
+      await tester.pumpAndSettle();
+
+      final narrowLabel1 = tester.getRect(row1Label);
+      final narrowWeight1 = tester.getRect(row1Weight);
+      final narrowRemove1 = tester.getRect(row1Remove);
+      expect(
+        narrowWeight1.top - narrowLabel1.bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+      expect(
+        narrowRemove1.left - narrowWeight1.right,
+        greaterThanOrEqualTo(AppSpacing.sm),
+      );
+      expect(tester.takeException(), isNull);
+
+      // Wide screen with enlarged text scale (> 1.35) falls back to stacked serving layout cleanly.
+      tester.view.physicalSize = const Size(1024, 900);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('scaled_wide_serving_layout_app'),
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(addServingFinder);
+      await tester.tap(addServingFinder);
+      await tester.pumpAndSettle();
+
+      final scaledLabel1 = tester.getRect(row1Label);
+      final scaledWeight1 = tester.getRect(row1Weight);
+      expect(
+        scaledWeight1.top - scaledLabel1.bottom,
+        greaterThanOrEqualTo(AppSpacing.md),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'custom food save action shows Saving… with spinner, styles error banner with errorContainer, and respects bottom SafeArea inset',
+    (tester) async {
+      final repository = _FakeCustomFoods();
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semanticsHandle = tester.ensureSemantics();
+      addTearDown(semanticsHandle.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              padding: const EdgeInsets.only(bottom: 34),
+            ),
+            child: child!,
+          ),
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SafeArea), findsOneWidget);
+
+      await _enterForm(tester, 'Food name *', 'Masoor dal');
+      await _enterForm(tester, 'Calories (kcal) *', '115');
+      await _enterForm(tester, 'Protein (g) *', '9');
+      await _enterForm(tester, 'Carbohydrates (g) *', '20');
+      await _enterForm(tester, 'Fat (g) *', '0.5');
+
+      final saveButton = find.byType(FilledButton);
+      await tester.scrollUntilVisible(
+        saveButton,
+        250,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+
+      // Bottom SafeArea keeps Save food clear of the 34 px system inset.
+      expect(tester.getRect(saveButton).bottom, lessThanOrEqualTo(640 - 34));
+
+      // Pending save displays Saving… alongside CircularProgressIndicator and blocks duplicate submit.
+      final pending = Completer<CustomFoodResult<FoodItem>>();
+      repository.pendingCreate = pending;
+      await tester.tap(saveButton);
+      await tester.pump();
+
+      expect(
+        find.descendant(of: saveButton, matching: find.text('Saving…')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: saveButton,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSemantics(find.text('Saving…')).flagsCollection.isLiveRegion,
+        isTrue,
+      );
+      await tester.tap(saveButton);
+      await tester.pump();
+      expect(repository.created, isEmpty);
+
+      // Failed save renders an errorContainer banner with readable onErrorContainer foreground.
+      pending.complete(
+        const CustomFoodFailure(CustomFoodFailureKind.unavailable),
+      );
+      repository.pendingCreate = null;
+      await tester.pumpAndSettle();
+
+      final errorMessageFinder = find.text(
+        'Food could not be saved. Your entries are still here; try again.',
+      );
+      expect(errorMessageFinder, findsOneWidget);
+      final bannerFinder = find.ancestor(
+        of: errorMessageFinder,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color ==
+                  AppTheme.light.colorScheme.errorContainer,
+        ),
+      );
+      expect(bannerFinder, findsOneWidget);
+      expect(
+        tester.widget<Text>(errorMessageFinder).style?.color,
+        AppTheme.light.colorScheme.onErrorContainer,
+      );
+      expect(
+        tester
+            .widget<Icon>(
+              find.descendant(
+                of: bannerFinder,
+                matching: find.byIcon(Icons.error_outline),
+              ),
+            )
+            .color,
+        AppTheme.light.colorScheme.onErrorContainer,
+      );
+      expect(
+        tester.getSemantics(errorMessageFinder).flagsCollection.isLiveRegion,
+        isTrue,
+      );
+
+      // Form values remain intact for clean retry.
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+      expect(repository.created, hasLength(1));
+      expect(repository.created.single.englishName, 'Masoor dal');
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 FoodItem _detailFoodWithServing(FoodItem base) => FoodItem(
@@ -3863,6 +4131,8 @@ Future<void> _enterForm(WidgetTester tester, String label, String value) async {
 class _FakeCustomFoods implements CustomFoodRepository {
   final created = <FoodItem>[];
   bool throwNextCreate = false;
+  CustomFoodFailureKind? nextCreateFailure;
+  Completer<CustomFoodResult<FoodItem>>? pendingCreate;
   @override
   String? get authenticatedUserId => '123e4567-e89b-42d3-a456-426614174000';
   @override
@@ -3876,9 +4146,17 @@ class _FakeCustomFoods implements CustomFoodRepository {
       CustomFoodSuccess(created.where((f) => f.id == id).firstOrNull);
   @override
   Future<CustomFoodResult<FoodItem>> createCustom(CustomFoodDraft d) async {
+    if (pendingCreate != null) {
+      return pendingCreate!.future;
+    }
     if (throwNextCreate) {
       throwNextCreate = false;
       throw StateError('custom food write failed');
+    }
+    if (nextCreateFailure != null) {
+      final kind = nextCreateFailure!;
+      nextCreateFailure = null;
+      return CustomFoodFailure(kind);
     }
     final now = DateTime.now().toUtc();
     final item = FoodItem(

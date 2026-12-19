@@ -494,18 +494,19 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
           widget.existing == null ? 'Create custom food' : 'Edit custom food',
         ),
       ),
-      body: Form(
-        key: _form,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        onChanged: _handleFormChanged,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.xl,
-          ),
-          children: [
+      body: SafeArea(
+        child: Form(
+          key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          onChanged: _handleFormChanged,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.xl,
+            ),
+            children: [
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
@@ -734,75 +735,120 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
               context,
               title: 'Optional servings',
               description:
-                  'Define common portions; users can always enter grams.',
+                  'Add portions like 1 bowl or 1 scoop. You can always log in grams.',
               children: [
-                for (final (index, serving) in _servings.indexed) ...[
-                  if (index > 0) const Divider(height: AppSpacing.lg),
-                  Column(
-                    key: ValueKey('serving_row_${serving.id}'),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextFormField(
-                        key: serving.labelFieldKey,
-                        controller: serving.label,
-                        maxLength: 80,
-                        textInputAction: TextInputAction.next,
-                        textCapitalization: TextCapitalization.sentences,
-                        buildCounter: _buildOptionalCounter,
-                        decoration: const InputDecoration(
-                          labelText: 'Serving name',
-                          hintText: 'e.g. 1 bowl',
-                        ),
-                        validator: (value) =>
-                            _validateServingLabel(serving, value),
-                        onChanged: (_) {
-                          serving.gramsFieldKey.currentState?.validate();
-                        },
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                if (_servings.isNotEmpty)
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final textScale = MediaQuery.textScalerOf(context).scale(1);
+                      final useTwoColumns =
+                          constraints.maxWidth >= AppSizes.pageContentCompact &&
+                          textScale <= 1.35;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: TextFormField(
-                              key: serving.gramsFieldKey,
-                              controller: serving.grams,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
+                          for (final (index, serving) in _servings.indexed) ...[
+                            if (index > 0) const Divider(height: AppSpacing.lg),
+                            Builder(
+                              builder: (context) {
+                                final labelField = TextFormField(
+                                  key: serving.labelFieldKey,
+                                  controller: serving.label,
+                                  maxLength: 80,
+                                  textInputAction: TextInputAction.next,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  buildCounter: _buildOptionalCounter,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Serving name',
+                                    hintText: 'e.g. 1 bowl',
                                   ),
-                              textInputAction: index < _servings.length - 1
-                                  ? TextInputAction.next
-                                  : TextInputAction.done,
-                              inputFormatters: const [
-                                SingleDecimalTextInputFormatter(),
-                              ],
-                              decoration: const InputDecoration(
-                                labelText: 'Weight (g)',
-                                hintText: 'e.g. 50',
-                              ),
-                              validator: (value) =>
-                                  _validateServingWeight(serving, value),
-                              onChanged: (_) {
-                                serving.labelFieldKey.currentState?.validate();
+                                  validator: (value) =>
+                                      _validateServingLabel(serving, value),
+                                  onChanged: (_) {
+                                    serving.gramsFieldKey.currentState
+                                        ?.validate();
+                                  },
+                                );
+                                final gramsField = TextFormField(
+                                  key: serving.gramsFieldKey,
+                                  controller: serving.grams,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  textInputAction: index < _servings.length - 1
+                                      ? TextInputAction.next
+                                      : TextInputAction.done,
+                                  inputFormatters: const [
+                                    SingleDecimalTextInputFormatter(),
+                                  ],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Weight (g)',
+                                    hintText: 'e.g. 50',
+                                  ),
+                                  validator: (value) =>
+                                      _validateServingWeight(serving, value),
+                                  onChanged: (_) {
+                                    serving.labelFieldKey.currentState
+                                        ?.validate();
+                                  },
+                                );
+                                final removeButton = IconButton(
+                                  tooltip: 'Remove serving ${index + 1}',
+                                  onPressed: () => _removeServing(serving),
+                                  icon: const Icon(Icons.delete_outline),
+                                );
+                                if (useTwoColumns) {
+                                  return Row(
+                                    key: ValueKey('serving_row_${serving.id}'),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(flex: 3, child: labelField),
+                                      const SizedBox(width: AppSpacing.md),
+                                      Expanded(flex: 2, child: gramsField),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      removeButton,
+                                    ],
+                                  );
+                                }
+                                return Column(
+                                  key: ValueKey('serving_row_${serving.id}'),
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    labelField,
+                                    const SizedBox(height: AppSpacing.md),
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(child: gramsField),
+                                        const SizedBox(width: AppSpacing.sm),
+                                        removeButton,
+                                      ],
+                                    ),
+                                  ],
+                                );
                               },
                             ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          IconButton(
-                            tooltip: 'Remove serving ${index + 1}',
-                            onPressed: () => _removeServing(serving),
-                            icon: const Icon(Icons.delete_outline),
-                          ),
+                          ],
                         ],
-                      ),
-                    ],
+                      );
+                    },
                   ),
-                ],
                 if (_servings.isNotEmpty) const SizedBox(height: AppSpacing.md),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(
+                        AppSizes.minimumTapTarget,
+                        AppSizes.minimumTapTarget,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
                     onPressed: () => setState(
                       () => _servings.add(
                         _ServingFields(id: _nextServingId()),
@@ -814,20 +860,49 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                 ),
               ],
             ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.error_outline,
+                          size: AppIconSizes.standard,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onErrorContainer,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            _error!,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onErrorContainer,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
+            ],
             if (_error == null && _showValidationError)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                padding: const EdgeInsets.only(top: AppSpacing.md),
                 child: Semantics(
                   container: true,
                   liveRegion: true,
@@ -837,17 +912,34 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                   ),
                 ),
               ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.lg),
             FilledButton(
               onPressed: _saving ? null : _save,
               child: _saving
                   ? Semantics(
                       container: true,
                       liveRegion: true,
-                      label: 'Saving food',
-                      child: const SizedBox.square(
-                        dimension: AppIconSizes.standard,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          const Flexible(
+                            child: Text(
+                              'Saving…',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ),
                     )
                   : Text(widget.existing == null ? 'Save food' : 'Save changes'),
@@ -857,6 +949,7 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
               ),
             ),
           ],
+        ),
         ),
       ),
     );
