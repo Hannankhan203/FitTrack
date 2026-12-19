@@ -44,56 +44,60 @@ void main() {
     },
   );
 
-  testWidgets('manual logger validates the optional duration field', (
-    tester,
-  ) async {
-    final sessions = _ManualSessionRepository();
-    await _open(tester, sessions: sessions);
-    await _openManualStrengthLogger(tester);
-    await _chooseManualExercise(tester);
-    await _enterManualSets(tester);
-    final duration = find.byKey(const Key('manual_actual_duration_minutes'));
-    await tester.ensureVisible(duration);
-    await tester.pumpAndSettle();
-    await tester.enterText(duration, 'not a duration');
+  testWidgets(
+    'manual logger starts with Set 1 and hides fabricated duration when invalid',
+    (tester) async {
+      final sessions = _ManualSessionRepository();
+      await _open(tester, sessions: sessions);
+      await _openManualStrengthLogger(tester);
 
-    final save = find.byKey(const Key('save_manual_workout'));
-    await tester.ensureVisible(save);
-    await tester.pumpAndSettle();
-    await tester.tap(save);
-    await tester.pumpAndSettle();
+      expect(find.byKey(const Key('manual_set_count')), findsNothing);
+      expect(
+        find.byKey(const Key('manual_actual_duration_minutes')),
+        findsNothing,
+      );
+      expect(find.text('Set 1'), findsOneWidget);
+      expect(find.text('Set 2'), findsNothing);
+      expect(find.byKey(const Key('manual_set_remove_0')), findsNothing);
+      expect(find.text('Enter valid sets to estimate'), findsOneWidget);
 
-    expect(
-      find.text('Enter a positive whole number of minutes.'),
-      findsOneWidget,
-    );
-    expect(sessions.saveCalls, 0);
-    expect(
-      tester
-          .widget<TextFormField>(find.byKey(const Key('manual_set_reps_0')))
-          .controller!
-          .text,
-      '8',
-    );
-    expect(
-      tester
-          .widget<TextFormField>(
-            find.byKey(const Key('manual_actual_duration_minutes')),
-          )
-          .controller!
-          .text,
-      'not a duration',
-    );
-  });
+      await _chooseManualExercise(tester);
+      await tester.enterText(find.byKey(const Key('manual_set_reps_0')), '0');
+      await tester.enterText(
+        find.byKey(const Key('manual_set_weight_0')),
+        '42.5',
+      );
+      await tester.pump();
+      expect(find.text('Enter valid sets to estimate'), findsOneWidget);
+
+      final save = find.byKey(const Key('save_manual_workout'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(sessions.saveCalls, 0);
+      expect(find.text('Enter a positive whole number.'), findsOneWidget);
+      expect(find.text('Enter valid sets to estimate'), findsOneWidget);
+    },
+  );
 
   testWidgets(
-    'manual save preserves actual sets and leaves unknown duration null',
+    'manual save preserves dynamic sets, saves estimated duration, and resets to Set 1',
     (tester) async {
       final sessions = _ManualSessionRepository();
       await _open(tester, sessions: sessions);
       await _openManualStrengthLogger(tester);
       await _chooseManualExercise(tester);
       await _enterManualSets(tester);
+
+      // 3 sets: 8, 9, 10 reps @ 42.5 kg -> (24 + 27 + 30) + (70 + 70) = 221s (0h 3m).
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .data,
+        '~0h 3m',
+      );
 
       final save = find.byKey(const Key('save_manual_workout'));
       await tester.ensureVisible(save);
@@ -108,11 +112,27 @@ void main() {
         9,
         10,
       ]);
-      expect(sessions.savedDraft?.recordedDurationSeconds, isNull);
+      expect(sessions.savedDraft?.recordedDurationSeconds, 221);
+      expect(find.text('Exercise logged · Recorded 0h 3m'), findsOneWidget);
+
+      expect(find.text('Set 1'), findsOneWidget);
+      expect(find.text('Set 2'), findsNothing);
+      expect(find.byKey(const Key('manual_set_remove_0')), findsNothing);
       expect(
-        find.text('Exercise logged · Duration not recorded'),
-        findsOneWidget,
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_reps_0')))
+            .controller!
+            .text,
+        isEmpty,
       );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_weight_0')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(find.text('Enter valid sets to estimate'), findsOneWidget);
     },
   );
 
@@ -155,10 +175,6 @@ void main() {
     await _openManualStrengthLogger(tester);
     await _chooseManualExercise(tester);
     await _enterManualSets(tester);
-    await tester.enterText(
-      find.byKey(const Key('manual_actual_duration_minutes')),
-      '35',
-    );
     final save = find.byKey(const Key('save_manual_workout'));
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
@@ -179,13 +195,154 @@ void main() {
     );
     expect(
       tester
-          .widget<TextFormField>(
-            find.byKey(const Key('manual_actual_duration_minutes')),
-          )
+          .widget<TextFormField>(find.byKey(const Key('manual_set_reps_2')))
           .controller!
           .text,
-      '35',
+      '10',
     );
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('manual_set_weight_0')))
+          .controller!
+          .text,
+      '42.5',
+    );
+  });
+
+  testWidgets(
+    'dynamic sets add sequentially, remove safely, renumber, and update estimate',
+    (tester) async {
+      await _open(tester);
+      await _openManualStrengthLogger(tester);
+
+      expect(find.text('Set 1'), findsOneWidget);
+      expect(find.byKey(const Key('manual_set_remove_0')), findsNothing);
+
+      final reps0 = find.byKey(const Key('manual_set_reps_0'));
+      await tester.ensureVisible(reps0);
+      await tester.enterText(reps0, '10');
+      await tester.enterText(find.byKey(const Key('manual_set_weight_0')), '0');
+      await tester.pump();
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .data,
+        '~30 sec',
+      );
+
+      await tester.enterText(reps0, '20');
+      await tester.pump();
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .data,
+        '~0h 1m',
+      );
+
+      await tester.enterText(reps0, '10');
+      await tester.pump();
+
+      final addSet = find.byKey(const Key('manual_add_set'));
+      for (var expected = 2; expected <= 4; expected++) {
+        await tester.ensureVisible(addSet);
+        await tester.tap(addSet);
+        await tester.pump();
+        expect(find.text('Set $expected'), findsOneWidget);
+      }
+
+      await tester.ensureVisible(find.byKey(const Key('manual_set_reps_1')));
+      await tester.enterText(find.byKey(const Key('manual_set_reps_1')), '12');
+      await tester.enterText(find.byKey(const Key('manual_set_weight_1')), '0');
+      await tester.ensureVisible(find.byKey(const Key('manual_set_reps_2')));
+      await tester.enterText(find.byKey(const Key('manual_set_reps_2')), '14');
+      await tester.enterText(find.byKey(const Key('manual_set_weight_2')), '0');
+      await tester.ensureVisible(find.byKey(const Key('manual_set_reps_3')));
+      await tester.enterText(find.byKey(const Key('manual_set_reps_3')), '16');
+      await tester.enterText(find.byKey(const Key('manual_set_weight_3')), '0');
+      await tester.pump();
+      // Active: (10+12+14+16)*3 = 156s; Rest: 3*60 = 180s; Total = 336s (0h 5m).
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .data,
+        '~0h 5m',
+      );
+
+      final removeSet2 = find.byKey(const Key('manual_set_remove_1'));
+      await tester.ensureVisible(removeSet2);
+      await tester.tap(removeSet2);
+      await tester.pump();
+
+      expect(find.text('Set 1'), findsOneWidget);
+      expect(find.text('Set 2'), findsOneWidget);
+      expect(find.text('Set 3'), findsOneWidget);
+      expect(find.text('Set 4'), findsNothing);
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_reps_0')))
+            .controller!
+            .text,
+        '10',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_reps_1')))
+            .controller!
+            .text,
+        '14',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_reps_2')))
+            .controller!
+            .text,
+        '16',
+      );
+      // Active: (10+14+16)*3 = 120s; Rest: 2*60 = 120s; Total = 240s (0h 4m).
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .data,
+        '~0h 4m',
+      );
+
+      final removeLast = find.byKey(const Key('manual_set_remove_2'));
+      await tester.ensureVisible(removeLast);
+      await tester.tap(removeLast);
+      await tester.pump();
+      final removeSecond = find.byKey(const Key('manual_set_remove_1'));
+      await tester.ensureVisible(removeSecond);
+      await tester.tap(removeSecond);
+      await tester.pump();
+
+      expect(find.text('Set 1'), findsOneWidget);
+      expect(find.text('Set 2'), findsNothing);
+      expect(find.byKey(const Key('manual_set_remove_0')), findsNothing);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('manual_estimated_duration_value')))
+            .data,
+        '~30 sec',
+      );
+    },
+  );
+
+  testWidgets('manual logger enforces maxManualWorkoutSetCount (100 sets)', (
+    tester,
+  ) async {
+    await _open(tester);
+    await _openManualStrengthLogger(tester);
+
+    final addSet = find.byKey(const Key('manual_add_set'));
+    for (var count = 1; count < maxManualWorkoutSetCount; count++) {
+      await tester.ensureVisible(addSet);
+      await tester.tap(addSet);
+      await tester.pump();
+    }
+
+    expect(find.text('Set $maxManualWorkoutSetCount'), findsOneWidget);
+    expect(find.byKey(const Key('manual_set_limit_note')), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(addSet).onPressed, isNull);
   });
 
   testWidgets('Today summary distinguishes strength and cardio records', (
@@ -231,7 +388,7 @@ void main() {
     expect(find.text('Cardio activities'), findsOneWidget);
     expect(find.text('Running'), findsOneWidget);
     expect(find.text('1 activity · 0h 30m'), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('today_activity_summary')), matching: find.text('Recorded duration')), findsOneWidget);
+    expect(find.text('Recorded duration'), findsOneWidget);
     expect(find.text('Combined recorded duration'), findsOneWidget);
     expect(find.text('0h 40m'), findsWidgets);
     expect(find.text('0h 30m'), findsWidgets);
@@ -257,9 +414,11 @@ void main() {
     await _chooseManualExercise(tester);
 
     expect(find.byKey(const Key('manual_set_group_0')), findsOneWidget);
+    expect(find.byKey(const Key('manual_add_set')), findsOneWidget);
+    expect(find.byKey(const Key('manual_estimated_duration')), findsOneWidget);
     expect(
       find.byKey(const Key('manual_actual_duration_minutes')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(tester.takeException(), isNull);
   });
@@ -285,7 +444,7 @@ void main() {
       );
       expect(find.text('Strength workouts'), findsNothing);
       expect(find.text('Cardio activities'), findsNothing);
-      expect(find.descendant(of: find.byKey(const Key('today_activity_summary')), matching: find.text('Recorded duration')), findsNothing);
+      expect(find.text('Recorded duration'), findsNothing);
       expect(find.byKey(const Key('today_daily_bars')), findsNothing);
       expect(find.byKey(const Key('today_weekly_bars')), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -336,7 +495,7 @@ void main() {
     );
     expect(reloadRect.left, greaterThanOrEqualTo(titleRect.right - 1));
     expect(reloadRect.top, lessThan(titleRect.bottom));
-    expect(find.descendant(of: find.byKey(const Key('today_activity_summary')), matching: find.text('Recorded duration')), findsOneWidget);
+    expect(find.text('Recorded duration'), findsOneWidget);
     expect(find.text('Today by activity'), findsOneWidget);
     expect(find.text('This week'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -458,7 +617,7 @@ void main() {
             CardioActivity(
               id: '123e4567-e89b-42d3-a456-426614174222',
               ownerUserId: cardioTestOwner,
-              activityType: CardioActivityType.outdoorCycling,
+              activityType: CardioActivityType.cycling,
               activityAt: activityAt,
               durationSeconds: 900,
               createdAt: activityAt,
@@ -2114,6 +2273,13 @@ Future<void> _chooseManualExercise(WidgetTester tester) async {
 
 Future<void> _enterManualSets(WidgetTester tester) async {
   for (var index = 0; index < 3; index++) {
+    if (index > 0) {
+      final addSet = find.byKey(const Key('manual_add_set'));
+      await tester.ensureVisible(addSet);
+      await tester.pumpAndSettle();
+      await tester.tap(addSet);
+      await tester.pumpAndSettle();
+    }
     final repetitions = find.byKey(Key('manual_set_reps_$index'));
     await tester.ensureVisible(repetitions);
     await tester.pumpAndSettle();

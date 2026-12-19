@@ -17,6 +17,7 @@ import '../../home/domain/home_dashboard_repository.dart';
 import '../../profile/domain/profile_values.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
+import '../domain/strength_duration_estimator.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
 
@@ -52,11 +53,7 @@ class WorkoutLoggingPage extends StatefulWidget {
 
 class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   final _formKey = GlobalKey<FormState>();
-  final List<_SetControllers> _sets = [
-    _SetControllers(),
-    _SetControllers(),
-    _SetControllers(),
-  ];
+  final List<_SetControllers> _sets = [];
   final _durationMinutes = TextEditingController();
   final List<_TemplateLogEntry> _templateEntries = [];
   List<Exercise> _availableExercises = const [];
@@ -72,6 +69,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   bool _loadingExercises = true;
   bool _loadingHistory = false;
   bool _saving = false;
+  bool _updatingManualSetControllers = false;
   String? _dailyError;
   String? _weeklyError;
   String? _historyError;
@@ -82,6 +80,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   @override
   void initState() {
     super.initState();
+    _sets.add(_createManualSetControllers());
     _availableExercises = widget.exercises
         .getAllBuiltInExercises()
         .where((exercise) => exercise.type != ExerciseType.cardio)
@@ -95,7 +94,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   void dispose() {
     _durationMinutes.dispose();
     for (final set in _sets) {
-      set.dispose();
+      _disposeManualSetControllers(set);
     }
     for (final entry in _templateEntries) {
       entry.dispose();
@@ -293,27 +292,77 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     }
   }
 
-  void _setCount(int count) {
+  _SetControllers _createManualSetControllers() {
+    final set = _SetControllers();
+    set.repetitions.addListener(_handleManualSetChanged);
+    set.weight.addListener(_handleManualSetChanged);
+    return set;
+  }
+
+  void _disposeManualSetControllers(_SetControllers set) {
+    set.repetitions.removeListener(_handleManualSetChanged);
+    set.weight.removeListener(_handleManualSetChanged);
+    set.dispose();
+  }
+
+  void _handleManualSetChanged() {
+    if (_updatingManualSetControllers || !mounted || widget.template != null) {
+      return;
+    }
+    setState(() {});
+  }
+
+  void _addSet() {
+    if (_sets.length >= maxManualWorkoutSetCount) return;
     setState(() {
-      while (_sets.length < count) {
-        _sets.add(_SetControllers());
-      }
-      while (_sets.length > count) {
-        _sets.removeLast().dispose();
-      }
+      _sets.add(_createManualSetControllers());
     });
+  }
+
+  void _removeSet(int index) {
+    if (_sets.length <= 1 || index < 0 || index >= _sets.length) return;
+    setState(() {
+      final removed = _sets.removeAt(index);
+      _disposeManualSetControllers(removed);
+    });
+  }
+
+  int? _estimateManualDurationSeconds() {
+    final weightMultiplier = _unit == WeightUnit.kg ? 1.0 : 1 / 2.2046226218;
+    final inputs = <StrengthSetDurationInput>[];
+    for (final set in _sets) {
+      final reps = int.tryParse(set.repetitions.text.trim());
+      if (reps == null || reps < 1) continue;
+      final weightText = set.weight.text.trim();
+      final parsedWeight = weightText.isEmpty
+          ? null
+          : double.tryParse(weightText);
+      final weightKg =
+          parsedWeight == null || !parsedWeight.isFinite || parsedWeight < 0
+          ? null
+          : _canonicalKg(parsedWeight * weightMultiplier);
+      inputs.add(
+        StrengthSetDurationInput(repetitions: reps, weightKg: weightKg),
+      );
+    }
+    return estimateStrengthDurationSeconds(inputs);
   }
 
   void _changeUnit(WeightUnit? value) {
     if (value == null || value == _unit) return;
     setState(() {
-      for (final set in _sets) {
-        final old = double.tryParse(set.weight.text);
-        if (old != null) {
-          final kg = _unit == WeightUnit.kg ? old : old / 2.2046226218;
-          set.weight.text = (value == WeightUnit.kg ? kg : kg * 2.2046226218)
-              .toStringAsFixed(2);
+      _updatingManualSetControllers = true;
+      try {
+        for (final set in _sets) {
+          final old = double.tryParse(set.weight.text);
+          if (old != null) {
+            final kg = _unit == WeightUnit.kg ? old : old / 2.2046226218;
+            set.weight.text = (value == WeightUnit.kg ? kg : kg * 2.2046226218)
+                .toStringAsFixed(2);
+          }
         }
+      } finally {
+        _updatingManualSetControllers = false;
       }
       for (final entry in _templateEntries) {
         for (final set in entry.sets) {
@@ -364,6 +413,18 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       return;
     }
     final weightMultiplier = _unit == WeightUnit.kg ? 1.0 : 1 / 2.2046226218;
+    final sets = [
+      for (final set in _sets)
+        WorkoutSetDraft(
+          repetitions: int.parse(set.repetitions.text.trim()),
+          weightKg: _canonicalKg(
+            double.parse(set.weight.text.trim()) * weightMultiplier,
+          ),
+          isCompleted: true,
+        ),
+    ];
+    final estimatedDurationSeconds =
+        estimateStrengthDurationSecondsFromDrafts(sets);
     final draft = WorkoutManualExerciseDraft(
       exercise: WorkoutExerciseReference(
         exerciseId: _exercise!.id,
@@ -371,19 +432,8 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         ownerUserId: _exercise!.ownerUserId,
       ),
       exerciseName: _exercise!.name,
-      recordedDurationSeconds: _durationSecondsFromMinutes(
-        _durationMinutes.text,
-      ),
-      sets: [
-        for (final set in _sets)
-          WorkoutSetDraft(
-            repetitions: int.parse(set.repetitions.text),
-            weightKg: _canonicalKg(
-              double.parse(set.weight.text) * weightMultiplier,
-            ),
-            isCompleted: true,
-          ),
-      ],
+      recordedDurationSeconds: estimatedDurationSeconds,
+      sets: sets,
     );
     setState(() => _saving = true);
     final result = await repository.logManualExercise(draft);
@@ -400,9 +450,16 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
           _exercise = null;
           _categoryId = null;
           _durationMinutes.clear();
-          for (final set in _sets) {
-            set.repetitions.clear();
-            set.weight.clear();
+          _updatingManualSetControllers = true;
+          try {
+            for (final set in _sets) {
+              _disposeManualSetControllers(set);
+            }
+            _sets
+              ..clear()
+              ..add(_createManualSetControllers());
+          } finally {
+            _updatingManualSetControllers = false;
           }
         });
         await Future.wait([_refreshSummaries(), _loadRecent()]);
@@ -492,169 +549,211 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     }
   }
 
-  Widget _manualStrengthForm(ThemeData theme) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SectionHeader(
-            title: 'Strength exercise',
-            subtitle:
-                'Record one completed exercise and the sets you performed.',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          if (_bodyParts.isEmpty)
-            const Text('No strength or bodyweight exercises are available.')
-          else ...[
-            DropdownButtonFormField<String>(
-              key: const Key('manual_body_part'),
-              isExpanded: true,
-              initialValue: _categoryId,
-              decoration: const InputDecoration(labelText: 'Body part'),
-              items: [
-                for (final id in _bodyParts)
-                  DropdownMenuItem(value: id, child: Text(_categoryLabel(id))),
-              ],
-              onChanged: (value) => setState(() {
-                _categoryId = value;
-                _exercise = null;
-              }),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            DropdownButtonFormField<Exercise>(
-              key: const Key('manual_exercise'),
-              isExpanded: true,
-              initialValue: _filteredExercises.contains(_exercise)
-                  ? _exercise
-                  : null,
-              decoration: InputDecoration(
-                labelText: 'Exercise',
-                helperText: _loadingExercises
-                    ? 'Loading custom exercises…'
-                    : null,
-              ),
-              items: [
-                for (final exercise in _filteredExercises)
-                  DropdownMenuItem(
-                    value: exercise,
-                    child: Text(
-                      exercise.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _exercise = value),
-            ),
-            const SizedBox(height: AppSpacing.lg),
+  Widget _manualStrengthForm(ThemeData theme) {
+    final estimatedDurationSeconds = _estimateManualDurationSeconds();
+    final surfaces = theme.extension<AppSurfaceColors>();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             const SectionHeader(
-              title: 'Completed sets',
-              subtitle: 'Enter the actual repetitions and weight for each set.',
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final compact = constraints.maxWidth < 420;
-                final controls = [
-                  DropdownButtonFormField<int>(
-                    key: const Key('manual_set_count'),
-                    isExpanded: true,
-                    initialValue: _sets.length,
-                    decoration: const InputDecoration(
-                      labelText: 'Number of sets',
-                    ),
-                    items: [
-                      for (var count = 1; count <= 10; count++)
-                        DropdownMenuItem(value: count, child: Text('$count')),
-                    ],
-                    onChanged: (value) =>
-                        value == null ? null : _setCount(value),
-                  ),
-                  DropdownButtonFormField<WeightUnit>(
-                    key: const Key('manual_weight_unit'),
-                    isExpanded: true,
-                    initialValue: _unit,
-                    decoration: const InputDecoration(labelText: 'Weight unit'),
-                    items: const [
-                      DropdownMenuItem(value: WeightUnit.kg, child: Text('kg')),
-                      DropdownMenuItem(value: WeightUnit.lb, child: Text('lb')),
-                    ],
-                    onChanged: _changeUnit,
-                  ),
-                ];
-                if (compact) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      controls[0],
-                      const SizedBox(height: AppSpacing.sm),
-                      controls[1],
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: controls[0]),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(child: controls[1]),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var index = 0; index < _sets.length; index++)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: _ManualSetFields(
-                        key: Key('manual_set_group_$index'),
-                        index: index,
-                        repetitions: _sets[index].repetitions,
-                        weight: _sets[index].weight,
-                        unit: _unit,
-                      ),
-                    ),
-                  const SizedBox(height: AppSpacing.sm),
-                  const SectionHeader(
-                    title: 'Recorded duration',
-                    subtitle: 'Optional actual duration for this completed exercise. Leave blank if unknown.',
-                  ),
-                  _durationField(
-                    key: const Key('manual_actual_duration_minutes'),
-                    helper: 'Entered manually; duration is never inferred.',
-                  ),
-                ],
-              ),
+              title: 'Strength exercise',
+              subtitle:
+                  'Record one completed exercise and the sets you performed.',
             ),
             const SizedBox(height: AppSpacing.md),
-            AppActionButton(
-              key: const Key('save_manual_workout'),
-              label: _saving ? 'Saving exercise…' : 'Save completed exercise',
-              leadingIcon: Icons.save_outlined,
-              onPressed: widget.sessions == null ? null : _save,
-              isLoading: _saving,
-              expand: true,
-            ),
-            if (widget.sessions == null)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.sm),
-                child: Text(
-                  'Workout logging is unavailable until services are configured.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+            if (_bodyParts.isEmpty)
+              const Text('No strength or bodyweight exercises are available.')
+            else ...[
+              DropdownButtonFormField<String>(
+                key: const Key('manual_body_part'),
+                isExpanded: true,
+                initialValue: _categoryId,
+                decoration: const InputDecoration(labelText: 'Body part'),
+                items: [
+                  for (final id in _bodyParts)
+                    DropdownMenuItem(value: id, child: Text(_categoryLabel(id))),
+                ],
+                onChanged: (value) => setState(() {
+                  _categoryId = value;
+                  _exercise = null;
+                }),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<Exercise>(
+                key: const Key('manual_exercise'),
+                isExpanded: true,
+                initialValue: _filteredExercises.contains(_exercise)
+                    ? _exercise
+                    : null,
+                decoration: InputDecoration(
+                  labelText: 'Exercise',
+                  helperText: _loadingExercises
+                      ? 'Loading custom exercises…'
+                      : null,
+                ),
+                items: [
+                  for (final exercise in _filteredExercises)
+                    DropdownMenuItem(
+                      value: exercise,
+                      child: Text(
+                        exercise.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (value) => setState(() => _exercise = value),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              const SectionHeader(
+                title: 'Completed sets',
+                subtitle: 'Enter the actual repetitions and weight for each set.',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<WeightUnit>(
+                key: const Key('manual_weight_unit'),
+                isExpanded: true,
+                initialValue: _unit,
+                decoration: const InputDecoration(labelText: 'Weight unit'),
+                items: const [
+                  DropdownMenuItem(value: WeightUnit.kg, child: Text('kg')),
+                  DropdownMenuItem(value: WeightUnit.lb, child: Text('lb')),
+                ],
+                onChanged: _changeUnit,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var index = 0; index < _sets.length; index++)
+                      Padding(
+                        key: ObjectKey(_sets[index]),
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: _ManualSetFields(
+                          key: Key('manual_set_group_$index'),
+                          index: index,
+                          repetitions: _sets[index].repetitions,
+                          weight: _sets[index].weight,
+                          unit: _unit,
+                          onRemove: _sets.length > 1
+                              ? () => _removeSet(index)
+                              : null,
+                        ),
+                      ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        key: const Key('manual_add_set'),
+                        onPressed: _sets.length >= maxManualWorkoutSetCount
+                            ? null
+                            : _addSet,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add set'),
+                      ),
+                    ),
+                    if (_sets.length >= maxManualWorkoutSetCount) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Maximum of $maxManualWorkoutSetCount sets reached.',
+                        key: const Key('manual_set_limit_note'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    Container(
+                      key: const Key('manual_estimated_duration'),
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color:
+                            surfaces?.raised ??
+                            theme.colorScheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(AppRadii.control),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.schedule_outlined,
+                            size: 20,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Estimated Duration',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  estimatedDurationSeconds == null
+                                      ? 'Enter valid sets to estimate'
+                                      : '~${_duration(estimatedDurationSeconds)}',
+                                  key: const Key(
+                                    'manual_estimated_duration_value',
+                                  ),
+                                  style: estimatedDurationSeconds == null
+                                      ? theme.textTheme.bodyMedium?.copyWith(
+                                          color: theme
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        )
+                                      : AppTypography.metricCompact(
+                                          theme.brightness,
+                                        ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Approximate estimate based on your sets, repetitions, and weights — not an actual timer measurement.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              const SizedBox(height: AppSpacing.md),
+              AppActionButton(
+                key: const Key('save_manual_workout'),
+                label: _saving ? 'Saving exercise…' : 'Save completed exercise',
+                leadingIcon: Icons.save_outlined,
+                onPressed: widget.sessions == null ? null : _save,
+                isLoading: _saving,
+                expand: true,
+              ),
+              if (widget.sessions == null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: Text(
+                    'Workout logging is unavailable until services are configured.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _templateBatchCard(ThemeData theme) {
     final template = widget.template!;
@@ -970,7 +1069,8 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                     const SectionHeader(
                       title: 'Log Workout',
                       prominent: true,
-                      subtitle: 'Record your completed exercise, track your performance, and keep your workout history up to date.',
+                      subtitle:
+                          'Record your completed exercise, track your performance, and keep your workout history up to date.',
                       key: Key('manual_workout_heading'),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -1185,7 +1285,6 @@ class _ActivitySummary extends StatelessWidget {
         : AppColors.deepCoral.withValues(alpha: 0.12);
 
     return FeatureSurface(
-      key: const Key('today_activity_summary'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1622,11 +1721,10 @@ class _DurationTile extends StatelessWidget {
               const SizedBox(height: AppSpacing.xs),
               Text(
                 value,
-                style:
-                    (emphasized
-                            ? AppTypography.metricMedium(theme.brightness)
-                            : AppTypography.metricCompact(theme.brightness))
-                        .copyWith(color: valueColor),
+                style: (emphasized
+                        ? AppTypography.metricMedium(theme.brightness)
+                        : AppTypography.metricCompact(theme.brightness))
+                    .copyWith(color: valueColor),
               ),
             ],
           ),
@@ -1928,6 +2026,7 @@ class _ManualSetFields extends StatelessWidget {
     required this.repetitions,
     required this.weight,
     required this.unit,
+    this.onRemove,
     super.key,
   });
 
@@ -1935,6 +2034,7 @@ class _ManualSetFields extends StatelessWidget {
   final TextEditingController repetitions;
   final TextEditingController weight;
   final WeightUnit unit;
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -1974,7 +2074,24 @@ class _ManualSetFields extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Set ${index + 1}', style: theme.textTheme.titleSmall),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Set ${index + 1}',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                  if (onRemove != null)
+                    IconButton(
+                      key: Key('manual_set_remove_$index'),
+                      tooltip: 'Remove Set ${index + 1}',
+                      onPressed: onRemove,
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                ],
+              ),
               const SizedBox(height: AppSpacing.xs),
               if (narrow) ...[
                 fields[0],
