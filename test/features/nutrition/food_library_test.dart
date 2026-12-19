@@ -59,7 +59,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Foods'));
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsOneWidget);
       expect(find.text('Food Library'), findsOneWidget);
@@ -131,7 +131,7 @@ void main() {
             ?.fontSize,
       );
 
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Foods'));
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsOneWidget);
       await tester.drag(

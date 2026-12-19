@@ -2,13 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/nutrition/data/pakistani_food_catalog.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
 import 'package:fittrack/features/nutrition/presentation/daily_nutrition_dashboard_page.dart';
+import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
+import 'package:fittrack/shared/widgets/section_switcher.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
 
@@ -312,6 +316,278 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets(
+    'Nutrition uses segmented SectionSwitcher above Nutrition heading and preserves IndexedStack state',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: NutritionPage(
+              repository: const BuiltInFoodRepository(),
+              mealRepository: _Meals(),
+              nutritionGoalsRepository: _Goals(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final switcher = find.byKey(const Key('nutrition_section_switcher'));
+      final heading = find.byKey(const Key('nutrition_page_heading'));
+      expect(switcher, findsOneWidget);
+      expect(find.byType(SectionSwitcher), findsOneWidget);
+      expect(
+        find.descendant(of: switcher, matching: find.byType(ChoiceChip)),
+        findsNothing,
+      );
+      expect(heading, findsOneWidget);
+      expect(find.text('Daily nutrition'), findsNothing);
+
+      final switcherRect = tester.getRect(switcher);
+      final headingRect = tester.getRect(heading);
+      expect(switcherRect.bottom, lessThan(headingRect.top));
+
+      for (final key in const [
+        Key('nutrition_section_overview'),
+        Key('nutrition_section_foods'),
+        Key('nutrition_section_meals'),
+      ]) {
+        final segment = find.byKey(key);
+        expect(segment, findsOneWidget);
+        expect(tester.getRect(segment).height, greaterThanOrEqualTo(48));
+        final semantics = tester.widget<Semantics>(
+          find
+              .ancestor(of: segment, matching: find.byType(Semantics))
+              .first,
+        );
+        expect(semantics.properties.button, isTrue);
+        expect(semantics.properties.inMutuallyExclusiveGroup, isTrue);
+        expect(
+          semantics.properties.selected,
+          key == const Key('nutrition_section_overview'),
+        );
+      }
+
+      // Compact viewport uses full content-width track.
+      final compactTrack = find
+          .descendant(of: switcher, matching: find.byType(DecoratedBox))
+          .first;
+      expect(
+        tester.getRect(compactTrack).width,
+        closeTo(390 - AppSpacing.lg * 2, 0.5),
+      );
+
+      // Wide desktop viewport caps track at 460 px and aligns to start.
+      tester.view.physicalSize = const Size(1024, 800);
+      await tester.pumpAndSettle();
+      final wideTrack = find
+          .descendant(of: switcher, matching: find.byType(DecoratedBox))
+          .first;
+      final wideTrackRect = tester.getRect(wideTrack);
+      final wideHeadingRect = tester.getRect(heading);
+      expect(wideTrackRect.width, lessThanOrEqualTo(460.5));
+      expect(wideTrackRect.left, closeTo(wideHeadingRect.left, 0.5));
+
+      // IndexedStack preserves Foods search state when switching across tabs.
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+      await tester.pumpAndSettle();
+      expect(find.text('Food Library'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'All Foods'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'banana');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('nutrition_section_meals')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        'banana',
+      );
+
+      await tester.tap(find.byKey(const Key('nutrition_section_overview')));
+      await tester.pumpAndSettle();
+      expect(find.text('Daily energy'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'date card avoids Manage daily goals loading flash, shows Today with date, keeps Choose date labeled, and spaces Overview sections',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final goals = _Goals()..blockLoad = Completer<void>();
+      final meals = _Meals();
+
+      await tester.pumpWidget(_app(meals: meals, goals: goals));
+      await tester.pump();
+
+      // While initial load is in flight, button stays neutral and never flashes error copy.
+      expect(find.text('Daily goals'), findsOneWidget);
+      expect(find.text('Manage daily goals'), findsNothing);
+
+      goals.blockLoad!.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Set daily goals'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      final expectedTodayDate = MaterialLocalizations.of(
+        tester.element(find.byType(DailyNutritionDashboardPage)),
+      ).formatMediumDate(_today());
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const Key('daily_nutrition_date_subtitle')),
+            )
+            .data,
+        expectedTodayDate,
+      );
+      expect(find.text('Daily nutrition'), findsNothing);
+      expect(
+        find.byKey(const Key('daily_nutrition_choose_date')),
+        findsOneWidget,
+      );
+      expect(find.text('Choose date'), findsOneWidget);
+
+      // Stacked narrow phone layout aligns goal button to start and separates cards cleanly.
+      final dateCardRect = tester.getRect(
+        find.byKey(const Key('daily_nutrition_date_card')),
+      );
+      final dateSummaryRect = tester.getRect(
+        find.byKey(const Key('daily_nutrition_date_summary')),
+      );
+      final goalActionRect = tester.getRect(
+        find.byKey(const Key('daily_nutrition_goals_action')),
+      );
+      final dailyEnergyRect = tester.getRect(find.text('Daily energy'));
+      expect(goalActionRect.height, greaterThanOrEqualTo(48));
+      expect(goalActionRect.left, closeTo(dateSummaryRect.left, 0.5));
+      expect(
+        dailyEnergyRect.top,
+        greaterThanOrEqualTo(dateCardRect.bottom + AppSpacing.md - 0.5),
+      );
+
+      // Configured goals switch label cleanly to Edit daily goals.
+      goals.blockLoad = null;
+      goals.saved = _goal(calories: 2000);
+      await tester.pumpWidget(
+        _app(meals: meals, goals: goals, refreshVersion: 1),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Edit daily goals'), findsOneWidget);
+
+      // Previous day updates date summary and enables Next day.
+      await tester.tap(find.byKey(const Key('daily_nutrition_previous_day')));
+      await tester.pumpAndSettle();
+      final yesterday = _today().subtract(const Duration(days: 1));
+      final formattedYesterday = MaterialLocalizations.of(
+        tester.element(find.byType(DailyNutritionDashboardPage)),
+      ).formatMediumDate(yesterday);
+      expect(find.text(formattedYesterday), findsOneWidget);
+      expect(find.text('Selected date'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byKey(const Key('daily_nutrition_next_day')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Overview date card adapts across 320, 390, 768, and 1280 px, 2.0x text scale, and dark theme',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      final goals = _Goals()..saved = _goal(calories: 2100, protein: 140);
+      final meals = _Meals()
+        ..entries = [_entry(0, MealType.breakfast, 450, 32)];
+
+      for (final width in const [320.0, 390.0, 768.0, 1280.0]) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: NutritionPage(
+                repository: const BuiltInFoodRepository(),
+                mealRepository: meals,
+                nutritionGoalsRepository: goals,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'width=$width');
+        expect(find.text('Choose date'), findsOneWidget, reason: 'width=$width');
+
+        final cardRect = tester.getRect(
+          find.byKey(const Key('daily_nutrition_date_card')),
+        );
+        final summaryRect = tester.getRect(
+          find.byKey(const Key('daily_nutrition_date_summary')),
+        );
+        final goalsRect = tester.getRect(
+          find.byKey(const Key('daily_nutrition_goals_action')),
+        );
+        final chooseRect = tester.getRect(
+          find.byKey(const Key('daily_nutrition_choose_date')),
+        );
+
+        expect(goalsRect.height, greaterThanOrEqualTo(48));
+        expect(chooseRect.height, greaterThanOrEqualTo(48));
+        expect(goalsRect.right, lessThanOrEqualTo(cardRect.right + 0.5));
+        expect(chooseRect.right, lessThanOrEqualTo(cardRect.right + 0.5));
+        if (width >= 768) {
+          expect(goalsRect.left, greaterThanOrEqualTo(summaryRect.right - 0.5));
+        }
+      }
+
+      // Narrow 320 px dark theme at 2.0x text scale stays readable with no overflow.
+      tester.view.physicalSize = const Size(320, 900);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: NutritionPage(
+              repository: const BuiltInFoodRepository(),
+              mealRepository: meals,
+              nutritionGoalsRepository: goals,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nutrition'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Choose date'), findsOneWidget);
+      expect(find.text('Edit daily goals'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Widget _app({
@@ -444,14 +720,18 @@ class _Goals implements NutritionGoalsRepository {
   NutritionGoals? saved;
   bool failLoad = false;
   bool failNextSave = false;
+  Completer<void>? blockLoad;
   Completer<void>? blockSave;
   int saveCalls = 0;
   @override
   String? get currentUserId => _owner;
   @override
-  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async => failLoad
-      ? const NutritionGoalsFailure(NutritionGoalsFailureKind.unavailable)
-      : NutritionGoalsSuccess(saved);
+  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async {
+    if (blockLoad != null) await blockLoad!.future;
+    return failLoad
+        ? const NutritionGoalsFailure(NutritionGoalsFailureKind.unavailable)
+        : NutritionGoalsSuccess(saved);
+  }
   @override
   Future<NutritionGoalsResult<NutritionGoals>> save(
     NutritionGoalsDraft draft, {

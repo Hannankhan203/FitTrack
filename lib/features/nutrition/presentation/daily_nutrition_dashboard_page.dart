@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -47,6 +49,7 @@ class _DailyNutritionDashboardPageState
   late DateTime _date = stepsCalendarDate(widget.date);
   int _generation = 0;
   late Future<_NutritionDashboardData> _data;
+  NutritionGoalsResult<NutritionGoals?>? _lastGoalsResult;
 
   static DateTime _today() {
     final now = DateTime.now();
@@ -62,6 +65,9 @@ class _DailyNutritionDashboardPageState
   @override
   void didUpdateWidget(DailyNutritionDashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.goalsRepository != widget.goalsRepository) {
+      _lastGoalsResult = null;
+    }
     if (oldWidget.date != widget.date) {
       _date = stepsCalendarDate(widget.date);
       _data = _load(_date);
@@ -86,9 +92,11 @@ class _DailyNutritionDashboardPageState
     if (!mounted || generation != _generation) {
       return const _NutritionDashboardData(null, null);
     }
+    final goalsResult = results[1] as NutritionGoalsResult<NutritionGoals?>;
+    _lastGoalsResult = goalsResult;
     return _NutritionDashboardData(
       results[0] as MealRepositoryResult<List<MealEntry>>,
-      results[1] as NutritionGoalsResult<NutritionGoals?>,
+      goalsResult,
     );
   }
 
@@ -161,9 +169,11 @@ class _DailyNutritionDashboardPageState
   Widget build(BuildContext context) => FutureBuilder<_NutritionDashboardData>(
     future: _data,
     builder: (context, snapshot) {
+      final isLoading = snapshot.connectionState != ConnectionState.done;
       final data = snapshot.data;
       final meals = data?.meals;
       final goalsResult = data?.goals;
+      final effectiveGoalsResult = goalsResult ?? _lastGoalsResult;
       final entries = meals is MealRepositorySuccess<List<MealEntry>>
           ? meals.value
           : const <MealEntry>[];
@@ -172,21 +182,46 @@ class _DailyNutritionDashboardPageState
           ? goalsResult.value
           : null;
       final isDark = Theme.of(context).brightness == Brightness.dark;
+      final today = _today();
+      final isToday =
+          _date.year == today.year &&
+          _date.month == today.month &&
+          _date.day == today.day;
+      final isEarliest =
+          _date.year <= 1900 && _date.month == 1 && _date.day == 1;
+      final goalsActionLabel = switch (effectiveGoalsResult) {
+        null => 'Daily goals',
+        NutritionGoalsFailure<NutritionGoals?>() => 'Manage daily goals',
+        NutritionGoalsSuccess<NutritionGoals?>(:final value) =>
+          value == null ? 'Set daily goals' : 'Edit daily goals',
+      };
+
       return ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          AppSpacing.lg,
+        ),
         children: [
           _constrainDashboardWidth(
-            _dateAndGoalsCard(
-              context,
-              goals,
-              goalsAvailable:
-                  goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+            _DailyNutritionDateCard(
+              date: _date,
+              isToday: isToday,
+              isEarliest: isEarliest,
+              goalsActionLabel: goalsActionLabel,
+              onPreviousDay: () =>
+                  _setDate(_date.subtract(const Duration(days: 1))),
+              onNextDay: () => _setDate(_date.add(const Duration(days: 1))),
+              onPickDate: _pickDate,
+              onEditGoals: _editGoals,
             ),
           ),
-          if (snapshot.connectionState != ConnectionState.done)
+          const SizedBox(height: AppSpacing.md),
+          if (isLoading)
             _constrainDashboardWidth(
               const Padding(
-                padding: EdgeInsets.symmetric(vertical: 36),
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
                 child: Center(
                   child: Column(
                     children: [
@@ -199,7 +234,7 @@ class _DailyNutritionDashboardPageState
               ),
             )
           else ...[
-            if (meals is MealRepositoryFailure<List<MealEntry>>)
+            if (meals is MealRepositoryFailure<List<MealEntry>>) ...[
               _constrainDashboardWidth(
                 _errorCard(
                   'Meal data is unavailable',
@@ -207,7 +242,9 @@ class _DailyNutritionDashboardPageState
                   _refresh,
                 ),
               ),
-            if (goalsResult is NutritionGoalsFailure<NutritionGoals?>)
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            if (goalsResult is NutritionGoalsFailure<NutritionGoals?>) ...[
               _constrainDashboardWidth(
                 _errorCard(
                   'Daily goals could not be loaded',
@@ -215,11 +252,13 @@ class _DailyNutritionDashboardPageState
                   _refresh,
                 ),
               ),
+              const SizedBox(height: AppSpacing.md),
+            ],
             if (meals is MealRepositoryFailure<List<MealEntry>>)
               _constrainDashboardWidth(
                 const Card(
                   child: Padding(
-                    padding: EdgeInsets.all(20),
+                    padding: EdgeInsets.all(AppSpacing.card),
                     child: Text(
                       'Daily totals and meal breakdown are unavailable until meal data loads.',
                     ),
@@ -294,7 +333,8 @@ class _DailyNutritionDashboardPageState
                   ],
                 ),
               ),
-              if (summary.entryCount == 0)
+              if (summary.entryCount == 0) ...[
+                const SizedBox(height: AppSpacing.md),
                 _constrainDashboardWidth(
                   Card(
                     child: ListTile(
@@ -311,6 +351,7 @@ class _DailyNutritionDashboardPageState
                     ),
                   ),
                 ),
+              ],
               const SizedBox(height: AppSpacing.lg),
               _constrainDashboardWidth(
                 SectionHeader(
@@ -330,6 +371,7 @@ class _DailyNutritionDashboardPageState
                   onTap: widget.onViewMeals,
                 ),
               ),
+              const SizedBox(height: AppSpacing.md),
               _constrainDashboardWidth(
                 FilledButton.tonalIcon(
                   onPressed: widget.onViewMeals,
@@ -343,119 +385,247 @@ class _DailyNutritionDashboardPageState
       );
     },
   );
+}
 
-  Widget _dateAndGoalsCard(
-    BuildContext context,
-    NutritionGoals? goals, {
-    required bool goalsAvailable,
-  }) {
-    final today = _today();
-    final isToday =
-        _date.year == today.year &&
-        _date.month == today.month &&
-        _date.day == today.day;
-    final earliest = _date.year <= 1900 && _date.month == 1 && _date.day == 1;
-    final label = isToday
-        ? 'Today'
-        : MaterialLocalizations.of(context).formatMediumDate(_date);
-    final colors = Theme.of(context).colorScheme;
-    final goalAction = OutlinedButton.icon(
-      onPressed: _editGoals,
-      icon: const Icon(Icons.tune),
-      label: Text(
-        !goalsAvailable
-            ? 'Manage daily goals'
-            : goals == null
-            ? 'Set daily goals'
-            : 'Edit daily goals',
-      ),
+class _DailyNutritionDateCard extends StatelessWidget {
+  const _DailyNutritionDateCard({
+    required this.date,
+    required this.isToday,
+    required this.isEarliest,
+    required this.goalsActionLabel,
+    required this.onPreviousDay,
+    required this.onNextDay,
+    required this.onPickDate,
+    required this.onEditGoals,
+  });
+
+  final DateTime date;
+  final bool isToday;
+  final bool isEarliest;
+  final String goalsActionLabel;
+  final VoidCallback onPreviousDay;
+  final VoidCallback onNextDay;
+  final VoidCallback onPickDate;
+  final VoidCallback onEditGoals;
+
+  static double _measureWidth(
+    String text,
+    TextStyle style,
+    TextDirection textDirection,
+    TextScaler textScaler,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final formattedDate = MaterialLocalizations.of(
+      context,
+    ).formatMediumDate(date);
+    final primaryLabel = isToday ? 'Today' : formattedDate;
+    final subtitleLabel = isToday ? formattedDate : 'Selected date';
+    final titleStyle =
+        theme.textTheme.titleLarge ??
+        const TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+    final subtitleStyle =
+        (isToday ? theme.textTheme.bodyMedium : theme.textTheme.bodySmall)
+            ?.copyWith(color: colors.onSurfaceVariant) ??
+        TextStyle(fontSize: 14, color: colors.onSurfaceVariant);
+    final buttonLabelStyle =
+        theme.textTheme.labelLarge ??
+        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+
+    final dateSummary = Column(
+      key: const Key('daily_nutrition_date_summary'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(primaryLabel, style: titleStyle),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          subtitleLabel,
+          key: const Key('daily_nutrition_date_subtitle'),
+          style: subtitleStyle,
+        ),
+      ],
     );
+
+    final goalAction = OutlinedButton.icon(
+      key: const Key('daily_nutrition_goals_action'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: colors.onSurface,
+        side: BorderSide(color: colors.outlineVariant),
+        minimumSize: const Size(AppSizes.minimumTapTarget, 40),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: AppSpacing.sm,
+        ),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.compact),
+        ),
+      ),
+      onPressed: onEditGoals,
+      icon: const Icon(Icons.tune, size: 18),
+      label: Text(goalsActionLabel),
+    );
+
+    final previousButton = IconButton(
+      key: const Key('daily_nutrition_previous_day'),
+      tooltip: 'Previous day',
+      onPressed: isEarliest ? null : onPreviousDay,
+      icon: const Icon(Icons.chevron_left),
+    );
+
+    final nextButton = IconButton(
+      key: const Key('daily_nutrition_next_day'),
+      tooltip: 'Next day',
+      onPressed: isToday ? null : onNextDay,
+      icon: const Icon(Icons.chevron_right),
+    );
+
+    final chooseDateButton = TextButton.icon(
+      key: const Key('daily_nutrition_choose_date'),
+      style: TextButton.styleFrom(
+        foregroundColor: colors.primary,
+        minimumSize: const Size(
+          AppSizes.minimumTapTarget,
+          AppSizes.minimumTapTarget,
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.compact),
+        ),
+      ),
+      onPressed: onPickDate,
+      icon: const Icon(Icons.calendar_month_outlined, size: 18),
+      label: const Text('Choose date', textAlign: TextAlign.center),
+    );
+
+    final dateWidth = math.max(
+      _measureWidth(primaryLabel, titleStyle, textDirection, textScaler),
+      _measureWidth(subtitleLabel, subtitleStyle, textDirection, textScaler),
+    );
+    final estimatedGoalButtonWidth = math.max(
+      _measureWidth(
+            goalsActionLabel,
+            buttonLabelStyle,
+            textDirection,
+            textScaler,
+          ) +
+          18 +
+          AppSpacing.sm +
+          24 +
+          8,
+      AppSizes.minimumTapTarget,
+    );
+    final estimatedChooseButtonWidth = math.max(
+      _measureWidth('Choose date', buttonLabelStyle, textDirection, textScaler) +
+          18 +
+          AppSpacing.sm +
+          AppSpacing.sm * 2 +
+          8,
+      AppSizes.minimumTapTarget,
+    );
+
     return Card(
-      color: colors.surfaceContainerLow,
+      key: const Key('daily_nutrition_date_card'),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             LayoutBuilder(
               builder: (context, constraints) {
-                final heading = Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Daily nutrition',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(label, style: Theme.of(context).textTheme.titleMedium),
-                  ],
-                );
-                if (constraints.maxWidth < 460) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                final fitsInline =
+                    textScaler.scale(1) < 1.6 &&
+                    dateWidth + AppSpacing.md + estimatedGoalButtonWidth <=
+                        constraints.maxWidth;
+                if (fitsInline) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      heading,
-                      const SizedBox(height: 6),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: goalAction,
-                      ),
+                      Expanded(child: dateSummary),
+                      const SizedBox(width: AppSpacing.md),
+                      goalAction,
                     ],
                   );
                 }
-                return Row(
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(child: heading),
-                    goalAction,
+                    dateSummary,
+                    const SizedBox(height: AppSpacing.sm),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: goalAction,
+                    ),
                   ],
                 );
               },
             ),
-            const SizedBox(height: 4),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final previous = IconButton(
-                  tooltip: 'Previous day',
-                  onPressed: earliest
-                      ? null
-                      : () => _setDate(_date.subtract(const Duration(days: 1))),
-                  icon: const Icon(Icons.chevron_left),
-                );
-                final next = IconButton(
-                  tooltip: 'Next day',
-                  onPressed: isToday
-                      ? null
-                      : () => _setDate(_date.add(const Duration(days: 1))),
-                  icon: const Icon(Icons.chevron_right),
-                );
-                if (constraints.maxWidth < 360) {
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      previous,
-                      IconButton(
-                        tooltip: 'Choose date',
-                        onPressed: _pickDate,
-                        icon: const Icon(Icons.calendar_month),
-                      ),
-                      next,
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    previous,
-                    Expanded(
-                      child: TextButton.icon(
-                        onPressed: _pickDate,
-                        icon: const Icon(Icons.calendar_month),
-                        label: const Text('Choose date'),
-                      ),
-                    ),
-                    next,
-                  ],
-                );
-              },
+            const SizedBox(height: AppSpacing.sm),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: colors.outlineVariant.withValues(alpha: 0.6),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            DecoratedBox(
+              key: const Key('daily_nutrition_date_controls'),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final minInlineWidth =
+                        AppSizes.iconButton * 2 +
+                        AppSpacing.xs * 2 +
+                        estimatedChooseButtonWidth;
+                    if (minInlineWidth <= constraints.maxWidth) {
+                      return Row(
+                        children: [
+                          previousButton,
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(child: Center(child: chooseDateButton)),
+                          const SizedBox(width: AppSpacing.xs),
+                          nextButton,
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(child: chooseDateButton),
+                        const SizedBox(height: AppSpacing.xs),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [previousButton, nextButton],
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
           ],
         ),
@@ -545,7 +715,7 @@ class _CaloriesProgressCard extends StatelessWidget {
               return Row(
                 children: [
                   Expanded(child: title),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   badge,
                 ],
               );
@@ -576,10 +746,18 @@ class _CaloriesProgressCard extends StatelessWidget {
                 children: [
                   Text(targetLabel, style: theme.textTheme.labelLarge),
                   const SizedBox(height: AppSpacing.xs),
-                  Text(status, style: theme.textTheme.bodySmall),
+                  Text(
+                    status,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ],
               );
-              if (constraints.maxWidth < 520) {
+              final stackMetricAndStatus =
+                  constraints.maxWidth < 520 ||
+                  MediaQuery.textScalerOf(context).scale(1) >= 1.4;
+              if (stackMetricAndStatus) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -593,7 +771,8 @@ class _CaloriesProgressCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(child: metric),
-                  goalStatus,
+                  const SizedBox(width: AppSpacing.md),
+                  Flexible(child: goalStatus),
                 ],
               );
             },
@@ -601,7 +780,7 @@ class _CaloriesProgressCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           if (!targetAvailable || target == null)
             Container(
-              height: 8,
+              height: 10,
               decoration: BoxDecoration(
                 color: theme.colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(AppRadii.pill),

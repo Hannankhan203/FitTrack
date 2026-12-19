@@ -682,11 +682,13 @@ void main() {
       expect(nutritionMaterial.type, MaterialType.transparency);
       expect(nutritionMaterial.color, isNull);
 
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Foods'));
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
       await tester.pumpAndSettle();
       expect(find.text('Food Library'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Fruits'));
+      await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Overview'));
+      await tester.tap(find.byKey(const Key('nutrition_section_overview')));
       await tester.pumpAndSettle();
       expect(find.text('Meal data is unavailable'), findsOneWidget);
       expect(tester.takeException(), isNull);

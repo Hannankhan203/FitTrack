@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/section_switcher.dart';
 import '../../steps/domain/daily_steps_values.dart';
 import '../domain/custom_food_repository.dart';
 import '../domain/food_item.dart';
@@ -33,6 +34,24 @@ class NutritionPage extends StatefulWidget {
 }
 
 class _NutritionPageState extends State<NutritionPage> {
+  static const _sections = <SectionSwitcherItem>[
+    SectionSwitcherItem(
+      value: 0,
+      label: 'Overview',
+      key: Key('nutrition_section_overview'),
+    ),
+    SectionSwitcherItem(
+      value: 1,
+      label: 'Foods',
+      key: Key('nutrition_section_foods'),
+    ),
+    SectionSwitcherItem(
+      value: 2,
+      label: 'Meals',
+      key: Key('nutrition_section_meals'),
+    ),
+  ];
+
   int _section = 0;
   late DateTime _selectedDate = stepsCalendarDate(_today());
   static DateTime _today() {
@@ -46,13 +65,25 @@ class _NutritionPageState extends State<NutritionPage> {
       widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
   NutritionGoalsRepository? get _goalsRepository =>
       widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
+
+  void _selectDate(DateTime date) {
+    final normalized = stepsCalendarDate(date);
+    if (normalized == _selectedDate) return;
+    setState(() => _selectedDate = normalized);
+  }
+
   @override
   Widget build(BuildContext context) => Material(
     type: MaterialType.transparency,
     child: Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.sm,
+          ),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(
@@ -61,28 +92,17 @@ class _NutritionPageState extends State<NutritionPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  SectionSwitcher(
+                    key: const Key('nutrition_section_switcher'),
+                    items: _sections,
+                    selectedValue: _section,
+                    onSelected: (value) => setState(() => _section = value),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
                   Text(
                     'Nutrition',
-                    style: Theme.of(context).textTheme.headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final item in [
-                        (0, 'Overview', Icons.insights),
-                        (1, 'Foods', Icons.restaurant_menu),
-                        (2, 'Meals', Icons.event_note),
-                      ])
-                        ChoiceChip(
-                          avatar: Icon(item.$3, size: 18),
-                          label: Text(item.$2),
-                          selected: _section == item.$1,
-                          onSelected: (_) => setState(() => _section = item.$1),
-                        ),
-                    ],
+                    key: const Key('nutrition_page_heading'),
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
                 ],
               ),
@@ -96,9 +116,7 @@ class _NutritionPageState extends State<NutritionPage> {
               DailyNutritionDashboardPage(
                 refreshVersion: widget.refreshVersion,
                 date: _selectedDate,
-                onDateChanged: (date) {
-                  setState(() => _selectedDate = date);
-                },
+                onDateChanged: _selectDate,
                 mealRepository: _mealRepository,
                 goalsRepository: _goalsRepository,
                 onViewMeals: () => setState(() => _section = 2),
@@ -112,9 +130,7 @@ class _NutritionPageState extends State<NutritionPage> {
               DailyMealsPage(
                 refreshVersion: widget.refreshVersion,
                 date: _selectedDate,
-                onDateChanged: (date) {
-                  setState(() => _selectedDate = date);
-                },
+                onDateChanged: _selectDate,
                 repository: _mealRepository,
                 foodRepository: _repository,
               ),
