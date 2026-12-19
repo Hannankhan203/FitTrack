@@ -173,7 +173,9 @@ class _DailyNutritionDashboardPageState
       final data = snapshot.data;
       final meals = data?.meals;
       final goalsResult = data?.goals;
-      final effectiveGoalsResult = goalsResult ?? _lastGoalsResult;
+      final effectiveGoalsResult = isLoading
+          ? _lastGoalsResult
+          : (goalsResult ?? _lastGoalsResult);
       final entries = meals is MealRepositorySuccess<List<MealEntry>>
           ? meals.value
           : const <MealEntry>[];
@@ -431,9 +433,8 @@ class _DailyNutritionDateCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
-    final formattedDate = MaterialLocalizations.of(
-      context,
-    ).formatMediumDate(date);
+    final formattedDate = MaterialLocalizations.of(context)
+        .formatMediumDate(date);
     final primaryLabel = isToday ? 'Today' : formattedDate;
     final subtitleLabel = isToday ? formattedDate : 'Selected date';
     final titleStyle =
@@ -534,7 +535,12 @@ class _DailyNutritionDateCard extends StatelessWidget {
       AppSizes.minimumTapTarget,
     );
     final estimatedChooseButtonWidth = math.max(
-      _measureWidth('Choose date', buttonLabelStyle, textDirection, textScaler) +
+      _measureWidth(
+            'Choose date',
+            buttonLabelStyle,
+            textDirection,
+            textScaler,
+          ) +
           18 +
           AppSpacing.sm +
           AppSpacing.sm * 2 +
@@ -588,13 +594,13 @@ class _DailyNutritionDateCard extends StatelessWidget {
             DecoratedBox(
               key: const Key('daily_nutrition_date_controls'),
               decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
+                color: theme.brightness == Brightness.dark
+                    ? colors.surfaceContainer
+                    : colors.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(AppRadii.control),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xs,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final minInlineWidth =

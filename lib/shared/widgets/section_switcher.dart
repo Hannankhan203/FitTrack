@@ -71,8 +71,7 @@ class SectionSwitcher extends StatelessWidget {
         final trackMaxWidth = isCompactViewport
             ? constraints.maxWidth
             : math.min(constraints.maxWidth, desktopMaxWidth);
-        final horizontalChrome =
-            AppSpacing.xs * (items.length + 1) + 2;
+        final horizontalChrome = AppSpacing.xs * (items.length + 1) + 2;
         final innerAvailableWidth = trackMaxWidth - horizontalChrome;
         const minHorizontalPaddingPerSide = 7.0;
         final minRequiredSingleRowWidth =

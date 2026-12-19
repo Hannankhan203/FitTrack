@@ -125,9 +125,14 @@ void main() {
     expect(find.text('Daily goals could not be loaded'), findsOneWidget);
     expect(find.text('Manage daily goals'), findsOneWidget);
     expect(find.text('Daily goal unavailable'), findsOneWidget);
+    expect(find.text('350 kcal'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Protein'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Target unavailable'), findsNWidgets(3));
     expect(find.text('Target not set'), findsNothing);
-    expect(find.text('350 kcal'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -487,6 +492,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Edit daily goals'), findsOneWidget);
 
+      // Switching goalsRepository while loading resets to neutral Daily goals instead of leaking prior state.
+      final switchedGoals = _Goals()..blockLoad = Completer<void>();
+      await tester.pumpWidget(
+        _app(meals: meals, goals: switchedGoals, refreshVersion: 2),
+      );
+      await tester.pump();
+      expect(find.text('Daily goals'), findsOneWidget);
+      expect(find.text('Edit daily goals'), findsNothing);
+      switchedGoals.blockLoad!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Set daily goals'), findsOneWidget);
+
       // Previous day updates date summary and enables Next day.
       await tester.tap(find.byKey(const Key('daily_nutrition_previous_day')));
       await tester.pumpAndSettle();
@@ -585,6 +602,15 @@ void main() {
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('Choose date'), findsOneWidget);
       expect(find.text('Edit daily goals'), findsOneWidget);
+      final darkControlsBox = tester.widget<DecoratedBox>(
+        find.byKey(const Key('daily_nutrition_date_controls')),
+      );
+      final darkControlsDecoration = darkControlsBox.decoration as BoxDecoration;
+      final darkTheme = Theme.of(
+        tester.element(find.byKey(const Key('daily_nutrition_date_controls'))),
+      );
+      expect(darkControlsDecoration.color, darkTheme.colorScheme.surfaceContainer);
+      expect(darkControlsDecoration.color, isNot(darkTheme.cardTheme.color));
       expect(tester.takeException(), isNull);
     },
   );
