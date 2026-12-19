@@ -82,7 +82,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Food name *'), findsOneWidget);
-    expect(find.text('Category'), findsOneWidget);
+    expect(find.text('Category *'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -2664,7 +2664,11 @@ void main() {
 
       // More than 20 aliases fails inline without throwing or saving.
       final tooMany = List.generate(21, (i) => 'alias$i').join(', ');
-      await _enterForm(tester, 'Search aliases (comma separated)', tooMany);
+      await _enterForm(
+        tester,
+        'Search aliases (comma separated, optional)',
+        tooMany,
+      );
       await tester.pumpAndSettle();
       await tapSave();
       expect(find.text('Enter 20 search aliases or fewer.'), findsOneWidget);
@@ -2672,7 +2676,11 @@ void main() {
       expect(tester.takeException(), isNull);
 
       // Single alias longer than 80 characters fails inline.
-      await _enterForm(tester, 'Search aliases (comma separated)', 'a' * 81);
+      await _enterForm(
+        tester,
+        'Search aliases (comma separated, optional)',
+        'a' * 81,
+      );
       await tester.pumpAndSettle();
       await tapSave();
       expect(
@@ -2685,7 +2693,7 @@ void main() {
       // Case-insensitive duplicates fail inline.
       await _enterForm(
         tester,
-        'Search aliases (comma separated)',
+        'Search aliases (comma separated, optional)',
         'daal, Daal',
       );
       await tester.pumpAndSettle();
@@ -2697,7 +2705,7 @@ void main() {
       // Valid aliases save trimmed with empty segments dropped.
       await _enterForm(
         tester,
-        'Search aliases (comma separated)',
+        'Search aliases (comma separated, optional)',
         ' daal , masoor , ',
       );
       await tester.pumpAndSettle();
@@ -2726,12 +2734,12 @@ void main() {
       // Explicit spacing separates every adjacent field in Food details.
       final fieldFinders = [
         find.widgetWithText(TextFormField, 'Food name *'),
-        find.widgetWithText(TextFormField, 'Urdu/local name (optional)'),
-        find.widgetWithText(DropdownButtonFormField<FoodCategory>, 'Category'),
+        find.widgetWithText(TextField, 'Urdu/local name (optional)'),
+        find.widgetWithText(DropdownButtonFormField<FoodCategory>, 'Category *'),
         find.widgetWithText(TextFormField, 'Description (optional)'),
         find.widgetWithText(
           TextFormField,
-          'Search aliases (comma separated)',
+          'Search aliases (comma separated, optional)',
         ),
       ];
       for (var i = 0; i < fieldFinders.length - 1; i++) {
@@ -2782,6 +2790,140 @@ void main() {
       await tester.pumpAndSettle();
       final descWidget = tester.widget<TextFormField>(descField);
       expect(descWidget.controller!.text.length, 600);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'food details card standardizes labels, keyboard flow, RTL local name, and expandable description',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: _FakeCustomFoods()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // CFD-03: Required legend and consistent labels across all 5 fields.
+      expect(find.text('* Required'), findsOneWidget);
+      expect(find.text('Food name *'), findsOneWidget);
+      expect(find.text('Urdu/local name (optional)'), findsOneWidget);
+      expect(find.text('Category *'), findsOneWidget);
+      expect(find.text('Description (optional)'), findsOneWidget);
+      expect(
+        find.text('Search aliases (comma separated, optional)'),
+        findsOneWidget,
+      );
+
+      // CFD-04: Keyboard actions, capitalization, and example hints.
+      final nameField = find.widgetWithText(TextFormField, 'Food name *');
+      final nameTextField = tester.widget<TextField>(
+        find.descendant(of: nameField, matching: find.byType(TextField)),
+      );
+      final nameEditable = tester.widget<EditableText>(
+        find.descendant(of: nameField, matching: find.byType(EditableText)),
+      );
+      expect(nameEditable.textInputAction, TextInputAction.next);
+      expect(nameEditable.textCapitalization, TextCapitalization.sentences);
+      expect(nameTextField.decoration?.hintText, 'e.g. Homemade dal');
+
+      final aliasesField = find.widgetWithText(
+        TextFormField,
+        'Search aliases (comma separated, optional)',
+      );
+      final aliasesTextField = tester.widget<TextField>(
+        find.descendant(of: aliasesField, matching: find.byType(TextField)),
+      );
+      final aliasesEditable = tester.widget<EditableText>(
+        find.descendant(
+          of: aliasesField,
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(aliasesEditable.textInputAction, TextInputAction.next);
+      expect(aliasesTextField.decoration?.hintText, 'e.g. daal, masoor');
+
+      // CFD-05: Local name helper text and dynamic RTL/LTR text direction.
+      expect(
+        find.text('Supports searching and appears on custom-food cards.'),
+        findsOneWidget,
+      );
+      final localField = find.widgetWithText(
+        TextField,
+        'Urdu/local name (optional)',
+      );
+      TextDirection? localDirection() => tester
+          .widget<EditableText>(
+            find.descendant(
+              of: localField,
+              matching: find.byType(EditableText),
+            ),
+          )
+          .textDirection;
+
+      expect(localDirection(), TextDirection.ltr);
+      await tester.ensureVisible(localField);
+      await tester.enterText(localField, 'دال');
+      await tester.pump();
+      expect(localDirection(), TextDirection.rtl);
+
+      await tester.enterText(localField, 'دال (masoor)');
+      await tester.pump();
+      expect(localDirection(), TextDirection.rtl);
+
+      await tester.enterText(localField, 'Daal');
+      await tester.pump();
+      expect(localDirection(), TextDirection.ltr);
+
+      await tester.enterText(localField, 'Daal (دال)');
+      await tester.pump();
+      expect(localDirection(), TextDirection.ltr);
+
+      // CFD-07: Description expands from 2 to 4 lines and caps at 600 chars.
+      final descField = find.widgetWithText(
+        TextFormField,
+        'Description (optional)',
+      );
+      await tester.ensureVisible(descField);
+      final descEditable = tester.widget<EditableText>(
+        find.descendant(of: descField, matching: find.byType(EditableText)),
+      );
+      expect(descEditable.textCapitalization, TextCapitalization.sentences);
+      expect(descEditable.textInputAction, TextInputAction.newline);
+      expect(descEditable.minLines, 2);
+      expect(descEditable.maxLines, 4);
+
+      final twoLineHeight = tester.getSize(descField).height;
+      await tester.enterText(descField, 'Line 1\nLine 2\nLine 3\nLine 4');
+      await tester.pumpAndSettle();
+      final fourLineHeight = tester.getSize(descField).height;
+      expect(fourLineHeight, greaterThan(twoLineHeight));
+
+      await tester.enterText(descField, 'x' * 650);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextFormField>(descField).controller!.text.length, 600);
+      expect(tester.takeException(), isNull);
+
+      // Enlarged text scale on narrow phone stays overflow-free.
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('food_details_scaled_app'),
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: CustomFoodFormPage(repository: _FakeCustomFoods()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('* Required'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

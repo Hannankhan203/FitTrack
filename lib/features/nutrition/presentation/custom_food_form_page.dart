@@ -230,6 +230,21 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
     return null;
   }
 
+  static final RegExp _firstStrongCharPattern = RegExp(
+    r'[A-Za-z\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
+  );
+  static final RegExp _rtlScriptPattern = RegExp(
+    r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
+  );
+
+  static TextDirection _textDirectionForLocalName(String text) {
+    final match = _firstStrongCharPattern.firstMatch(text);
+    if (match != null && _rtlScriptPattern.hasMatch(match.group(0)!)) {
+      return TextDirection.rtl;
+    }
+    return TextDirection.ltr;
+  }
+
   static List<String> _parseAliases(String raw) => raw
       .split(',')
       .map((value) => value.trim())
@@ -450,28 +465,52 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
             title: 'Food details',
             description: 'Your foods remain private to your account.',
             children: [
+              Text(
+                '* Required',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
               TextFormField(
                 controller: _name,
                 maxLength: 120,
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.sentences,
                 buildCounter: _buildOptionalCounter,
-                decoration: const InputDecoration(labelText: 'Food name *'),
+                decoration: const InputDecoration(
+                  labelText: 'Food name *',
+                  hintText: 'e.g. Homemade dal',
+                ),
                 validator: (v) =>
                     v == null || v.trim().isEmpty ? 'Enter a food name.' : null,
               ),
               const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _local,
-                maxLength: 120,
-                buildCounter: _buildOptionalCounter,
-                decoration: const InputDecoration(
-                  labelText: 'Urdu/local name (optional)',
-                ),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _local,
+                builder: (context, value, _) {
+                  return TextField(
+                    controller: _local,
+                    maxLength: 120,
+                    textDirection: _textDirectionForLocalName(value.text),
+                    textInputAction: TextInputAction.next,
+                    buildCounter: _buildOptionalCounter,
+                    decoration: const InputDecoration(
+                      labelText: 'Urdu/local name (optional)',
+                      hintText: 'e.g. دال or Daal',
+                      hintTextDirection: TextDirection.ltr,
+                      helperText:
+                          'Supports searching and appears on custom-food cards.',
+                      helperMaxLines: 2,
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<FoodCategory>(
                 initialValue: _category,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Category'),
+                decoration: const InputDecoration(labelText: 'Category *'),
                 items: [
                   for (final item in FoodCategory.values)
                     DropdownMenuItem(
@@ -501,17 +540,23 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
               TextFormField(
                 controller: _description,
                 maxLength: 600,
-                maxLines: 2,
+                minLines: 2,
+                maxLines: 4,
+                textInputAction: TextInputAction.newline,
+                textCapitalization: TextCapitalization.sentences,
                 buildCounter: _buildOptionalCounter,
                 decoration: const InputDecoration(
                   labelText: 'Description (optional)',
+                  hintText: 'e.g. Boiled red lentils with no added oil',
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
               TextFormField(
                 controller: _aliases,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
-                  labelText: 'Search aliases (comma separated)',
+                  labelText: 'Search aliases (comma separated, optional)',
+                  hintText: 'e.g. daal, masoor',
                   helperText:
                       'Up to 20 aliases, max 80 characters each (e.g. daal, masoor).',
                   helperMaxLines: 2,
