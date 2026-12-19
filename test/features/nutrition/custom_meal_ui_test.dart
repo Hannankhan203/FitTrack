@@ -640,32 +640,31 @@ void main() {
     },
   );
 
-  testWidgets(
-    'meal form defaults quantity to 100 g when no initial weight is given',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: MealEntryFormPage(
-            date: DateTime(2026, 12, 3),
-            repository: const BuiltInFoodRepository(),
-            mealRepository: _FakeMeals(),
-            initialFood: builtInFoodCatalog.firstWhere((f) => f.id == 'banana'),
-          ),
+  testWidgets('meal form defaults quantity to 100 g when no initial weight is given', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: MealEntryFormPage(
+          date: DateTime(2026, 12, 3),
+          repository: const BuiltInFoodRepository(),
+          mealRepository: _FakeMeals(),
+          initialFood: builtInFoodCatalog.firstWhere((f) => f.id == 'banana'),
         ),
-      );
-      await tester.pumpAndSettle();
-      final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
-      await tester.scrollUntilVisible(
-        quantity,
-        250,
-        scrollable: find.byType(Scrollable).hitTestable().first,
-      );
-      await tester.ensureVisible(quantity);
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(quantity).controller!.text, '100');
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
+    await tester.scrollUntilVisible(
+      quantity,
+      250,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    await tester.ensureVisible(quantity);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(quantity).controller!.text, '100');
+  });
 
   testWidgets(
     'logging from food detail shows confirmation and refreshes Overview and Meals without reloading catalog',
@@ -828,10 +827,7 @@ void main() {
       final deletingButton = tester.widget<TextButton>(
         find.widgetWithText(TextButton, 'Deleting…'),
       );
-      final logButtonFinder = find.widgetWithText(
-        FilledButton,
-        'Log this food',
-      );
+      final logButtonFinder = find.widgetWithText(FilledButton, 'Log this food');
       final logButton = tester.widget<FilledButton>(logButtonFinder);
       expect(editButton.onPressed, isNull);
       expect(deletingButton.onPressed, isNull);
@@ -1054,10 +1050,7 @@ void main() {
       expect(find.byType(AppLoadingIndicator), findsOneWidget);
       await tester.pumpAndSettle();
 
-      final categoryChip = find.widgetWithText(
-        Chip,
-        FoodCategory.ingredients.label,
-      );
+      final categoryChip = find.widgetWithText(Chip, FoodCategory.ingredients.label);
       expect(tester.getRect(categoryChip).width, lessThan(400));
       expect(find.byType(SectionHeader), findsOneWidget);
       expect(find.text('Data source'), findsNothing);
@@ -1133,9 +1126,7 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<TextFormField>(
-              find.widgetWithText(TextFormField, 'Fiber (g)'),
-            )
+            .widget<TextFormField>(find.widgetWithText(TextFormField, 'Fiber (g)'))
             .controller!
             .text,
         isNot('12.3.4'),
@@ -1160,10 +1151,7 @@ void main() {
       await tester.ensureVisible(removeButtons.first);
       await tester.tap(removeButtons.first);
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('serving_row_serving-2')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('serving_row_serving-2')), findsOneWidget);
 
       // Inline serving-row validation when weight is cleared.
       final weightField = find.descendant(
@@ -1194,7 +1182,9 @@ void main() {
   testWidgets('custom food form renders unavailable state without repository', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: CustomFoodFormPage()));
+    await tester.pumpWidget(
+      const MaterialApp(home: CustomFoodFormPage()),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Custom foods are unavailable'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -1298,9 +1288,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text(
-          'Food could not be saved. Your entries are still here; try again.',
-        ),
+        find.text('Food could not be saved. Your entries are still here; try again.'),
         findsOneWidget,
       );
       expect(
@@ -1332,7 +1320,9 @@ void main() {
             date: DateTime(2026, 12, 3),
             repository: const BuiltInFoodRepository(),
             mealRepository: meals,
-            initialFood: builtInFoodCatalog.firstWhere((f) => f.id == 'banana'),
+            initialFood: builtInFoodCatalog.firstWhere(
+              (f) => f.id == 'banana',
+            ),
           ),
         ),
       );
@@ -1444,10 +1434,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(row1, findsNothing);
-      expect(
-        find.byKey(const ValueKey('serving_row_serving-2')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('serving_row_serving-2')), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('Save changes'),
@@ -1515,10 +1502,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final fractionalChip = find.widgetWithText(
-        ActionChip,
-        '1 spoon (12.5 g)',
-      );
+      final fractionalChip = find.widgetWithText(ActionChip, '1 spoon (12.5 g)');
       await tester.scrollUntilVisible(
         fractionalChip,
         250,
@@ -1620,9 +1604,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '1 bowl'))
-            .selected,
+        tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '1 bowl')).selected,
         isTrue,
       );
       expect(find.text('250 g serving'), findsOneWidget);
@@ -1687,9 +1669,7 @@ void main() {
 
       expect(find.widgetWithText(ChoiceChip, '1 bowl'), findsNothing);
       expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '100 g'))
-            .selected,
+        tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '100 g')).selected,
         isTrue,
       );
       expect(find.text('100 g serving'), findsOneWidget);
@@ -1851,10 +1831,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final logFinder = find.widgetWithText(FilledButton, 'Log this food');
-      final editFinder = find.widgetWithText(
-        OutlinedButton,
-        'Edit custom food',
-      );
+      final editFinder = find.widgetWithText(OutlinedButton, 'Edit custom food');
       final deleteFinder = find.widgetWithText(TextButton, 'Delete');
 
       final logRect = tester.getRect(logFinder);
@@ -1884,10 +1861,7 @@ void main() {
       expect(editButton.style?.tapTargetSize, MaterialTapTargetSize.padded);
       expect(deleteButton.style?.tapTargetSize, MaterialTapTargetSize.padded);
       expect(editRect.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
-      expect(
-        deleteRect.height,
-        greaterThanOrEqualTo(AppSizes.minimumTapTarget),
-      );
+      expect(deleteRect.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
 
       // Verify narrow viewport + enlarged text scale does not overflow.
       tester.view.physicalSize = const Size(320, 568);
@@ -2001,9 +1975,7 @@ void main() {
         );
         expect(
           tester
-              .getSemantics(
-                find.bySemanticsLabel('Saturated fat, not reported'),
-              )
+              .getSemantics(find.bySemanticsLabel('Saturated fat, not reported'))
               .getSemanticsData()
               .label,
           'Saturated fat, not reported',
@@ -2279,10 +2251,7 @@ void main() {
       final offsetBeforeEdit = scrollPosition.pixels;
       expect(offsetBeforeEdit, greaterThan(0));
 
-      final editButton = find.widgetWithText(
-        OutlinedButton,
-        'Edit custom food',
-      );
+      final editButton = find.widgetWithText(OutlinedButton, 'Edit custom food');
       await tester.ensureVisible(editButton);
       await tester.pumpAndSettle();
       await tester.tap(editButton);
@@ -2427,7 +2396,9 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.text('Nutrition unavailable; complete values required to save.'),
+          find.text(
+            'Nutrition unavailable; complete values required to save.',
+          ),
           findsOneWidget,
         );
         expect(
@@ -2477,7 +2448,10 @@ void main() {
             .first,
       );
       final errorDecoration = errorIconWell.decoration! as BoxDecoration;
-      expect(errorDecoration.color, AppTheme.light.colorScheme.errorContainer);
+      expect(
+        errorDecoration.color,
+        AppTheme.light.colorScheme.errorContainer,
+      );
 
       final latinFood = FoodItem(
         id: 'latin-local',
@@ -2519,14 +2493,15 @@ void main() {
         MaterialApp(
           key: const ValueKey('direction_app'),
           theme: AppTheme.light,
-          home: FoodDetailPage(foodId: 'latin-local', repository: multiRepo),
+          home: FoodDetailPage(
+            foodId: 'latin-local',
+            repository: multiRepo,
+          ),
         ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Kela (banana)'), findsNothing);
-      final categoryIcon = tester.widget<Icon>(
-        find.byIcon(Icons.restaurant_menu),
-      );
+      final categoryIcon = tester.widget<Icon>(find.byIcon(Icons.restaurant_menu));
       expect(categoryIcon.size, AppIconSizes.small);
 
       // Updating foodId in place triggers didUpdateWidget reload.
@@ -2534,7 +2509,10 @@ void main() {
         MaterialApp(
           key: const ValueKey('direction_app'),
           theme: AppTheme.light,
-          home: FoodDetailPage(foodId: 'urdu-local', repository: multiRepo),
+          home: FoodDetailPage(
+            foodId: 'urdu-local',
+            repository: multiRepo,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -2563,7 +2541,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light,
-          home: FoodDetailPage(foodId: 'apple', repository: combinedRepository),
+          home: FoodDetailPage(
+            foodId: 'apple',
+            repository: combinedRepository,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -2629,7 +2610,10 @@ void main() {
         MaterialApp(
           key: const ValueKey('mango_detail_app'),
           theme: AppTheme.light,
-          home: FoodDetailPage(foodId: 'mango', repository: combinedRepository),
+          home: FoodDetailPage(
+            foodId: 'mango',
+            repository: combinedRepository,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -2637,6 +2621,167 @@ void main() {
       expect(find.text('آم'), findsNothing);
       expect(find.text('60.0 kcal'), findsOneWidget);
       expect(find.text('Data source'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'custom food form validates search aliases inline and saves trimmed valid aliases',
+    (tester) async {
+      final repository = _FakeCustomFoods();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Up to 20 aliases, max 80 characters each (e.g. daal, masoor).',
+        ),
+        findsOneWidget,
+      );
+
+      await _enterForm(tester, 'Food name *', 'Red lentils');
+      await _enterForm(tester, 'Calories (kcal) *', '116');
+      await _enterForm(tester, 'Protein (g) *', '9');
+      await _enterForm(tester, 'Carbohydrates (g) *', '20');
+      await _enterForm(tester, 'Fat (g) *', '0.4');
+
+      Future<void> tapSave() async {
+        await tester.scrollUntilVisible(
+          find.text('Save food'),
+          250,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+        await tester.ensureVisible(find.text('Save food'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save food'));
+        await tester.pumpAndSettle();
+      }
+
+      // More than 20 aliases fails inline without throwing or saving.
+      final tooMany = List.generate(21, (i) => 'alias$i').join(', ');
+      await _enterForm(tester, 'Search aliases (comma separated)', tooMany);
+      await tester.pumpAndSettle();
+      await tapSave();
+      expect(find.text('Enter 20 search aliases or fewer.'), findsOneWidget);
+      expect(repository.created, isEmpty);
+      expect(tester.takeException(), isNull);
+
+      // Single alias longer than 80 characters fails inline.
+      await _enterForm(tester, 'Search aliases (comma separated)', 'a' * 81);
+      await tester.pumpAndSettle();
+      await tapSave();
+      expect(
+        find.text('Each alias must be 80 characters or fewer.'),
+        findsOneWidget,
+      );
+      expect(repository.created, isEmpty);
+      expect(tester.takeException(), isNull);
+
+      // Case-insensitive duplicates fail inline.
+      await _enterForm(
+        tester,
+        'Search aliases (comma separated)',
+        'daal, Daal',
+      );
+      await tester.pumpAndSettle();
+      await tapSave();
+      expect(find.text('Remove duplicate alias "Daal".'), findsOneWidget);
+      expect(repository.created, isEmpty);
+      expect(tester.takeException(), isNull);
+
+      // Valid aliases save trimmed with empty segments dropped.
+      await _enterForm(
+        tester,
+        'Search aliases (comma separated)',
+        ' daal , masoor , ',
+      );
+      await tester.pumpAndSettle();
+      await tapSave();
+      expect(repository.created, hasLength(1));
+      expect(repository.created.single.aliases, ['daal', 'masoor']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'food details card uses explicit field spacing and hides idle character counters while enforcing maxLength',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CustomFoodFormPage(repository: _FakeCustomFoods()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Counters are hidden when fields are empty and unfocused.
+      expect(find.text('0/120'), findsNothing);
+      expect(find.text('0/600'), findsNothing);
+
+      // Explicit spacing separates every adjacent field in Food details.
+      final fieldFinders = [
+        find.widgetWithText(TextFormField, 'Food name *'),
+        find.widgetWithText(TextFormField, 'Urdu/local name (optional)'),
+        find.widgetWithText(DropdownButtonFormField<FoodCategory>, 'Category'),
+        find.widgetWithText(TextFormField, 'Description (optional)'),
+        find.widgetWithText(
+          TextFormField,
+          'Search aliases (comma separated)',
+        ),
+      ];
+      for (var i = 0; i < fieldFinders.length - 1; i++) {
+        await tester.ensureVisible(fieldFinders[i]);
+        await tester.ensureVisible(fieldFinders[i + 1]);
+        await tester.pumpAndSettle();
+        final current = tester.getRect(fieldFinders[i]);
+        final next = tester.getRect(fieldFinders[i + 1]);
+        expect(next.top - current.bottom, greaterThanOrEqualTo(AppSpacing.md));
+      }
+
+      // Focusing an empty field reveals its counter.
+      final nameField = find.widgetWithText(TextFormField, 'Food name *');
+      await tester.ensureVisible(nameField);
+      await tester.tap(nameField);
+      await tester.pumpAndSettle();
+      expect(find.text('0/120'), findsOneWidget);
+
+      // Short text hides the counter again once unfocused.
+      await tester.enterText(nameField, 'My food');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('7/120'), findsNothing);
+
+      // Approaching the limit keeps counter visible even when unfocused.
+      await tester.enterText(nameField, 'a' * 96);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('96/120'), findsOneWidget);
+
+      // Existing maxLength enforcement prevents exceeding limits.
+      await tester.enterText(nameField, 'a' * 150);
+      await tester.pumpAndSettle();
+      final nameWidget = tester.widget<TextFormField>(nameField);
+      expect(nameWidget.controller!.text.length, 120);
+
+      final descField = find.widgetWithText(
+        TextFormField,
+        'Description (optional)',
+      );
+      await tester.ensureVisible(descField);
+      await tester.enterText(descField, 'd' * 480);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('480/600'), findsOneWidget);
+
+      await tester.enterText(descField, 'd' * 650);
+      await tester.pumpAndSettle();
+      final descWidget = tester.widget<TextFormField>(descField);
+      expect(descWidget.controller!.text.length, 600);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2649,7 +2794,9 @@ FoodItem _detailFoodWithServing(FoodItem base) => FoodItem(
   category: base.category,
   description: base.description,
   nutrition: base.nutrition,
-  servings: [FoodServing(id: 'serving-1', label: '1 bowl', weightGrams: 50)],
+  servings: [
+    FoodServing(id: 'serving-1', label: '1 bowl', weightGrams: 50),
+  ],
   isBuiltIn: base.isBuiltIn,
   ownerUserId: base.ownerUserId,
   aliases: base.aliases,
@@ -2734,7 +2881,6 @@ class _FakeCustomFoods implements CustomFoodRepository {
     );
     return CustomFoodSuccess(updated);
   }
-
   @override
   Future<CustomFoodResult<void>> deleteCustom(
     String id, {
@@ -2907,7 +3053,9 @@ class _FailingOriginalFoodRepository
 
 class _PagedFoodRepository implements FoodRepository {
   late final List<FoodItem> foods = List.generate(115, (index) {
-    final banana = builtInFoodCatalog.firstWhere((food) => food.id == 'banana');
+    final banana = builtInFoodCatalog.firstWhere(
+      (food) => food.id == 'banana',
+    );
     final timestamp = DateTime.now().toUtc().toIso8601String();
     return FoodItem.fromJson({
       ...banana.toJson(),
