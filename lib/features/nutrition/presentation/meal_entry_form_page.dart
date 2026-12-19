@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../steps/domain/daily_steps_values.dart';
 import '../domain/food_item.dart';
@@ -11,6 +10,7 @@ import '../domain/food_serving.dart';
 import '../domain/food_source_view.dart';
 import '../domain/meal_entry.dart';
 import '../domain/meal_repository.dart';
+import 'custom_food_form_page.dart' show SingleDecimalTextInputFormatter;
 import 'food_repository_scope.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/section_header.dart';
@@ -24,6 +24,7 @@ class MealEntryFormPage extends StatefulWidget {
     this.existing,
     this.initialFood,
     this.initialMealType,
+    this.initialQuantityGrams,
   });
   final DateTime date;
   final FoodRepository? repository;
@@ -31,14 +32,26 @@ class MealEntryFormPage extends StatefulWidget {
   final MealEntry? existing;
   final FoodItem? initialFood;
   final MealType? initialMealType;
+  final double? initialQuantityGrams;
   @override
   State<MealEntryFormPage> createState() => _MealEntryFormPageState();
+}
+
+String _formatInitialGrams(double value) {
+  if (value == value.roundToDouble()) return value.toStringAsFixed(0);
+  final fixed = value.toStringAsFixed(2);
+  return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
 }
 
 class _MealEntryFormPageState extends State<MealEntryFormPage> {
   late final TextEditingController _search = TextEditingController();
   late final TextEditingController _grams = TextEditingController(
-    text: widget.existing?.quantityGrams.toStringAsFixed(0) ?? '100',
+    text: widget.existing?.quantityGrams.toStringAsFixed(0) ??
+        (widget.initialQuantityGrams != null &&
+                widget.initialQuantityGrams!.isFinite &&
+                widget.initialQuantityGrams! > 0
+            ? _formatInitialGrams(widget.initialQuantityGrams!)
+            : '100'),
   );
   late MealRepository? _mealRepository;
   FoodItem? _selected;
@@ -282,20 +295,33 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
       _saving = true;
       _error = null;
     });
-    final result = existing == null
-        ? await meals.add(draft)
-        : await meals.update(
-            existing.id,
-            draft,
-            expectedUpdatedAt: existing.updatedAt,
-          );
-    if (!mounted) return;
-    setState(() => _saving = false);
-    switch (result) {
-      case MealRepositorySuccess<MealEntry>(:final value):
-        Navigator.of(context).pop(value);
-      case MealRepositoryFailure<MealEntry>(:final kind):
-        setState(() => _error = _mealError(kind));
+    var succeeded = false;
+    try {
+      final result = existing == null
+          ? await meals.add(draft)
+          : await meals.update(
+              existing.id,
+              draft,
+              expectedUpdatedAt: existing.updatedAt,
+            );
+      if (!mounted) return;
+      switch (result) {
+        case MealRepositorySuccess<MealEntry>(:final value):
+          succeeded = true;
+          Navigator.of(context).pop(value);
+        case MealRepositoryFailure<MealEntry>(:final kind):
+          setState(() => _error = _mealError(kind));
+      }
+    } on Object {
+      if (mounted) {
+        setState(
+          () => _error = _mealError(MealRepositoryFailureKind.unexpected),
+        );
+      }
+    } finally {
+      if (mounted && !succeeded) {
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -517,9 +543,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
         TextField(
           controller: _grams,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-          ],
+          inputFormatters: const [SingleDecimalTextInputFormatter()],
           onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
             labelText: 'Consumed quantity (g)',
@@ -534,7 +558,9 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                 ActionChip(
                   label: Text(serving.label),
                   onPressed: () => setState(
-                    () => _grams.text = serving.weightGrams.toStringAsFixed(0),
+                    () => _grams.text = _formatInitialGrams(
+                      serving.weightGrams,
+                    ),
                   ),
                 ),
             ],
@@ -548,8 +574,8 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                 children: [
                   Text(
                     _preservingOriginal
-                        ? 'Saved snapshot · ${_weight!.toStringAsFixed(0)} g'
-                        : 'Nutrition preview · ${_weight!.toStringAsFixed(0)} g',
+                        ? 'Saved snapshot · ${_formatInitialGrams(_weight!)} g'
+                        : 'Nutrition preview · ${_formatInitialGrams(_weight!)} g',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),

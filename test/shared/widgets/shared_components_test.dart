@@ -120,6 +120,100 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets(
+      'section header exposes title as semantic heading by default and supports opt-out',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            _app(
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SectionHeader(
+                    title: 'Daily energy',
+                    subtitle:
+                        'Your logged intake compared with your daily goal.',
+                    metadata: 'Updated today',
+                    leading: Icon(Icons.local_fire_department_outlined),
+                    action: TextButton(onPressed: null, child: Text('Details')),
+                  ),
+                  SectionHeader(title: 'Prominent overview', prominent: true),
+                  SectionHeader(
+                    title: 'Plain title',
+                    subtitle: 'Non-heading subtitle.',
+                    semanticHeader: false,
+                  ),
+                ],
+              ),
+            ),
+          );
+          final dailyEnergySemantics = tester
+              .getSemantics(find.text('Daily energy'))
+              .getSemanticsData();
+          expect(dailyEnergySemantics.flagsCollection.isHeader, isTrue);
+          expect(dailyEnergySemantics.label, 'Daily energy');
+          expect(find.bySemanticsLabel('Daily energy'), findsOneWidget);
+
+          final prominentSemantics = tester
+              .getSemantics(find.text('Prominent overview'))
+              .getSemanticsData();
+          expect(prominentSemantics.flagsCollection.isHeader, isTrue);
+          expect(prominentSemantics.label, 'Prominent overview');
+          expect(find.bySemanticsLabel('Prominent overview'), findsOneWidget);
+          expect(
+            tester.widget<Text>(find.text('Prominent overview')).style,
+            Theme.of(tester.element(find.text('Prominent overview')))
+                .textTheme
+                .headlineSmall,
+          );
+
+          expect(
+            tester
+                .getSemantics(
+                  find.text(
+                    'Your logged intake compared with your daily goal.',
+                  ),
+                )
+                .getSemanticsData()
+                .flagsCollection
+                .isHeader,
+            isFalse,
+          );
+          expect(
+            tester
+                .getSemantics(find.text('Updated today'))
+                .getSemanticsData()
+                .flagsCollection
+                .isHeader,
+            isFalse,
+          );
+          expect(
+            tester
+                .getSemantics(find.text('Details'))
+                .getSemanticsData()
+                .flagsCollection
+                .isHeader,
+            isFalse,
+          );
+          expect(
+            find.byIcon(Icons.local_fire_department_outlined),
+            findsOneWidget,
+          );
+
+          final plainTitleSemantics = tester
+              .getSemantics(find.text('Plain title'))
+              .getSemanticsData();
+          expect(plainTitleSemantics.flagsCollection.isHeader, isFalse);
+          expect(plainTitleSemantics.label, 'Plain title');
+          expect(find.bySemanticsLabel('Plain title'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
     testWidgets('timeline row keeps metadata, action and tap semantics', (
       tester,
     ) async {

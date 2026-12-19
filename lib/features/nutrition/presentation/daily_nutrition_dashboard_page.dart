@@ -3,9 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/feature_surface.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../steps/domain/daily_steps_values.dart';
@@ -49,6 +50,7 @@ class _DailyNutritionDashboardPageState
   late DateTime _date = stepsCalendarDate(widget.date);
   int _generation = 0;
   late Future<_NutritionDashboardData> _data;
+  _NutritionDashboardData? _lastData;
   NutritionGoalsResult<NutritionGoals?>? _lastGoalsResult;
 
   static DateTime _today() {
@@ -65,14 +67,23 @@ class _DailyNutritionDashboardPageState
   @override
   void didUpdateWidget(DailyNutritionDashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.goalsRepository != widget.goalsRepository) {
+    final dateChanged = oldWidget.date != widget.date;
+    final mealRepoChanged = oldWidget.mealRepository != widget.mealRepository;
+    final goalsRepoChanged =
+        oldWidget.goalsRepository != widget.goalsRepository;
+    if (goalsRepoChanged) {
       _lastGoalsResult = null;
     }
-    if (oldWidget.date != widget.date) {
+    if (dateChanged || mealRepoChanged || goalsRepoChanged) {
+      _lastData = null;
+    }
+    if (dateChanged) {
       _date = stepsCalendarDate(widget.date);
       _data = _load(_date);
-    } else if (oldWidget.refreshVersion != widget.refreshVersion) {
-      _refresh();
+    } else if (mealRepoChanged ||
+        goalsRepoChanged ||
+        oldWidget.refreshVersion != widget.refreshVersion) {
+      _data = _load(_date);
     }
   }
 
@@ -92,12 +103,13 @@ class _DailyNutritionDashboardPageState
     if (!mounted || generation != _generation) {
       return const _NutritionDashboardData(null, null);
     }
-    final goalsResult = results[1] as NutritionGoalsResult<NutritionGoals?>;
-    _lastGoalsResult = goalsResult;
-    return _NutritionDashboardData(
+    final resolved = _NutritionDashboardData(
       results[0] as MealRepositoryResult<List<MealEntry>>,
-      goalsResult,
+      results[1] as NutritionGoalsResult<NutritionGoals?>,
     );
+    _lastGoalsResult = resolved.goals;
+    _lastData = resolved;
+    return resolved;
   }
 
   Future<MealRepositoryResult<List<MealEntry>>> _loadAllMeals(
@@ -170,7 +182,9 @@ class _DailyNutritionDashboardPageState
     future: _data,
     builder: (context, snapshot) {
       final isLoading = snapshot.connectionState != ConnectionState.done;
-      final data = snapshot.data;
+      final data = isLoading ? _lastData : (snapshot.data ?? _lastData);
+      final isInitialLoading = isLoading && data == null;
+      final isRefreshing = isLoading && data != null;
       final meals = data?.meals;
       final goalsResult = data?.goals;
       final effectiveGoalsResult = isLoading
@@ -183,7 +197,7 @@ class _DailyNutritionDashboardPageState
       final goals = goalsResult is NutritionGoalsSuccess<NutritionGoals?>
           ? goalsResult.value
           : null;
-      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final theme = Theme.of(context);
       final today = _today();
       final isToday =
           _date.year == today.year &&
@@ -220,22 +234,35 @@ class _DailyNutritionDashboardPageState
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          if (isLoading)
+          if (isInitialLoading)
             _constrainDashboardWidth(
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
                 child: Center(
-                  child: Column(
-                    children: [
-                      CircularProgressIndicator(),
-                      SizedBox(height: AppSpacing.md),
-                      Text('Loading daily nutrition…'),
-                    ],
+                  child: AppLoadingIndicator(
+                    key: Key('daily_nutrition_loading_indicator'),
+                    message: 'Loading daily nutrition…',
+                    presentation: LoadingPresentation.section,
                   ),
                 ),
               ),
             )
           else ...[
+            if (isRefreshing) ...[
+              _constrainDashboardWidth(
+                const Padding(
+                  padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: AppLoadingIndicator(
+                      key: Key('daily_nutrition_refresh_indicator'),
+                      message: 'Refreshing daily nutrition…',
+                      presentation: LoadingPresentation.inline,
+                    ),
+                  ),
+                ),
+              ),
+            ],
             if (meals is MealRepositoryFailure<List<MealEntry>>) ...[
               _constrainDashboardWidth(
                 _errorCard(
@@ -292,7 +319,7 @@ class _DailyNutritionDashboardPageState
                 SectionHeader(
                   title: 'Macronutrients',
                   subtitle:
-                      'Daily intake and configured targets, shown separately.',
+                      'Logged protein, carbs, and fat against your targets.',
                   leading: const FitTrackIcon(
                     icon: Icons.donut_large_outlined,
                     role: AppIconRole.progress,
@@ -310,7 +337,7 @@ class _DailyNutritionDashboardPageState
                       target: goals?.dailyProteinG,
                       targetAvailable:
                           goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
-                      color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                      color: theme.colorScheme.primary,
                     ),
                     _MacroValue(
                       title: 'Carbohydrates',
@@ -319,9 +346,7 @@ class _DailyNutritionDashboardPageState
                       target: goals?.dailyCarbohydratesG,
                       targetAvailable:
                           goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
-                      color: isDark
-                          ? AppColors.darkSecondary
-                          : AppColors.deepViolet,
+                      color: theme.colorScheme.secondary,
                     ),
                     _MacroValue(
                       title: 'Fat',
@@ -330,7 +355,10 @@ class _DailyNutritionDashboardPageState
                       target: goals?.dailyFatG,
                       targetAvailable:
                           goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
-                      color: isDark ? AppColors.coral : AppColors.deepCoral,
+                      color: AppIconStyle.colorFor(
+                        context,
+                        AppIconRole.nutrition,
+                      ),
                     ),
                   ],
                 ),
@@ -338,20 +366,7 @@ class _DailyNutritionDashboardPageState
               if (summary.entryCount == 0) ...[
                 const SizedBox(height: AppSpacing.md),
                 _constrainDashboardWidth(
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.restaurant_outlined),
-                      title: const Text('No meals logged for this date'),
-                      subtitle: const Text(
-                        'Daily totals are zero for the selected date. Add a meal whenever you are ready.',
-                      ),
-                      trailing: IconButton(
-                        tooltip: 'Open meals to log food',
-                        onPressed: widget.onViewMeals,
-                        icon: const Icon(Icons.add),
-                      ),
-                    ),
-                  ),
+                  _EmptyMealsCard(onLogMeal: widget.onViewMeals),
                 ),
               ],
               const SizedBox(height: AppSpacing.lg),
@@ -433,8 +448,9 @@ class _DailyNutritionDateCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
-    final formattedDate = MaterialLocalizations.of(context)
-        .formatMediumDate(date);
+    final formattedDate = MaterialLocalizations.of(
+      context,
+    ).formatMediumDate(date);
     final primaryLabel = isToday ? 'Today' : formattedDate;
     final subtitleLabel = isToday ? formattedDate : 'Selected date';
     final titleStyle =
@@ -535,12 +551,7 @@ class _DailyNutritionDateCard extends StatelessWidget {
       AppSizes.minimumTapTarget,
     );
     final estimatedChooseButtonWidth = math.max(
-      _measureWidth(
-            'Choose date',
-            buttonLabelStyle,
-            textDirection,
-            textScaler,
-          ) +
+      _measureWidth('Choose date', buttonLabelStyle, textDirection, textScaler) +
           18 +
           AppSpacing.sm +
           AppSpacing.sm * 2 +
@@ -600,7 +611,9 @@ class _DailyNutritionDateCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadii.control),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final minInlineWidth =
@@ -640,6 +653,114 @@ class _DailyNutritionDateCard extends StatelessWidget {
   }
 }
 
+enum _TargetDisplayState { below, reached, over }
+
+class _TargetDisplayStatus {
+  const _TargetDisplayStatus({required this.state, required this.deltaText});
+
+  final _TargetDisplayState state;
+  final String? deltaText;
+
+  bool get isReached => state == _TargetDisplayState.reached;
+  bool get isOver => state == _TargetDisplayState.over;
+}
+
+_TargetDisplayStatus _resolveTargetDisplayStatus({
+  required double consumed,
+  required double target,
+  required NutritionProgress progress,
+  required int decimals,
+  required String unit,
+}) {
+  final consumedText = consumed.toStringAsFixed(decimals);
+  final targetText = target.toStringAsFixed(decimals);
+  final consumedUnits = int.tryParse(consumedText.replaceAll('.', ''));
+  final targetUnits = int.tryParse(targetText.replaceAll('.', ''));
+
+  if (consumedUnits != null && targetUnits != null && targetUnits > 0) {
+    final deltaUnits = consumedUnits - targetUnits;
+    if (deltaUnits == 0) {
+      return const _TargetDisplayStatus(
+        state: _TargetDisplayState.reached,
+        deltaText: null,
+      );
+    }
+    final formattedDelta = _formatScaledUnits(deltaUnits.abs(), decimals);
+    return _TargetDisplayStatus(
+      state: deltaUnits > 0
+          ? _TargetDisplayState.over
+          : _TargetDisplayState.below,
+      deltaText: '$formattedDelta $unit',
+    );
+  }
+
+  if (progress.isComplete) {
+    return const _TargetDisplayStatus(
+      state: _TargetDisplayState.reached,
+      deltaText: null,
+    );
+  }
+  final zeroText = decimals == 0 ? '0' : '0.0';
+  final minStep = decimals == 0 ? '<1 $unit' : '<0.1 $unit';
+  if (progress.isOverTarget) {
+    final over = _formatDisplayNumber(consumed - target, decimals: decimals);
+    return _TargetDisplayStatus(
+      state: _TargetDisplayState.over,
+      deltaText: over == zeroText ? minStep : '$over $unit',
+    );
+  }
+  final remaining = _formatDisplayNumber(
+    progress.remaining!,
+    decimals: decimals,
+  );
+  return _TargetDisplayStatus(
+    state: _TargetDisplayState.below,
+    deltaText: remaining == zeroText ? minStep : '$remaining $unit',
+  );
+}
+
+String _formatScaledUnits(int units, int decimals) {
+  if (decimals == 0) return _groupLargeIntegerDigits('$units');
+  final whole = units ~/ 10;
+  final fraction = units % 10;
+  return '${_groupLargeIntegerDigits('$whole')}.$fraction';
+}
+
+String _groupLargeIntegerDigits(String wholeDigits) {
+  if (wholeDigits.startsWith('-')) {
+    return '-${_groupLargeIntegerDigits(wholeDigits.substring(1))}';
+  }
+  if (wholeDigits.length < 5) return wholeDigits;
+  final buffer = StringBuffer();
+  final firstGroupLength = wholeDigits.length % 3;
+  var index = 0;
+  if (firstGroupLength > 0) {
+    buffer.write(wholeDigits.substring(0, firstGroupLength));
+    index = firstGroupLength;
+  }
+  while (index < wholeDigits.length) {
+    if (buffer.isNotEmpty) buffer.write(',');
+    buffer.write(wholeDigits.substring(index, index + 3));
+    index += 3;
+  }
+  return buffer.toString();
+}
+
+String _formatDisplayNumber(double value, {required int decimals}) {
+  final fixed = value.toStringAsFixed(decimals);
+  final dotIndex = fixed.indexOf('.');
+  if (dotIndex < 0) return _groupLargeIntegerDigits(fixed);
+  final whole = fixed.substring(0, dotIndex);
+  final fraction = fixed.substring(dotIndex);
+  return '${_groupLargeIntegerDigits(whole)}$fraction';
+}
+
+AppSemanticColors _semanticColorsOf(ThemeData theme) =>
+    theme.extension<AppSemanticColors>() ??
+    (theme.brightness == Brightness.dark
+        ? AppSemanticColors.dark
+        : AppSemanticColors.light);
+
 class _CaloriesProgressCard extends StatelessWidget {
   const _CaloriesProgressCard({
     required this.consumed,
@@ -653,8 +774,25 @@ class _CaloriesProgressCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = NutritionProgress(consumed: consumed, target: target);
-    final amount = consumed.toStringAsFixed(0);
-    final targetAmount = target?.toStringAsFixed(0);
+    final amount = _formatDisplayNumber(consumed, decimals: 0);
+    final targetAmount = target == null
+        ? null
+        : _formatDisplayNumber(target!, decimals: 0);
+    final hasTarget = targetAvailable && target != null;
+    final displayStatus = hasTarget
+        ? _resolveTargetDisplayStatus(
+            consumed: consumed,
+            target: target!,
+            progress: progress,
+            decimals: 0,
+            unit: 'kcal',
+          )
+        : null;
+    final isOverTarget = displayStatus?.isOver ?? false;
+    final isGoalReached = displayStatus?.isReached ?? false;
+    final percentageText = hasTarget
+        ? _formatDisplayNumber(progress.percentage!, decimals: 0)
+        : null;
     final targetLabel = !targetAvailable
         ? 'Daily goal unavailable'
         : target == null
@@ -664,12 +802,29 @@ class _CaloriesProgressCard extends StatelessWidget {
         ? 'Goal information could not be loaded'
         : target == null
         ? 'Set a daily goal to see your remaining calories.'
-        : progress.isOverTarget
-        ? '${(consumed - target!).toStringAsFixed(0)} kcal over goal'
-        : progress.isComplete
+        : isOverTarget
+        ? '${displayStatus!.deltaText} over goal'
+        : isGoalReached
         ? 'Daily goal reached'
-        : '${progress.remaining!.toStringAsFixed(0)} kcal remaining';
+        : '${displayStatus!.deltaText} remaining';
+    final progressSemanticsLabel = !targetAvailable
+        ? 'Calories consumed $amount kilocalories. Daily goal unavailable.'
+        : target == null
+        ? 'Calories consumed $amount kilocalories. No daily goal set.'
+        : 'Calories consumed $amount of $targetAmount kilocalories, $percentageText percent${isOverTarget ? ', over goal' : isGoalReached ? ', daily goal reached' : ''}.';
     final theme = Theme.of(context);
+    final semantic = _semanticColorsOf(theme);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final barColor = isOverTarget
+        ? semantic.warning
+        : isGoalReached
+        ? semantic.success
+        : theme.colorScheme.primary;
+    final statusColor = isOverTarget
+        ? semantic.warning
+        : isGoalReached
+        ? semantic.success
+        : theme.colorScheme.onSurfaceVariant;
     return FeatureSurface(
       key: const ValueKey('nutrition_calorie_hero'),
       accentColor: theme.colorScheme.primary,
@@ -695,20 +850,28 @@ class _CaloriesProgressCard extends StatelessWidget {
                   ),
                 ],
               );
-              final badge = target != null && targetAvailable
+              final badge = hasTarget
                   ? _NutritionBadge(
-                      label:
-                          '${progress.percentage!.toStringAsFixed(0)}% of goal',
-                      color: progress.isOverTarget
-                          ? theme.colorScheme.tertiaryContainer
+                      label: '$percentageText% of goal',
+                      icon: isOverTarget
+                          ? Icons.warning_amber_rounded
+                          : isGoalReached
+                          ? Icons.check_circle_outline
+                          : null,
+                      color: isOverTarget
+                          ? semantic.warningContainer
+                          : isGoalReached
+                          ? semantic.successContainer
                           : theme.colorScheme.primaryContainer,
-                      foreground: progress.isOverTarget
-                          ? theme.colorScheme.onTertiaryContainer
+                      foreground: isOverTarget
+                          ? semantic.onWarningContainer
+                          : isGoalReached
+                          ? semantic.onSuccessContainer
                           : theme.colorScheme.onPrimaryContainer,
                     )
                   : null;
               if (badge == null) return title;
-              if (constraints.maxWidth < 440) {
+              if (constraints.maxWidth < 440 || textScale >= 1.3) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -719,10 +882,11 @@ class _CaloriesProgressCard extends StatelessWidget {
                 );
               }
               return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(child: title),
                   const SizedBox(width: AppSpacing.sm),
-                  badge,
+                  Flexible(child: badge),
                 ],
               );
             },
@@ -730,15 +894,15 @@ class _CaloriesProgressCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           LayoutBuilder(
             builder: (context, constraints) {
+              final stackMetricAndStatus =
+                  constraints.maxWidth < 520 || textScale >= 1.4;
               final metric = Text.rich(
                 TextSpan(
                   style: AppTypography.metricLarge(theme.brightness),
                   children: [
                     TextSpan(text: amount),
                     TextSpan(
-                      text: target != null && targetAvailable
-                          ? ' / $targetAmount kcal'
-                          : ' kcal',
+                      text: hasTarget ? ' / $targetAmount kcal' : ' kcal',
                       style: theme.textTheme.bodyLarge?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -748,21 +912,33 @@ class _CaloriesProgressCard extends StatelessWidget {
                 key: const ValueKey('nutrition_calories_value'),
               );
               final goalStatus = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                key: const ValueKey('nutrition_calories_goal_status'),
+                crossAxisAlignment: stackMetricAndStatus
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.end,
                 children: [
-                  Text(targetLabel, style: theme.textTheme.labelLarge),
+                  Text(
+                    targetLabel,
+                    textAlign: stackMetricAndStatus
+                        ? TextAlign.start
+                        : TextAlign.end,
+                    style: theme.textTheme.labelLarge,
+                  ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     status,
+                    textAlign: stackMetricAndStatus
+                        ? TextAlign.start
+                        : TextAlign.end,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: statusColor,
+                      fontWeight: isOverTarget || isGoalReached
+                          ? FontWeight.w600
+                          : null,
                     ),
                   ),
                 ],
               );
-              final stackMetricAndStatus =
-                  constraints.maxWidth < 520 ||
-                  MediaQuery.textScalerOf(context).scale(1) >= 1.4;
               if (stackMetricAndStatus) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -784,32 +960,31 @@ class _CaloriesProgressCard extends StatelessWidget {
             },
           ),
           const SizedBox(height: AppSpacing.md),
-          if (!targetAvailable || target == null)
-            Container(
-              height: 10,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-              ),
-            )
-          else
-            Semantics(
-              label:
-                  'Calories consumed $amount of $targetAmount kilocalories, ${progress.percentage!.toStringAsFixed(0)} percent${progress.isOverTarget ? ', over target' : ''}.',
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-                child: LinearProgressIndicator(
-                  value: progress.visualProgress,
-                  minHeight: 10,
-                  color: progress.isOverTarget
-                      ? (theme.brightness == Brightness.dark
-                            ? theme.colorScheme.tertiary
-                            : AppColors.deepCoral)
-                      : theme.colorScheme.primary,
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                ),
-              ),
+          Semantics(
+            container: true,
+            label: progressSemanticsLabel,
+            child: ExcludeSemantics(
+              child: !hasTarget
+                  ? Container(
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                      ),
+                    )
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      child: LinearProgressIndicator(
+                        key: const ValueKey('nutrition_calories_progress_bar'),
+                        value: progress.visualProgress,
+                        minHeight: 10,
+                        color: barColor,
+                        backgroundColor:
+                            theme.colorScheme.surfaceContainerHighest,
+                      ),
+                    ),
             ),
+          ),
         ],
       ),
     );
@@ -839,26 +1014,35 @@ class _MacroSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
     return LayoutBuilder(
       builder: (context, constraints) {
         const spacing = AppSpacing.sm;
-        final columns = constraints.maxWidth >= 760
-            ? 3
-            : constraints.maxWidth >= 500
-            ? 2
-            : 1;
-        final width = columns == 1
-            ? constraints.maxWidth
-            : (constraints.maxWidth - spacing * (columns - 1)) / columns;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
+        final minThreeColumnWidth = 640 * math.max(1.0, textScale);
+        final useThreeColumns =
+            values.length == 3 && constraints.maxWidth >= minThreeColumnWidth;
+        if (useThreeColumns) {
+          return IntrinsicHeight(
+            child: Row(
+              key: const ValueKey('nutrition_macro_grid_row'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < values.length; i++) ...[
+                  if (i > 0) const SizedBox(width: spacing),
+                  Expanded(child: _MacroTile(value: values[i])),
+                ],
+              ],
+            ),
+          );
+        }
+        return Column(
+          key: const ValueKey('nutrition_macro_grid_column'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final value in values)
-              SizedBox(
-                width: width,
-                child: _MacroTile(value: value),
-              ),
+            for (var i = 0; i < values.length; i++) ...[
+              if (i > 0) const SizedBox(height: spacing),
+              _MacroTile(value: values[i]),
+            ],
           ],
         );
       },
@@ -876,109 +1060,265 @@ class _MacroTile extends StatelessWidget {
       consumed: value.consumed,
       target: value.target,
     );
-    final consumed = value.consumed.toStringAsFixed(1);
-    final target = value.target?.toStringAsFixed(1);
+    final consumed = _formatDisplayNumber(value.consumed, decimals: 1);
+    final target = value.target == null
+        ? null
+        : _formatDisplayNumber(value.target!, decimals: 1);
     final theme = Theme.of(context);
+    final semantic = _semanticColorsOf(theme);
     final hasTarget = value.targetAvailable && value.target != null;
+    final displayStatus = hasTarget
+        ? _resolveTargetDisplayStatus(
+            consumed: value.consumed,
+            target: value.target!,
+            progress: progress,
+            decimals: 1,
+            unit: 'g',
+          )
+        : null;
+    final isOverTarget = displayStatus?.isOver ?? false;
+    final isTargetReached = displayStatus?.isReached ?? false;
+    final percentageText = hasTarget
+        ? _formatDisplayNumber(progress.percentage!, decimals: 0)
+        : null;
     final status = !value.targetAvailable
         ? 'Target unavailable'
         : value.target == null
         ? 'Target not set'
-        : progress.isOverTarget
-        ? '${(value.consumed - value.target!).toStringAsFixed(1)} g over target'
-        : '${progress.remaining!.toStringAsFixed(1)} g remaining';
+        : isOverTarget
+        ? '${displayStatus!.deltaText} over target'
+        : isTargetReached
+        ? 'Target reached'
+        : '${displayStatus!.deltaText} remaining';
+    final progressSemanticsLabel = !value.targetAvailable
+        ? '${value.title} consumed $consumed grams. Target unavailable.'
+        : hasTarget
+        ? '${value.title} $consumed of $target grams, $percentageText percent${isOverTarget ? ', over target' : isTargetReached ? ', target reached' : ''}.'
+        : '${value.title} consumed $consumed grams. Target not set.';
+    final barColor = isOverTarget
+        ? semantic.warning
+        : isTargetReached
+        ? semantic.success
+        : value.color;
+    final statusColor = isOverTarget
+        ? semantic.warning
+        : isTargetReached
+        ? semantic.success
+        : theme.colorScheme.onSurfaceVariant;
+    final statusIcon = isOverTarget
+        ? Icons.warning_amber_rounded
+        : isTargetReached
+        ? Icons.check_circle_outline
+        : null;
+    final tileId = value.title.toLowerCase();
     return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(height: 4, child: ColoredBox(color: value.color)),
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      key: ValueKey('nutrition_macro_tile_$tileId'),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: AppSizes.compactIconWell,
-                      height: AppSizes.compactIconWell,
-                      decoration: BoxDecoration(
-                        color: value.color.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(AppRadii.control),
-                      ),
-                      child: Icon(value.icon, color: value.color),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        value.title,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text('Consumed', style: theme.textTheme.labelMedium),
-                const SizedBox(height: AppSpacing.xs),
-                Text.rich(
-                  TextSpan(
-                    style: theme.textTheme.bodyLarge,
-                    children: [
-                      TextSpan(
-                        text: consumed,
-                        style: AppTypography.metricMedium(theme.brightness),
-                      ),
-                      TextSpan(
-                        text: hasTarget ? ' / $target g' : ' g',
-                        style: TextStyle(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                Container(
+                  width: AppSizes.compactIconWell,
+                  height: AppSizes.compactIconWell,
+                  decoration: BoxDecoration(
+                    color: value.color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(AppRadii.control),
                   ),
+                  child: Icon(value.icon, color: value.color),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Semantics(
-                  label: !value.targetAvailable
-                      ? '${value.title} consumed $consumed grams. Target unavailable.'
-                      : hasTarget
-                      ? '${value.title} $consumed of $target grams. ${progress.percentage!.toStringAsFixed(0)} percent.'
-                      : '${value.title} consumed $consumed grams. Target not set.',
-                  child: hasTarget
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(AppRadii.pill),
-                          child: LinearProgressIndicator(
-                            value: progress.visualProgress,
-                            color: value.color,
-                            backgroundColor:
-                                theme.colorScheme.surfaceContainerHighest,
-                            minHeight: 8,
-                          ),
-                        )
-                      : Container(
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(AppRadii.pill),
-                          ),
-                        ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(value.title, style: theme.textTheme.titleMedium),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(status, style: theme.textTheme.bodySmall),
-                if (hasTarget) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Daily target: $target g',
-                    style: theme.textTheme.labelSmall?.copyWith(
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text.rich(
+              TextSpan(
+                style: theme.textTheme.bodyMedium,
+                children: [
+                  TextSpan(
+                    text: consumed,
+                    style: AppTypography.metricMedium(theme.brightness),
+                  ),
+                  TextSpan(
+                    text: hasTarget ? ' / $target g' : ' g',
+                    style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
-              ],
+              ),
             ),
+            const SizedBox(height: AppSpacing.sm),
+            Semantics(
+              container: true,
+              label: progressSemanticsLabel,
+              child: ExcludeSemantics(
+                child: hasTarget
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                        child: LinearProgressIndicator(
+                          key: ValueKey('nutrition_macro_progress_$tileId'),
+                          value: progress.visualProgress,
+                          color: barColor,
+                          backgroundColor:
+                              theme.colorScheme.surfaceContainerHighest,
+                          minHeight: 8,
+                        ),
+                      )
+                    : Container(
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(AppRadii.pill),
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (statusIcon != null)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(
+                      statusIcon,
+                      size: AppIconSizes.small,
+                      color: statusColor,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      status,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: statusColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else
+              Text(
+                status,
+                style: theme.textTheme.bodySmall?.copyWith(color: statusColor),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyMealsCard extends StatelessWidget {
+  const _EmptyMealsCard({required this.onLogMeal});
+
+  final VoidCallback onLogMeal;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = AppIconStyle.colorFor(context, AppIconRole.nutrition);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+
+    final iconWell = Container(
+      width: AppSizes.compactIconWell,
+      height: AppSizes.compactIconWell,
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(AppRadii.control),
+      ),
+      child: Icon(Icons.restaurant_outlined, color: accent),
+    );
+
+    final copy = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'No meals logged for this date',
+          style: theme.textTheme.titleMedium,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'Log a meal to start tracking calories and macros for this day.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurfaceVariant,
           ),
-        ],
+        ),
+      ],
+    );
+
+    final action = FilledButton.tonalIcon(
+      key: const Key('daily_nutrition_empty_log_meal'),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(
+          AppSizes.minimumTapTarget,
+          AppSizes.minimumTapTarget,
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.compact),
+        ),
+      ),
+      onPressed: onLogMeal,
+      icon: const Icon(Icons.add, size: AppIconSizes.standard),
+      label: const Text('Log a meal'),
+    );
+
+    return Card(
+      key: const Key('daily_nutrition_empty_meals_card'),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final useInlineLayout =
+                constraints.maxWidth >= 520 && textScale < 1.3;
+            if (useInlineLayout) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  iconWell,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: copy),
+                  const SizedBox(width: AppSpacing.md),
+                  action,
+                ],
+              );
+            }
+            final stackIcon = constraints.maxWidth < 300 && textScale >= 1.6;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (stackIcon) ...[
+                  iconWell,
+                  const SizedBox(height: AppSpacing.sm),
+                  copy,
+                ] else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      iconWell,
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(child: copy),
+                    ],
+                  ),
+                const SizedBox(height: AppSpacing.md),
+                action,
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -989,14 +1329,17 @@ class _NutritionBadge extends StatelessWidget {
     required this.label,
     required this.color,
     required this.foreground,
+    this.icon,
   });
 
   final String label;
   final Color color;
   final Color foreground;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) => Container(
+    key: const ValueKey('nutrition_calorie_goal_badge'),
     padding: const EdgeInsets.symmetric(
       horizontal: AppSpacing.sm,
       vertical: AppSpacing.xs,
@@ -1005,10 +1348,23 @@ class _NutritionBadge extends StatelessWidget {
       color: color,
       borderRadius: BorderRadius.circular(AppRadii.pill),
     ),
-    child: Text(
-      label,
-      style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: foreground),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 14, color: foreground),
+          const SizedBox(width: AppSpacing.xs),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            softWrap: true,
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: foreground),
+          ),
+        ),
+      ],
     ),
   );
 }

@@ -11,6 +11,7 @@ class SectionHeader extends StatelessWidget {
     this.metadata,
     this.leading,
     this.action,
+    this.semanticHeader = true,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class SectionHeader extends StatelessWidget {
   final String? metadata;
   final Widget? leading;
   final Widget? action;
+  final bool semanticHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -90,10 +92,19 @@ class SectionHeader extends StatelessWidget {
     );
   }
 
-  Widget _title(ThemeData theme) => Text(
-    title,
-    style: prominent
-        ? theme.textTheme.headlineSmall
-        : theme.textTheme.titleLarge,
-  );
+  Widget _title(ThemeData theme) {
+    final text = Text(
+      title,
+      style: prominent
+          ? theme.textTheme.headlineSmall
+          : theme.textTheme.titleLarge,
+    );
+    if (!semanticHeader) return text;
+    return Semantics(
+      container: true,
+      header: true,
+      label: title,
+      child: ExcludeSemantics(child: text),
+    );
+  }
 }

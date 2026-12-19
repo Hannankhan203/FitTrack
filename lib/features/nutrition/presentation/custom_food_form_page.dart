@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../domain/custom_food_repository.dart';
 import '../domain/food_category.dart';
 import '../domain/food_item.dart';
@@ -21,10 +25,30 @@ class CustomFoodFormPage extends StatefulWidget {
   State<CustomFoodFormPage> createState() => _CustomFoodFormPageState();
 }
 
+/// Restricts numeric text input to non-negative decimal numbers with at most
+/// one decimal separator.
+class SingleDecimalTextInputFormatter extends TextInputFormatter {
+  const SingleDecimalTextInputFormatter();
+
+  static final RegExp _pattern = RegExp(r'^\d*\.?\d*$');
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (newValue.text.isEmpty || _pattern.hasMatch(newValue.text)) {
+      return newValue;
+    }
+    return oldValue;
+  }
+}
+
 class _ServingFields {
-  _ServingFields({String label = '', String grams = ''})
+  _ServingFields({required this.id, String label = '', String grams = ''})
     : label = TextEditingController(text: label),
       grams = TextEditingController(text: grams);
+  final String id;
   final TextEditingController label;
   final TextEditingController grams;
   void dispose() {
@@ -59,18 +83,59 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
   late final List<_ServingFields> _servings = [
     for (final serving in widget.existing?.servings ?? const <FoodServing>[])
       _ServingFields(
+        id: serving.id,
         label: serving.label,
         grams: _numeric(serving.weightGrams).text,
       ),
   ];
+  final List<_ServingFields> _pendingDisposal = [];
+  bool _disposalScheduled = false;
   bool _saving = false;
   String? _error;
 
-  CustomFoodRepository get _repository =>
-      widget.repository ??
-      FoodRepositoryScope.of(context) as CustomFoodRepository;
+  CustomFoodRepository? get _repository {
+    if (widget.repository != null) return widget.repository;
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<FoodRepositoryScope>();
+    return switch (scope?.repository) {
+      final CustomFoodRepository custom => custom,
+      _ => null,
+    };
+  }
+
+  String _nextServingId() {
+    final used = _servings.map((row) => row.id).toSet();
+    var number = 1;
+    while (used.contains('serving-$number')) {
+      number++;
+    }
+    return 'serving-$number';
+  }
   static TextEditingController _numeric(double? value) =>
       TextEditingController(text: value == null ? '' : value.toString());
+  void _removeServingAt(int index) {
+    final removed = _servings.removeAt(index);
+    _pendingDisposal.add(removed);
+    if (!_disposalScheduled) {
+      _disposalScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _disposalScheduled = false;
+        if (!mounted) return;
+        _flushPendingDisposal();
+      });
+    }
+    setState(() {});
+  }
+
+  void _flushPendingDisposal() {
+    if (_pendingDisposal.isEmpty) return;
+    final toDispose = List<_ServingFields>.of(_pendingDisposal);
+    _pendingDisposal.clear();
+    for (final serving in toDispose) {
+      serving.dispose();
+    }
+  }
+
   @override
   void dispose() {
     for (final controller in [
@@ -88,6 +153,7 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
     ]) {
       controller.dispose();
     }
+    _flushPendingDisposal();
     for (final serving in _servings) {
       serving.dispose();
     }
@@ -115,33 +181,89 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
   double? _parseOptional(TextEditingController controller) =>
       controller.text.trim().isEmpty
       ? null
-      : double.parse(controller.text.trim());
+      : double.tryParse(controller.text.trim());
+
+  String? _validateFiber(String? value) {
+    final base = _optionalNumber(value);
+    if (base != null) return base;
+    if (value == null || value.trim().isEmpty) return null;
+    final fiber = double.tryParse(value.trim());
+    final carbs = _parseOptional(_carbs);
+    if (fiber != null && carbs != null && carbs.isFinite && fiber > carbs) {
+      return 'Fiber cannot exceed carbohydrates.';
+    }
+    return null;
+  }
+
+  String? _validateSaturatedFat(String? value) {
+    final base = _optionalNumber(value);
+    if (base != null) return base;
+    if (value == null || value.trim().isEmpty) return null;
+    final saturated = double.tryParse(value.trim());
+    final fat = _parseOptional(_fat);
+    if (saturated != null && fat != null && fat.isFinite && saturated > fat) {
+      return 'Saturated fat cannot exceed total fat.';
+    }
+    return null;
+  }
+
+  String? _validateServingLabel(_ServingFields row, String? value) {
+    final label = (value ?? '').trim();
+    final grams = row.grams.text.trim();
+    if (label.isEmpty && grams.isEmpty) return null;
+    if (label.isEmpty) return 'Enter a serving name.';
+    if (label.length > 80) return 'Use 80 characters or fewer.';
+    return null;
+  }
+
+  String? _validateServingWeight(_ServingFields row, String? value) {
+    final label = row.label.text.trim();
+    final grams = (value ?? '').trim();
+    if (label.isEmpty && grams.isEmpty) return null;
+    if (grams.isEmpty) return 'Enter a weight in grams.';
+    final parsed = double.tryParse(grams);
+    if (parsed == null || !parsed.isFinite || parsed <= 0) {
+      return 'Enter a weight greater than 0.';
+    }
+    if (parsed > 20000) return 'Enter 20,000 g or less.';
+    return null;
+  }
 
   Future<void> _save() async {
     if (_saving || !_form.currentState!.validate()) return;
+    final repository = _repository;
+    if (repository == null) {
+      setState(
+        () => _error =
+            'Custom foods are unavailable right now. Return and try again.',
+      );
+      return;
+    }
     final servings = <FoodServing>[];
-    for (var index = 0; index < _servings.length; index++) {
-      final row = _servings[index];
+    for (final row in _servings) {
       final label = row.label.text.trim();
       final grams = row.grams.text.trim();
       if (label.isEmpty && grams.isEmpty) continue;
-      if (label.isEmpty || double.tryParse(grams) == null) {
+      final parsedWeight = double.tryParse(grams);
+      if (label.isEmpty || parsedWeight == null) {
         setState(
-          () => _error = 'Complete both the serving label and its weight, or remove the row.',
+          () => _error =
+              'Complete both the serving label and its weight, or remove the row.',
         );
         return;
       }
       try {
         servings.add(
           FoodServing(
-            id: 'serving-${index + 1}',
+            id: row.id,
             label: label,
-            weightGrams: double.parse(grams),
+            weightGrams: parsedWeight,
           ),
         );
       } on Exception {
         setState(
-          () => _error = 'Serving weights must be greater than zero and no more than 20,000 g.',
+          () => _error =
+              'Serving weights must be greater than zero and no more than 20,000 g.',
         );
         return;
       }
@@ -169,35 +291,132 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
       _saving = true;
       _error = null;
     });
-    final result = widget.existing == null
-        ? await _repository.createCustom(draft)
-        : await _repository.updateCustom(
-            widget.existing!,
-            draft,
-            expectedUpdatedAt: widget.existing!.updatedAt,
-          );
-    if (!mounted) return;
-    setState(() => _saving = false);
-    switch (result) {
-      case CustomFoodSuccess<FoodItem>(:final value):
-        widget.onSaved?.call(value);
-        Navigator.of(context).pop(value);
-      case CustomFoodFailure<FoodItem>(:final kind):
-        setState(() => _error = _failureMessage(kind));
+    var succeeded = false;
+    try {
+      final result = widget.existing == null
+          ? await repository.createCustom(draft)
+          : await repository.updateCustom(
+              widget.existing!,
+              draft,
+              expectedUpdatedAt: widget.existing!.updatedAt,
+            );
+      if (!mounted) return;
+      switch (result) {
+        case CustomFoodSuccess<FoodItem>(:final value):
+          succeeded = true;
+          widget.onSaved?.call(value);
+          Navigator.of(context).pop(value);
+        case CustomFoodFailure<FoodItem>(:final kind):
+          setState(() => _error = _failureMessage(kind));
+      }
+    } on Object {
+      if (mounted) {
+        setState(
+          () => _error = _failureMessage(CustomFoodFailureKind.unexpected),
+        );
+      }
+    } finally {
+      if (mounted && !succeeded) {
+        setState(() => _saving = false);
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.existing == null ? 'Create food' : 'Edit custom food'),
-    ),
-    body: Form(
-      key: _form,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+  Widget build(BuildContext context) {
+    final repository = _repository;
+    if (repository == null) {
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(
+            widget.existing == null ? 'Create food' : 'Edit custom food',
+          ),
+        ),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.pageContentCompact,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Semantics(
+                container: true,
+                liveRegion: true,
+                child: AppCard(
+                  color: colors.surfaceContainerLow,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: AppSizes.compactIconWell,
+                        height: AppSizes.compactIconWell,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: colors.primaryContainer,
+                          borderRadius: BorderRadius.circular(AppRadii.control),
+                        ),
+                        child: Icon(
+                          Icons.cloud_off_outlined,
+                          color: colors.primary,
+                          size: AppIconSizes.standard,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Custom foods are unavailable',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              'Sign in or open this form from your Nutrition library to manage custom foods.',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          widget.existing == null ? 'Create food' : 'Edit custom food',
+        ),
+      ),
+      body: Form(
+        key: _form,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentReading,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
           _formSection(
             context,
             title: 'Food details',
@@ -262,119 +481,136 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          _formSection(
-            context,
-            title: 'Nutrition · per 100 g',
-            description: 'Enter values for 100 g of this food. Required nutrients need an explicit value; use 0 only when appropriate.',
-            children: [
-              for (final field in [
-                (_calories, 'Calories (kcal) *'),
-                (_protein, 'Protein (g) *'),
-                (_carbs, 'Carbohydrates (g) *'),
-                (_fat, 'Fat (g) *'),
-                (_fiber, 'Fiber (g)'),
-                (_sugar, 'Sugar (g)'),
-                (_saturated, 'Saturated fat (g)'),
-              ])
-                TextFormField(
-                  controller: field.$1,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+            const SizedBox(height: AppSpacing.md),
+            _formSection(
+              context,
+              title: 'Nutrition · per 100 g',
+              description:
+                  'Enter values for 100 g of this food. Required nutrients need an explicit value; use 0 only when appropriate.',
+              children: [
+                for (final field in [
+                  (_calories, 'Calories (kcal) *', _requiredNumber),
+                  (_protein, 'Protein (g) *', _requiredNumber),
+                  (_carbs, 'Carbohydrates (g) *', _requiredNumber),
+                  (_fat, 'Fat (g) *', _requiredNumber),
+                  (_fiber, 'Fiber (g)', _validateFiber),
+                  (_sugar, 'Sugar (g)', _optionalNumber),
+                  (_saturated, 'Saturated fat (g)', _validateSaturatedFat),
+                ])
+                  TextFormField(
+                    controller: field.$1,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: const [
+                      SingleDecimalTextInputFormatter(),
+                    ],
+                    decoration: InputDecoration(labelText: field.$2),
+                    validator: field.$3,
                   ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                  ],
-                  decoration: InputDecoration(labelText: field.$2),
-                  validator: field.$2.endsWith('*')
-                      ? _requiredNumber
-                      : _optionalNumber,
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _formSection(
-            context,
-            title: 'Optional servings',
-            description:
-                'Define common portions; users can always enter grams.',
-            children: [
-              for (var i = 0; i < _servings.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Column(
-                    children: [
-                      TextField(
-                        controller: _servings[i].label,
-                        decoration: const InputDecoration(
-                          labelText: 'Serving name',
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _formSection(
+              context,
+              title: 'Optional servings',
+              description:
+                  'Define common portions; users can always enter grams.',
+              children: [
+                for (var i = 0; i < _servings.length; i++)
+                  Padding(
+                    key: ValueKey('serving_row_${_servings[i].id}'),
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: Column(
+                      children: [
+                        TextFormField(
+                          controller: _servings[i].label,
+                          maxLength: 80,
+                          decoration: const InputDecoration(
+                            labelText: 'Serving name',
+                          ),
+                          validator: (value) =>
+                              _validateServingLabel(_servings[i], value),
                         ),
-                      ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _servings[i].grams,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              inputFormatters: [
-                                FilteringTextInputFormatter.allow(
-                                  RegExp(r'[0-9.]'),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _servings[i].grams,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                inputFormatters: const [
+                                  SingleDecimalTextInputFormatter(),
+                                ],
+                                decoration: const InputDecoration(
+                                  labelText: 'Weight (g)',
                                 ),
-                              ],
-                              decoration: const InputDecoration(
-                                labelText: 'Weight (g)',
+                                validator: (value) =>
+                                    _validateServingWeight(_servings[i], value),
                               ),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: 'Remove serving',
-                            onPressed: () =>
-                                setState(() => _servings.removeAt(i).dispose()),
-                            icon: const Icon(Icons.delete_outline),
-                          ),
-                        ],
+                            IconButton(
+                              tooltip: 'Remove serving',
+                              onPressed: () => _removeServingAt(i),
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => setState(
+                      () => _servings.add(
+                        _ServingFields(id: _nextServingId()),
                       ),
-                    ],
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add serving'),
                   ),
                 ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () =>
-                      setState(() => _servings.add(_ServingFields())),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add serving'),
+              ],
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _error!,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
                 ),
               ),
-            ],
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+            const SizedBox(height: AppSpacing.md),
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? Semantics(
+                      container: true,
+                      liveRegion: true,
+                      label: 'Saving food',
+                      child: const SizedBox.square(
+                        dimension: AppIconSizes.standard,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : Text(widget.existing == null ? 'Save food' : 'Save changes'),
+            ),
+                  ],
                 ),
               ),
             ),
-          FilledButton(
-            onPressed: _saving ? null : _save,
-            child: _saving
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(widget.existing == null ? 'Save food' : 'Save changes'),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 Widget _formSection(
@@ -382,19 +618,14 @@ Widget _formSection(
   required String title,
   required String description,
   required List<Widget> children,
-}) => Card(
-  child: Padding(
-    padding: const EdgeInsets.all(16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 4),
-        Text(description, style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: 12),
-        ...children,
-      ],
-    ),
+}) => AppCard(
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SectionHeader(title: title, subtitle: description),
+      const SizedBox(height: AppSpacing.md),
+      ...children,
+    ],
   ),
 );
 

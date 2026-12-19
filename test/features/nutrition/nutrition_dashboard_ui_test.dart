@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_iconography.dart';
+import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/nutrition/data/pakistani_food_catalog.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
@@ -12,6 +14,7 @@ import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
 import 'package:fittrack/features/nutrition/presentation/daily_nutrition_dashboard_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
+import 'package:fittrack/shared/widgets/app_loading_indicator.dart';
 import 'package:fittrack/shared/widgets/section_switcher.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
@@ -614,6 +617,721 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'macro and calorie statuses handle exact completion, below/above targets, rounding boundaries, and clean label hierarchy',
+    (tester) async {
+      tester.view.physicalSize = const Size(1024, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Exact reached calories and protein, below-target carbs, above-target fat.
+      final meals = _Meals()
+        ..entries = [
+          _entry(0, MealType.lunch, 2000, 120, carbs: 150, fat: 72.5),
+        ];
+      final goals = _Goals()
+        ..saved = _goal(calories: 2000, protein: 120, carbs: 200, fat: 60);
+      await tester.pumpWidget(_app(meals: meals, goals: goals));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2000 / 2000 kcal'), findsOneWidget);
+      expect(find.text('Daily goal reached'), findsOneWidget);
+      expect(find.text('100% of goal'), findsOneWidget);
+      expect(find.text('120.0 / 120.0 g'), findsOneWidget);
+      expect(find.text('Target reached'), findsOneWidget);
+      expect(find.text('0.0 g remaining'), findsNothing);
+      expect(find.text('150.0 / 200.0 g'), findsOneWidget);
+      expect(find.text('50.0 g remaining'), findsOneWidget);
+      expect(find.text('72.5 / 60.0 g'), findsOneWidget);
+      expect(find.text('12.5 g over target'), findsOneWidget);
+      expect(find.text('Consumed'), findsNothing);
+      expect(find.textContaining('Daily target:'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Fractional values near display rounding boundaries never emit "0 over" or "0 remaining".
+      meals.entries = [
+        _entry(1, MealType.lunch, 2000.4, 119.96, carbs: 200.04, fat: 60.06),
+      ];
+      await tester.pumpWidget(
+        _app(meals: meals, goals: goals, refreshVersion: 1),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('2000 / 2000 kcal'), findsOneWidget);
+      expect(find.text('Daily goal reached'), findsOneWidget);
+      expect(find.text('0 kcal over goal'), findsNothing);
+      expect(find.text('0 kcal remaining'), findsNothing);
+      expect(find.text('120.0 / 120.0 g'), findsOneWidget);
+      expect(find.text('200.0 / 200.0 g'), findsOneWidget);
+      expect(find.text('Target reached'), findsNWidgets(2));
+      expect(find.text('0.0 g remaining'), findsNothing);
+      expect(find.text('0.0 g over target'), findsNothing);
+      expect(find.text('60.1 / 60.0 g'), findsOneWidget);
+      expect(find.text('0.1 g over target'), findsOneWidget);
+
+      // Fractional just below calorie goal rounding to equal never emits "0 kcal remaining".
+      meals.entries = [_entry(2, MealType.dinner, 1999.6, 0, carbs: 0, fat: 0)];
+      await tester.pumpWidget(
+        _app(meals: meals, goals: goals, refreshVersion: 2),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('2000 / 2000 kcal'), findsOneWidget);
+      expect(find.text('Daily goal reached'), findsOneWidget);
+      expect(find.text('0 kcal remaining'), findsNothing);
+      expect(find.text('120.0 g remaining'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'progress bars expose single accurate semantics, cover unset and unavailable calories, and mark section headings',
+    (tester) async {
+      tester.view.physicalSize = const Size(1024, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final semantics = tester.ensureSemantics();
+      try {
+        // Configured over-target calories/protein and reached carbs.
+        final meals = _Meals()
+          ..entries = [
+            _entry(0, MealType.lunch, 2400, 65, carbs: 200, fat: 30),
+          ];
+        final goals = _Goals()
+          ..saved = _goal(calories: 2000, protein: 50, carbs: 200, fat: 60);
+        await tester.pumpWidget(_app(meals: meals, goals: goals));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .getSemantics(find.text('Daily energy'))
+              .getSemanticsData()
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+        expect(
+          tester
+              .getSemantics(find.text('Macronutrients'))
+              .getSemanticsData()
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+        expect(
+          tester
+              .getSemantics(
+                find.text('Your logged intake compared with your daily goal.'),
+              )
+              .getSemanticsData()
+              .flagsCollection
+              .isHeader,
+          isFalse,
+        );
+
+        final calorieBar = find.bySemanticsLabel(
+          'Calories consumed 2400 of 2000 kilocalories, 120 percent, over goal.',
+        );
+        expect(calorieBar, findsOneWidget);
+        expect(tester.getSemantics(calorieBar).getSemanticsData().value, '');
+
+        final proteinBar = find.bySemanticsLabel(
+          'Protein 65.0 of 50.0 grams, 130 percent, over target.',
+        );
+        expect(proteinBar, findsOneWidget);
+        expect(tester.getSemantics(proteinBar).getSemanticsData().value, '');
+
+        final carbsBar = find.bySemanticsLabel(
+          'Carbohydrates 200.0 of 200.0 grams, 100 percent, target reached.',
+        );
+        expect(carbsBar, findsOneWidget);
+        expect(tester.getSemantics(carbsBar).getSemanticsData().value, '');
+
+        // Unset goals provide accessible calorie and macro summaries.
+        final unsetGoals = _Goals();
+        meals.entries = [_entry(1, MealType.lunch, 350, 16, carbs: 40, fat: 8)];
+        await tester.pumpWidget(
+          _app(meals: meals, goals: unsetGoals, refreshVersion: 1),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.bySemanticsLabel(
+            'Calories consumed 350 kilocalories. No daily goal set.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel('Protein consumed 16.0 grams. Target not set.'),
+          findsOneWidget,
+        );
+
+        // Unavailable goals provide explicit unavailable calorie and macro summaries.
+        final failedGoals = _Goals()..failLoad = true;
+        await tester.pumpWidget(
+          _app(meals: meals, goals: failedGoals, refreshVersion: 2),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.bySemanticsLabel(
+            'Calories consumed 350 kilocalories. Daily goal unavailable.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(
+            'Protein consumed 16.0 grams. Target unavailable.',
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'macronutrient grid adapts across narrow, phone, 600 px, tablet, 800 px, and 2.0x text scale with equal sibling heights',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      final meals = _Meals()
+        ..entries = [_entry(0, MealType.lunch, 500, 45, carbs: 60, fat: 15)];
+      final partialGoals = _Goals()..saved = _goal(calories: 2000, protein: 120);
+
+      // Narrow, typical phone, and 600 px medium widths stack cleanly into 1 column (no 2+1 orphan row).
+      for (final width in const [320.0, 390.0, 600.0]) {
+        tester.view.physicalSize = Size(width, 1000);
+        await tester.pumpWidget(_app(meals: meals, goals: partialGoals));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('nutrition_macro_grid_column')),
+          findsOneWidget,
+          reason: 'width=$width',
+        );
+        expect(
+          find.byKey(const ValueKey('nutrition_macro_grid_row')),
+          findsNothing,
+          reason: 'width=$width',
+        );
+        final proteinRect = tester.getRect(
+          find.byKey(const ValueKey('nutrition_macro_tile_protein')),
+        );
+        final carbsRect = tester.getRect(
+          find.byKey(const ValueKey('nutrition_macro_tile_carbohydrates')),
+        );
+        final fatRect = tester.getRect(
+          find.byKey(const ValueKey('nutrition_macro_tile_fat')),
+        );
+        expect(proteinRect.top, lessThan(carbsRect.top));
+        expect(carbsRect.top, lessThan(fatRect.top));
+        expect(tester.takeException(), isNull, reason: 'width=$width');
+      }
+
+      // Tablet (768), 800 px, and desktop (1280) render 3 balanced equal-height tiles in one row.
+      for (final width in const [768.0, 800.0, 1280.0]) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpWidget(_app(meals: meals, goals: partialGoals));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('nutrition_macro_grid_row')),
+          findsOneWidget,
+          reason: 'width=$width',
+        );
+        final proteinRect = tester.getRect(
+          find.byKey(const ValueKey('nutrition_macro_tile_protein')),
+        );
+        final carbsRect = tester.getRect(
+          find.byKey(const ValueKey('nutrition_macro_tile_carbohydrates')),
+        );
+        final fatRect = tester.getRect(
+          find.byKey(const ValueKey('nutrition_macro_tile_fat')),
+        );
+        expect(proteinRect.left, lessThan(carbsRect.left));
+        expect(carbsRect.left, lessThan(fatRect.left));
+        expect(proteinRect.top, closeTo(carbsRect.top, 0.5));
+        expect(proteinRect.top, closeTo(fatRect.top, 0.5));
+        expect(proteinRect.height, closeTo(carbsRect.height, 0.5));
+        expect(proteinRect.height, closeTo(fatRect.height, 0.5));
+        expect(tester.takeException(), isNull, reason: 'width=$width');
+      }
+
+      // 2.0x text scale on wide viewports collapses to 1 column in both light and dark themes.
+      for (final dark in [false, true]) {
+        tester.view.physicalSize = const Size(800, 1200);
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: KeyedSubtree(
+              key: ValueKey('macro_scale_$dark'),
+              child: _app(meals: meals, goals: partialGoals, dark: dark),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('nutrition_macro_grid_column')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(
+          find.byKey(const ValueKey('nutrition_macro_grid_column')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'calorie goal badge adapts to normal and 2.0x text scaling without clipping or overflow',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      final meals = _Meals()
+        ..entries = [_entry(0, MealType.lunch, 2500, 80, carbs: 200, fat: 50)];
+      final goals = _Goals()..saved = _goal(calories: 100);
+
+      // Normal 1.0x text scale on wide viewport keeps badge inline inside hero card.
+      tester.view.physicalSize = const Size(800, 900);
+      await tester.pumpWidget(_app(meals: meals, goals: goals));
+      await tester.pumpAndSettle();
+
+      final heroNormal = tester.getRect(
+        find.byKey(const ValueKey('nutrition_calorie_hero')),
+      );
+      final badgeNormal = tester.getRect(
+        find.byKey(const ValueKey('nutrition_calorie_goal_badge')),
+      );
+      expect(find.text('2500% of goal'), findsOneWidget);
+      expect(badgeNormal.right, lessThanOrEqualTo(heroNormal.right + 0.5));
+      expect(tester.takeException(), isNull);
+
+      // Enlarged 2.0x text scale stacks badge cleanly below title at narrow and medium widths.
+      for (final width in const [320.0, 540.0, 800.0]) {
+        for (final dark in [false, true]) {
+          tester.view.physicalSize = Size(width, 1200);
+          await tester.pumpWidget(
+            MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+              child: KeyedSubtree(
+                key: ValueKey('badge_${width}_$dark'),
+                child: _app(meals: meals, goals: goals, dark: dark),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.scrollUntilVisible(
+            find.byKey(const ValueKey('nutrition_calorie_goal_badge')),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          final heroRect = tester.getRect(
+            find.byKey(const ValueKey('nutrition_calorie_hero')),
+          );
+          final titleRect = tester.getRect(find.text('Calories consumed'));
+          final badgeRect = tester.getRect(
+            find.byKey(const ValueKey('nutrition_calorie_goal_badge')),
+          );
+          expect(badgeRect.top, greaterThanOrEqualTo(titleRect.bottom - 0.5));
+          expect(badgeRect.right, lessThanOrEqualTo(heroRect.right + 0.5));
+          expect(tester.takeException(), isNull);
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'empty-state card uses structured layout, accessible labeled Log a meal CTA, and adapts across widths and text scales',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      final semantics = tester.ensureSemantics();
+      try {
+        var logMealTaps = 0;
+        tester.view.physicalSize = const Size(800, 1100);
+        await tester.pumpWidget(
+          _app(
+            meals: _Meals(),
+            goals: _Goals(),
+            onViewMeals: () => logMealTaps++,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final emptyCard = find.byKey(
+          const Key('daily_nutrition_empty_meals_card'),
+        );
+        final logMealButton = find.byKey(
+          const Key('daily_nutrition_empty_log_meal'),
+        );
+        expect(emptyCard, findsOneWidget);
+        expect(
+          find.descendant(of: emptyCard, matching: find.byType(ListTile)),
+          findsNothing,
+        );
+        expect(find.text('No meals logged for this date'), findsOneWidget);
+        expect(
+          find.text(
+            'Log a meal to start tracking calories and macros for this day.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Daily totals are zero'), findsNothing);
+        expect(logMealButton, findsOneWidget);
+        expect(
+          find.descendant(of: logMealButton, matching: find.text('Log a meal')),
+          findsOneWidget,
+        );
+
+        final wideButtonRect = tester.getRect(logMealButton);
+        expect(wideButtonRect.width, greaterThanOrEqualTo(48));
+        expect(wideButtonRect.height, greaterThanOrEqualTo(48));
+        final logMealSemantics = find.bySemanticsLabel('Log a meal');
+        expect(logMealSemantics, findsOneWidget);
+        expect(
+          tester
+              .getSemantics(logMealSemantics)
+              .getSemanticsData()
+              .flagsCollection
+              .isButton,
+          isTrue,
+        );
+
+        await tester.tap(logMealButton);
+        await tester.pumpAndSettle();
+        expect(logMealTaps, 1);
+
+        // Narrow 320 px and 2.0x text scale stack CTA below copy in both light and dark themes.
+        for (final dark in [false, true]) {
+          tester.view.physicalSize = const Size(320, 1200);
+          await tester.pumpWidget(
+            MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+              child: KeyedSubtree(
+                key: ValueKey('empty_card_$dark'),
+                child: _app(meals: _Meals(), goals: _Goals(), dark: dark),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.scrollUntilVisible(
+            logMealButton,
+            240,
+            scrollable: find.byType(Scrollable).first,
+          );
+          final cardRect = tester.getRect(emptyCard);
+          final titleRect = tester.getRect(
+            find.text('No meals logged for this date'),
+          );
+          final buttonRect = tester.getRect(logMealButton);
+          expect(buttonRect.top, greaterThanOrEqualTo(titleRect.bottom - 0.5));
+          expect(buttonRect.right, lessThanOrEqualTo(cardRect.right + 0.5));
+          expect(buttonRect.height, greaterThanOrEqualTo(48));
+          expect(tester.takeException(), isNull);
+        }
+
+        // Empty-state card hides when meals exist.
+        tester.view.physicalSize = const Size(800, 1100);
+        await tester.pumpWidget(
+          _app(
+            meals: _Meals()..entries = [_entry(0, MealType.lunch, 450, 30)],
+            goals: _Goals(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(emptyCard, findsNothing);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'macro and calorie tiles visually distinguish normal, reached, and over-target states without color collision in light and dark themes',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1024, 950);
+
+      for (final dark in [false, true]) {
+        // Calories over target, Protein over target, Carbs reached, Fat normal (below target).
+        final meals = _Meals()
+          ..entries = [
+            _entry(0, MealType.lunch, 2400, 140, carbs: 200, fat: 30),
+          ];
+        final goals = _Goals()
+          ..saved = _goal(calories: 2000, protein: 120, carbs: 200, fat: 70);
+
+        await tester.pumpWidget(
+          KeyedSubtree(
+            key: ValueKey('macro_cues_$dark'),
+            child: _app(meals: meals, goals: goals, dark: dark),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final context = tester.element(
+          find.byKey(const ValueKey('nutrition_calorie_hero')),
+        );
+        final theme = Theme.of(context);
+        final semantic = theme.extension<AppSemanticColors>()!;
+        final nutritionAccent = AppIconStyle.colorFor(
+          context,
+          AppIconRole.nutrition,
+        );
+
+        final calorieBar = tester.widget<LinearProgressIndicator>(
+          find.byKey(const ValueKey('nutrition_calories_progress_bar')),
+        );
+        final proteinBar = tester.widget<LinearProgressIndicator>(
+          find.byKey(const ValueKey('nutrition_macro_progress_protein')),
+        );
+        final carbsBar = tester.widget<LinearProgressIndicator>(
+          find.byKey(const ValueKey('nutrition_macro_progress_carbohydrates')),
+        );
+        final fatBar = tester.widget<LinearProgressIndicator>(
+          find.byKey(const ValueKey('nutrition_macro_progress_fat')),
+        );
+
+        // Over-target uses semantic warning, distinct from Fat's normal nutrition accent in both themes.
+        expect(calorieBar.color, semantic.warning);
+        expect(proteinBar.color, semantic.warning);
+        expect(carbsBar.color, semantic.success);
+        expect(fatBar.color, nutritionAccent);
+        expect(fatBar.color, isNot(calorieBar.color));
+
+        // Non-color-only icons appear on over-target and reached macro tiles, never on normal tiles.
+        final proteinTile = find.byKey(
+          const ValueKey('nutrition_macro_tile_protein'),
+        );
+        final carbsTile = find.byKey(
+          const ValueKey('nutrition_macro_tile_carbohydrates'),
+        );
+        final fatTile = find.byKey(const ValueKey('nutrition_macro_tile_fat'));
+        expect(
+          find.descendant(
+            of: proteinTile,
+            matching: find.byIcon(Icons.warning_amber_rounded),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: carbsTile,
+            matching: find.byIcon(Icons.check_circle_outline),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: fatTile,
+            matching: find.byIcon(Icons.warning_amber_rounded),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: fatTile,
+            matching: find.byIcon(Icons.check_circle_outline),
+          ),
+          findsNothing,
+        );
+
+        // Supporting macro tiles omit the hero-only 4 px ColoredBox top accent bar.
+        expect(
+          find.descendant(
+            of: proteinTile,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is SizedBox &&
+                  widget.height == 4 &&
+                  widget.child is ColoredBox,
+            ),
+          ),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'initial load uses live-region AppLoadingIndicator, same-date refresh preserves displayed totals, and date change clears stale data',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1024, 950);
+
+      final semantics = tester.ensureSemantics();
+      try {
+        final meals = _Meals()
+          ..entries = [
+            _entry(0, MealType.breakfast, 1200, 60, carbs: 110, fat: 25),
+            _entry(
+              1,
+              MealType.lunch,
+              500,
+              30,
+              carbs: 45,
+              fat: 12,
+              date: _today().subtract(const Duration(days: 1)),
+            ),
+          ];
+        final goals = _Goals()
+          ..saved = _goal(calories: 2000, protein: 120)
+          ..blockLoad = Completer<void>();
+
+        await tester.pumpWidget(_app(meals: meals, goals: goals));
+        await tester.pump();
+
+        // Initial load uses section AppLoadingIndicator with live-region semantics.
+        final initialLoader = find.byKey(
+          const Key('daily_nutrition_loading_indicator'),
+        );
+        expect(initialLoader, findsOneWidget);
+        expect(find.byType(AppLoadingIndicator), findsOneWidget);
+        expect(find.text('Loading daily nutrition…'), findsOneWidget);
+        expect(
+          tester
+              .getSemantics(initialLoader)
+              .getSemanticsData()
+              .flagsCollection
+              .isLiveRegion,
+          isTrue,
+        );
+        expect(find.text('1200 / 2000 kcal'), findsNothing);
+
+        goals.blockLoad!.complete();
+        await tester.pumpAndSettle();
+        expect(initialLoader, findsNothing);
+        expect(find.text('1200 / 2000 kcal'), findsOneWidget);
+
+        // Same-date refresh preserves previous totals onstage alongside a live-region inline indicator.
+        goals.blockLoad = Completer<void>();
+        meals.entries = [
+          _entry(0, MealType.breakfast, 1500, 80, carbs: 140, fat: 30),
+          meals.entries.last,
+        ];
+        await tester.pumpWidget(
+          _app(meals: meals, goals: goals, refreshVersion: 1),
+        );
+        await tester.pump();
+
+        final refreshLoader = find.byKey(
+          const Key('daily_nutrition_refresh_indicator'),
+        );
+        expect(refreshLoader, findsOneWidget);
+        expect(initialLoader, findsNothing);
+        expect(find.text('Refreshing daily nutrition…'), findsOneWidget);
+        expect(
+          tester
+              .getSemantics(refreshLoader)
+              .getSemanticsData()
+              .flagsCollection
+              .isLiveRegion,
+          isTrue,
+        );
+        expect(find.text('1200 / 2000 kcal'), findsOneWidget);
+
+        goals.blockLoad!.complete();
+        await tester.pumpAndSettle();
+        expect(refreshLoader, findsNothing);
+        expect(find.text('1500 / 2000 kcal'), findsOneWidget);
+
+        // Date change clears previous date's totals during load rather than showing stale values.
+        goals.blockLoad = Completer<void>();
+        await tester.tap(find.byKey(const Key('daily_nutrition_previous_day')));
+        await tester.pump();
+
+        expect(initialLoader, findsOneWidget);
+        expect(refreshLoader, findsNothing);
+        expect(find.text('1500 / 2000 kcal'), findsNothing);
+
+        goals.blockLoad!.complete();
+        await tester.pumpAndSettle();
+        expect(initialLoader, findsNothing);
+        expect(find.text('500 / 2000 kcal'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'formats large valid values cleanly, right-aligns inline wide calorie status, and uses refined Macronutrients subtitle',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      final meals = _Meals()
+        ..entries = [
+          _entry(0, MealType.lunch, 12500, 10000, carbs: 500, fat: 80),
+        ];
+      final goals = _Goals()
+        ..saved = _goal(calories: 100000, protein: 10000, carbs: 1000, fat: 70);
+
+      // Wide viewport: trailing-aligned calorie goal status + grouped 5+ digit values + refined subtitle.
+      tester.view.physicalSize = const Size(900, 950);
+      await tester.pumpWidget(_app(meals: meals, goals: goals));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Logged protein, carbs, and fat against your targets.'),
+        findsOneWidget,
+      );
+      expect(find.text('12,500 / 100,000 kcal'), findsOneWidget);
+      expect(find.text('100,000 kcal daily goal'), findsOneWidget);
+      expect(find.text('87,500 kcal remaining'), findsOneWidget);
+      expect(find.text('10,000.0 / 10,000.0 g'), findsOneWidget);
+      expect(
+        tester
+            .widget<Column>(
+              find.byKey(const ValueKey('nutrition_calories_goal_status')),
+            )
+            .crossAxisAlignment,
+        CrossAxisAlignment.end,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Narrow 320 px viewport stacks calorie status start-aligned with zero overflow on large numbers.
+      tester.view.physicalSize = const Size(320, 900);
+      await tester.pumpWidget(_app(meals: meals, goals: goals));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<Column>(
+              find.byKey(const ValueKey('nutrition_calories_goal_status')),
+            )
+            .crossAxisAlignment,
+        CrossAxisAlignment.start,
+      );
+      expect(find.text('12,500 / 100,000 kcal'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Widget _app({
@@ -802,6 +1520,8 @@ MealEntry _entry(
   MealType type,
   double calories,
   double protein, {
+  double carbs = 50,
+  double fat = 3,
   DateTime? date,
 }) {
   final now = DateTime.now().toUtc();
@@ -816,8 +1536,8 @@ MealEntry _entry(
     nutrition: FoodNutrition(
       caloriesKcal: calories,
       proteinG: protein,
-      carbohydratesG: 50,
-      fatG: 3,
+      carbohydratesG: carbs,
+      fatG: fat,
     ),
     createdAt: now,
     updatedAt: now,
