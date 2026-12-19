@@ -430,16 +430,8 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SectionHeader(
-                  title: 'Food Library',
-                  subtitle: 'Browse the offline fruit catalog and your custom foods. Reference values are shown per 100 g.',
-                  action: _custom == null
-                      ? null
-                      : FilledButton.tonalIcon(
-                          onPressed: _create,
-                          icon: const Icon(Icons.add),
-                          label: const Text('Create custom food'),
-                        ),
+                _FoodLibraryHeader(
+                  onCreateCustomFood: _custom == null ? null : _create,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Semantics(
@@ -1241,6 +1233,74 @@ class _StatusMessageCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _FoodLibraryHeader extends StatelessWidget {
+  const _FoodLibraryHeader({required this.onCreateCustomFood});
+
+  final VoidCallback? onCreateCustomFood;
+
+  static const double _singleRowMinWidth = 340;
+  static const double _maxButtonWidthFraction = 0.62;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    const heading = SectionHeader(title: 'Food Library');
+    final createButton = onCreateCustomFood == null
+        ? null
+        : FilledButton.tonalIcon(
+            onPressed: onCreateCustomFood,
+            icon: const Icon(Icons.add),
+            label: const Text('Create custom food'),
+          );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(1);
+            if (createButton != null &&
+                constraints.maxWidth >=
+                    _singleRowMinWidth * textScale.clamp(1.0, 2.0)) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const Expanded(child: heading),
+                  const SizedBox(width: AppSpacing.sm),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * _maxButtonWidthFraction,
+                    ),
+                    child: createButton,
+                  ),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                heading,
+                if (createButton != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  createButton,
+                ],
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'Browse the offline fruit catalog and your custom foods. Reference values are shown per 100 g.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -1042,6 +1042,92 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'food library heading and create button share a centered row on wide screens and stack cleanly on narrow phones',
+    (tester) async {
+      final repository = _LibraryCustomRepository();
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(body: NutritionPage(repository: repository)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+      await tester.pumpAndSettle();
+
+      final headingFinder = find.text('Food Library');
+      final buttonFinder = find.widgetWithText(
+        FilledButton,
+        'Create custom food',
+      );
+      final searchFinder = find.byType(TextField);
+
+      for (final size in const [
+        Size(1024, 800),
+        Size(768, 1024),
+        Size(500, 800),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+
+        final headingRect = tester.getRect(headingFinder);
+        final buttonRect = tester.getRect(buttonFinder);
+        final searchRect = tester.getRect(searchFinder);
+
+        expect(find.byType(SectionHeader), findsOneWidget);
+        expect(headingRect.left, closeTo(searchRect.left, 0.5));
+        expect(buttonRect.right, closeTo(searchRect.right, 0.5));
+        expect(buttonRect.left, greaterThanOrEqualTo(headingRect.right));
+        expect(buttonRect.center.dy, closeTo(headingRect.center.dy, 1.0));
+        expect(tester.takeException(), isNull);
+      }
+
+      // Narrow phone stacks cleanly with left alignment and no overflow.
+      tester.view.physicalSize = const Size(360, 800);
+      await tester.pumpAndSettle();
+      final phoneHeading = tester.getRect(headingFinder);
+      final phoneButton = tester.getRect(buttonFinder);
+      expect(phoneHeading.left, closeTo(AppSpacing.lg, 0.5));
+      expect(phoneButton.left, closeTo(AppSpacing.lg, 0.5));
+      expect(phoneButton.top, greaterThan(phoneHeading.bottom));
+      expect(tester.takeException(), isNull);
+
+      // High text scale on narrowest viewport stays overflow-free.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: child!,
+          ),
+          home: Scaffold(body: NutritionPage(repository: repository)),
+        ),
+      );
+      tester.view.physicalSize = const Size(320, 568);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+      await tester.pumpAndSettle();
+      final scaledHeading = tester.getRect(headingFinder);
+      final scaledButton = tester.getRect(buttonFinder);
+      expect(scaledButton.top, greaterThan(scaledHeading.bottom));
+      expect(tester.takeException(), isNull);
+
+      // Existing custom-food creation flow remains intact.
+      await tester.ensureVisible(buttonFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(buttonFinder);
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomFoodFormPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 class _FoodListRepository implements FoodRepository {
