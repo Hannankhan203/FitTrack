@@ -13,6 +13,11 @@ import '../domain/meal_repository.dart';
 import 'custom_food_form_page.dart' show SingleDecimalTextInputFormatter;
 import 'food_repository_scope.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../core/theme/app_surface_colors.dart';
+import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 
 class MealEntryFormPage extends StatefulWidget {
@@ -330,45 +335,29 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
     appBar: AppBar(
       title: Text(widget.existing == null ? 'Log food' : 'Edit meal entry'),
     ),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.calendar_today_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Meal date · ${MaterialLocalizations.of(context).formatMediumDate(stepsCalendarDate(widget.date))}',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        'Meal · ${_mealType.label}',
-                        key: const Key('meal_entry_context_meal'),
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          AppSpacing.xl,
         ),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSizes.pageContentReading,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _MealContextCard(
+                    date: stepsCalendarDate(widget.date),
+                    mealType: _mealType,
+                  ),
         if (widget.existing != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
           Text('Editing ${widget.existing!.foodName}'),
           if (_originalLoading) const LinearProgressIndicator(),
           if (_originalUnavailable)
@@ -408,9 +397,9 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
         const SectionHeader(
           title: 'Choose a food',
           subtitle:
-              'Select a catalog item to add its saved nutrition to this meal.',
+              'Select a built-in fruit or custom food to add to this meal.',
         ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: AppSpacing.md),
         TextField(
           controller: _search,
           onChanged: _onSearchChanged,
@@ -646,9 +635,121 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                 )
               : Text(widget.existing == null ? 'Save meal' : 'Save changes'),
         ),
-      ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
+}
+
+IconData _mealContextIcon(MealType meal) => switch (meal) {
+  MealType.breakfast => Icons.wb_sunny_outlined,
+  MealType.lunch => Icons.lunch_dining_outlined,
+  MealType.dinner => Icons.dinner_dining_outlined,
+  MealType.snacks => Icons.cookie_outlined,
+};
+
+class _MealContextCard extends StatelessWidget {
+  const _MealContextCard({
+    required this.date,
+    required this.mealType,
+  });
+
+  final DateTime date;
+  final MealType mealType;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final hasExtensions =
+        surfaces != null && theme.extension<AppSemanticColors>() != null;
+    final accent = hasExtensions
+        ? AppIconStyle.colorFor(context, AppIconRole.nutrition)
+        : (theme.brightness == Brightness.light
+              ? AppColors.deepCoral
+              : colors.tertiary);
+    final mealLabel = 'Meal · ${mealType.label}';
+    final dateLabel =
+        'Meal date · ${MaterialLocalizations.of(context).formatMediumDate(date)}';
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+
+    final iconWell = Container(
+      width: AppSizes.compactIconWell,
+      height: AppSizes.compactIconWell,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(AppRadii.control),
+      ),
+      child: hasExtensions
+          ? FitTrackIcon(
+              icon: _mealContextIcon(mealType),
+              role: AppIconRole.nutrition,
+              size: AppIconSizes.standard,
+            )
+          : Icon(
+              _mealContextIcon(mealType),
+              color: accent,
+              size: AppIconSizes.standard,
+            ),
+    );
+
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          mealLabel,
+          key: const Key('meal_entry_context_meal'),
+          style: theme.textTheme.titleMedium,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          dateLabel,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+
+    return Semantics(
+      container: true,
+      label: '$mealLabel, $dateLabel',
+      child: ExcludeSemantics(
+        child: AppCard(
+          color: surfaces?.raised ?? colors.surfaceContainerLow,
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 260 && textScale >= 1.6) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    iconWell,
+                    const SizedBox(height: AppSpacing.sm),
+                    details,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  iconWell,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: details),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 Widget _foodState(
