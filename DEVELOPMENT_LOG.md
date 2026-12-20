@@ -1,5 +1,10 @@
 # Development log
 
+## Consolidated focused test repairs — 2026-12-20
+
+- Kept Progress section anchors mounted within the existing scroll view so section navigation can reveal distant sections. Corrected loading semantics, test visibility and repository ordering fixtures, and the weekly partial flag. Restricted active completion duration sources and validated template loads independently of set and repetition fields.
+- Preserved the Active Workout intrinsic-layout correction. The complete Nutrition, Progress, and Workouts run passed 485 tests. Flutter analysis and `git diff --check` passed. Dart formatting completed with exit code 0.
+
 ## Prompt 20/20 — Home loading layout defect correction — 2026-12-18
 
 - Corrected the Home loading placeholder width calculation so subtracting responsive gutters cannot yield a negative `SizedBox` width. Added controlled loading-state coverage at 320, 360, 375, and 430 logical px, including positive placeholder dimensions, absence of layout exceptions, and transition into loaded content.
@@ -1190,3 +1195,10 @@
 - Report: `docs/reports/FITTRACK_PROMPT_16_PROGRESS_DASHBOARD_AND_WEIGHT_ANALYTICS.md`.
 
 - **Verification recheck:** On 2026-12-18, a fresh `flutter pub get` and combined focused Weight/Progress/Home weight test command produced no output and were interrupted; each is recorded as unverified for this recheck. Flutter process inspection was restricted by the execution shell. The earlier completed Prompt 16 results above remain historical evidence and were not reused as fresh verification. See the standalone report for exact commands and blockers.
+
+## FitTrack Repair 1/10 — Active Workout Dialog Layout — 2026-12-20
+
+- **Root cause and fix:** The shared `WorkoutLoadFields` rendered a `LayoutBuilder` for mass unit/basis controls inside the Active Workout set-editor `AlertDialog`. Since `AlertDialog` requests intrinsic dimensions, Flutter threw `LayoutBuilder does not support returning intrinsic dimensions`. The dialog now supplies the responsive stacked/row choice using its available viewport-derived content width. Other `WorkoutLoadFields` callers retain their original constraint-based `LayoutBuilder` behavior.
+- **Preserved behavior:** Load controls, validation, keys, labels, semantics, callbacks, and narrow/wide layouts are unchanged. Added a narrow-dialog regression test that verifies stacked fields and no Flutter exception.
+- **Verification:** `test/features/workouts/presentation/active_workout_page_test.dart` passed **16/16**; this includes all **14** tests that failed in the audited run, the previously passing retry test, and the added narrow-dialog test. `flutter analyze` reported **No issues found**; `git diff --check` passed. The full project test suite was not run.
+- **Report:** `docs/reports/FITTRACK_ACTIVE_WORKOUT_DIALOG_LAYOUT_FIX_REPORT.md`.

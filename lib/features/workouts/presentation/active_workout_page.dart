@@ -782,9 +782,7 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
   Future<void> _save() async {
     final reps = int.tryParse(_repetitions.text.trim());
     if (reps == null || reps < 1) {
-      setState(
-        () => _error = 'Enter positive whole-number repetitions.',
-      );
+      setState(() => _error = 'Enter positive whole-number repetitions.');
       return;
     }
     final validation = validateAndResolveLoadInput(
@@ -861,6 +859,10 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
             valueController: _loadValue,
             enabled: !_saving,
             isLegacyUnspecified: _isLegacyUnspecified,
+            stackMassFields:
+                ((MediaQuery.sizeOf(context).width - 80).clamp(280.0, 560.0) -
+                    48) <
+                340,
             onLoadTypeChanged: _onLoadTypeChanged,
             onLoadUnitChanged: (unit) => setState(() {
               _loadUnit = unit;

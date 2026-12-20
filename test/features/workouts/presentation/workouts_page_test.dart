@@ -1441,6 +1441,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Custom exercise from your library'), findsOneWidget);
 
+      final loadBasis = find.byKey(const Key('manual_load_basis'));
+      await tester.ensureVisible(loadBasis);
+      await tester.pumpAndSettle();
+      await tester.tap(loadBasis);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Total').last);
+      await tester.pumpAndSettle();
+
       await tester.enterText(find.byKey(const Key('manual_set_reps_0')), '10');
       await tester.enterText(
         find.byKey(const Key('manual_set_weight_0')),
@@ -1461,6 +1469,13 @@ void main() {
       );
       expect(draft.exercise.ownerUserId, cardioTestOwner);
       expect(draft.exerciseName, 'Barbell Bench Press');
+      final savedSet = draft.sets.single;
+      expect(savedSet.repetitions, 10);
+      expect(savedSet.loadType, WorkoutLoadType.mass);
+      expect(savedSet.loadValue, 60);
+      expect(savedSet.loadUnit, WorkoutLoadUnit.kg);
+      expect(savedSet.loadBasis, WorkoutLoadBasis.total);
+      expect(savedSet.weightKg, 60);
     },
   );
 

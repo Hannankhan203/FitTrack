@@ -214,8 +214,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     for (final type in CardioActivityTypes.all) {
       if (type == CardioActivityType.other) continue;
       final mappedBuiltInId = _builtInCardioIdForType(type);
-      final mappedExercise =
-          mappedBuiltInId == null ? null : builtInById[mappedBuiltInId];
+      final mappedExercise = mappedBuiltInId == null
+          ? null
+          : builtInById[mappedBuiltInId];
       if (mappedExercise != null) {
         consumedBuiltInIds.add(mappedExercise.id);
         options.add(
@@ -460,15 +461,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       if (exercise == null) {
         if (planned.exercise.isCustom && _customExercisesError != null) {
           hasLoadError = true;
-          nextError ??=
-              'Custom exercises could not be loaded. Retry to verify this template before logging.';
+          nextError ??= 'Custom exercises could not be loaded. Retry to verify this template before logging.';
         } else {
-          nextError ??=
-              'An exercise in this template is unavailable. The complete template is shown, but cannot be logged until every reference is available.';
+          nextError ??= 'An exercise in this template is unavailable. The complete template is shown, but cannot be logged until every reference is available.';
         }
       } else if (exercise.type == ExerciseType.cardio) {
-        nextError ??=
-            'This template includes cardio. Log cardio through the Cardio workflow in Log Workout; batch template logging supports strength and bodyweight exercises only.';
+        nextError ??= 'This template includes cardio. Log cardio through the Cardio workflow in Log Workout; batch template logging supports strength and bodyweight exercises only.';
       }
       entries.add(_TemplateLogEntry.fromPlan(planned, exercise));
     }
@@ -1260,7 +1258,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         ),
         const SizedBox(height: AppSpacing.sm),
         KeyedSubtree(
-          key: ValueKey('manual_load_type_state_${_manualLoadType.storageValue}'),
+          key: ValueKey(
+            'manual_load_type_state_${_manualLoadType.storageValue}',
+          ),
           child: DropdownButtonFormField<WorkoutLoadType>(
             key: const Key('manual_load_type'),
             isExpanded: true,
@@ -1290,9 +1290,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                   isExpanded: true,
                   initialValue:
                       (_manualLoadUnit == WorkoutLoadUnit.kg ||
-                              _manualLoadUnit == WorkoutLoadUnit.lb)
-                          ? _manualLoadUnit
-                          : WorkoutLoadUnit.kg,
+                          _manualLoadUnit == WorkoutLoadUnit.lb)
+                      ? _manualLoadUnit
+                      : WorkoutLoadUnit.kg,
                   decoration: const InputDecoration(labelText: 'Weight unit'),
                   items: const [
                     DropdownMenuItem(
@@ -1320,9 +1320,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                   isExpanded: true,
                   initialValue:
                       (_manualLoadBasis == WorkoutLoadBasis.total ||
-                              _manualLoadBasis == WorkoutLoadBasis.perHand)
-                          ? _manualLoadBasis
-                          : null,
+                          _manualLoadBasis == WorkoutLoadBasis.perHand)
+                      ? _manualLoadBasis
+                      : null,
                   decoration: const InputDecoration(labelText: 'Load basis'),
                   hint: const Text('Select basis'),
                   items: const [
@@ -1335,7 +1335,8 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                       child: Text('Per hand'),
                     ),
                   ],
-                  onChanged: (value) => setState(() => _manualLoadBasis = value),
+                  onChanged: (value) =>
+                      setState(() => _manualLoadBasis = value),
                 ),
               );
               if (stacked) {
@@ -2016,7 +2017,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 child: _templateHasLoadError
                     ? _InlineErrorNotice(
                         key: const Key('template_custom_exercise_error'),
-                        retryKey: const Key('workout_log_custom_exercise_retry'),
+                        retryKey: const Key(
+                          'workout_log_custom_exercise_retry',
+                        ),
                         message: _templateError!,
                         onRetry: _loadCustomExercises,
                       )
@@ -2198,9 +2201,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                       isExpanded: true,
                       initialValue:
                           (entry.loadUnit == WorkoutLoadUnit.kg ||
-                                  entry.loadUnit == WorkoutLoadUnit.lb)
-                              ? entry.loadUnit
-                              : WorkoutLoadUnit.kg,
+                              entry.loadUnit == WorkoutLoadUnit.lb)
+                          ? entry.loadUnit
+                          : WorkoutLoadUnit.kg,
                       decoration: const InputDecoration(labelText: 'Unit'),
                       items: const [
                         DropdownMenuItem(
@@ -2230,9 +2233,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                       isExpanded: true,
                       initialValue:
                           (entry.loadBasis == WorkoutLoadBasis.total ||
-                                  entry.loadBasis == WorkoutLoadBasis.perHand)
-                              ? entry.loadBasis
-                              : null,
+                              entry.loadBasis == WorkoutLoadBasis.perHand)
+                          ? entry.loadBasis
+                          : null,
                       decoration: const InputDecoration(labelText: 'Basis'),
                       hint: const Text('Select basis'),
                       items: const [
@@ -3870,22 +3873,18 @@ CardioActivityType? _defaultCardioTypeForBuiltIn(String exerciseId) =>
       _ => null,
     };
 
-String _customExerciseLoadErrorMessage(ExerciseRepositoryFailureKind kind) =>
-    switch (kind) {
-      ExerciseRepositoryFailureKind.unauthenticated =>
-        'Sign in to load custom exercises. Built-in exercises remain available.',
-      ExerciseRepositoryFailureKind.permissionDenied =>
-        'Custom exercises are not available to this account. Built-in exercises remain available.',
-      ExerciseRepositoryFailureKind.ownershipMismatch =>
-        'Your session changed. Retry to load custom exercises for the active account.',
-      ExerciseRepositoryFailureKind.invalidData =>
-        'Some saved custom exercises could not be read. Built-in exercises remain available.',
-      ExerciseRepositoryFailureKind.duplicateName =>
-        'Duplicate custom exercise names need to be resolved. Built-in exercises remain available.',
-      ExerciseRepositoryFailureKind.unavailable ||
-      ExerciseRepositoryFailureKind.unexpected =>
-        'Custom exercises could not be loaded. Built-in exercises remain available.',
-    };
+String _customExerciseLoadErrorMessage(
+  ExerciseRepositoryFailureKind kind,
+) => switch (kind) {
+  ExerciseRepositoryFailureKind.unauthenticated =>
+    'Sign in to load custom exercises. Built-in exercises remain available.',
+  ExerciseRepositoryFailureKind.permissionDenied => 'Custom exercises are not available to this account. Built-in exercises remain available.',
+  ExerciseRepositoryFailureKind.ownershipMismatch => 'Your session changed. Retry to load custom exercises for the active account.',
+  ExerciseRepositoryFailureKind.invalidData => 'Some saved custom exercises could not be read. Built-in exercises remain available.',
+  ExerciseRepositoryFailureKind.duplicateName => 'Duplicate custom exercise names need to be resolved. Built-in exercises remain available.',
+  ExerciseRepositoryFailureKind.unavailable ||
+  ExerciseRepositoryFailureKind.unexpected => 'Custom exercises could not be loaded. Built-in exercises remain available.',
+};
 
 bool _usesStackedExerciseOption(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(1) >= 1.5;
@@ -4021,11 +4020,7 @@ class _ExerciseDropdownOption extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            exercise.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
+          Text(exercise.name, maxLines: 2, overflow: TextOverflow.ellipsis),
           badge,
         ],
       );

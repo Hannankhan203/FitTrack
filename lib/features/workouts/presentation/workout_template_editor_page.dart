@@ -279,6 +279,18 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
       );
       return;
     }
+    // Validate loads independently of numeric fields and of other entries.
+    for (final entry in _entries) {
+      entry.validateLoad();
+    }
+    final loadError = _entries
+        .map((entry) => entry.loadError)
+        .whereType<String>()
+        .firstOrNull;
+    if (loadError != null) {
+      setState(() => _formError = loadError);
+      return;
+    }
     try {
       final draft = WorkoutTemplateDraft(
         name: name,
@@ -1543,6 +1555,21 @@ class _TemplateEntry {
   bool isLegacyUnspecified = false;
   String? loadError;
 
+  WorkoutLoadInputResult validateLoad() {
+    final validation = validateAndResolveLoadInput(
+      loadType: targetLoadType,
+      rawValue: weight.text,
+      loadUnit: targetLoadUnit,
+      loadBasis: targetLoadBasis,
+      optional: true,
+    );
+    loadError = switch (validation) {
+      WorkoutLoadInputInvalid(:final message) => message,
+      WorkoutLoadInputValid() => null,
+    };
+    return validation;
+  }
+
   WorkoutTemplateExerciseDraft toDraft(int order) {
     final parsedSets = int.tryParse(sets.text.trim());
     final parsedReps = repetitions.text.trim().isEmpty
@@ -1552,13 +1579,7 @@ class _TemplateEntry {
         (repetitions.text.trim().isNotEmpty && parsedReps == null)) {
       throw const FormatException('invalid numbers');
     }
-    final validation = validateAndResolveLoadInput(
-      loadType: targetLoadType,
-      rawValue: weight.text,
-      loadUnit: targetLoadUnit,
-      loadBasis: targetLoadBasis,
-      optional: true,
-    );
+    final validation = validateLoad();
     final ResolvedWorkoutLoad? resolved;
     switch (validation) {
       case WorkoutLoadInputInvalid(:final message):

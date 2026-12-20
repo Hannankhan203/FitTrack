@@ -173,12 +173,7 @@ void main() {
       ],
       from: day3,
       through: _day1,
-      currentGoals: _goal(
-        calories: 2000,
-        protein: 120,
-        carbs: 200,
-        fat: 60,
-      ),
+      currentGoals: _goal(calories: 2000, protein: 120, carbs: 200, fat: 60),
       now: _today,
     );
 

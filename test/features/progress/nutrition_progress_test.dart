@@ -40,7 +40,9 @@ void main() {
       400,
       scrollable: _progressScrollable(),
     );
-    final nutritionSection = find.byKey(const Key('progress_nutrition_section'));
+    final nutritionSection = find.byKey(
+      const Key('progress_nutrition_section'),
+    );
     expect(nutritionSection, findsOneWidget);
     expect(find.byType(AppCard), findsWidgets);
     expect(
@@ -86,10 +88,7 @@ void main() {
       find.byKey(const Key('progress_nutrition_goal_calories')),
       findsOneWidget,
     );
-    expect(
-      find.textContaining('1/2 on target · 1 over'),
-      findsNothing,
-    );
+    expect(find.textContaining('1/2 on target · 1 over'), findsNothing);
     expect(
       find.textContaining('0/2 on target · 1 under · 1 over'),
       findsOneWidget,
@@ -239,40 +238,43 @@ void main() {
     },
   );
 
-  test('NutritionChartAxis preserves precision and unique ticks across scales', () {
-    final zero = NutritionChartAxis.fromMaximum(0);
-    expect(zero.labels, ['1', '0.75', '0.5', '0.25', '0']);
-    expect(zero.labels.toSet(), hasLength(zero.labels.length));
+  test(
+    'NutritionChartAxis preserves precision and unique ticks across scales',
+    () {
+      final zero = NutritionChartAxis.fromMaximum(0);
+      expect(zero.labels, ['1', '0.75', '0.5', '0.25', '0']);
+      expect(zero.labels.toSet(), hasLength(zero.labels.length));
 
-    final tiny = NutritionChartAxis.fromMaximum(0.05);
-    expect(tiny.labels, ['0.06', '0.04', '0.02', '0']);
-    expect(tiny.labels.toSet(), hasLength(tiny.labels.length));
-    expect(tiny.max, greaterThanOrEqualTo(0.05));
+      final tiny = NutritionChartAxis.fromMaximum(0.05);
+      expect(tiny.labels, ['0.06', '0.04', '0.02', '0']);
+      expect(tiny.labels.toSet(), hasLength(tiny.labels.length));
+      expect(tiny.max, greaterThanOrEqualTo(0.05));
 
-    final halfGram = NutritionChartAxis.fromMaximum(0.5);
-    expect(halfGram.labels, ['0.6', '0.4', '0.2', '0']);
-    expect(halfGram.labels.toSet(), hasLength(halfGram.labels.length));
+      final halfGram = NutritionChartAxis.fromMaximum(0.5);
+      expect(halfGram.labels, ['0.6', '0.4', '0.2', '0']);
+      expect(halfGram.labels.toSet(), hasLength(halfGram.labels.length));
 
-    final oneGram = NutritionChartAxis.fromMaximum(1.0);
-    expect(oneGram.labels, ['1.5', '1', '0.5', '0']);
-    expect(oneGram.labels.toSet(), hasLength(oneGram.labels.length));
+      final oneGram = NutritionChartAxis.fromMaximum(1.0);
+      expect(oneGram.labels, ['1.5', '1', '0.5', '0']);
+      expect(oneGram.labels.toSet(), hasLength(oneGram.labels.length));
 
-    final twoGrams = NutritionChartAxis.fromMaximum(2.0);
-    expect(twoGrams.labels, ['3', '2', '1', '0']);
-    expect(twoGrams.labels.toSet(), hasLength(twoGrams.labels.length));
+      final twoGrams = NutritionChartAxis.fromMaximum(2.0);
+      expect(twoGrams.labels, ['3', '2', '1', '0']);
+      expect(twoGrams.labels.toSet(), hasLength(twoGrams.labels.length));
 
-    final calories = NutritionChartAxis.fromMaximum(1850);
-    expect(calories.labels, ['2000', '1500', '1000', '500', '0']);
-    expect(calories.labels.toSet(), hasLength(calories.labels.length));
-    expect(calories.max, greaterThanOrEqualTo(1850));
+      final calories = NutritionChartAxis.fromMaximum(1850);
+      expect(calories.labels, ['2000', '1500', '1000', '500', '0']);
+      expect(calories.labels.toSet(), hasLength(calories.labels.length));
+      expect(calories.max, greaterThanOrEqualTo(1850));
 
-    final sanitized = NutritionChartAxis.forSeries(
-      values: const [double.nan, double.infinity, -5, 0.3],
-      target: null,
-    );
-    expect(sanitized.labels, ['0.4', '0.3', '0.2', '0.1', '0']);
-    expect(sanitized.labels.toSet(), hasLength(sanitized.labels.length));
-  });
+      final sanitized = NutritionChartAxis.forSeries(
+        values: const [double.nan, double.infinity, -5, 0.3],
+        target: null,
+      );
+      expect(sanitized.labels, ['0.4', '0.3', '0.2', '0.1', '0']);
+      expect(sanitized.labels.toSet(), hasLength(sanitized.labels.length));
+    },
+  );
 
   testWidgets(
     'meal distribution renders share percentages, singular/plural counts, and target-day copy responsively',
@@ -280,9 +282,24 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final analytics = NutritionRangeAnalytics.calculate(
         entries: [
-          _entryWithMeal(1, _today.subtract(const Duration(days: 2)), 400, MealType.breakfast),
-          _entryWithMeal(2, _today.subtract(const Duration(days: 1)), 500, MealType.lunch),
-          _entryWithMeal(3, _today.subtract(const Duration(days: 1)), 100, MealType.lunch),
+          _entryWithMeal(
+            1,
+            _today.subtract(const Duration(days: 2)),
+            400,
+            MealType.breakfast,
+          ),
+          _entryWithMeal(
+            2,
+            _today.subtract(const Duration(days: 1)),
+            500,
+            MealType.lunch,
+          ),
+          _entryWithMeal(
+            3,
+            _today.subtract(const Duration(days: 1)),
+            100,
+            MealType.lunch,
+          ),
           _entryWithMeal(4, _today, 1000, MealType.dinner),
         ],
         from: _today.subtract(const Duration(days: 2)),

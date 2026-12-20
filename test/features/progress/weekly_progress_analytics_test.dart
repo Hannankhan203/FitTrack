@@ -183,73 +183,70 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets(
-    'weekly comparison names its dates and explains a zero baseline',
-    (tester) async {
-      final start = DateTime.utc(2025, 1, 6);
-      final current = _summary(
-        start,
-        List.generate(
-          7,
-          (index) => _day(start.add(Duration(days: index)), steps: 1000),
-        ),
-        through: start.add(const Duration(days: 6)),
-      );
-      final previousStart = start.subtract(const Duration(days: 7));
-      final previous = _summary(
-        previousStart,
-        List.generate(
-          7,
-          (index) => _day(previousStart.add(Duration(days: index)), steps: 0),
-        ),
-        through: start.subtract(const Duration(days: 1)),
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: WeeklyProgressSection(
-                analytics: WeeklyProgressAnalytics(
-                  current: current,
-                  previous: previous,
-                  comparisonDayCount: 7,
-                ),
-                selectedDate: DateTime(2025, 1, 8),
-                currentWeekStart: start,
-                loading: false,
-                error: null,
-                onPrevious: () {},
-                onNext: () {},
-                onRetry: () {},
+  testWidgets('weekly comparison names its dates and explains a zero baseline', (
+    tester,
+  ) async {
+    final start = DateTime.utc(2025, 1, 6);
+    final current = _summary(
+      start,
+      List.generate(
+        7,
+        (index) => _day(start.add(Duration(days: index)), steps: 1000),
+      ),
+      through: start.add(const Duration(days: 6)),
+    );
+    final previousStart = start.subtract(const Duration(days: 7));
+    final previous = _summary(
+      previousStart,
+      List.generate(
+        7,
+        (index) => _day(previousStart.add(Duration(days: index)), steps: 0),
+      ),
+      through: start.subtract(const Duration(days: 1)),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: WeeklyProgressSection(
+              analytics: WeeklyProgressAnalytics(
+                current: current,
+                previous: previous,
+                comparisonDayCount: 7,
               ),
+              selectedDate: DateTime(2025, 1, 8),
+              currentWeekStart: start,
+              loading: false,
+              error: null,
+              onPrevious: () {},
+              onNext: () {},
+              onRetry: () {},
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      final localizations = MaterialLocalizations.of(
-        tester.element(find.byType(WeeklyProgressSection)),
-      );
-      final expectedFrom = localizations.formatMediumDate(
-        DateTime(2024, 12, 30),
-      );
-      final expectedThrough = localizations.formatMediumDate(
-        DateTime(2025, 1, 5),
-      );
-      expect(
-        find.text(
-          'Comparison period (same weekdays): $expectedFrom – $expectedThrough.',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('previous total 0; percentage unavailable'),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
+    final localizations = MaterialLocalizations.of(
+      tester.element(find.byType(WeeklyProgressSection)),
+    );
+    final expectedFrom = localizations.formatMediumDate(DateTime(2024, 12, 30));
+    final expectedThrough = localizations.formatMediumDate(
+      DateTime(2025, 1, 5),
+    );
+    expect(
+      find.text(
+        'Comparison period (same weekdays): $expectedFrom – $expectedThrough.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('previous total 0; percentage unavailable'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'all weekly measures are grouped and adapt to narrow enlarged layouts',
@@ -356,310 +353,310 @@ void main() {
     },
   );
 
-  testWidgets('training formats human-readable durations and handles missing duration', (
-    tester,
-  ) async {
-    final start = DateTime.utc(2025, 1, 6);
-    final summary = HomeDashboardWeeklySummary(
-      from: start,
-      through: start.add(const Duration(days: 6)),
-      days: [
-        HomeDashboardWeeklyDay(
-          date: start,
-          completedStrengthWorkouts: 1,
-          cardioActivities: 1,
-          workoutDurationSeconds: 7500, // 2h 5m
-          strengthDurationSeconds: 29, // 29s
-          cardioDurationSeconds: 0, // 0 min
-        ),
-        for (var i = 1; i < 7; i++)
+  testWidgets(
+    'training formats human-readable durations and handles missing duration',
+    (tester) async {
+      final start = DateTime.utc(2025, 1, 6);
+      final summary = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        days: [
           HomeDashboardWeeklyDay(
-            date: start.add(Duration(days: i)),
-            completedStrengthWorkouts: 0,
-            cardioActivities: 0,
-          ),
-      ],
-    );
-    await tester.pumpWidget(
-      _host(
-        WeeklyProgressAnalytics(
-          current: summary,
-          previous: null,
-          comparisonDayCount: 7,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('1 / 7 days'), findsOneWidget);
-    expect(find.text('2h 5m'), findsOneWidget);
-    expect(find.text('29s'), findsOneWidget);
-    expect(find.text('0 min'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    final missingDuration = HomeDashboardWeeklySummary(
-      from: start,
-      through: start.add(const Duration(days: 6)),
-      days: [
-        for (var i = 0; i < 7; i++)
-          HomeDashboardWeeklyDay(
-            date: start.add(Duration(days: i)),
+            date: start,
             completedStrengthWorkouts: 1,
-            cardioActivities: 0,
+            cardioActivities: 1,
+            workoutDurationSeconds: 7500, // 2h 5m
+            strengthDurationSeconds: 29, // 29s
+            cardioDurationSeconds: 0, // 0 min
           ),
-      ],
-    );
-    await tester.pumpWidget(
-      _host(
-        WeeklyProgressAnalytics(
-          current: missingDuration,
-          previous: null,
-          comparisonDayCount: 7,
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(
+              date: start.add(Duration(days: i)),
+              completedStrengthWorkouts: 0,
+              cardioActivities: 0,
+            ),
+        ],
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: summary,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Not recorded'), findsWidgets);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pumpAndSettle();
 
-  testWidgets('nutrition shows single coverage label and omits macro bar when incomplete', (
-    tester,
-  ) async {
-    final start = DateTime.utc(2025, 1, 6);
-    final complete = HomeDashboardWeeklySummary(
-      from: start,
-      through: start.add(const Duration(days: 6)),
-      days: [
-        HomeDashboardWeeklyDay(
-          date: start,
-          nutritionEntries: 2,
-          consumedCaloriesKcal: 2000,
-          proteinG: 100,
-          carbohydratesG: 200,
-          fatG: 50,
-        ),
-        HomeDashboardWeeklyDay(
-          date: start.add(const Duration(days: 1)),
-          nutritionEntries: 1,
-          consumedCaloriesKcal: 1600,
-          proteinG: 80,
-          carbohydratesG: 160,
-          fatG: 40,
-        ),
-        for (var i = 2; i < 7; i++)
-          HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
-      ],
-    );
-    await tester.pumpWidget(
-      _host(
-        WeeklyProgressAnalytics(
-          current: complete,
-          previous: null,
-          comparisonDayCount: 7,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      expect(find.text('1 / 7 days'), findsOneWidget);
+      expect(find.text('2h 5m'), findsOneWidget);
+      expect(find.text('29s'), findsOneWidget);
+      expect(find.text('0 min'), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
-    expect(find.text('2 nutrition days recorded'), findsOneWidget);
-    expect(find.text('1,800 kcal / day'), findsOneWidget);
-    expect(find.textContaining('Protein '), findsOneWidget);
-
-    final missingMacro = HomeDashboardWeeklySummary(
-      from: start,
-      through: start.add(const Duration(days: 6)),
-      days: [
-        HomeDashboardWeeklyDay(
-          date: start,
-          nutritionEntries: 1,
-          consumedCaloriesKcal: 1800,
-          proteinG: 100,
-          carbohydratesG: 200,
-          fatG: null,
+      final missingDuration = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        days: [
+          for (var i = 0; i < 7; i++)
+            HomeDashboardWeeklyDay(
+              date: start.add(Duration(days: i)),
+              completedStrengthWorkouts: 1,
+              cardioActivities: 0,
+            ),
+        ],
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: missingDuration,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
         ),
-        for (var i = 1; i < 7; i++)
-          HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
-      ],
-    );
-    await tester.pumpWidget(
-      _host(
-        WeeklyProgressAnalytics(
-          current: missingMacro,
-          previous: null,
-          comparisonDayCount: 7,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Not recorded'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-    expect(find.text('1 nutrition day recorded'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'Protein \d+%')), findsNothing);
-    expect(find.textContaining(RegExp(r'Carbs \d+%')), findsNothing);
-    expect(find.textContaining(RegExp(r'Fat \d+%')), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('daily activity uses distinct icons, formats ml/L, and guards goals', (
-    tester,
-  ) async {
-    final start = DateTime.utc(2025, 1, 6);
-    final withGoals = HomeDashboardWeeklySummary(
-      from: start,
-      through: start.add(const Duration(days: 6)),
-      stepsGoal: 8000,
-      hydrationGoalMl: 1000,
-      days: [
-        HomeDashboardWeeklyDay(
-          date: start,
-          steps: 9000,
-          hydrationMl: 750,
-        ),
-        for (var i = 1; i < 7; i++)
-          HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
-      ],
-    );
-    await tester.pumpWidget(
-      _host(
-        WeeklyProgressAnalytics(
-          current: withGoals,
-          previous: null,
-          comparisonDayCount: 7,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byIcon(Icons.directions_walk_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.water_drop_outlined), findsOneWidget);
-    expect(find.text('9,000 steps'), findsOneWidget);
-    expect(find.text('750 ml'), findsOneWidget);
-    expect(find.text('Goal hit: 1/1 days'), findsOneWidget);
-    expect(find.text('Goal hit: 0/1 days'), findsOneWidget);
-
-    final unavailableGoals = HomeDashboardWeeklySummary(
-      from: start,
-      through: start.add(const Duration(days: 6)),
-      stepsGoal: 8000,
-      hydrationGoalMl: 2000,
-      stepsGoalAvailable: false,
-      hydrationGoalAvailable: false,
-      days: [
-        HomeDashboardWeeklyDay(date: start, steps: 9000, hydrationMl: 1500),
-        for (var i = 1; i < 7; i++)
-          HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
-      ],
-    );
-    await tester.pumpWidget(
-      _host(
-        WeeklyProgressAnalytics(
-          current: unavailableGoals,
-          previous: null,
-          comparisonDayCount: 7,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('1.5 L'), findsOneWidget);
-    expect(find.textContaining('Goal hit:'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('weight uses neutral progression, avoids duplicate counts, and handles single weigh-in', (
-    tester,
-  ) async {
-    final start = DateTime.utc(2025, 1, 6);
-    final multi = HomeDashboardWeeklySummary(
-      from: start,
-      through: start.add(const Duration(days: 6)),
-      days: [
-        HomeDashboardWeeklyDay(
-          date: start,
-          weightMeasurements: 1,
-          firstWeightKg: 70.0,
-          latestWeightKg: 70.0,
-          minimumWeightKg: 70.0,
-          maximumWeightKg: 70.0,
-        ),
-        HomeDashboardWeeklyDay(
-          date: start.add(const Duration(days: 3)),
-          weightMeasurements: 1,
-          firstWeightKg: 69.5,
-          latestWeightKg: 69.5,
-          minimumWeightKg: 69.5,
-          maximumWeightKg: 69.5,
-        ),
-        for (var i = 0; i < 7; i++)
-          if (i != 0 && i != 3)
+  testWidgets(
+    'nutrition shows single coverage label and omits macro bar when incomplete',
+    (tester) async {
+      final start = DateTime.utc(2025, 1, 6);
+      final complete = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: start,
+            nutritionEntries: 2,
+            consumedCaloriesKcal: 2000,
+            proteinG: 100,
+            carbohydratesG: 200,
+            fatG: 50,
+          ),
+          HomeDashboardWeeklyDay(
+            date: start.add(const Duration(days: 1)),
+            nutritionEntries: 1,
+            consumedCaloriesKcal: 1600,
+            proteinG: 80,
+            carbohydratesG: 160,
+            fatG: 40,
+          ),
+          for (var i = 2; i < 7; i++)
             HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
-      ]..sort((a, b) => a.date.compareTo(b.date)),
-    );
-    await tester.pumpWidget(
-      _host(
-        WeeklyProgressAnalytics(
-          current: multi,
-          previous: null,
-          comparisonDayCount: 7,
+        ],
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: complete,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('2 weigh-ins'), findsOneWidget);
-    expect(find.text('70.0 kg → 69.5 kg'), findsOneWidget);
-    expect(find.text('Change: -0.5 kg'), findsOneWidget);
-    expect(find.text('Range: 69.5–70.0 kg'), findsOneWidget);
-    final changeBox = tester.widget<DecoratedBox>(
-      find
-          .ancestor(
-            of: find.text('Change: -0.5 kg'),
-            matching: find.byType(DecoratedBox),
-          )
-          .first,
-    );
-    final decoration = changeBox.decoration as BoxDecoration;
-    final theme = Theme.of(tester.element(find.text('Change: -0.5 kg')));
-    expect(decoration.color, theme.colorScheme.surfaceContainerHighest);
-    expect(decoration.color, isNot(theme.colorScheme.errorContainer));
+      expect(find.text('2 nutrition days recorded'), findsOneWidget);
+      expect(find.text('1,800 kcal / day'), findsOneWidget);
+      expect(find.textContaining('Protein '), findsOneWidget);
 
-    final weightSemantics = tester
-        .getSemantics(find.bySemanticsLabel(RegExp('Daily recorded weight')))
-        .label;
-    expect(weightSemantics, contains('Tuesday: not measured'));
-
-    final single = HomeDashboardWeeklySummary(
-      from: start,
-      through: start.add(const Duration(days: 6)),
-      days: [
-        HomeDashboardWeeklyDay(
-          date: start,
-          weightMeasurements: 1,
-          firstWeightKg: 70.0,
-          latestWeightKg: 70.0,
-          minimumWeightKg: 70.0,
-          maximumWeightKg: 70.0,
+      final missingMacro = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: start,
+            nutritionEntries: 1,
+            consumedCaloriesKcal: 1800,
+            proteinG: 100,
+            carbohydratesG: 200,
+            fatG: null,
+          ),
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: missingMacro,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
         ),
-        for (var i = 1; i < 7; i++)
-          HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
-      ],
-    );
-    await tester.pumpWidget(
-      _host(
-        WeeklyProgressAnalytics(
-          current: single,
-          previous: null,
-          comparisonDayCount: 7,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('1 weigh-in'), findsOneWidget);
-    expect(find.text('70.0 kg'), findsOneWidget);
-    expect(find.textContaining('Change:'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text('1 nutrition day recorded'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'Protein \d+%')), findsNothing);
+      expect(find.textContaining(RegExp(r'Carbs \d+%')), findsNothing);
+      expect(find.textContaining(RegExp(r'Fat \d+%')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'daily activity uses distinct icons, formats ml/L, and guards goals',
+    (tester) async {
+      final start = DateTime.utc(2025, 1, 6);
+      final withGoals = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        stepsGoal: 8000,
+        hydrationGoalMl: 1000,
+        days: [
+          HomeDashboardWeeklyDay(date: start, steps: 9000, hydrationMl: 750),
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: withGoals,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.directions_walk_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.water_drop_outlined), findsOneWidget);
+      expect(find.text('9,000 steps'), findsOneWidget);
+      expect(find.text('750 ml'), findsOneWidget);
+      expect(find.text('Goal hit: 1/1 days'), findsOneWidget);
+      expect(find.text('Goal hit: 0/1 days'), findsOneWidget);
+
+      final unavailableGoals = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        stepsGoal: 8000,
+        hydrationGoalMl: 2000,
+        stepsGoalAvailable: false,
+        hydrationGoalAvailable: false,
+        days: [
+          HomeDashboardWeeklyDay(date: start, steps: 9000, hydrationMl: 1500),
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: unavailableGoals,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1.5 L'), findsOneWidget);
+      expect(find.textContaining('Goal hit:'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'weight uses neutral progression, avoids duplicate counts, and handles single weigh-in',
+    (tester) async {
+      final start = DateTime.utc(2025, 1, 6);
+      final multi = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: start,
+            weightMeasurements: 1,
+            firstWeightKg: 70.0,
+            latestWeightKg: 70.0,
+            minimumWeightKg: 70.0,
+            maximumWeightKg: 70.0,
+          ),
+          HomeDashboardWeeklyDay(
+            date: start.add(const Duration(days: 3)),
+            weightMeasurements: 1,
+            firstWeightKg: 69.5,
+            latestWeightKg: 69.5,
+            minimumWeightKg: 69.5,
+            maximumWeightKg: 69.5,
+          ),
+          for (var i = 0; i < 7; i++)
+            if (i != 0 && i != 3)
+              HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ]..sort((a, b) => a.date.compareTo(b.date)),
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: multi,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 weigh-ins'), findsOneWidget);
+      expect(find.text('70.0 kg → 69.5 kg'), findsOneWidget);
+      expect(find.text('Change: -0.5 kg'), findsOneWidget);
+      expect(find.text('Range: 69.5–70.0 kg'), findsOneWidget);
+      final changeBox = tester.widget<DecoratedBox>(
+        find
+            .ancestor(
+              of: find.text('Change: -0.5 kg'),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      final decoration = changeBox.decoration as BoxDecoration;
+      final theme = Theme.of(tester.element(find.text('Change: -0.5 kg')));
+      expect(decoration.color, theme.colorScheme.surfaceContainerHighest);
+      expect(decoration.color, isNot(theme.colorScheme.errorContainer));
+
+      final weightSemantics = tester
+          .getSemantics(find.bySemanticsLabel(RegExp('Daily recorded weight')))
+          .label;
+      expect(weightSemantics, contains('Tuesday: not measured'));
+
+      final single = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: start,
+            weightMeasurements: 1,
+            firstWeightKg: 70.0,
+            latestWeightKg: 70.0,
+            minimumWeightKg: 70.0,
+            maximumWeightKg: 70.0,
+          ),
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: single,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 weigh-in'), findsOneWidget);
+      expect(find.text('70.0 kg'), findsOneWidget);
+      expect(find.textContaining('Change:'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('partial, error, loading, and empty states render faithfully', (
     tester,
@@ -667,12 +664,7 @@ void main() {
     final start = DateTime.utc(2025, 1, 6);
     var retries = 0;
 
-    await tester.pumpWidget(
-      _host(
-        null,
-        loading: true,
-      ),
-    );
+    await tester.pumpWidget(_host(null, loading: true));
     await tester.pump();
     expect(find.byKey(const Key('weekly_progress_loading')), findsOneWidget);
 
@@ -684,10 +676,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.text('Network timeout while loading summary'),
-      findsOneWidget,
-    );
+    expect(find.text('Network timeout while loading summary'), findsOneWidget);
     await tester.tap(find.text('Retry'));
     await tester.pump();
     expect(retries, 1);
@@ -704,6 +693,7 @@ void main() {
       ),
       through: start.add(const Duration(days: 6)),
       stepsPartial: true,
+      partial: true,
     );
     await tester.pumpWidget(
       _host(
@@ -718,76 +708,76 @@ void main() {
     expect(find.byKey(const Key('weekly_progress_partial')), findsOneWidget);
     expect(find.text('Steps data is partial for this week.'), findsOneWidget);
     expect(
-      tester
-          .getSemantics(find.bySemanticsLabel(RegExp('Daily steps')))
-          .label,
+      tester.getSemantics(find.bySemanticsLabel(RegExp('Daily steps'))).label,
       contains('Tuesday: not fully loaded'),
     );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('week navigation disables Next week on current week and enables it on prior week', (
-    tester,
-  ) async {
-    final currentWeekStart = DateTime(2025, 1, 6);
-    final summary = _summary(
-      DateTime.utc(2025, 1, 6),
-      List.generate(
-        7,
-        (i) => _day(DateTime.utc(2025, 1, 6).add(Duration(days: i)), steps: 100),
-      ),
-      through: DateTime.utc(2025, 1, 12),
-    );
-    var nextCalls = 0;
-
-    await tester.pumpWidget(
-      _host(
-        WeeklyProgressAnalytics(
-          current: summary,
-          previous: null,
-          comparisonDayCount: 7,
+  testWidgets(
+    'week navigation disables Next week on current week and enables it on prior week',
+    (tester) async {
+      final currentWeekStart = DateTime(2025, 1, 6);
+      final summary = _summary(
+        DateTime.utc(2025, 1, 6),
+        List.generate(
+          7,
+          (i) =>
+              _day(DateTime.utc(2025, 1, 6).add(Duration(days: i)), steps: 100),
         ),
-        selectedDate: DateTime(2025, 1, 8),
-        currentWeekStart: currentWeekStart,
-        onNext: () => nextCalls++,
-      ),
-    );
-    await tester.pumpAndSettle();
+        through: DateTime.utc(2025, 1, 12),
+      );
+      var nextCalls = 0;
 
-    final disabledNext = tester.widget<IconButton>(
-      find.ancestor(
-        of: find.byIcon(Icons.chevron_right),
-        matching: find.byType(IconButton),
-      ),
-    );
-    expect(disabledNext.onPressed, isNull);
-
-    await tester.pumpWidget(
-      _host(
-        WeeklyProgressAnalytics(
-          current: summary,
-          previous: null,
-          comparisonDayCount: 7,
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: summary,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+          selectedDate: DateTime(2025, 1, 8),
+          currentWeekStart: currentWeekStart,
+          onNext: () => nextCalls++,
         ),
-        selectedDate: DateTime(2025, 1, 1),
-        currentWeekStart: currentWeekStart,
-        onNext: () => nextCalls++,
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final enabledNext = tester.widget<IconButton>(
-      find.ancestor(
-        of: find.byIcon(Icons.chevron_right),
-        matching: find.byType(IconButton),
-      ),
-    );
-    expect(enabledNext.onPressed, isNotNull);
-    await tester.tap(find.byTooltip('Next week'));
-    await tester.pump();
-    expect(nextCalls, 1);
-    expect(tester.takeException(), isNull);
-  });
+      final disabledNext = tester.widget<IconButton>(
+        find.ancestor(
+          of: find.byIcon(Icons.chevron_right),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(disabledNext.onPressed, isNull);
+
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: summary,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+          selectedDate: DateTime(2025, 1, 1),
+          currentWeekStart: currentWeekStart,
+          onNext: () => nextCalls++,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final enabledNext = tester.widget<IconButton>(
+        find.ancestor(
+          of: find.byIcon(Icons.chevron_right),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(enabledNext.onPressed, isNotNull);
+      await tester.tap(find.byTooltip('Next week'));
+      await tester.pump();
+      expect(nextCalls, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Widget _host(
@@ -821,11 +811,13 @@ HomeDashboardWeeklySummary _summary(
   List<HomeDashboardWeeklyDay> days, {
   required DateTime through,
   bool stepsPartial = false,
+  bool partial = false,
 }) => HomeDashboardWeeklySummary(
   from: from,
   through: through,
   days: days,
   stepsPartial: stepsPartial,
+  partial: partial,
 );
 
 HomeDashboardWeeklyDay _day(DateTime date, {int? steps, int? strength}) =>

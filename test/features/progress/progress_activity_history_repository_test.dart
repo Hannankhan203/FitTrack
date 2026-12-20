@@ -218,65 +218,62 @@ void main() {
     },
   );
 
-  test(
-    'workout activity descriptions distinguish recorded, estimated, saved, and unrecorded durations',
-    () async {
-      final now = DateTime.now().toUtc();
-      final workouts = _Workouts([
-        WorkoutSession(
-          id: '123e4567-e89b-42d3-a456-426614174101',
-          ownerId: _owner,
-          name: 'Timed Lift',
-          startedAt: now.subtract(const Duration(hours: 4)),
-          completedAt: now.subtract(const Duration(hours: 3, minutes: 30)),
-          recordedDurationSeconds: 1800,
-          durationSource: WorkoutDurationSource.activeTimer,
-          status: WorkoutSessionStatus.completed,
-        ),
-        WorkoutSession(
-          id: '123e4567-e89b-42d3-a456-426614174102',
-          ownerId: _owner,
-          name: 'Estimated Lift',
-          startedAt: now.subtract(const Duration(hours: 3)),
-          completedAt: now.subtract(const Duration(hours: 3)),
-          recordedDurationSeconds: 600,
-          durationSource: WorkoutDurationSource.estimated,
-          isManualLog: true,
-          status: WorkoutSessionStatus.completed,
-        ),
-        WorkoutSession(
-          id: '123e4567-e89b-42d3-a456-426614174103',
-          ownerId: _owner,
-          name: 'Legacy Lift',
-          startedAt: now.subtract(const Duration(hours: 2)),
-          completedAt: now.subtract(const Duration(hours: 1, minutes: 30)),
-          recordedDurationSeconds: 1200,
-          durationSource: WorkoutDurationSource.legacyUnspecified,
-          status: WorkoutSessionStatus.completed,
-        ),
-        _workout(
-          '123e4567-e89b-42d3-a456-426614174104',
-          _owner,
-          now.subtract(const Duration(hours: 1)),
-        ),
-      ]);
-      final result = await _repository(
-        owner: () => _owner,
-        workouts: workouts,
-      ).load(ProgressAnalyticsRange.sevenDays);
-      final items = result.forCategory(ProgressActivityCategory.workouts);
-      expect(items, hasLength(4));
-      expect(
-        items.map((item) => item.description),
-        containsAll([
-          'Completed workout · recorded 30m',
-          'Completed workout · estimated 10m',
-          'Completed workout · saved 20m',
-          'Completed workout · duration not recorded',
-        ]),
-      );
-    },
-  );
+  test('workout activity descriptions distinguish recorded, estimated, saved, and unrecorded durations', () async {
+    final now = DateTime.now().toUtc();
+    final workouts = _Workouts([
+      WorkoutSession(
+        id: '123e4567-e89b-42d3-a456-426614174101',
+        ownerId: _owner,
+        name: 'Timed Lift',
+        startedAt: now.subtract(const Duration(hours: 4)),
+        completedAt: now.subtract(const Duration(hours: 3, minutes: 30)),
+        recordedDurationSeconds: 1800,
+        durationSource: WorkoutDurationSource.activeTimer,
+        status: WorkoutSessionStatus.completed,
+      ),
+      WorkoutSession(
+        id: '123e4567-e89b-42d3-a456-426614174102',
+        ownerId: _owner,
+        name: 'Estimated Lift',
+        startedAt: now.subtract(const Duration(hours: 3)),
+        completedAt: now.subtract(const Duration(hours: 3)),
+        recordedDurationSeconds: 600,
+        durationSource: WorkoutDurationSource.estimated,
+        isManualLog: true,
+        status: WorkoutSessionStatus.completed,
+      ),
+      WorkoutSession(
+        id: '123e4567-e89b-42d3-a456-426614174103',
+        ownerId: _owner,
+        name: 'Legacy Lift',
+        startedAt: now.subtract(const Duration(hours: 2)),
+        completedAt: now.subtract(const Duration(hours: 1, minutes: 30)),
+        recordedDurationSeconds: 1200,
+        durationSource: WorkoutDurationSource.legacyUnspecified,
+        status: WorkoutSessionStatus.completed,
+      ),
+      _workout(
+        '123e4567-e89b-42d3-a456-426614174104',
+        _owner,
+        now.subtract(const Duration(hours: 1)),
+      ),
+    ]);
+    final result = await _repository(
+      owner: () => _owner,
+      workouts: workouts,
+    ).load(ProgressAnalyticsRange.sevenDays);
+    final items = result.forCategory(ProgressActivityCategory.workouts);
+    expect(items, hasLength(4));
+    expect(
+      items.map((item) => item.description),
+      containsAll([
+        'Completed workout · recorded 30 min',
+        'Completed workout · estimated 10 min',
+        'Completed workout · saved 20 min',
+        'Completed workout · duration not recorded',
+      ]),
+    );
+  });
 }
 
 RepositoryProgressActivityHistory _repository({
@@ -328,7 +325,21 @@ class _Workouts implements WorkoutSessionRepository, WorkoutHistoryRepository {
     DateTime? through,
     WorkoutSession? before,
     int limit = 20,
-  }) async => WorkoutSuccess(rows.take(limit).toList());
+  }) async => WorkoutSuccess(
+    (rows.where((row) {
+          if (status != null && row.status != status) return false;
+          if (from != null && row.startedAt.isBefore(from)) return false;
+          if (through != null && row.startedAt.isAfter(through)) return false;
+          if (before == null) return true;
+          final time = row.startedAt.compareTo(before.startedAt);
+          return time < 0 || (time == 0 && row.id.compareTo(before.id) < 0);
+        }).toList()..sort((a, b) {
+          final time = b.startedAt.compareTo(a.startedAt);
+          return time != 0 ? time : b.id.compareTo(a.id);
+        }))
+        .take(limit)
+        .toList(),
+  );
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -393,7 +404,20 @@ class _Steps implements DailyStepsRepository {
     required DateTime through,
     DateTime? beforeDate,
     int limit = 30,
-  }) async => DailyStepsSuccess(rows.take(limit).toList());
+  }) async => DailyStepsSuccess(
+    (rows
+            .where(
+              (row) =>
+                  beforeDate == null || row.calendarDate.isBefore(beforeDate),
+            )
+            .toList()
+          ..sort((a, b) {
+            final date = b.calendarDate.compareTo(a.calendarDate);
+            return date != 0 ? date : b.id.compareTo(a.id);
+          }))
+        .take(limit)
+        .toList(),
+  );
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -408,7 +432,24 @@ class _Hydration implements HydrationEntryRepository {
     DateTime? beforeDate,
     String? beforeId,
     int limit = 30,
-  }) async => HydrationSuccess(rows.take(limit).toList());
+  }) async => HydrationSuccess(
+    (rows
+            .where(
+              (row) =>
+                  beforeDate == null ||
+                  row.consumedDate.isBefore(beforeDate) ||
+                  (row.consumedDate == beforeDate &&
+                      beforeId != null &&
+                      row.id.compareTo(beforeId) < 0),
+            )
+            .toList()
+          ..sort((a, b) {
+            final time = b.consumedAt.compareTo(a.consumedAt);
+            return time != 0 ? time : b.id.compareTo(a.id);
+          }))
+        .take(limit)
+        .toList(),
+  );
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -425,9 +466,23 @@ class _Meals implements MealRepository {
     MealType? mealType,
     MealEntry? before,
     int limit = 30,
-  }) async => MealRepositorySuccess(rows.take(limit).toList());
+  }) async => MealRepositorySuccess(
+    (rows
+            .where((row) => before == null || _compareMealRows(row, before) < 0)
+            .toList()
+          ..sort((a, b) => _compareMealRows(b, a)))
+        .take(limit)
+        .toList(),
+  );
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+int _compareMealRows(MealEntry a, MealEntry b) {
+  final date = a.calendarDate.compareTo(b.calendarDate);
+  if (date != 0) return date;
+  final created = a.createdAt.compareTo(b.createdAt);
+  return created != 0 ? created : a.id.compareTo(b.id);
 }
 
 class _Weight implements WeightRecordRepository {
@@ -440,7 +495,24 @@ class _Weight implements WeightRecordRepository {
     DateTime? beforeDate,
     String? beforeId,
     int limit = 30,
-  }) async => WeightSuccess(rows.take(limit).toList());
+  }) async => WeightSuccess(
+    (rows
+            .where(
+              (row) =>
+                  beforeDate == null ||
+                  row.measuredOn.isBefore(beforeDate) ||
+                  (row.measuredOn == beforeDate &&
+                      beforeId != null &&
+                      row.id.compareTo(beforeId) < 0),
+            )
+            .toList()
+          ..sort((a, b) {
+            final date = b.measuredOn.compareTo(a.measuredOn);
+            return date != 0 ? date : b.id.compareTo(a.id);
+          }))
+        .take(limit)
+        .toList(),
+  );
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

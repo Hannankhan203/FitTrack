@@ -78,7 +78,9 @@ final class NutritionChartAxis {
     required Iterable<double> values,
     double? target,
   }) {
-    var maximum = target != null && target.isFinite && target > 0 ? target : 0.0;
+    var maximum = target != null && target.isFinite && target > 0
+        ? target
+        : 0.0;
     for (final value in values) {
       if (value.isFinite && value > maximum) {
         maximum = value;
@@ -273,10 +275,7 @@ class NutritionProgressSection extends StatelessWidget {
                   isPartial: effectivePartial,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                _MealDistribution(
-                  analytics: data,
-                  isPartial: effectivePartial,
-                ),
+                _MealDistribution(analytics: data, isPartial: effectivePartial),
               ],
             ],
           ],
@@ -465,9 +464,8 @@ class _NutritionMetricGrid extends StatelessWidget {
                           const SizedBox(height: AppSpacing.xs),
                           Text(
                             item.$3,
-                            style: AppTypography.metricCompact(
-                              theme.brightness,
-                            ).copyWith(color: colors.onSurface),
+                            style: AppTypography.metricCompact(theme.brightness)
+                                .copyWith(color: colors.onSurface),
                           ),
                         ],
                       ),
@@ -730,9 +728,7 @@ class _MealDistributionRow extends StatelessWidget {
     final share = totalCalories > 0
         ? (calories / totalCalories).clamp(0.0, 1.0).toDouble()
         : 0.0;
-    final sharePercent = totalCalories > 0
-        ? '${(share * 100).round()}%'
-        : null;
+    final sharePercent = totalCalories > 0 ? '${(share * 100).round()}%' : null;
     final entryLabel = entryCount == 1 ? '1 entry' : '$entryCount entries';
     final calorieLabel = '${_number(calories)} kcal';
     final detailLabel = sharePercent == null
@@ -768,9 +764,8 @@ class _MealDistributionRow extends StatelessWidget {
                   ),
                   Text(
                     detailLabel,
-                    style: AppTypography.metricSmall(
-                      theme.brightness,
-                    ).copyWith(color: colors.onSurface),
+                    style: AppTypography.metricSmall(theme.brightness)
+                        .copyWith(color: colors.onSurface),
                   ),
                 ],
               ),
@@ -1052,10 +1047,7 @@ class _NutritionTrendPainter extends CustomPainter {
       final y = top + height * index / axis.divisions;
       canvas.drawLine(Offset(left, y), Offset(left + width, y), grid);
       final label = yPainters[index];
-      label.paint(
-        canvas,
-        Offset(left - 6 - label.width, y - label.height / 2),
-      );
+      label.paint(canvas, Offset(left - 6 - label.width, y - label.height / 2));
     }
     if (target != null && target! >= 0) {
       final y = (top + height - target! / scale * height).clamp(

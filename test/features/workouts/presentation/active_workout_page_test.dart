@@ -759,6 +759,37 @@ void main() {
     expect(find.byKey(const Key('complete_workout')), findsOneWidget);
   });
 
+  testWidgets('set editor stacks mass fields in a narrow dialog', (
+    tester,
+  ) async {
+    final repository = const LocalExerciseRepository();
+    final entry = _fixtureExercise(
+      repository.getAllBuiltInExercises().first,
+      exerciseRow1,
+      1,
+    );
+    await _pumpActive(
+      tester,
+      session: _session(),
+      sessions: _SessionRepository(session: _session(), exercises: [entry]),
+      sets: _SetRepository(),
+      exercises: repository,
+      viewport: const Size(320, 800),
+    );
+
+    await tester.ensureVisible(find.byKey(Key('log_set_${entry.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('log_set_${entry.id}')));
+    await tester.pumpAndSettle();
+
+    final unit = tester.getRect(find.byKey(const Key('active_set_load_unit')));
+    final basis = tester.getRect(
+      find.byKey(const Key('active_set_load_basis')),
+    );
+    expect(unit.bottom, lessThan(basis.top));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'history opens a read-only session detail with ordered exercise data',
     (tester) async {

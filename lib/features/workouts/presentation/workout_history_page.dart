@@ -569,7 +569,8 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                           width: width,
                           child: MetricTile(
                             label: formatWorkoutDurationTileLabel(_session!),
-                            value: _session!.recordedDurationSeconds == null ||
+                            value:
+                                _session!.recordedDurationSeconds == null ||
                                     _session!.durationSource ==
                                         WorkoutDurationSource.none
                                 ? 'Not recorded'

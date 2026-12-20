@@ -1,0 +1,202 @@
+[33mfbb10c4[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmaster[m[33m, [m[1;31morigin/master[m[33m)[m feat(progress): add workout load analytics and refine nutrition trends
+[33mf6ef54a[m feat(workouts): integrate load metadata and provenance-aware analytics
+[33m0453bdd[m feat(workouts): add canonical load normalization and duration provenance
+[33m32522d6[m refine: modernize hydration progress section
+[33mc7a8a7e[m refine: modernize daily step progress section
+[33me8c0e4a[m refine: modernize weight progress summary card
+[33ma6ccf38[m refine: align long-term progress heading and range selector
+[33mc0b5cc5[m feat: complete progress page redesign
+[33m18a5a5a[m feat: redesign weekly progress summary
+[33mea25ed2[m feat: redesign progress section navigation
+[33m4fcefac[m feat: refine nutrition and workouts sticky navigation
+[33md7a191e[m Fixing Issues
+[33m46a751d[m feat: refine nutrition and workouts sticky navigation
+[33md883859[m refine: stabilize workouts sticky navigation and tab state
+[33m31d54cb[m refine: make nutrition section navigation compact
+[33me3d0355[m refine: polish meal details section
+[33md1f02d9[m refine: improve food selection cards
+[33m09c9719[m refine: improve log food search and filters
+[33m2d48f63[m refine: improve log food page layout and context
+[33m417cf86[m fix: stabilize nutrition layouts and widget tests
+[33m0d404c1[m Fixing Issues
+[33m02c1fe1[m test: fix add serving scroll interaction in nutrition form
+[33ma9baae2[m fix(test): disambiguate DailyMealsPage import
+[33m49434b1[m feat(nutrition): refine meal group cards and entry actions
+[33m525e286[m feat(nutrition): refine meal group cards and entry actions
+[33m1934da5[m feat(nutrition): improve meal selection and quick-add actions
+[33m9dd26ec[m feat(nutrition): refine meals actions and empty-day state
+[33mde145ae[m fix(nutrition): align meals header and standardize status states
+[33m12bfdc2[m feat(nutrition): polish optional servings and save action UI
+[33ma284a6f[m fix(nutrition): improve optional serving validation and save feedback
+[33me63cf6e[m fix(nutrition): improve custom food nutrient validation and spacing
+[33mdb39686[m feat(nutrition): polish custom food details form layout and guidance
+[33m3ee84a2[m feat(nutrition): improve custom food form accessibility and input UX
+[33m63c57e9[m feat(nutrition): improve custom food details form validation and spacing
+[33m9263ae5[m fix(nutrition): center built-in food card names vertically
+[33m3c593ae[m feat(nutrition): improve food details and generalize built-in catalog
+[33m972350e[m fix: match custom food button sizing to add exercise
+[33m05aa226[m fix: align food library heading and custom food action
+[33m5d0a8e4[m fix: harden nutrition food library and form workflows
+[33m79acf86[m fix(nutrition): finalize foods subpage hardening and analyzer fixes
+[33m71001da[m test(nutrition): fix offscreen macro target assertions
+[33m006ed79[m feat(nutrition): refine section navigation and overview UI
+[33meb76776[m feat(workouts): complete workout templates and editor refinement
+[33m245b515[m feat(workouts): refine workout template cards and action layout
+[33m65e7f59[m feat(workouts): align templates subpage navigation and header
+[33mbcd2b1d[m feat: support optional fields for cardio exercises
+[33mf1aac37[m feat(workouts): unify recent strength and cardio logs
+[33ma1db055[m feat(workouts): enhance logging and responsive exercise forms
+[33mc8ad455[m feat(workouts): add dynamic strength sets and estimated duration
+[33me60823e[m feat(workouts): add strength duration estimator
+[33m6e1c18b[m fix(workouts): align log workout navigation and update intro copy
+[33m978953a[m feat(workouts): redesign add exercise form UI/UX
+[33m13a349c[m feat(workouts): refine exercise details page UI/UX
+[33mc42439d[m feat(workouts): refine exercise library UI
+[33m105acaf[m feat(home): redesign dashboard activity and weekly sections
+[33mc593e3b[m feat: redesign home dashboard today's activity section
+[33m03c8b04[m feat: redesign home dashboard today's activity section
+[33m26a963d[m feat: redesign home weight management activity card
+[33m530f439[m refactor: simplify home hydration and steps activity cards
+[33meb161b7[m feat: redesign home nutrition activity card
+[33m4555054[m feat: redesign home workout activity card
+[33m25428ad[m feat: redesign home nutrition goals section
+[33m0b84eb2[m fix: refine nutrition goals responsive layout and states
+[33m5b90db3[m feat: redesign home nutrition goals section
+[33m7decd5f[m refactor: refine home daily goals layout
+[33md110656[m refactor: simplify home daily overview card layout
+[33mfc6cac8[m fix: restore lazy dashboards and responsive progress layouts
+[33me5008f0[m fix: restore lazy dashboards and responsive progress layouts
+[33mb5b954e[m fix: make progress goal rows responsive
+[33m069ad78[m fix: restore lazy nutrition and progress dashboard lists
+[33m5c78591[m feat(ui): polish cross-tab visual consistency and accessibility
+[33m014ffa6[m feat(ui): replace AppShell lightning icon with custom FT brand mark
+[33mfd24052[m feat(ui): harmonize FitTrack light and dark themes
+[33m3fe2937[m feat(android): add custom FitTrack branding and launcher icon
+[33m04abce3[m fix: finalize application QA and home loading layout
+[33m1535993[m feat: refine Profile header and account presentation
+[33m1a1620b[m feat: refine progress history, fitness goals and photos
+[33m70050e8[m feat: enhance activity, workout and nutrition analytics
+[33m93adefc[m feat: redesign Progress dashboard and weight analytics
+[33m8210182[m feat: redesign Food Library and nutrition trends
+[33m20c046d[m feat: redesign Meals journal and food logging UI
+[33m567296d[m feat: redesign Nutrition dashboard and macro visualization
+[33m9ca77af[m fix: restore JSON-based Supabase configuration
+[33m6ca0ddb[m feat: redesign workout templates and history UI
+[33mcd9d9d0[m feat: redesign workout logging and daily activity UI
+[33m3d8242c[m feat: redesign Workout exercise library UI
+[33m7dcbacd[m feat: redesign Home weekly charts and performance visuals
+[33m8c63cdf[m fix: align hydration Home tests with FitTrack themes
+[33ma58878f[m fix: align Home dashboard widget tests with FitTrack themes
+[33m9d70f92[m feat: redesign FitTrack login and registration experience
+[33m600ef3a[m feat: redesign FitTrack application shell and navigation
+[33mfaa81d6[m feat: establish reusable FitTrack UI components and visual patterns
+[33me1c0e50[m feat: refine FitTrack typography and iconography systems
+[33m0e78bbd[m feat: establish new FitTrack visual identity and design system
+[33m054a89d[m docs: add FitTrack UI redesign inventory and specification
+[33ma0ca8b7[m feat: finalize FitTrack application-wide UI consistency
+[33m8340e7c[m feat: improve FitTrack progress and profile UI
+[33m0b4e50e[m feat: improve FitTrack nutrition UI and responsive layouts
+[33m8648470[m feat: improve FitTrack workouts UI and responsive layouts
+[33m0b76875[m feat: enhance FitTrack authentication and home dashboard UI
+[33m1579406[m feat: enhance FitTrack design system and shared UI components
+[33m67c084e[m fix: resolve Supabase configuration and Flutter Web startup
+[33mbc5a775[m feat: add workout templates and batch exercise logging
+[33m3e54ee8[m feat: refine nutrition UI and food browsing experience
+[33m5a3fd68[m feat: refine progress dashboard and analytics UI
+[33m763df7f[m feat: refine dashboard and profile UI/UX
+[33mc317303[m feat: polish dashboard UI and retire scroll diagnostics
+[33mdb8606c[m fix: stabilize dashboard scrollbar layout
+[33m9d6f844[m chore: apply security and authentication updates
+[33m502adea[m[33m ([m[1;32mbackup/pre-large-file-cleanup[m[33m)[m fix: address authentication screen audit findings
+[33m98cf138[m security: revise migration 016 and staging privilege preflight
+[33m926212b[m fix: resolve JavaScript-safe integer validation for web
+[33m6bc0098[m docs: complete FitTrack Phase 16 final acceptance and release readiness audit
+[33m8cfa9a6[m fix: add Android internet permission and document release verification blockers
+[33m371e3e4[m docs: complete performance audit and document runtime verification limits
+[33m1846087[m fix: harden authentication identity and stale operation handling
+[33m117f26a[m docs: document Supabase staging verification blockers
+[33m3d0a4ca[m test: strengthen UI accessibility and navigation regression coverage
+[33m0619382[m fix: preserve missing versus zero intake in home goal tracking
+[33m992b27a[m docs: establish phase 16 release QA baseline and test strategy
+[33me123905[m feat: complete Supabase backend integration foundation
+[33m2b81e35[m chore: prepare Supabase staging deployment and integration runbook
+[33m0c0620d[m feat: improve data synchronization and lifecycle resilience
+[33m5595f96[m feat: strengthen Supabase data access and authorization security
+[33m361e3ad[m test: add Supabase schema contract and mapper verification
+[33m8703405[m docs: audit backend architecture and Supabase integration readiness
+[33m146ca1d[m feat: complete security and privacy with final QA
+[33m0626d00[m feat: strengthen privacy controls and personal data protection
+[33m3b8d722[m feat: add personal data export and secure account deletion
+[33m1dc2f35[m feat: implement secure password management and recovery flows
+[33m4ad99f0[m feat: add identity-aware account security and session management
+[33m2bf0850[m docs: audit security and privacy architecture for phase 14
+[33m88f738f[m feat: complete settings and preferences with final QA
+[33mabe2ee3[m feat: add persistent notification preferences
+[33m82e48b6[m feat: add settings screen and personal settings integration
+[33m95f503c[m feat: add persistent system light and dark theme preferences
+[33m5a8ddf0[m docs: establish settings and preferences architecture
+[33m36cfc9c[m feat: complete progress and analytics dashboard
+[33me756669[m feat: add weekly and long-term progress analytics
+[33mad22ed1[m feat: add goal completion tracking to progress analytics
+[33m12bf4ae[m feat: add unified chronological activity history
+[33me230c37[m feat: add nutrition trends and macronutrient analytics
+[33m5e37741[m feat: enhance workout performance analytics and exercise progress charts
+[33m5449a53[m feat: establish shared progress analytics foundation
+[33med18503[m feat: complete home dashboard with daily goals and weekly analytics
+[33m8219683[m feat: add weekly activity overview and analytics
+[33m5b5f012[m feat: add daily fitness goal progress to home dashboard
+[33me07870c[m feat: implement daily fitness overview on home dashboard
+[33m43b1ab9[m feat: establish home dashboard aggregation foundation
+[33m2a5d38b[m feat: complete transformation gallery with final QA
+[33m665fb93[m feat: add before-and-after progress photo comparisons
+[33m5abb540[m feat: add private progress photo history and gallery
+[33m17f8672[m feat: implement private progress photo uploads and management
+[33mf1a89fe[m feat: add private transformation photo architecture and storage foundation
+[33m691b757[m feat: complete weight management with final QA and integration
+[33m5cabeec[m feat: integrate weight management across home and progress
+[33m4394020[m feat: add weight history and progress charts
+[33m100f3be[m feat: add BMI calculation and age-aware health metrics
+[33m527990e[m feat: add weight logging and goal management
+[33m009ceb9[m feat: add weight management domain and persistence foundation
+[33mf040307[m feat: complete water and hydration tracking
+[33me887e70[m feat: add hydration history and progress analytics
+[33m34563b5[m feat: add daily hydration logging and goal management
+[33ma9b2eef[m feat: add hydration domain and Supabase persistence foundation
+[33m9862cc4[m feat: complete food database and nutrition tracking
+[33mbb1c911[m feat: add custom food management and daily meal logging
+[33m46df897[m feat: add Pakistani food database with search and nutrition details
+[33m76b4a89[m feat: complete daily steps tracking with goals, history, and analytics
+[33m30d2f85[m feat: add daily steps history and progress analytics
+[33md763b37[m feat: add daily step recording and personal goal management
+[33m219cab9[m feat: establish daily steps architecture and database foundation
+[33m0680249[m feat: complete cardio tracking with history and progress analytics
+[33m330adf0[m feat: implement cardio history with filters and activity details
+[33mf64e7fe[m feat: implement cardio activity logging and management
+[33mb6031df[m feat: establish cardio tracking architecture and database foundation
+[33mc3f1b13[m feat: complete workout management with history and analytics
+[33m6e2db07[m feat: implement workout performance analytics and charts
+[33m47cca27[m feat: implement workout history and session details
+[33mc1dda47[m feat: implement active workout logging and session management
+[33m1b566fe[m feat: enhance workout template duplication and management
+[33md808364[m feat: implement reusable workout templates with atomic updates
+[33md09ad54[m feat: establish workout management architecture and database foundation
+[33mbb2319d[m feat: complete exercise library with custom exercise management
+[33m527aa88[m feat: implement custom exercise creation and management
+[33m890d96c[m feat: implement exercise details and instructions
+[33m0f74bf9[m feat: implement exercise library browsing and search filters
+[33m4126640[m feat: establish exercise library architecture and built-in catalog
+[33mc6be62c[m feat: complete user profiles and personal fitness goals
+[33m63c1720[m feat: implement fitness goals and nutrition targets
+[33m7ed3e05[m feat: implement editable user and fitness profiles
+[33mf762d61[m feat: implement profile creation and onboarding flow
+[33me869448[m feat: establish profile and fitness data architecture
+[33mcb45e84[m feat: complete Supabase authentication integration and QA
+[33m12b39f7[m test: finalize authentication QA and security validation
+[33mfe6adde[m feat: add password recovery and account management
+[33me42595f[m feat: implement authentication and session management
+[33m0522e89[m feat: implement Supabase-ready user registration
+[33m75a2394[m feat: add Supabase Flutter integration foundation
+[33m8a7fff9[m chore: finalize FitTrack Flutter foundation and navigation
+[33m0f4a108[m feat: add FitTrack application shell and navigation
+[33me22741d[m chore: establish clean FitTrack Flutter foundation
+[33m301ed57[m Initial commit

@@ -20,6 +20,7 @@ class WorkoutLoadFields extends StatelessWidget {
     this.allowNone = false,
     this.enabled = true,
     this.isLegacyUnspecified = false,
+    this.stackMassFields,
     this.valueLabel,
     this.errorText,
     this.keyPrefix = 'workout_load',
@@ -37,6 +38,7 @@ class WorkoutLoadFields extends StatelessWidget {
   final bool allowNone;
   final bool enabled;
   final bool isLegacyUnspecified;
+  final bool? stackMassFields;
   final String? valueLabel;
   final String? errorText;
   final String keyPrefix;
@@ -51,6 +53,12 @@ class WorkoutLoadFields extends StatelessWidget {
       loadUnit: loadUnit,
       loadBasis: loadBasis,
     );
+    final massMetadataFields = stackMassFields == null
+        ? LayoutBuilder(
+            builder: (context, constraints) =>
+                _massMetadataFields(stacked: constraints.maxWidth < 340),
+          )
+        : _massMetadataFields(stacked: stackMassFields!);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -107,86 +115,7 @@ class WorkoutLoadFields extends StatelessWidget {
         ),
         if (loadType == WorkoutLoadType.mass) ...[
           const SizedBox(height: AppSpacing.sm),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final stacked = constraints.maxWidth < 340;
-              final unitField = KeyedSubtree(
-                key: ValueKey(
-                  '${keyPrefix}_unit_state_${loadUnit.storageValue}',
-                ),
-                child: DropdownButtonFormField<WorkoutLoadUnit>(
-                  key: Key('${keyPrefix}_unit'),
-                  isExpanded: true,
-                  initialValue:
-                      (loadUnit == WorkoutLoadUnit.kg ||
-                              loadUnit == WorkoutLoadUnit.lb)
-                          ? loadUnit
-                          : WorkoutLoadUnit.kg,
-                  decoration: const InputDecoration(labelText: 'Unit'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: WorkoutLoadUnit.kg,
-                      child: Text('kg'),
-                    ),
-                    DropdownMenuItem(
-                      value: WorkoutLoadUnit.lb,
-                      child: Text('lb'),
-                    ),
-                  ],
-                  onChanged: !enabled
-                      ? null
-                      : (unit) {
-                          if (unit != null) onLoadUnitChanged(unit);
-                        },
-                ),
-              );
-              final basisField = KeyedSubtree(
-                key: ValueKey(
-                  '${keyPrefix}_basis_state_${loadBasis?.storageValue ?? 'unset'}',
-                ),
-                child: DropdownButtonFormField<WorkoutLoadBasis>(
-                  key: Key('${keyPrefix}_basis'),
-                  isExpanded: true,
-                  initialValue:
-                      (loadBasis == WorkoutLoadBasis.total ||
-                              loadBasis == WorkoutLoadBasis.perHand)
-                          ? loadBasis
-                          : null,
-                  decoration: const InputDecoration(labelText: 'Basis'),
-                  hint: const Text('Select basis'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: WorkoutLoadBasis.total,
-                      child: Text('Total'),
-                    ),
-                    DropdownMenuItem(
-                      value: WorkoutLoadBasis.perHand,
-                      child: Text('Per hand'),
-                    ),
-                  ],
-                  onChanged: !enabled ? null : onLoadBasisChanged,
-                ),
-              );
-              if (stacked) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    unitField,
-                    const SizedBox(height: AppSpacing.sm),
-                    basisField,
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: unitField),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(child: basisField),
-                ],
-              );
-            },
-          ),
+          massMetadataFields,
           const SizedBox(height: AppSpacing.sm),
           TextField(
             key: Key('${keyPrefix}_value'),
@@ -274,6 +203,72 @@ class WorkoutLoadFields extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
           ),
         ],
+      ],
+    );
+  }
+
+  Widget _massMetadataFields({required bool stacked}) {
+    final unitField = KeyedSubtree(
+      key: ValueKey('${keyPrefix}_unit_state_${loadUnit.storageValue}'),
+      child: DropdownButtonFormField<WorkoutLoadUnit>(
+        key: Key('${keyPrefix}_unit'),
+        isExpanded: true,
+        initialValue:
+            (loadUnit == WorkoutLoadUnit.kg || loadUnit == WorkoutLoadUnit.lb)
+            ? loadUnit
+            : WorkoutLoadUnit.kg,
+        decoration: const InputDecoration(labelText: 'Unit'),
+        items: const [
+          DropdownMenuItem(value: WorkoutLoadUnit.kg, child: Text('kg')),
+          DropdownMenuItem(value: WorkoutLoadUnit.lb, child: Text('lb')),
+        ],
+        onChanged: !enabled
+            ? null
+            : (unit) {
+                if (unit != null) onLoadUnitChanged(unit);
+              },
+      ),
+    );
+    final basisField = KeyedSubtree(
+      key: ValueKey(
+        '${keyPrefix}_basis_state_${loadBasis?.storageValue ?? 'unset'}',
+      ),
+      child: DropdownButtonFormField<WorkoutLoadBasis>(
+        key: Key('${keyPrefix}_basis'),
+        isExpanded: true,
+        initialValue:
+            (loadBasis == WorkoutLoadBasis.total ||
+                loadBasis == WorkoutLoadBasis.perHand)
+            ? loadBasis
+            : null,
+        decoration: const InputDecoration(labelText: 'Basis'),
+        hint: const Text('Select basis'),
+        items: const [
+          DropdownMenuItem(value: WorkoutLoadBasis.total, child: Text('Total')),
+          DropdownMenuItem(
+            value: WorkoutLoadBasis.perHand,
+            child: Text('Per hand'),
+          ),
+        ],
+        onChanged: !enabled ? null : onLoadBasisChanged,
+      ),
+    );
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          unitField,
+          const SizedBox(height: AppSpacing.sm),
+          basisField,
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: unitField),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: basisField),
       ],
     );
   }

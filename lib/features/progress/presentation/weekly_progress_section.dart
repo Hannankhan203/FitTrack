@@ -42,7 +42,8 @@ class WeeklyProgressSection extends StatelessWidget {
     final data = analytics;
     final comparisonSummary = data?.previous;
     final comparisonDayCount = data?.comparisonDayCount ?? 0;
-    final comparisonThrough = comparisonSummary == null || comparisonDayCount == 0
+    final comparisonThrough =
+        comparisonSummary == null || comparisonDayCount == 0
         ? null
         : comparisonSummary.from.add(Duration(days: comparisonDayCount - 1));
     final bounds = WeeklyProgressAnalytics.bounds(selectedDate);
@@ -156,8 +157,7 @@ class WeeklyProgressSection extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               const _PartialNoticeBanner(
                 key: Key('weekly_progress_partial'),
-                message:
-                    'Some weekly sources are partial. Comparisons are withheld for incomplete sources.',
+                message: 'Some weekly sources are partial. Comparisons are withheld for incomplete sources.',
               ),
             ],
             const SizedBox(height: AppSpacing.md),
@@ -218,7 +218,8 @@ class _GroupDivider extends StatelessWidget {
     child: Divider(
       height: 1,
       thickness: 1,
-      color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.55),
+      color: Theme.of(context).colorScheme.outlineVariant
+          .withValues(alpha: 0.55),
     ),
   );
 }
@@ -324,7 +325,9 @@ class _TrainingGroup extends StatelessWidget {
         ? _StatDisplay.missing(
             partial: summary.workoutsPartial || summary.cardioPartial,
           )
-        : _StatDisplay.value('${_groupInteger(activeDays)} / ${summary.days.length} days');
+        : _StatDisplay.value(
+            '${_groupInteger(activeDays)} / ${summary.days.length} days',
+          );
 
     final totalDurationDisplay = totalDurationSeconds == null
         ? (!bothSourcesAvailable
@@ -333,7 +336,8 @@ class _TrainingGroup extends StatelessWidget {
                   partial: summary.workoutsPartial || summary.cardioPartial,
                 ))
         : _StatDisplay.value(_formatDurationSeconds(totalDurationSeconds));
-    final totalDurationSupport = totalDurationSeconds != null &&
+    final totalDurationSupport =
+        totalDurationSeconds != null &&
             (summary.workoutsPartial || summary.cardioPartial)
         ? 'Partial combined duration'
         : (!bothSourcesAvailable && totalDurationSeconds != null)
@@ -379,13 +383,21 @@ class _TrainingGroup extends StatelessWidget {
             _StatBlock(
               label: 'Strength workouts',
               display: _countDisplay(strengthWorkouts, 'workout', 'workouts'),
-              supportingText: _comparisonText(strengthWorkouts, 'workouts', integer: true),
+              supportingText: _comparisonText(
+                strengthWorkouts,
+                'workouts',
+                integer: true,
+              ),
               partial: strengthWorkouts.partial,
             ),
             _StatBlock(
               label: 'Cardio sessions',
               display: _countDisplay(cardioSessions, 'session', 'sessions'),
-              supportingText: _comparisonText(cardioSessions, 'sessions', integer: true),
+              supportingText: _comparisonText(
+                cardioSessions,
+                'sessions',
+                integer: true,
+              ),
               partial: cardioSessions.partial,
             ),
             _StatBlock(
@@ -454,7 +466,9 @@ class _NutritionGroup extends StatelessWidget {
         ? _StatDisplay.unavailable()
         : caloriesAvg == null
         ? _StatDisplay.missing(partial: calories.partial)
-        : _StatDisplay.value('${_groupInteger(caloriesAvg.round())} kcal / day');
+        : _StatDisplay.value(
+            '${_groupInteger(caloriesAvg.round())} kcal / day',
+          );
 
     final macroTotalsAvailable =
         summary.nutritionAvailable &&
@@ -571,7 +585,9 @@ class _DailyActivityGroup extends StatelessWidget {
         ? _StatDisplay.unavailable()
         : steps.currentTotal == null
         ? _StatDisplay.missing(partial: steps.partial)
-        : _StatDisplay.value('${_groupInteger(steps.currentTotal!.round())} steps');
+        : _StatDisplay.value(
+            '${_groupInteger(steps.currentTotal!.round())} steps',
+          );
     final hydrationDisplay = !hydration.available
         ? _StatDisplay.unavailable()
         : hydration.currentTotal == null
@@ -749,10 +765,7 @@ class _ActivityPanel extends StatelessWidget {
                         ),
                         const SizedBox(width: AppSpacing.xs),
                         Expanded(
-                          child: Text(
-                            title,
-                            style: theme.textTheme.labelLarge,
-                          ),
+                          child: Text(title, style: theme.textTheme.labelLarge),
                         ),
                         if (goalText != null)
                           Flexible(
@@ -807,7 +820,8 @@ class _ActivityPanel extends StatelessWidget {
                       Text(
                         'Partial subtotal',
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme
+                          color:
+                              theme
                                   .extension<AppSemanticColors>()
                                   ?.onWarningContainer ??
                               colors.onTertiaryContainer,
@@ -1087,7 +1101,8 @@ class _WeeklyMiniBars extends StatelessWidget {
               Text(
                 partialNotice!,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme
+                  color:
+                      theme
                           .extension<AppSemanticColors>()
                           ?.onWarningContainer ??
                       colors.onTertiaryContainer,
@@ -1337,14 +1352,16 @@ class _WeeklyWeightPointStrip extends StatelessWidget {
                             maxLines: 1,
                             softWrap: false,
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: _isSameDay(
+                              color:
+                                  _isSameDay(
                                     _calendarDate(startDate)
                                         .add(Duration(days: i)),
                                     periodEndDate,
                                   )
                                   ? colors.primary
                                   : colors.onSurfaceVariant,
-                              fontWeight: _isSameDay(
+                              fontWeight:
+                                  _isSameDay(
                                     _calendarDate(startDate)
                                         .add(Duration(days: i)),
                                     periodEndDate,
@@ -1462,9 +1479,8 @@ class _LegendDot extends StatelessWidget {
       const SizedBox(width: AppSpacing.xs),
       Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     ],
   );
@@ -1485,11 +1501,14 @@ class _ResponsiveColumns extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       const gap = AppSpacing.sm;
-      final textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+      final textScale = MediaQuery.textScalerOf(context)
+          .scale(1)
+          .clamp(1.0, 2.0);
       final effectiveMin = minColumnWidth * (textScale >= 1.4 ? 1.35 : 1.0);
-      final columns = (constraints.maxWidth / effectiveMin)
-          .floor()
-          .clamp(1, math.min(maxColumns, children.length));
+      final columns = (constraints.maxWidth / effectiveMin).floor().clamp(
+        1,
+        math.min(maxColumns, children.length),
+      );
       final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
       return Wrap(
         spacing: gap,
@@ -1545,10 +1564,9 @@ class _ValueText extends StatelessWidget {
     }
     return Text(
       display.text,
-      style: (prominent
-              ? theme.textTheme.titleMedium
-              : theme.textTheme.titleSmall)
-          ?.copyWith(color: colors.onSurfaceVariant),
+      style:
+          (prominent ? theme.textTheme.titleMedium : theme.textTheme.titleSmall)
+              ?.copyWith(color: colors.onSurfaceVariant),
     );
   }
 }
@@ -1618,7 +1636,8 @@ class _StatBlock extends StatelessWidget {
                   Text(
                     'Partial subtotal',
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme
+                      color:
+                          theme
                               .extension<AppSemanticColors>()
                               ?.onWarningContainer ??
                           colors.onTertiaryContainer,
@@ -1879,8 +1898,9 @@ class _WeeklyLoadingPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final surfaces = Theme.of(context).extension<AppSurfaceColors>();
-    final blockColor = (surfaces?.raised ?? colors.surfaceContainer)
-        .withValues(alpha: 0.75);
+    final blockColor = (surfaces?.raised ?? colors.surfaceContainer).withValues(
+      alpha: 0.75,
+    );
     return ExcludeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

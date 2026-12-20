@@ -95,6 +95,12 @@ void main() {
 
     await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('progress_daily_steps_section')),
+      300,
+      scrollable: _progressScrollable(),
+    );
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('progress_daily_steps_section')),
       findsOneWidget,
@@ -217,6 +223,12 @@ void main() {
     expect(allHistoryCursors.first, isNull);
     expect(allHistoryCursors[1], isNotNull);
     expect(allHistoryCursors, hasLength(2));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('progress_daily_steps_section')),
+      300,
+      scrollable: _progressScrollable(),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('10,400'), findsOneWidget);
     expect(find.text('105'), findsOneWidget);
     expect(find.text('99.0'), findsOneWidget);
@@ -236,6 +248,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.listCalls, 4);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('progress_daily_steps_section')),
+      300,
+      scrollable: _progressScrollable(),
+    );
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('progress_steps_partial')), findsOneWidget);
     final totalTile = find
         .ancestor(
@@ -254,17 +272,29 @@ void main() {
   ) async {
     final repository = FakeDailyStepsRepository();
     await _pumpProgress(tester, repository);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('progress_daily_steps_section')),
+      300,
+      scrollable: _progressScrollable(),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('No recorded step days in this range.'), findsOneWidget);
     expect(find.text('No daily step goal is set.'), findsOneWidget);
     expect(find.text('Not recorded'), findsNWidgets(2));
     expect(find.text('Not set'), findsNothing);
 
     repository.goalReadFailure = DailyStepsFailureKind.unavailable;
-    await tester.drag(
-      find.byKey(const Key('progress_analytics_list')),
-      const Offset(0, 400),
-    );
+    final scrollable = _progressScrollable();
+    final position = tester.state<ScrollableState>(scrollable).position;
+    position.jumpTo(position.minScrollExtent);
     await tester.pumpAndSettle();
+    await tester.drag(_progressScrollable(), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Daily goal data is unavailable.'),
+      300,
+      scrollable: scrollable,
+    );
     expect(find.text('Daily goal data is unavailable.'), findsOneWidget);
   });
 
@@ -321,8 +351,7 @@ void main() {
           matching: find.text('Daily activity'),
         );
         expect(
-          (tester.getCenter(headingIcon).dy -
-                  tester.getCenter(headingText).dy)
+          (tester.getCenter(headingIcon).dy - tester.getCenter(headingText).dy)
               .abs(),
           lessThanOrEqualTo(1.0),
         );
@@ -335,16 +364,20 @@ void main() {
         await tester.pumpAndSettle();
 
         final totalRect = tester.getRect(
-          find.ancestor(
-            of: find.text('Total steps'),
-            matching: find.byType(DecoratedBox),
-          ).first,
+          find
+              .ancestor(
+                of: find.text('Total steps'),
+                matching: find.byType(DecoratedBox),
+              )
+              .first,
         );
         final averageRect = tester.getRect(
-          find.ancestor(
-            of: find.text('Average per recorded day'),
-            matching: find.byType(DecoratedBox),
-          ).first,
+          find
+              .ancestor(
+                of: find.text('Average per recorded day'),
+                matching: find.byType(DecoratedBox),
+              )
+              .first,
         );
         expect(totalRect.width, closeTo(averageRect.width, 1.0));
         expect(averageRect.top, greaterThan(totalRect.bottom - 1.0));
@@ -356,7 +389,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final historyButton = find.byKey(const Key('progress_open_step_history'));
+        final historyButton = find.byKey(
+          const Key('progress_open_step_history'),
+        );
         expect(tester.widget(historyButton), isA<OutlinedButton>());
         expect(tester.getSize(historyButton).height, greaterThanOrEqualTo(48));
         expect(tester.takeException(), isNull);
@@ -382,10 +417,7 @@ void main() {
         );
         await tester.pump();
 
-        expect(
-          find.byKey(const Key('progress_steps_loading')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('progress_steps_loading')), findsOneWidget);
         expect(
           find.bySemanticsLabel('Loading daily step progress'),
           findsOneWidget,

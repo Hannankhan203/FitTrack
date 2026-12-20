@@ -262,10 +262,7 @@ Finder _templatesScrollable() => find.descendant(
   matching: find.byType(Scrollable),
 );
 
-Future<void> _scrollTemplatesAndTap(
-  WidgetTester tester,
-  Finder target,
-) async {
+Future<void> _scrollTemplatesAndTap(WidgetTester tester, Finder target) async {
   final scrollable = _templatesScrollable();
   expect(scrollable, findsOneWidget);
   if (target.evaluate().isEmpty) {
@@ -1085,10 +1082,7 @@ void main() {
         find.byKey(const Key('template_cardio_exercise_note_1')),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const Key('template_add_actual_set_1')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('template_add_actual_set_1')), findsNothing);
       expect(
         tester
             .widget<AppActionButton>(
@@ -1161,10 +1155,7 @@ void main() {
         find.textContaining('Custom exercise (could not load)'),
         findsOneWidget,
       );
-      expect(
-        find.textContaining('Unavailable custom exercise'),
-        findsNothing,
-      );
+      expect(find.textContaining('Unavailable custom exercise'), findsNothing);
 
       final logButton = find.byKey(Key('log_workout_template_$templateKey'));
       await _scrollTemplatesAndTap(tester, logButton);
@@ -1287,10 +1278,7 @@ void main() {
         AppTheme.light.textTheme.titleMedium?.fontSize,
       );
       expect(cardTitle.style?.fontWeight, FontWeight.w700);
-      expect(
-        cardTitle.style!.fontSize!,
-        lessThan(pageTitle.style!.fontSize!),
-      );
+      expect(cardTitle.style!.fontSize!, lessThan(pageTitle.style!.fontSize!));
 
       final cardDescription = tester.widget<Text>(
         find.byKey(Key('workout_template_description_$templateKey')),
@@ -1307,7 +1295,9 @@ void main() {
       );
 
       // Compact borderless metadata with tabular figures and excluded separator semantics.
-      final metadata = find.byKey(Key('workout_template_metadata_$templateKey'));
+      final metadata = find.byKey(
+        Key('workout_template_metadata_$templateKey'),
+      );
       expect(metadata, findsOneWidget);
       final countsText = tester.widget<Text>(
         find.descendant(
@@ -1325,7 +1315,10 @@ void main() {
       );
       expect(countsText.semanticsLabel, '2 exercises, 5 planned sets');
       expect(
-        find.descendant(of: metadata, matching: find.textContaining('Updated ')),
+        find.descendant(
+          of: metadata,
+          matching: find.textContaining('Updated '),
+        ),
         findsOneWidget,
       );
       final metadataSeparator = find.descendant(
@@ -1622,8 +1615,7 @@ void main() {
         id: templateKey,
         ownerId: ownerId,
         name: longName,
-        description:
-            'Two-part weekly template focused on balanced strength progression.',
+        description: 'Two-part weekly template focused on balanced strength progression.',
         createdAt: created,
         updatedAt: created,
         exercises: [
@@ -1728,9 +1720,7 @@ void main() {
       expect(
         tester
             .widget<ButtonStyleButton>(
-              find.byKey(
-                const Key('delete_workout_template_$emptyTemplateId'),
-              ),
+              find.byKey(const Key('delete_workout_template_$emptyTemplateId')),
             )
             .onPressed,
         isNotNull,
@@ -1872,9 +1862,8 @@ void main() {
           MaterialApp(
             theme: AppTheme.light,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.linear(scale)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
               child: child!,
             ),
             home: WorkoutTemplateEditorPage(
@@ -1984,7 +1973,11 @@ void main() {
       expect(find.byKey(const Key('template_form_error')), findsOneWidget);
       expect(find.text('Use a whole number.'), findsOneWidget);
       expect(find.text('Use at least 1 rep.'), findsOneWidget);
-      expect(find.text('Weight must be 0 or more.'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('template_form_error'))).data,
+        'Weight must be 0 or more.',
+      );
+      expect(find.text('Weight must be 0 or more.'), findsNWidgets(2));
       expect(repository.values, isEmpty);
     },
   );
@@ -2052,14 +2045,20 @@ void main() {
         'zzzz-nonexistent',
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('template_picker_empty_state')), findsOneWidget);
+      expect(
+        find.byKey(const Key('template_picker_empty_state')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const Key('template_exercise_search_clear')),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const Key('template_picker_clear_filters')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('template_picker_empty_state')), findsNothing);
+      expect(
+        find.byKey(const Key('template_picker_empty_state')),
+        findsNothing,
+      );
 
       // Source filter isolates Custom exercises.
       await tester.tap(find.byKey(const Key('template_picker_source_custom')));
@@ -2068,13 +2067,12 @@ void main() {
       expect(find.byKey(Key('pick_builtIn_${bench.id}')), findsNothing);
 
       // Switch to Built-in + Chest category and select Bench Press.
-      await tester.tap(find.byKey(const Key('template_picker_source_built_in')));
+      await tester.tap(
+        find.byKey(const Key('template_picker_source_built_in')),
+      );
       await tester.pumpAndSettle();
       final chestChip = find.byKey(const Key('template_picker_category_chest'));
-      await Scrollable.ensureVisible(
-        tester.element(chestChip),
-        alignment: 0.5,
-      );
+      await Scrollable.ensureVisible(tester.element(chestChip), alignment: 0.5);
       await tester.pumpAndSettle();
       await tester.tap(chestChip);
       await tester.pumpAndSettle();
@@ -2104,10 +2102,7 @@ void main() {
         bench.name,
       );
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(Key('pick_added_builtIn_${bench.id}')),
-        findsOneWidget,
-      );
+      expect(find.byKey(Key('pick_added_builtIn_${bench.id}')), findsOneWidget);
 
       // Defensive duplicate-selection SnackBar still fires if tapped again.
       await tester.tap(find.byKey(Key('pick_builtIn_${bench.id}')));
@@ -2186,10 +2181,7 @@ void main() {
         find.byKey(const Key('template_unavailable_exercise_1')),
         findsOneWidget,
       );
-      expect(
-        find.text('Custom exercise (could not load)'),
-        findsOneWidget,
-      );
+      expect(find.text('Custom exercise (could not load)'), findsOneWidget);
 
       // Enter edits before retrying; Retry must preserve them.
       await tester.enterText(
@@ -2273,10 +2265,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.textContaining('1 unavailable saved entry'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('1 unavailable saved entry'), findsOneWidget);
       expect(find.textContaining('no longer available'), findsOneWidget);
       expect(
         find.byKey(const Key('template_unavailable_exercise_1')),
@@ -2360,7 +2349,9 @@ void main() {
       expect(prefilledName.startsWith('Copy of '), isTrue);
 
       // Cardio badge and guidance render cleanly in dark theme.
-      final cardioBadge = find.byKey(const Key('template_editor_cardio_badge_0'));
+      final cardioBadge = find.byKey(
+        const Key('template_editor_cardio_badge_0'),
+      );
       await _scrollEditorUntilBuilt(tester, cardioBadge);
       expect(cardioBadge, findsOneWidget);
       expect(
@@ -2470,10 +2461,7 @@ void main() {
 }
 
 class _FakeTemplateCustomGateway implements CustomExerciseGateway {
-  _FakeTemplateCustomGateway({
-    this.rows = const [],
-    this.failReads = false,
-  });
+  _FakeTemplateCustomGateway({this.rows = const [], this.failReads = false});
 
   final List<ExerciseDataRow> rows;
   bool failReads;

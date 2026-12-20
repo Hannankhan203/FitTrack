@@ -1945,7 +1945,8 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   double _pinnedNavigationHeight() {
-    final renderObject = _pinnedNavigationKey.currentContext?.findRenderObject();
+    final renderObject = _pinnedNavigationKey.currentContext
+        ?.findRenderObject();
     if (renderObject is RenderBox && renderObject.hasSize) {
       return renderObject.size.height;
     }
@@ -2065,88 +2066,23 @@ class _ProgressPageState extends State<ProgressPage> {
     if (!_progressScrollController.hasClients) return;
     if (!sections.any((section) => section.id == selected.id)) return;
 
-    final selectedIndex = sections.indexWhere(
-      (section) => section.id == selected.id,
-    );
-    if (selectedIndex < 0) return;
-
     setState(() {
       _activeSectionId = selected.id;
     });
     _programmaticScrollInProgress = true;
     try {
-      const maxSearchSteps = 24;
-      for (
-        var step = 0;
-        step < maxSearchSteps && mounted && selected.anchor.currentContext == null;
-        step++
-      ) {
-        final position = _progressScrollController.position;
-        final viewportDimension = position.viewportDimension;
-        if (viewportDimension <= 0) return;
-
-        var nearestSectionIndex = -1;
-        var nearestDistance = double.infinity;
-        for (var index = 0; index < sections.length; index++) {
-          final sectionContext = sections[index].anchor.currentContext;
-          final renderObject = sectionContext?.findRenderObject();
-          final viewport = RenderAbstractViewport.maybeOf(renderObject);
-          if (renderObject == null || !renderObject.attached || viewport == null) {
-            continue;
-          }
-
-          final sectionOffset = viewport
-              .getOffsetToReveal(renderObject, 0)
-              .offset;
-          final distance = (sectionOffset - position.pixels).abs();
-          if (distance < nearestDistance) {
-            nearestDistance = distance;
-            nearestSectionIndex = index;
-          }
-        }
-        final direction = nearestSectionIndex < 0
-            ? (selectedIndex > 0 ? 1 : -1)
-            : selectedIndex.compareTo(nearestSectionIndex).sign;
-        if (direction == 0) return;
-
-        final nextOffset =
-            (position.pixels + direction * viewportDimension * 0.8)
-                .clamp(position.minScrollExtent, position.maxScrollExtent)
-                .toDouble();
-        if ((nextOffset - position.pixels).abs() < 0.5) return;
-
-        await _progressScrollController.animateTo(
-          nextOffset,
-          duration: const Duration(milliseconds: 80),
-          curve: Curves.linear,
-        );
-        await WidgetsBinding.instance.endOfFrame;
-      }
-
       if (!mounted || !_progressScrollController.hasClients) return;
       final target = selected.anchor.currentContext;
       if (target == null || !target.mounted) return;
-      final renderObject = target.findRenderObject();
-      final viewport = RenderAbstractViewport.maybeOf(renderObject);
-      if (renderObject == null || !renderObject.attached || viewport == null) {
-        await Scrollable.ensureVisible(
-          target,
-          alignment: 0.04,
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-        );
-        return;
-      }
-
       final position = _progressScrollController.position;
-      final desiredOffset =
-          (viewport.getOffsetToReveal(renderObject, 0).offset -
-                  _pinnedNavigationHeight() -
-                  AppSpacing.sm)
-              .clamp(position.minScrollExtent, position.maxScrollExtent)
+      final alignment =
+          ((_pinnedNavigationHeight() + AppSpacing.sm) /
+                  position.viewportDimension)
+              .clamp(0.0, 1.0)
               .toDouble();
-      await _progressScrollController.animateTo(
-        desiredOffset,
+      await Scrollable.ensureVisible(
+        target,
+        alignment: alignment,
         duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
       );
@@ -2336,353 +2272,372 @@ class _ProgressPageState extends State<ProgressPage> {
                 horizontalPadding,
                 AppSpacing.lg,
               ),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  _constrainProgressWidth(
-                    KeyedSubtree(
-                      key: _weeklySectionAnchor,
-                      child: WeeklyProgressSection(
-                        key: const Key('progress_weekly_overview'),
-                        analytics: _weeklyAnalytics,
-                        selectedDate: _weeklySelectedDate,
-                        currentWeekStart: currentWeekStart,
-                        loading: _weeklyLoading,
-                        error: _weeklyError,
-                        onPrevious: () => _shiftWeekly(-7),
-                        onNext: () => _shiftWeekly(7),
-                        onRetry: _retryWeeklyProgress,
+              // Keep anchors mounted for direct navigation within this viewport.
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _constrainProgressWidth(
+                      KeyedSubtree(
+                        key: _weeklySectionAnchor,
+                        child: WeeklyProgressSection(
+                          key: const Key('progress_weekly_overview'),
+                          analytics: _weeklyAnalytics,
+                          selectedDate: _weeklySelectedDate,
+                          currentWeekStart: currentWeekStart,
+                          loading: _weeklyLoading,
+                          error: _weeklyError,
+                          onPrevious: () => _shiftWeekly(-7),
+                          onNext: () => _shiftWeekly(7),
+                          onRetry: _retryWeeklyProgress,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  _constrainProgressWidth(
-                    Divider(
-                      key: const Key('progress_long_term_divider'),
-                      height: 1,
-                      thickness: 1,
-                      color: colors.outlineVariant.withValues(alpha: 0.6),
+                    const SizedBox(height: AppSpacing.xl),
+                    _constrainProgressWidth(
+                      Divider(
+                        key: const Key('progress_long_term_divider'),
+                        height: 1,
+                        thickness: 1,
+                        color: colors.outlineVariant.withValues(alpha: 0.6),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  _constrainProgressWidth(
-                    KeyedSubtree(
-                      key: _longTermSectionAnchor,
-                      child: SectionHeader(
-                        key: const Key('long_term_progress_heading'),
-                        title: 'Long-term progress',
-                        subtitle:
-                            'Explore your fitness trends across different time ranges.',
-                        leading: ExcludeSemantics(
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: colors.secondary.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(
-                                AppRadii.compact,
+                    const SizedBox(height: AppSpacing.lg),
+                    _constrainProgressWidth(
+                      KeyedSubtree(
+                        key: _longTermSectionAnchor,
+                        child: SectionHeader(
+                          key: const Key('long_term_progress_heading'),
+                          title: 'Long-term progress',
+                          subtitle: 'Explore your fitness trends across different time ranges.',
+                          leading: ExcludeSemantics(
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: colors.secondary.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.compact,
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.insights_outlined,
+                                size: AppIconSizes.standard,
+                                color: colors.secondary,
                               ),
                             ),
-                            child: Icon(
-                              Icons.insights_outlined,
-                              size: AppIconSizes.standard,
-                              color: colors.secondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    _constrainProgressWidth(
+                      _LongTermRangeSelector(
+                        selected: _range,
+                        onSelected: _selectRange,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    if (_weightRepositories != null) ...[
+                      _constrainProgressWidth(
+                        KeyedSubtree(
+                          key: _weightSectionAnchor,
+                          child: WeightProgressSummaryCard(
+                            rangeLabel: _weightRange.label,
+                            analytics: _weightAnalytics,
+                            latestWeightKg: _latestWeightKg,
+                            latestMeasuredOn: _latestWeightMeasuredOn,
+                            latestOutsideRange:
+                                _latestWeightOutsideSelectedRange,
+                            latestUnavailable: _latestWeightUnavailable,
+                            goal: _weightGoal,
+                            goalContextStatus: _weightGoalContext.status,
+                            goalContextLabel: _weightGoalContext.label,
+                            loading: _weightLoading,
+                            goalUnavailable: _weightGoalUnavailable,
+                            error: _weightError,
+                            onRetry: _loadWeight,
+                            onOpenHistory: _openWeightHistory,
+                            onManageGoal: _manageWeightGoal,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (_stepsRepository != null ||
+                        _hydrationRepository != null) ...[
+                      _constrainProgressWidth(
+                        KeyedSubtree(
+                          key: _dailyActivitySectionAnchor,
+                          child: SectionHeader(
+                            key: const Key('daily_activity_heading'),
+                            title: 'Daily activity',
+                            subtitle: 'Recorded steps and hydration over time.',
+                            leading: ExcludeSemantics(
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: colors.secondary.withValues(
+                                    alpha: 0.14,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.compact,
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.directions_walk_outlined,
+                                  size: AppIconSizes.standard,
+                                  color: colors.secondary,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _constrainProgressWidth(
-                    _LongTermRangeSelector(
-                      selected: _range,
-                      onSelected: _selectRange,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-          if (_weightRepositories != null) ...[
-            _constrainProgressWidth(
-              KeyedSubtree(
-                key: _weightSectionAnchor,
-                child: WeightProgressSummaryCard(
-                  rangeLabel: _weightRange.label,
-                  analytics: _weightAnalytics,
-                  latestWeightKg: _latestWeightKg,
-                  latestMeasuredOn: _latestWeightMeasuredOn,
-                  latestOutsideRange: _latestWeightOutsideSelectedRange,
-                  latestUnavailable: _latestWeightUnavailable,
-                  goal: _weightGoal,
-                  goalContextStatus: _weightGoalContext.status,
-                  goalContextLabel: _weightGoalContext.label,
-                  loading: _weightLoading,
-                  goalUnavailable: _weightGoalUnavailable,
-                  error: _weightError,
-                  onRetry: _loadWeight,
-                  onOpenHistory: _openWeightHistory,
-                  onManageGoal: _manageWeightGoal,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          if (_stepsRepository != null || _hydrationRepository != null) ...[
-            _constrainProgressWidth(
-              KeyedSubtree(
-                key: _dailyActivitySectionAnchor,
-                child: SectionHeader(
-                  key: const Key('daily_activity_heading'),
-                  title: 'Daily activity',
-                  subtitle: 'Recorded steps and hydration over time.',
-                  leading: ExcludeSemantics(
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.secondary.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(AppRadii.compact),
-                      ),
-                      child: Icon(
-                        Icons.directions_walk_outlined,
-                        size: AppIconSizes.standard,
-                        color: colors.secondary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          if (_stepsRepository != null) ...[
-            _constrainProgressWidth(
-              _DailyStepProgressSection(
-                rangeLabel: _rangeLabels[_range]!,
-                loading: _stepsLoading,
-                error: _stepsError,
-                summary: _stepsSummary,
-                records: _stepsRecords,
-                partial: _stepsPartial,
-                goal: _stepsGoal,
-                goalUnavailable: _stepsGoalUnavailable,
-                onRetry: _loadSteps,
-                onOpenHistory: _openStepsHistory,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          if (_hydrationRepository != null) ...[
-            _constrainProgressWidth(
-              _HydrationProgressSection(
-                rangeLabel: _rangeLabels[_range]!,
-                loading: _hydrationLoading,
-                error: _hydrationError,
-                summary: _hydrationSummary,
-                partial: _hydrationPartial,
-                goal: _hydrationGoal,
-                goalUnavailable: _hydrationGoalUnavailable,
-                onRetry: _loadHydration,
-                onSelectDay: _openHydrationDate,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          _constrainProgressWidth(
-            KeyedSubtree(
-              key: _workoutSectionAnchor,
-              child: SectionHeader(
-                title: 'Workout analysis',
-                subtitle:
-                    'Completed workout records · ${_rangeLabels[_range]} selected',
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (_loading)
-            _constrainProgressWidth(
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(28),
-                  child: CircularProgressIndicator(
-                    key: Key('analytics_loading'),
-                  ),
-                ),
-              ),
-            ),
-          if (!_loading && _error != null)
-            _constrainProgressWidth(
-              _AnalyticsError(message: _error!, onRetry: _load),
-            ),
-          if (!_loading && _error == null && summary?.isPartial == true)
-            _constrainProgressWidth(
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(AppSpacing.md),
-                  child: Text(
-                    'Workout analytics are partial. Some saved history pages could not be read safely.',
-                    key: Key('progress_workout_partial'),
-                  ),
-                ),
-              ),
-            ),
-          if (!_loading &&
-              _error == null &&
-              (summary == null ||
-                  (summary.completedWorkouts == 0 && !summary.isPartial)))
-            _constrainProgressWidth(const _AnalyticsEmpty()),
-          if (!_loading &&
-              _error == null &&
-              summary?.completedWorkouts == 0 &&
-              summary?.isPartial == true)
-            _constrainProgressWidth(
-              const Padding(
-                padding: EdgeInsets.all(AppSpacing.md),
-                child: Text(
-                  'No completed workout records were confirmed in the available pages.',
-                ),
-              ),
-            ),
-          if (!_loading &&
-              _error == null &&
-              summary != null &&
-              summary.completedWorkouts > 0) ...[
-            _constrainProgressWidth(_MetricGrid(summary: summary)),
-            const SizedBox(height: AppSpacing.md),
-            _constrainProgressWidth(
-              _ChartCard(
-                title: 'Workout frequency',
-                subtitle:
-                    'Completed workouts by ${summary.frequency.length > 31 ? 'week' : 'day'}',
-                child: _TrendChart(
-                  points: summary.frequency,
-                  color: theme.colorScheme.primary,
-                  unit: 'workouts',
-                  seriesLabel: 'Completed workouts',
-                  integer: true,
-                ),
-              ),
-            ),
-            _constrainProgressWidth(
-              _ChartCard(
-                title: 'Training volume',
-                subtitle:
-                    'Completed mass-loaded sets only · total external kg × reps; excludes plate count, resistance level, bodyweight, and zero-mass sets',
-                child: _TrendChart(
-                  points: summary.volume,
-                  color: theme.brightness == Brightness.dark
-                      ? theme.colorScheme.tertiary
-                      : AppColors.deepCoral,
-                  unit: 'kg × reps',
-                  seriesLabel: 'Completed weighted-set volume',
-                ),
-              ),
-            ),
-            _constrainProgressWidth(
-              _ChartCard(
-                title: 'Exercise frequency by category',
-                subtitle: 'Exercise entries in completed workouts',
-                child: _CategoryChart(
-                  values: summary.categoryFrequency,
-                  repository: _exercises,
-                ),
-              ),
-            ),
-            if (summary.exerciseFrequency.isNotEmpty)
-              _constrainProgressWidth(_topExercises(summary, theme)),
-            _constrainProgressWidth(_exercisePerformanceCard(summary, theme)),
-            const SizedBox(height: AppSpacing.md),
-            _constrainProgressWidth(
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Recent workouts',
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      for (final session in summary.recentSessions)
-                        ListTile(
-                          key: Key('analytics_recent_${session.id}'),
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.check_circle_outline),
-                          title: Text(session.name),
-                          subtitle: Text(
-                            '${_date(session.startedAt)} · ${_duration(session)}',
-                          ),
-                          trailing: const Text('Completed'),
-                        ),
+                      const SizedBox(height: AppSpacing.md),
                     ],
-                  ),
+                    if (_stepsRepository != null) ...[
+                      _constrainProgressWidth(
+                        _DailyStepProgressSection(
+                          rangeLabel: _rangeLabels[_range]!,
+                          loading: _stepsLoading,
+                          error: _stepsError,
+                          summary: _stepsSummary,
+                          records: _stepsRecords,
+                          partial: _stepsPartial,
+                          goal: _stepsGoal,
+                          goalUnavailable: _stepsGoalUnavailable,
+                          onRetry: _loadSteps,
+                          onOpenHistory: _openStepsHistory,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (_hydrationRepository != null) ...[
+                      _constrainProgressWidth(
+                        _HydrationProgressSection(
+                          rangeLabel: _rangeLabels[_range]!,
+                          loading: _hydrationLoading,
+                          error: _hydrationError,
+                          summary: _hydrationSummary,
+                          partial: _hydrationPartial,
+                          goal: _hydrationGoal,
+                          goalUnavailable: _hydrationGoalUnavailable,
+                          onRetry: _loadHydration,
+                          onSelectDay: _openHydrationDate,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    _constrainProgressWidth(
+                      KeyedSubtree(
+                        key: _workoutSectionAnchor,
+                        child: SectionHeader(
+                          title: 'Workout analysis',
+                          subtitle:
+                              'Completed workout records · ${_rangeLabels[_range]} selected',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    if (_loading)
+                      _constrainProgressWidth(
+                        const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(28),
+                            child: CircularProgressIndicator(
+                              key: Key('analytics_loading'),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (!_loading && _error != null)
+                      _constrainProgressWidth(
+                        _AnalyticsError(message: _error!, onRetry: _load),
+                      ),
+                    if (!_loading &&
+                        _error == null &&
+                        summary?.isPartial == true)
+                      _constrainProgressWidth(
+                        const Card(
+                          child: Padding(
+                            padding: EdgeInsets.all(AppSpacing.md),
+                            child: Text(
+                              'Workout analytics are partial. Some saved history pages could not be read safely.',
+                              key: Key('progress_workout_partial'),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (!_loading &&
+                        _error == null &&
+                        (summary == null ||
+                            (summary.completedWorkouts == 0 &&
+                                !summary.isPartial)))
+                      _constrainProgressWidth(const _AnalyticsEmpty()),
+                    if (!_loading &&
+                        _error == null &&
+                        summary?.completedWorkouts == 0 &&
+                        summary?.isPartial == true)
+                      _constrainProgressWidth(
+                        const Padding(
+                          padding: EdgeInsets.all(AppSpacing.md),
+                          child: Text(
+                            'No completed workout records were confirmed in the available pages.',
+                          ),
+                        ),
+                      ),
+                    if (!_loading &&
+                        _error == null &&
+                        summary != null &&
+                        summary.completedWorkouts > 0) ...[
+                      _constrainProgressWidth(_MetricGrid(summary: summary)),
+                      const SizedBox(height: AppSpacing.md),
+                      _constrainProgressWidth(
+                        _ChartCard(
+                          title: 'Workout frequency',
+                          subtitle:
+                              'Completed workouts by ${summary.frequency.length > 31 ? 'week' : 'day'}',
+                          child: _TrendChart(
+                            points: summary.frequency,
+                            color: theme.colorScheme.primary,
+                            unit: 'workouts',
+                            seriesLabel: 'Completed workouts',
+                            integer: true,
+                          ),
+                        ),
+                      ),
+                      _constrainProgressWidth(
+                        _ChartCard(
+                          title: 'Training volume',
+                          subtitle: 'Completed mass-loaded sets only · total external kg × reps; excludes plate count, resistance level, bodyweight, and zero-mass sets',
+                          child: _TrendChart(
+                            points: summary.volume,
+                            color: theme.brightness == Brightness.dark
+                                ? theme.colorScheme.tertiary
+                                : AppColors.deepCoral,
+                            unit: 'kg × reps',
+                            seriesLabel: 'Completed weighted-set volume',
+                          ),
+                        ),
+                      ),
+                      _constrainProgressWidth(
+                        _ChartCard(
+                          title: 'Exercise frequency by category',
+                          subtitle: 'Exercise entries in completed workouts',
+                          child: _CategoryChart(
+                            values: summary.categoryFrequency,
+                            repository: _exercises,
+                          ),
+                        ),
+                      ),
+                      if (summary.exerciseFrequency.isNotEmpty)
+                        _constrainProgressWidth(_topExercises(summary, theme)),
+                      _constrainProgressWidth(
+                        _exercisePerformanceCard(summary, theme),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      _constrainProgressWidth(
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Recent workouts',
+                                  style: theme.textTheme.titleLarge,
+                                ),
+                                for (final session in summary.recentSessions)
+                                  ListTile(
+                                    key: Key('analytics_recent_${session.id}'),
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(
+                                      Icons.check_circle_outline,
+                                    ),
+                                    title: Text(session.name),
+                                    subtitle: Text(
+                                      '${_date(session.startedAt)} · ${_duration(session)}',
+                                    ),
+                                    trailing: const Text('Completed'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    _constrainProgressWidth(
+                      KeyedSubtree(
+                        key: _nutritionSectionAnchor,
+                        child: NutritionProgressSection(
+                          loading: _nutritionLoading,
+                          rangeLabel: _rangeLabels[_range]!,
+                          error: _nutritionError,
+                          analytics: _nutritionAnalytics,
+                          partial: _nutritionPartial,
+                          goalsUnavailable: _nutritionGoalsUnavailable,
+                          onRetry: _loadNutrition,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _constrainProgressWidth(
+                      KeyedSubtree(
+                        key: _cardioSectionAnchor,
+                        child: _CardioProgressSection(
+                          rangeLabel: _rangeLabels[_range]!,
+                          loading: _cardioLoading,
+                          error: _cardioError,
+                          summary: _cardioSummary,
+                          recent: _recentCardio,
+                          trends: _cardioTrends,
+                          historyPartial: _cardioHistoryPartial,
+                          onRetry: _loadCardio,
+                          onOpenActivity: _openCardioDetails,
+                          onOpenHistory: _openCardioHistory,
+                        ),
+                      ),
+                    ),
+                    _constrainProgressWidth(
+                      KeyedSubtree(
+                        key: _historySectionAnchor,
+                        child: ProgressActivityHistorySection(
+                          key: const Key('progress_activity_history'),
+                          repository: _activityHistoryRepository,
+                          range: _range,
+                          ownerChanges:
+                              _photoRepositories?.authenticatedUserChanges,
+                          onOpenActivity: _openProgressActivity,
+                          refreshVersion: _activityRefreshVersion,
+                        ),
+                      ),
+                    ),
+                    _constrainProgressWidth(
+                      KeyedSubtree(
+                        key: _goalsSectionAnchor,
+                        child: goalCompletion,
+                      ),
+                    ),
+                    if (ProgressPhotoRepositoryScope.maybeOf(context)
+                        case final repositories?) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _constrainProgressWidth(
+                        KeyedSubtree(
+                          key: _photosSectionAnchor,
+                          child: ProgressPhotoSection(
+                            repositories: repositories,
+                            refreshVersion: widget.refreshVersion,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          _constrainProgressWidth(
-            KeyedSubtree(
-              key: _nutritionSectionAnchor,
-              child: NutritionProgressSection(
-                loading: _nutritionLoading,
-                rangeLabel: _rangeLabels[_range]!,
-                error: _nutritionError,
-                analytics: _nutritionAnalytics,
-                partial: _nutritionPartial,
-                goalsUnavailable: _nutritionGoalsUnavailable,
-                onRetry: _loadNutrition,
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _constrainProgressWidth(
-            KeyedSubtree(
-              key: _cardioSectionAnchor,
-              child: _CardioProgressSection(
-                rangeLabel: _rangeLabels[_range]!,
-                loading: _cardioLoading,
-                error: _cardioError,
-                summary: _cardioSummary,
-                recent: _recentCardio,
-                trends: _cardioTrends,
-                historyPartial: _cardioHistoryPartial,
-                onRetry: _loadCardio,
-                onOpenActivity: _openCardioDetails,
-                onOpenHistory: _openCardioHistory,
-              ),
-            ),
-          ),
-          _constrainProgressWidth(
-            KeyedSubtree(
-              key: _historySectionAnchor,
-              child: ProgressActivityHistorySection(
-                key: const Key('progress_activity_history'),
-                repository: _activityHistoryRepository,
-                range: _range,
-                ownerChanges: _photoRepositories?.authenticatedUserChanges,
-                onOpenActivity: _openProgressActivity,
-                refreshVersion: _activityRefreshVersion,
-              ),
-            ),
-          ),
-          _constrainProgressWidth(
-            KeyedSubtree(key: _goalsSectionAnchor, child: goalCompletion),
-          ),
-          if (ProgressPhotoRepositoryScope.maybeOf(context)
-              case final repositories?) ...[
-            const SizedBox(height: AppSpacing.md),
-            _constrainProgressWidth(
-              KeyedSubtree(
-                key: _photosSectionAnchor,
-                child: ProgressPhotoSection(
-                  repositories: repositories,
-                  refreshVersion: widget.refreshVersion,
-                ),
-              ),
-            ),
-          ],
-                ]),
               ),
             ),
           ],
@@ -2810,7 +2765,8 @@ class _ProgressPageState extends State<ProgressPage> {
               if (selected.trend.isNotEmpty)
                 _ChartCard(
                   title: '${exercise?.name ?? 'Exercise'} performance trend',
-                  subtitle: 'Estimated 1RM in total external kg · Epley estimate',
+                  subtitle:
+                      'Estimated 1RM in total external kg · Epley estimate',
                   child: _TrendChart(
                     points: selected.trend,
                     color: theme.colorScheme.secondary,
@@ -3017,9 +2973,10 @@ class _ProgressSectionNavigation extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final activeSection = sections
-        .where((section) => section.id == activeSectionId)
-        .firstOrNull ??
+    final activeSection =
+        sections
+            .where((section) => section.id == activeSectionId)
+            .firstOrNull ??
         sections.first;
     final maxMenuHeight = (MediaQuery.sizeOf(context).height * 0.55).clamp(
       200.0,
@@ -3225,9 +3182,11 @@ class _DailyStepProgressSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           if (loading) ...[
-            const LinearProgressIndicator(
+            Semantics(
               key: Key('progress_steps_loading'),
-              semanticsLabel: 'Loading daily step progress',
+              container: true,
+              label: 'Loading daily step progress',
+              child: ExcludeSemantics(child: LinearProgressIndicator()),
             ),
             const SizedBox(height: AppSpacing.md),
             const _DailyStepsLoadingPlaceholder(),
@@ -3510,8 +3469,9 @@ class _DailyStepsLoadingPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final surfaces = Theme.of(context).extension<AppSurfaceColors>();
-    final blockColor = (surfaces?.raised ?? colors.surfaceContainer)
-        .withValues(alpha: 0.75);
+    final blockColor = (surfaces?.raised ?? colors.surfaceContainer).withValues(
+      alpha: 0.75,
+    );
     return ExcludeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4306,9 +4266,11 @@ class _HydrationProgressSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           if (loading) ...[
-            const LinearProgressIndicator(
+            Semantics(
               key: Key('progress_hydration_loading'),
-              semanticsLabel: 'Loading hydration progress',
+              container: true,
+              label: 'Loading hydration progress',
+              child: ExcludeSemantics(child: LinearProgressIndicator()),
             ),
             const SizedBox(height: AppSpacing.md),
             const _DailyStepsLoadingPlaceholder(),
@@ -4437,8 +4399,9 @@ class _HydrationProgressSection extends StatelessWidget {
                     final effectiveMin =
                         132.0 * (textScale >= 1.4 ? 1.35 : 1.0);
                     final minTwoColWidth = effectiveMin * 2 + gap;
-                    final columns =
-                        constraints.maxWidth >= minTwoColWidth ? 2 : 1;
+                    final columns = constraints.maxWidth >= minTwoColWidth
+                        ? 2
+                        : 1;
                     final width =
                         (constraints.maxWidth - (columns - 1) * gap) / columns;
                     return Wrap(
@@ -4854,10 +4817,7 @@ class _MetricGrid extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            item.$1,
-                            style: theme.textTheme.labelMedium,
-                          ),
+                          Text(item.$1, style: theme.textTheme.labelMedium),
                           const SizedBox(height: 4),
                           Text(
                             item.$2,

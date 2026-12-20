@@ -101,8 +101,7 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                   '${exercise.source.name}:${exercise.id}': exercise,
               });
             case ExerciseRepositoryFailure<List<Exercise>>():
-              customError =
-                  'Custom exercises could not be loaded. Retry to verify custom template references.';
+              customError = 'Custom exercises could not be loaded. Retry to verify custom template references.';
           }
         }
         setState(() {
@@ -249,8 +248,7 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                     _WorkoutTemplatesHeader(
                       key: const Key('workout_templates_heading'),
                       title: 'Workout Templates',
-                      subtitle:
-                          'Create and organize reusable workout plans so you can log routines faster.',
+                      subtitle: 'Create and organize reusable workout plans so you can log routines faster.',
                       actionLabel: 'Create',
                       onActionPressed: _repository == null
                           ? null
@@ -405,11 +403,7 @@ class _WorkoutTemplatesHeader extends StatelessWidget {
   final String actionLabel;
   final VoidCallback? onActionPressed;
 
-  bool _canFitInline(
-    BuildContext context,
-    ThemeData theme,
-    double maxWidth,
-  ) {
+  bool _canFitInline(BuildContext context, ThemeData theme, double maxWidth) {
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
     final titleStyle =
@@ -451,10 +445,7 @@ class _WorkoutTemplatesHeader extends StatelessWidget {
       header: true,
       label: title,
       child: ExcludeSemantics(
-        child: Text(
-          title,
-          style: theme.textTheme.headlineSmall,
-        ),
+        child: Text(title, style: theme.textTheme.headlineSmall),
       ),
     );
     final actionButton = FilledButton.icon(
@@ -942,10 +933,8 @@ String _failureMessage(WorkoutFailureKind kind) => switch (kind) {
     'This template is not available to the current account.',
   WorkoutFailureKind.notFound =>
     'The template could not be found. Refresh and try again.',
-  WorkoutFailureKind.invalidData =>
-    'Some template information or exercise references are invalid. Check the entries and retry.',
+  WorkoutFailureKind.invalidData => 'Some template information or exercise references are invalid. Check the entries and retry.',
   WorkoutFailureKind.conflict =>
     'A conflicting template update occurred. Reload and try again.',
-  WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected =>
-    'Workout templates are temporarily unavailable. Your edits are still here; retry when connected.',
+  WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected => 'Workout templates are temporarily unavailable. Your edits are still here; retry when connected.',
 };

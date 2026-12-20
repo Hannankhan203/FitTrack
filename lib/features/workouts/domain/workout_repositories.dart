@@ -332,8 +332,7 @@ bool isValidActiveCompletionDuration({
     return false;
   }
   return durationSource == WorkoutDurationSource.activeTimer ||
-      durationSource == WorkoutDurationSource.userEntered ||
-      durationSource == WorkoutDurationSource.estimated;
+      durationSource == WorkoutDurationSource.userEntered;
 }
 
 abstract interface class WorkoutSetRepository {

@@ -177,125 +177,120 @@ void main() {
     expect(() => Exercise.fromJson(json), throwsA(isA<FormatException>()));
   });
 
-  test(
-    'cardio category allows optional muscles, equipment, and instructions while preserving strength rules',
-    () {
-      final minimalCardio = Exercise(
-        id: '223e4567-e89b-42d3-a456-426614174088',
-        name: 'Zone 2 Jog',
+  test('cardio category allows optional muscles, equipment, and instructions while preserving strength rules', () {
+    final minimalCardio = Exercise(
+      id: '223e4567-e89b-42d3-a456-426614174088',
+      name: 'Zone 2 Jog',
+      categoryId: 'cardio',
+      description: 'Easy aerobic run at conversational pace.',
+      instructions: const [],
+      primaryMuscles: const [],
+      secondaryMuscles: const [],
+      equipment: const [],
+      difficulty: ExerciseDifficulty.beginner,
+      type: ExerciseType.cardio,
+      source: ExerciseSource.custom,
+      ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+    );
+    expect(minimalCardio.instructions, isEmpty);
+    expect(minimalCardio.primaryMuscles, isEmpty);
+    expect(minimalCardio.equipment, isEmpty);
+
+    final singleStepCardio = Exercise(
+      id: '223e4567-e89b-42d3-a456-426614174089',
+      name: 'Steady Walk',
+      categoryId: 'cardio',
+      description: 'Brisk outdoor walk.',
+      instructions: const ['Maintain an upright posture and steady stride.'],
+      primaryMuscles: const ['Legs'],
+      difficulty: ExerciseDifficulty.beginner,
+      type: ExerciseType.cardio,
+      source: ExerciseSource.custom,
+      ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+    );
+    expect(singleStepCardio.instructions, hasLength(1));
+
+    expect(
+      () => Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174090',
+        name: 'Blank Step Cardio',
         categoryId: 'cardio',
-        description: 'Easy aerobic run at conversational pace.',
-        instructions: const [],
+        description: 'Cardio with invalid blank step.',
+        instructions: const ['   '],
         primaryMuscles: const [],
-        secondaryMuscles: const [],
-        equipment: const [],
         difficulty: ExerciseDifficulty.beginner,
         type: ExerciseType.cardio,
         source: ExerciseSource.custom,
         ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
-      );
-      expect(minimalCardio.instructions, isEmpty);
-      expect(minimalCardio.primaryMuscles, isEmpty);
-      expect(minimalCardio.equipment, isEmpty);
+      ),
+      throwsA(isA<ExerciseValidationException>()),
+    );
 
-      final singleStepCardio = Exercise(
-        id: '223e4567-e89b-42d3-a456-426614174089',
-        name: 'Steady Walk',
-        categoryId: 'cardio',
-        description: 'Brisk outdoor walk.',
-        instructions: const ['Maintain an upright posture and steady stride.'],
-        primaryMuscles: const ['Legs'],
+    expect(
+      () => Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174091',
+        name: 'Strength No Muscles',
+        categoryId: 'chest',
+        description: 'Strength exercise without primary muscles.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const [],
         difficulty: ExerciseDifficulty.beginner,
-        type: ExerciseType.cardio,
+        type: ExerciseType.strength,
         source: ExerciseSource.custom,
         ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
-      );
-      expect(singleStepCardio.instructions, hasLength(1));
+      ),
+      throwsA(isA<ExerciseValidationException>()),
+    );
 
-      expect(
-        () => Exercise(
-          id: '223e4567-e89b-42d3-a456-426614174090',
-          name: 'Blank Step Cardio',
-          categoryId: 'cardio',
-          description: 'Cardio with invalid blank step.',
-          instructions: const ['   '],
-          primaryMuscles: const [],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.cardio,
-          source: ExerciseSource.custom,
-          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
-        ),
-        throwsA(isA<ExerciseValidationException>()),
-      );
+    expect(
+      () => Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174092',
+        name: 'Strength One Step',
+        categoryId: 'chest',
+        description: 'Strength exercise with fewer than two steps.',
+        instructions: const ['Only one step'],
+        primaryMuscles: const ['Chest'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+      ),
+      throwsA(isA<ExerciseValidationException>()),
+    );
+  });
 
-      expect(
-        () => Exercise(
-          id: '223e4567-e89b-42d3-a456-426614174091',
-          name: 'Strength No Muscles',
-          categoryId: 'chest',
-          description: 'Strength exercise without primary muscles.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const [],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.custom,
-          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
-        ),
-        throwsA(isA<ExerciseValidationException>()),
-      );
-
-      expect(
-        () => Exercise(
-          id: '223e4567-e89b-42d3-a456-426614174092',
-          name: 'Strength One Step',
-          categoryId: 'chest',
-          description: 'Strength exercise with fewer than two steps.',
-          instructions: const ['Only one step'],
-          primaryMuscles: const ['Chest'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.custom,
-          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
-        ),
-        throwsA(isA<ExerciseValidationException>()),
-      );
-    },
-  );
-
-  test(
-    'cardio exercise deserializes cleanly when optional arrays are null or omitted',
-    () {
-      final decoded = Exercise.fromJson({
-        'id': '223e4567-e89b-42d3-a456-426614174093',
-        'user_id': '123e4567-e89b-42d3-a456-426614174000',
-        'name': 'Tempo Erg',
-        'category_id': 'cardio',
-        'description': 'Sustained aerobic rowing pace.',
-        'instructions': null,
-        'primary_muscles': null,
-        'difficulty': 'intermediate',
-        'exercise_type': 'cardio',
-      });
-      expect(decoded.instructions, isEmpty);
-      expect(decoded.primaryMuscles, isEmpty);
-      expect(decoded.secondaryMuscles, isEmpty);
-      expect(decoded.equipment, isEmpty);
-    },
-  );
+  test('cardio exercise deserializes cleanly when optional arrays are null or omitted', () {
+    final decoded = Exercise.fromJson({
+      'id': '223e4567-e89b-42d3-a456-426614174093',
+      'user_id': '123e4567-e89b-42d3-a456-426614174000',
+      'name': 'Tempo Erg',
+      'category_id': 'cardio',
+      'description': 'Sustained aerobic rowing pace.',
+      'instructions': null,
+      'primary_muscles': null,
+      'difficulty': 'intermediate',
+      'exercise_type': 'cardio',
+    });
+    expect(decoded.instructions, isEmpty);
+    expect(decoded.primaryMuscles, isEmpty);
+    expect(decoded.secondaryMuscles, isEmpty);
+    expect(decoded.equipment, isEmpty);
+  });
 
   test(
     'built-in catalog assigns canonical defaultLoadType and defaultLoadBasis',
     () {
-      final byId = {
-        for (final e in ExerciseCatalog.builtInExercises) e.id: e,
-      };
+      final byId = {for (final e in ExerciseCatalog.builtInExercises) e.id: e};
       final barbellBench = byId['barbell_bench_press']!;
       expect(barbellBench.defaultLoadType, WorkoutLoadType.mass);
       expect(barbellBench.defaultLoadBasis, WorkoutLoadBasis.total);
 
       final inclineDbChestPress = byId['incline_dumbbell_chest_press']!;
       expect(inclineDbChestPress.categoryId, 'chest');
-      expect(inclineDbChestPress.equipment, [Equipment.dumbbell, Equipment.bench]);
+      expect(inclineDbChestPress.equipment, [
+        Equipment.dumbbell,
+        Equipment.bench,
+      ]);
       expect(inclineDbChestPress.defaultLoadType, WorkoutLoadType.mass);
       expect(inclineDbChestPress.defaultLoadBasis, WorkoutLoadBasis.perHand);
 
@@ -313,83 +308,83 @@ void main() {
       expect(latPulldown.defaultLoadType, isNull);
       expect(latPulldown.defaultLoadBasis, isNull);
 
-      final running = byId['treadmill_run']!;
+      final running = byId['treadmill_brisk_walk']!;
       expect(running.defaultLoadType, isNull);
       expect(running.defaultLoadBasis, isNull);
     },
   );
 
-  test(
-    'custom Exercise validates defaultLoadType and defaultLoadBasis consistency',
-    () {
-      final valid = Exercise(
-        id: '223e4567-e89b-42d3-a456-426614174094',
-        name: 'Custom DB Fly',
+  test('custom Exercise validates defaultLoadType and defaultLoadBasis consistency', () {
+    final valid = Exercise(
+      id: '223e4567-e89b-42d3-a456-426614174094',
+      name: 'Custom DB Fly',
+      categoryId: 'chest',
+      description: 'Dumbbell chest fly.',
+      instructions: const [
+        'Lie on bench.',
+        'Lower dumbbells with soft elbows.',
+      ],
+      primaryMuscles: const ['Chest'],
+      difficulty: ExerciseDifficulty.intermediate,
+      type: ExerciseType.strength,
+      source: ExerciseSource.custom,
+      ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
+    );
+    final restored = Exercise.fromJson(valid.toJson());
+    expect(restored.defaultLoadType, WorkoutLoadType.mass);
+    expect(restored.defaultLoadBasis, WorkoutLoadBasis.perHand);
+
+    expect(
+      () => Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174095',
+        name: 'Invalid Basis Without Type',
         categoryId: 'chest',
-        description: 'Dumbbell chest fly.',
-        instructions: const ['Lie on bench.', 'Lower dumbbells with soft elbows.'],
+        description: 'Invalid default load.',
+        instructions: const ['Step 1', 'Step 2'],
         primaryMuscles: const ['Chest'],
-        difficulty: ExerciseDifficulty.intermediate,
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        defaultLoadBasis: WorkoutLoadBasis.total,
+      ),
+      throwsA(isA<ExerciseValidationException>()),
+    );
+    expect(
+      () => Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174096',
+        name: 'Invalid Legacy Default',
+        categoryId: 'chest',
+        description: 'Legacy basis forbidden as default.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Chest'],
+        difficulty: ExerciseDifficulty.beginner,
         type: ExerciseType.strength,
         source: ExerciseSource.custom,
         ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
         defaultLoadType: WorkoutLoadType.mass,
-        defaultLoadBasis: WorkoutLoadBasis.perHand,
-      );
-      final restored = Exercise.fromJson(valid.toJson());
-      expect(restored.defaultLoadType, WorkoutLoadType.mass);
-      expect(restored.defaultLoadBasis, WorkoutLoadBasis.perHand);
-
-      expect(
-        () => Exercise(
-          id: '223e4567-e89b-42d3-a456-426614174095',
-          name: 'Invalid Basis Without Type',
-          categoryId: 'chest',
-          description: 'Invalid default load.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Chest'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.custom,
-          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
-          defaultLoadBasis: WorkoutLoadBasis.total,
-        ),
-        throwsA(isA<ExerciseValidationException>()),
-      );
-      expect(
-        () => Exercise(
-          id: '223e4567-e89b-42d3-a456-426614174096',
-          name: 'Invalid Legacy Default',
-          categoryId: 'chest',
-          description: 'Legacy basis forbidden as default.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Chest'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.custom,
-          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
-          defaultLoadType: WorkoutLoadType.mass,
-          defaultLoadBasis: WorkoutLoadBasis.legacyUnspecified,
-        ),
-        throwsA(isA<ExerciseValidationException>()),
-      );
-      expect(
-        () => Exercise(
-          id: '223e4567-e89b-42d3-a456-426614174097',
-          name: 'Invalid Plate Basis',
-          categoryId: 'chest',
-          description: 'Plate count cannot use total basis.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Chest'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.custom,
-          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
-          defaultLoadType: WorkoutLoadType.plateCount,
-          defaultLoadBasis: WorkoutLoadBasis.total,
-        ),
-        throwsA(isA<ExerciseValidationException>()),
-      );
-    },
-  );
+        defaultLoadBasis: WorkoutLoadBasis.legacyUnspecified,
+      ),
+      throwsA(isA<ExerciseValidationException>()),
+    );
+    expect(
+      () => Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174097',
+        name: 'Invalid Plate Basis',
+        categoryId: 'chest',
+        description: 'Plate count cannot use total basis.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Chest'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        defaultLoadType: WorkoutLoadType.plateCount,
+        defaultLoadBasis: WorkoutLoadBasis.total,
+      ),
+      throwsA(isA<ExerciseValidationException>()),
+    );
+  });
 }

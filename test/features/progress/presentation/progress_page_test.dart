@@ -551,7 +551,9 @@ void main() {
       expect(workoutHeading.top, lessThan(tester.view.physicalSize.height));
 
       await _jumpToProgressSection(tester, 'Long-term progress');
-      final longTermRect = tester.getRect(find.text('Long-term progress'));
+      final longTermRect = tester.getRect(
+        find.byKey(const Key('long_term_progress_heading')),
+      );
       expect(
         longTermRect.top,
         greaterThanOrEqualTo(tester.getRect(jumpButton).bottom),
@@ -631,7 +633,9 @@ void main() {
           find.byKey(const Key('progress_jump_daily_activity')),
           findsOneWidget,
         );
-        await tester.tap(find.byKey(const Key('progress_jump_weekly_progress')));
+        await tester.tap(
+          find.byKey(const Key('progress_jump_weekly_progress')),
+        );
         await tester.pumpAndSettle();
 
         // Scroll past the heading and verify pinned navigation stays visible
@@ -1047,10 +1051,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: ProgressPage(
-                repository: repository,
-                exercises: exercises,
-              ),
+              body: ProgressPage(repository: repository, exercises: exercises),
             ),
           ),
         );
@@ -1089,7 +1090,9 @@ void main() {
           isTrue,
         );
         expect(
-          find.text('Explore your fitness trends across different time ranges.'),
+          find.text(
+            'Explore your fitness trends across different time ranges.',
+          ),
           findsOneWidget,
         );
         expect(
@@ -1122,16 +1125,29 @@ void main() {
           'analytics_range_allHistory',
         ]) {
           final chip = find.byKey(Key(rangeKey));
-          await tester.ensureVisible(chip);
+          await Scrollable.ensureVisible(tester.element(chip), alignment: 0.5);
           await tester.pumpAndSettle();
           expect(tester.getSize(chip).height, greaterThanOrEqualTo(48));
         }
 
         final callsBeforeNoOp = repository.calls;
+        await tester.ensureVisible(
+          find.byKey(const Key('analytics_range_thirtyDays')),
+        );
+        await Scrollable.ensureVisible(
+          tester.element(find.byKey(const Key('analytics_range_thirtyDays'))),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('analytics_range_thirtyDays')));
         await tester.pumpAndSettle();
         expect(repository.calls, callsBeforeNoOp);
 
+        await Scrollable.ensureVisible(
+          tester.element(find.byKey(const Key('analytics_range_sevenDays'))),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
         await tester.pumpAndSettle();
         expect(
@@ -1142,6 +1158,7 @@ void main() {
               .selected,
           isTrue,
         );
+        await _jumpToProgressSection(tester, 'Long-term progress');
         expect(
           find.descendant(
             of: jumpButton,
@@ -1150,6 +1167,9 @@ void main() {
           findsOneWidget,
         );
 
+        await tester.ensureVisible(
+          find.byKey(const Key('analytics_range_ninetyDays')),
+        );
         await tester.tap(find.byKey(const Key('analytics_range_ninetyDays')));
         await tester.pumpAndSettle();
         expect(
@@ -1161,6 +1181,9 @@ void main() {
           isTrue,
         );
 
+        await tester.ensureVisible(
+          find.byKey(const Key('analytics_range_allHistory')),
+        );
         await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
         await tester.pumpAndSettle();
         expect(
@@ -1328,10 +1351,13 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final stepsTotalFinder = find.ancestor(
-            of: find.text('Total steps'),
-            matching: find.byType(DecoratedBox),
-          ).first;
+          await _scrollProgressUntil(tester, find.text('Total steps'));
+          final stepsTotalFinder = find
+              .ancestor(
+                of: find.text('Total steps'),
+                matching: find.byType(DecoratedBox),
+              )
+              .first;
           await _scrollProgressUntil(tester, stepsTotalFinder);
           await tester.pumpAndSettle();
           final stepsTotalWidth = tester.getRect(stepsTotalFinder).width;
@@ -1357,24 +1383,25 @@ void main() {
             lessThanOrEqualTo(1.0),
           );
 
-          final totalIntakeTile = find.ancestor(
-            of: find.text('Total intake'),
-            matching: find.byType(DecoratedBox),
-          ).first;
+          final totalIntakeTile = find
+              .ancestor(
+                of: find.text('Total intake'),
+                matching: find.byType(DecoratedBox),
+              )
+              .first;
           await _scrollProgressUntil(tester, totalIntakeTile);
           await tester.pumpAndSettle();
           final totalIntakeRect = tester.getRect(totalIntakeTile);
 
-          final avgTile = find.ancestor(
-            of: find.descendant(
-              of: hydrationCard,
-              matching: find.text('Average per recorded day'),
-            ),
-            matching: find.byType(DecoratedBox),
-          ).first;
-          await _scrollProgressUntil(tester, avgTile);
-          await tester.pumpAndSettle();
-
+          final avgTile = find
+              .ancestor(
+                of: find.descendant(
+                  of: hydrationCard,
+                  matching: find.text('Average per recorded day'),
+                ),
+                matching: find.byType(DecoratedBox),
+              )
+              .first;
           final avgRect = tester.getRect(avgTile);
           expect(totalIntakeRect.width, closeTo(avgRect.width, 1.0));
           expect(totalIntakeRect.width, closeTo(stepsTotalWidth, 1.0));
@@ -1391,7 +1418,10 @@ void main() {
           await _scrollProgressUntil(tester, chart);
           await tester.pumpAndSettle();
           expect(tester.getSemantics(chart).label, contains('1 entry'));
-          expect(tester.getSemantics(chart).label, isNot(contains('1 entries')));
+          expect(
+            tester.getSemantics(chart).label,
+            isNot(contains('1 entries')),
+          );
 
           final dayRow = find.byKey(Key('progress_hydration_day_$todayKey'));
           await _scrollProgressUntil(tester, dayRow);
@@ -1698,16 +1728,12 @@ void main() {
         find.byKey(const Key('analytics_duration_breakdown')),
         findsOneWidget,
       );
+      expect(find.textContaining('1 active timer (0h 30m)'), findsOneWidget);
+      expect(find.textContaining('1 user-entered (0h 20m)'), findsOneWidget);
       expect(
-        find.textContaining('1 active timer (0h 30m)'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('1 user-entered (0h 20m)'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('1 estimated (0h 10m, excluded from recorded duration)'),
+        find.textContaining(
+          '1 estimated (0h 10m, excluded from recorded duration)',
+        ),
         findsOneWidget,
       );
       expect(
@@ -1721,10 +1747,7 @@ void main() {
         find.byKey(const Key('analytics_volume_semantics_note')),
         findsOneWidget,
       );
-      expect(
-        find.textContaining('excludes 3 non-mass sets'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('excludes 3 non-mass sets'), findsOneWidget);
       expect(find.text('2 of 5'), findsOneWidget);
 
       for (
@@ -1755,22 +1778,18 @@ void main() {
         findsOneWidget,
       );
 
-      for (
-        var i = 0;
-        i < 8 && find.text('Active timer 0h 30m').evaluate().isEmpty;
-        i++
-      ) {
-        await tester.drag(
-          find.byKey(const Key('progress_analytics_list')),
-          const Offset(0, -500),
-        );
+      for (final (name, duration) in const [
+        ('Active timer', '0h 30m'),
+        ('User-entered', '0h 20m'),
+        ('Estimated', '0h 10m'),
+        ('Legacy (unspecified)', '0h 15m'),
+        ('Duration not recorded', ''),
+      ]) {
+        final label = find.textContaining('$name $duration'.trim());
+        await Scrollable.ensureVisible(tester.element(label), alignment: 0.5);
         await tester.pumpAndSettle();
+        expect(label, findsOneWidget);
       }
-      expect(find.text('Active timer 0h 30m'), findsOneWidget);
-      expect(find.text('User-entered 0h 20m'), findsOneWidget);
-      expect(find.text('Estimated 0h 10m'), findsOneWidget);
-      expect(find.text('Legacy (unspecified) 0h 15m'), findsOneWidget);
-      expect(find.text('Duration not recorded'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
