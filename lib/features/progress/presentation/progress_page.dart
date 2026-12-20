@@ -4130,16 +4130,13 @@ class _CardioProgressSection extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
                     children: [
-                      Expanded(
-                        child: Text(
-                          'Recent cardio',
-                          style: theme.textTheme.titleLarge,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
+                      Text('Recent cardio', style: theme.textTheme.titleLarge),
                       TextButton(
                         key: const Key('open_cardio_history_from_progress'),
                         style: TextButton.styleFrom(
