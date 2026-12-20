@@ -983,9 +983,12 @@ void main() {
     await tester.pumpAndSettle();
     final now = DateTime.now();
     final current = WeeklyProgressAnalytics.bounds(now);
+    final localizations = MaterialLocalizations.of(
+      tester.element(find.byType(ProgressPage)),
+    );
     String label(DateTime from, DateTime through) =>
-        '${from.month}/${from.day}/${from.year} – '
-        '${through.month}/${through.day}/${through.year}';
+        '${localizations.formatMediumDate(DateTime(from.year, from.month, from.day))} – '
+        '${localizations.formatMediumDate(DateTime(through.year, through.month, through.day))}';
     expect(find.text(label(current.from, current.through)), findsOneWidget);
     await tester.tap(find.byTooltip('Previous week'));
     await tester.pumpAndSettle();
