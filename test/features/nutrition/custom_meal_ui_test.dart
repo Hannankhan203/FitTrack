@@ -3342,8 +3342,34 @@ void main() {
       }
 
       // Adding a serving transitions the final nutrient field to TextInputAction.next.
-      await tester.ensureVisible(find.text('Add serving'));
-      await tester.tap(find.text('Add serving'));
+      final addServingButton = find.widgetWithText(TextButton, 'Add serving');
+      final formListView = find.descendant(
+        of: find.byType(CustomFoodFormPage),
+        matching: find.byType(ListView),
+      );
+      final formScrollable = find
+          .descendant(
+            of: formListView,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Scrollable &&
+                  widget.axisDirection == AxisDirection.down,
+            ),
+          )
+          .hitTestable()
+          .first;
+      await tester.scrollUntilVisible(
+        addServingButton,
+        150,
+        scrollable: formScrollable,
+      );
+      await tester.ensureVisible(addServingButton);
+      await tester.pumpAndSettle();
+      final formViewport = tester.getRect(formListView);
+      final addServingRect = tester.getRect(addServingButton);
+      expect(addServingRect.top, greaterThanOrEqualTo(formViewport.top));
+      expect(addServingRect.bottom, lessThanOrEqualTo(formViewport.bottom));
+      await tester.tap(addServingButton);
       await tester.pumpAndSettle();
       final saturatedAfterServing = tester.widget<EditableText>(
         find.descendant(
