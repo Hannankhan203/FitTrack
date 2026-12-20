@@ -4218,6 +4218,7 @@ class _HydrationProgressSection extends StatelessWidget {
     required this.onRetry,
     required this.onSelectDay,
   });
+
   final String rangeLabel;
   final bool loading, goalUnavailable;
   final String? error;
@@ -4229,119 +4230,364 @@ class _HydrationProgressSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final semantic = theme.extension<AppSemanticColors>();
+    final localizations = MaterialLocalizations.of(context);
     final value = summary;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Hydration progress',
-              style: Theme.of(context).textTheme.titleLarge,
+
+    return AppCard(
+      key: const Key('progress_hydration_section'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(
+            title: 'Hydration progress',
+            subtitle: '$rangeLabel selected · recorded intake only',
+            leading: ExcludeSemantics(
+              child: Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.primary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(AppRadii.compact),
+                ),
+                child: Icon(
+                  Icons.water_drop_outlined,
+                  size: AppIconSizes.standard,
+                  color: colors.primary,
+                ),
+              ),
             ),
-            Text(
-              '$rangeLabel selected · recorded intake only; missing dates are omitted.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Missing dates are omitted.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (loading) ...[
+            const LinearProgressIndicator(
+              key: Key('progress_hydration_loading'),
+              semanticsLabel: 'Loading hydration progress',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            const _DailyStepsLoadingPlaceholder(),
+          ] else if (error != null) ...[
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: colors.errorContainer,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.cloud_off_outlined,
+                      size: AppIconSizes.standard,
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      error!,
+                      key: const Key('progress_hydration_error'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            if (loading)
-              const LinearProgressIndicator(
-                key: Key('progress_hydration_loading'),
-              ),
-            if (error != null)
-              ListTile(
-                key: const Key('progress_hydration_error'),
-                title: Text(error!),
-                trailing: IconButton(
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh),
-                ),
-              ),
-            if (!loading && error == null && value != null) ...[
-              if (partial)
-                const Text(
-                  'Showing a partial history; some saved records could not be read safely.',
-                  key: Key('progress_hydration_partial'),
-                ),
-              Text(
-                'Total ${value.totalMl} ml · average ${value.averageMlPerRecordedDay?.toStringAsFixed(0) ?? '—'} ml per recorded day',
-              ),
-              Text(
-                '${value.recordedDays} days with intake · ${goal == null ? (goalUnavailable ? 'Goal unavailable' : 'Goal not set') : '${value.goalAchievedDays} goal-achieved days'}',
-              ),
-              if (goal != null)
-                Text(
-                  'Current configured goal: ${goal!.targetMl} ml/day. Historical goal changes are not stored.',
-                  key: const Key('progress_hydration_goal_context'),
-                ),
-              if (goal == null && goalUnavailable)
-                const Text(
-                  'The configured hydration goal could not be loaded; goal status is unavailable.',
-                  key: Key('progress_hydration_goal_unavailable'),
-                ),
-              if (value.days.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Text(
-                    'No recorded intake for this range.',
-                    key: Key('progress_hydration_empty'),
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('retry_progress_hydration'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    AppSizes.minimumTapTarget,
+                    AppSizes.minimumTapTarget,
                   ),
                 ),
-              if (value.days.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.xs,
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry hydration progress'),
+              ),
+            ),
+          ] else if (value == null) ...[
+            _StepStatusPanel(
+              icon: Icons.info_outline,
+              backgroundColor: surfaces?.raised ?? colors.surfaceContainer,
+              foregroundColor: colors.onSurfaceVariant,
+              child: Text(
+                'Unavailable',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ] else ...[
+            if (partial) ...[
+              _StepStatusPanel(
+                icon: Icons.warning_amber_rounded,
+                backgroundColor:
+                    semantic?.warningContainer ?? colors.tertiaryContainer,
+                foregroundColor:
+                    semantic?.onWarningContainer ?? colors.onTertiaryContainer,
+                child: Text(
+                  'Showing a partial history; some saved records could not be read safely.',
+                  key: const Key('progress_hydration_partial'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color:
+                        semantic?.onWarningContainer ??
+                        colors.onTertiaryContainer,
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            Builder(
+              builder: (context) {
+                final hasRecords = value.days.isNotEmpty;
+                final bestDay = value.bestDay;
+                final bestDayDate = bestDay == null
+                    ? null
+                    : localizations.formatShortDate(
+                        DateTime(
+                          bestDay.date.year,
+                          bestDay.date.month,
+                          bestDay.date.day,
+                        ),
+                      );
+                final avgMl = value.averageMlPerRecordedDay;
+                final tiles = <(String, String, bool)>[
+                  (
+                    'Total intake',
+                    hasRecords
+                        ? '${formatStepCount(value.totalMl)} ml'
+                        : 'Not recorded',
+                    !hasRecords,
+                  ),
+                  ('Days with intake', '${value.recordedDays}', false),
+                  (
+                    'Average per recorded day',
+                    avgMl == null
+                        ? 'Not recorded'
+                        : '${formatStepCount(int.parse(avgMl.toStringAsFixed(0)))} ml',
+                    avgMl == null,
+                  ),
+                  (
+                    'Highest day',
+                    bestDay == null
+                        ? 'Not recorded'
+                        : '${formatStepCount(bestDay.totalMl)} ml · $bestDayDate',
+                    bestDay == null,
+                  ),
+                ];
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    const gap = AppSpacing.sm;
+                    final textScale = MediaQuery.textScalerOf(context)
+                        .scale(1)
+                        .clamp(1.0, 2.0);
+                    final effectiveMin =
+                        132.0 * (textScale >= 1.4 ? 1.35 : 1.0);
+                    final minTwoColWidth = effectiveMin * 2 + gap;
+                    final columns =
+                        constraints.maxWidth >= minTwoColWidth ? 2 : 1;
+                    final width =
+                        (constraints.maxWidth - (columns - 1) * gap) / columns;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: [
+                        for (final tile in tiles)
+                          SizedBox(
+                            width: width,
+                            child: _StepMetricTile(
+                              label: tile.$1,
+                              value: tile.$2,
+                              missing: tile.$3,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
+            if (value.days.isEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _StepStatusPanel(
+                icon: Icons.info_outline,
+                backgroundColor: surfaces?.raised ?? colors.surfaceContainer,
+                foregroundColor: colors.onSurfaceVariant,
+                child: Text(
+                  'No recorded intake for this range.',
+                  key: const Key('progress_hydration_empty'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            if (goal == null && goalUnavailable)
+              _StepStatusPanel(
+                icon: Icons.info_outline,
+                backgroundColor: colors.surfaceContainerHighest,
+                foregroundColor: colors.onSurfaceVariant,
+                child: Text(
+                  'The configured hydration goal could not be loaded; goal status is unavailable.',
+                  key: const Key('progress_hydration_goal_unavailable'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else if (goal == null)
+              _StepStatusPanel(
+                icon: Icons.flag_outlined,
+                backgroundColor: colors.surfaceContainerHighest,
+                foregroundColor: colors.onSurfaceVariant,
+                child: Text(
+                  value.days.isEmpty
+                      ? 'Goal not set'
+                      : '${value.recordedDays} ${value.recordedDays == 1 ? 'day' : 'days'} with intake · Goal not set',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else
+              _StepStatusPanel(
+                icon: Icons.flag_outlined,
+                backgroundColor: (value.goalAchievedDays ?? 0) > 0
+                    ? (semantic?.successContainer ?? colors.secondaryContainer)
+                    : (surfaces?.raised ?? colors.surfaceContainer),
+                foregroundColor: (value.goalAchievedDays ?? 0) > 0
+                    ? (semantic?.onSuccessContainer ??
+                          colors.onSecondaryContainer)
+                    : colors.onSurfaceVariant,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (goal == null)
-                      _ChartLegendItem(
-                        color: Theme.of(context).colorScheme.primary,
-                        label: 'Recorded intake · ml',
-                      )
-                    else ...[
-                      _ChartLegendItem(
-                        color: Theme.of(context).colorScheme.primary,
-                        label: 'Below current goal',
+                    Text(
+                      '${value.goalAchievedDays ?? 0} goal-achieved ${(value.goalAchievedDays ?? 0) == 1 ? 'day' : 'days'} '
+                      'of ${value.recordedDays} ${value.recordedDays == 1 ? 'day' : 'days'} with intake',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: (value.goalAchievedDays ?? 0) > 0
+                            ? (semantic?.onSuccessContainer ??
+                                  colors.onSecondaryContainer)
+                            : colors.onSurface,
                       ),
-                      _ChartLegendItem(
-                        color:
-                            Theme.of(context)
-                                .extension<AppSemanticColors>()
-                                ?.success ??
-                            Theme.of(context).colorScheme.tertiary,
-                        label: 'Current goal met',
+                    ),
+                    const SizedBox(height: AppSpacing.xs / 2),
+                    Text(
+                      'Current configured goal: ${formatStepCount(goal!.targetMl)} ml/day. Historical goal changes are not stored.',
+                      key: const Key('progress_hydration_goal_context'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: (value.goalAchievedDays ?? 0) > 0
+                            ? (semantic?.onSuccessContainer ??
+                                  colors.onSecondaryContainer)
+                            : colors.onSurfaceVariant,
                       ),
-                    ],
+                    ),
                   ],
                 ),
-                _HydrationBars(days: value.days),
-                for (final day in value.days.reversed.take(7))
-                  ListTile(
-                    key: Key(
-                      'progress_hydration_day_${day.date.toIso8601String()}',
+              ),
+            if (value.days.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                child: Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: colors.outlineVariant.withValues(alpha: 0.55),
+                ),
+              ),
+              Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  if (goal == null)
+                    _ChartLegendItem(
+                      color: colors.primary,
+                      label: 'Recorded intake · ml',
+                    )
+                  else ...[
+                    _ChartLegendItem(
+                      color: colors.primary,
+                      label: 'Below current goal',
                     ),
-                    dense: true,
-                    title: Text(
-                      MaterialLocalizations.of(context).formatMediumDate(
-                        DateTime(day.date.year, day.date.month, day.date.day),
-                      ),
+                    _ChartLegendItem(
+                      color: semantic?.success ?? colors.tertiary,
+                      label: 'Current goal met',
                     ),
-                    subtitle: Text(
-                      '${day.totalMl} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}${day.goalMl == null
-                          ? ''
-                          : day.goalAchieved!
-                          ? ' · Goal achieved'
-                          : ' · ${day.remainingMl} ml remaining'}',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => onSelectDay(day.date),
+                  ],
+                ],
+              ),
+              _HydrationBars(days: value.days),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                child: Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: colors.outlineVariant.withValues(alpha: 0.55),
+                ),
+              ),
+              Text(
+                'Recent recorded days',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs / 2),
+              Text(
+                'Select a date to view or update entries.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              for (final day in value.days.reversed.take(7))
+                ListTile(
+                  key: Key(
+                    'progress_hydration_day_${day.date.toIso8601String()}',
                   ),
-              ],
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                  ),
+                  minTileHeight: AppSizes.minimumTapTarget,
+                  title: Text(
+                    localizations.formatMediumDate(
+                      DateTime(day.date.year, day.date.month, day.date.day),
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${formatStepCount(day.totalMl)} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}${day.goalMl == null
+                        ? ''
+                        : day.goalAchieved!
+                        ? ' · Goal achieved'
+                        : ' · ${formatStepCount(day.remainingMl!)} ml remaining'}',
+                  ),
+                  trailing: const ExcludeSemantics(
+                    child: Icon(Icons.chevron_right),
+                  ),
+                  onTap: () => onSelectDay(day.date),
+                ),
             ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -4356,18 +4602,31 @@ class _HydrationBars extends StatelessWidget {
     builder: (context, constraints) {
       final points = days.reversed.take(30).toList().reversed.toList();
       final crossesYear = points.first.date.year != points.last.date.year;
-      final widthPerDay = crossesYear ? 54.0 : 44.0;
+      final theme = Theme.of(context);
+      final localizations = MaterialLocalizations.of(context);
+      final textScale = MediaQuery.textScalerOf(context)
+          .scale(1)
+          .clamp(1.0, 2.0)
+          .toDouble();
+      final labelFontSize = MediaQuery.textScalerOf(context)
+          .scale(11)
+          .clamp(11.0, 22.0)
+          .toDouble();
+      final widthPerDay =
+          (crossesYear ? 68.0 : 54.0) * (textScale >= 1.4 ? 1.25 : 1.0);
       final chartWidth = constraints.maxWidth > points.length * widthPerDay
           ? constraints.maxWidth
           : points.length * widthPerDay;
       final maximum = points
           .map((day) => day.totalMl)
           .reduce((a, b) => a > b ? a : b);
-      final theme = Theme.of(context);
+      const barPlotHeight = 76.0;
+      final labelAreaHeight = labelFontSize * 1.45 + AppSpacing.xs;
+      final chartHeight = barPlotHeight + labelAreaHeight + AppSpacing.xs;
       final values = points
           .map(
             (day) =>
-                '${MaterialLocalizations.of(context).formatFullDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${day.totalMl} ml, ${day.entryCount} entries${day.goalMl == null
+                '${localizations.formatFullDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${formatStepCount(day.totalMl)} ml, ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}${day.goalMl == null
                     ? ''
                     : day.goalAchieved!
                     ? ', current goal met'
@@ -4384,9 +4643,12 @@ class _HydrationBars extends StatelessWidget {
             padding: const EdgeInsets.only(top: AppSpacing.xs),
             child: Text(
               'Latest ${points.length} recorded dates · no missing-day values are filled.',
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
+          const SizedBox(height: AppSpacing.xs),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Semantics(
@@ -4395,7 +4657,7 @@ class _HydrationBars extends StatelessWidget {
               child: ExcludeSemantics(
                 child: SizedBox(
                   width: chartWidth,
-                  height: 112,
+                  height: chartHeight,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
@@ -4404,7 +4666,7 @@ class _HydrationBars extends StatelessWidget {
                           width: chartWidth / points.length,
                           child: Tooltip(
                             message:
-                                '${MaterialLocalizations.of(context).formatFullDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${day.totalMl} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}',
+                                '${localizations.formatFullDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${formatStepCount(day.totalMl)} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}',
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 3,
@@ -4418,8 +4680,10 @@ class _HydrationBars extends StatelessWidget {
                                       child: Container(
                                         height: maximum == 0
                                             ? 2
-                                            : (day.totalMl / maximum * 70)
-                                                  .clamp(2.0, 70.0)
+                                            : (day.totalMl /
+                                                      maximum *
+                                                      barPlotHeight)
+                                                  .clamp(2.0, barPlotHeight)
                                                   .toDouble(),
                                         decoration: BoxDecoration(
                                           color: day.goalAchieved == true
@@ -4432,10 +4696,34 @@ class _HydrationBars extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                  Text(
-                                    '${day.date.month}/${day.date.day}${crossesYear ? '/${day.date.year % 100}' : ''}',
-                                    style: theme.textTheme.labelSmall,
-                                    maxLines: 1,
+                                  const SizedBox(height: AppSpacing.xs),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      crossesYear
+                                          ? localizations.formatShortDate(
+                                              DateTime(
+                                                day.date.year,
+                                                day.date.month,
+                                                day.date.day,
+                                              ),
+                                            )
+                                          : localizations.formatShortMonthDay(
+                                              DateTime(
+                                                day.date.year,
+                                                day.date.month,
+                                                day.date.day,
+                                              ),
+                                            ),
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                      maxLines: 1,
+                                      softWrap: false,
+                                    ),
                                   ),
                                 ],
                               ),

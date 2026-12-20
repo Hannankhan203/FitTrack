@@ -16,11 +16,17 @@ import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_activity_details_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_section_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
+import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
+import 'package:fittrack/features/hydration/presentation/hydration_page.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_repository_scope.dart';
+import 'package:fittrack/features/steps/domain/daily_step_record.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 
 import '../../hydration/support/fake_hydration_repository.dart';
+import '../../steps/support/fake_daily_steps_repository.dart';
 
 import '../../cardio/support/fake_cardio_activity_repository.dart';
 
@@ -253,7 +259,16 @@ void main() {
     expect(hydration.historyCalls, 2);
     await _jumpToProgressSection(tester, 'Daily activity');
     expect(find.byKey(const Key('progress_hydration_partial')), findsOneWidget);
-    expect(find.textContaining('Total 1000 ml'), findsOneWidget);
+    final totalIntakeTile = find
+        .ancestor(
+          of: find.text('Total intake'),
+          matching: find.byType(DecoratedBox),
+        )
+        .first;
+    expect(
+      find.descendant(of: totalIntakeTile, matching: find.text('1,000 ml')),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
@@ -297,11 +312,26 @@ void main() {
       await tester.pumpAndSettle();
       await _jumpToProgressSection(tester, 'Daily activity');
       expect(find.text('Hydration progress'), findsOneWidget);
-      expect(find.textContaining('Total 650 ml'), findsOneWidget);
-      expect(find.textContaining('1 goal-achieved days'), findsOneWidget);
+      final totalIntakeTile = find
+          .ancestor(
+            of: find.text('Total intake'),
+            matching: find.byType(DecoratedBox),
+          )
+          .first;
+      expect(
+        find.descendant(of: totalIntakeTile, matching: find.text('650 ml')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('1 goal-achieved day of 1 day with intake'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('1 goal-achieved days'), findsNothing);
+      expect(find.textContaining('1 days with intake'), findsNothing);
       expect(find.textContaining('Current configured goal:'), findsOneWidget);
       expect(find.text('Below current goal'), findsOneWidget);
       expect(find.text('Current goal met'), findsOneWidget);
+      expect(find.text('Recent recorded days'), findsOneWidget);
       expect(
         find.byKey(Key('progress_hydration_day_$todayKey')),
         findsOneWidget,
@@ -1219,6 +1249,344 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'Hydration and Daily steps align responsively at 320 px with 1.5x/2x text across light and dark themes',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final now = DateTime.now();
+        final today = DateTime.utc(now.year, now.month, now.day);
+        final todayKey = today.toIso8601String();
+        final yesterday = today.subtract(const Duration(days: 1));
+        final stepsRepo = FakeDailyStepsRepository()
+          ..records[formatStepsDate(today)] = DailyStepRecord(
+            id: '123e4567-e89b-42d3-a456-426614174100',
+            ownerUserId: fakeStepsOwner,
+            calendarDate: today,
+            stepCount: 8400,
+            source: StepRecordingSource.manual,
+            createdAt: hydrationUiNow,
+            updatedAt: hydrationUiNow,
+          );
+        final hydration = FakeHydrationRepository()
+          ..goal = HydrationGoal(
+            userId: hydrationUiOwner,
+            targetMl: 2000,
+            createdAt: hydrationUiNow,
+            updatedAt: hydrationUiNow,
+          )
+          ..records.addAll([
+            HydrationEntry(
+              id: '123e4567-e89b-42d3-a456-426614174101',
+              userId: hydrationUiOwner,
+              amountMl: 1250,
+              consumedDate: today,
+              consumedAt: hydrationUiNow,
+              createdAt: hydrationUiNow,
+              updatedAt: hydrationUiNow,
+            ),
+            HydrationEntry(
+              id: '123e4567-e89b-42d3-a456-426614174102',
+              userId: hydrationUiOwner,
+              amountMl: 2100,
+              consumedDate: yesterday,
+              consumedAt: hydrationUiNow,
+              createdAt: hydrationUiNow,
+              updatedAt: hydrationUiNow,
+            ),
+          ]);
+
+        for (final (theme, scale) in [
+          (AppTheme.light, 1.5),
+          (AppTheme.dark, 2.0),
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  child: Scaffold(
+                    body: HydrationRepositoryScope(
+                      entries: hydration.entryRepository,
+                      goals: hydration.goalRepository,
+                      child: ProgressPage(
+                        key: ValueKey(('combined', theme.brightness, scale)),
+                        stepsRepository: stepsRepo,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final stepsTotalFinder = find.ancestor(
+            of: find.text('Total steps'),
+            matching: find.byType(DecoratedBox),
+          ).first;
+          await _scrollProgressUntil(tester, stepsTotalFinder);
+          await tester.pumpAndSettle();
+          final stepsTotalWidth = tester.getRect(stepsTotalFinder).width;
+
+          final hydrationCard = find.byKey(
+            const Key('progress_hydration_section'),
+          );
+          await _scrollProgressUntil(tester, hydrationCard);
+          await tester.pumpAndSettle();
+
+          final hydrationIcon = find.descendant(
+            of: hydrationCard,
+            matching: find.byIcon(Icons.water_drop_outlined),
+          );
+          final hydrationHeading = find.descendant(
+            of: hydrationCard,
+            matching: find.text('Hydration progress'),
+          );
+          expect(
+            (tester.getCenter(hydrationIcon).dy -
+                    tester.getCenter(hydrationHeading).dy)
+                .abs(),
+            lessThanOrEqualTo(1.0),
+          );
+
+          final totalIntakeTile = find.ancestor(
+            of: find.text('Total intake'),
+            matching: find.byType(DecoratedBox),
+          ).first;
+          await _scrollProgressUntil(tester, totalIntakeTile);
+          await tester.pumpAndSettle();
+          final totalIntakeRect = tester.getRect(totalIntakeTile);
+
+          final avgTile = find.ancestor(
+            of: find.descendant(
+              of: hydrationCard,
+              matching: find.text('Average per recorded day'),
+            ),
+            matching: find.byType(DecoratedBox),
+          ).first;
+          await _scrollProgressUntil(tester, avgTile);
+          await tester.pumpAndSettle();
+
+          final avgRect = tester.getRect(avgTile);
+          expect(totalIntakeRect.width, closeTo(avgRect.width, 1.0));
+          expect(totalIntakeRect.width, closeTo(stepsTotalWidth, 1.0));
+          expect(avgRect.top, greaterThan(totalIntakeRect.bottom - 1.0));
+          expect(find.text('3,350 ml'), findsOneWidget);
+          expect(
+            find.textContaining('1 goal-achieved day of 2 days with intake'),
+            findsOneWidget,
+          );
+
+          final chart = find.byKey(
+            const Key('progress_hydration_history_chart'),
+          );
+          await _scrollProgressUntil(tester, chart);
+          await tester.pumpAndSettle();
+          expect(tester.getSemantics(chart).label, contains('1 entry'));
+          expect(tester.getSemantics(chart).label, isNot(contains('1 entries')));
+
+          final dayRow = find.byKey(Key('progress_hydration_day_$todayKey'));
+          await _scrollProgressUntil(tester, dayRow);
+          await tester.pumpAndSettle();
+          expect(tester.getSize(dayRow).height, greaterThanOrEqualTo(48));
+          expect(tester.takeException(), isNull);
+        }
+
+        // Verify tapping a recent recorded day navigates to HydrationPage.
+        final dayRow = find.byKey(Key('progress_hydration_day_$todayKey'));
+        await tester.ensureVisible(dayRow);
+        await tester.pumpAndSettle();
+        await tester.tap(dayRow);
+        await tester.pumpAndSettle();
+        expect(find.byType(HydrationPage), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Hydration empty period hides zero total and distinguishes unset from unavailable goals',
+    (tester) async {
+      final hydration = FakeHydrationRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: HydrationRepositoryScope(
+              entries: hydration.entryRepository,
+              goals: hydration.goalRepository,
+              child: const ProgressPage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _jumpToProgressSection(tester, 'Daily activity');
+
+      expect(find.byKey(const Key('progress_hydration_empty')), findsOneWidget);
+      expect(find.text('No recorded intake for this range.'), findsOneWidget);
+      expect(find.text('Total 0 ml'), findsNothing);
+      expect(find.text('0 ml'), findsNothing);
+      expect(find.text('Not recorded'), findsNWidgets(3));
+      expect(find.text('Goal not set'), findsOneWidget);
+      expect(
+        find.byKey(const Key('progress_hydration_goal_unavailable')),
+        findsNothing,
+      );
+
+      hydration.readGoalFailure = HydrationFailureKind.unavailable;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: HydrationRepositoryScope(
+              entries: hydration.entryRepository,
+              goals: hydration.goalRepository,
+              child: const ProgressPage(key: ValueKey('goal-unavailable')),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _jumpToProgressSection(tester, 'Daily activity');
+
+      expect(
+        find.byKey(const Key('progress_hydration_goal_unavailable')),
+        findsOneWidget,
+      );
+      expect(find.text('Goal not set'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Hydration loading semantics and error retry preserve 48px target',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final gate = Completer<void>();
+        final hydration = FakeHydrationRepository()
+          ..readHistoryFailure = HydrationFailureKind.unavailable;
+        final gatedEntries = _GatedHydrationEntryRepository(
+          hydration.entryRepository,
+          gate,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: HydrationRepositoryScope(
+                entries: gatedEntries,
+                goals: hydration.goalRepository,
+                child: const ProgressPage(),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        final loadingIndicator = find.byKey(
+          const Key('progress_hydration_loading'),
+        );
+        await tester.scrollUntilVisible(
+          loadingIndicator,
+          250,
+          scrollable: _progressScrollable(tester),
+        );
+
+        expect(loadingIndicator, findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Loading hydration progress'),
+          findsOneWidget,
+        );
+
+        gate.complete();
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('progress_hydration_error')),
+          findsOneWidget,
+        );
+        final retryButton = find.byKey(const Key('retry_progress_hydration'));
+        expect(tester.getSize(retryButton).height, greaterThanOrEqualTo(48));
+
+        hydration.readHistoryFailure = null;
+        await tester.ensureVisible(retryButton);
+        await tester.pumpAndSettle();
+        await tester.tap(retryButton);
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('progress_hydration_error')), findsNothing);
+        expect(
+          find.byKey(const Key('progress_hydration_empty')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+}
+
+class _GatedHydrationEntryRepository implements HydrationEntryRepository {
+  _GatedHydrationEntryRepository(this._inner, this._gate);
+
+  final HydrationEntryRepository _inner;
+  final Completer<void> _gate;
+
+  @override
+  Future<HydrationResult<HydrationEntry>> create(HydrationEntryDraft draft) =>
+      _inner.create(draft);
+
+  @override
+  Future<HydrationResult<HydrationEntry>> update(
+    String id,
+    HydrationEntryDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) => _inner.update(id, draft, expectedUpdatedAt: expectedUpdatedAt);
+
+  @override
+  Future<HydrationResult<void>> delete(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) => _inner.delete(id, expectedUpdatedAt: expectedUpdatedAt);
+
+  @override
+  Future<HydrationResult<List<HydrationEntry>>> getForDate(DateTime date) =>
+      _inner.getForDate(date);
+
+  @override
+  Future<HydrationResult<List<HydrationEntry>>> listHistory({
+    DateTime? from,
+    DateTime? through,
+    DateTime? beforeDate,
+    String? beforeId,
+    int limit = 30,
+  }) async {
+    await _gate.future;
+    return _inner.listHistory(
+      from: from,
+      through: through,
+      beforeDate: beforeDate,
+      beforeId: beforeId,
+      limit: limit,
+    );
+  }
+
+  @override
+  Future<HydrationResult<int>> totalForDate(DateTime date) =>
+      _inner.totalForDate(date);
 }
 
 Finder _progressScrollable(WidgetTester tester) => find
