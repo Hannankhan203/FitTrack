@@ -6,6 +6,7 @@ import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/auth/presentation/change_password_page.dart';
+import 'package:fittrack/shared/widgets/app_action_button.dart';
 
 import '../../../fakes/fake_auth_repository.dart';
 
@@ -64,17 +65,44 @@ void main() {
     await tester.tap(find.byKey(const Key('change_password_submit')));
     await tester.pump();
     expect(harness.auth.changePasswordCalls, 1);
-    expect(
-      tester
-          .widget<FilledButton>(find.byKey(const Key('change_password_submit')))
-          .onPressed,
-      isNull,
+    final submitButton = tester.widget<AppActionButton>(
+      find.byKey(const Key('change_password_submit')),
     );
+    expect(submitButton.onPressed, isNull);
+    expect(submitButton.isLoading, isTrue);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('change_password_submit')),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.liveRegion == true &&
+              w.properties.label == 'Updating password…',
+        ),
+      ),
+      findsOneWidget,
+    );
+    for (final key in const [
+      Key('current_password'),
+      Key('signed_in_new_password'),
+      Key('signed_in_confirm_password'),
+    ]) {
+      expect(tester.widget<TextFormField>(find.byKey(key)).enabled, isFalse);
+    }
 
     completion.complete(const AuthOperationSuccess());
     await tester.pumpAndSettle();
     expect(
       find.text('Your password was updated successfully.'),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.byKey(const Key('change_password_success')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.liveRegion == true,
+        ),
+      ),
       findsOneWidget,
     );
     for (final key in const [
@@ -106,6 +134,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text('The current password is incorrect. Check it and try again.'),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('change_password_error')),
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.liveRegion == true,
+          ),
+        ),
         findsOneWidget,
       );
       expect(

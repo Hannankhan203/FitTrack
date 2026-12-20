@@ -19,6 +19,7 @@ import 'package:fittrack/features/weight/presentation/bmi_range_indicator.dart';
 import 'package:fittrack/features/weight/presentation/weight_formatters.dart';
 import 'package:fittrack/features/weight/presentation/weight_goal_form_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
+import 'package:fittrack/features/weight/presentation/weight_record_form_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
 import 'package:fittrack/shared/widgets/app_action_button.dart';
 import 'package:flutter/material.dart';
@@ -326,8 +327,98 @@ void main() {
           find.byKey(const Key('weight_record_save_error')),
           findsOneWidget,
         );
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('weight_record_save_error')),
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('73.5'), findsOneWidget);
         expect(records.lastExpectedUpdate, record.updatedAt);
+      },
+    );
+
+    testWidgets(
+      'record form locks fields while saving, announces loading, and reports save errors as live regions',
+      (tester) async {
+        final pendingCreate = Completer<WeightResult<WeightRecord>>();
+        final records = _FakeRecords()..pendingCreate = pendingCreate;
+        await tester.pumpWidget(
+          _themedApp(WeightRecordFormPage(repository: records)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('weight_record_value')),
+          '71.25',
+        );
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pump();
+
+        expect(records.createCalls, 1);
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_record_value')))
+              .enabled,
+          isFalse,
+        );
+        expect(
+          tester
+              .widget<OutlinedButton>(
+                find.byKey(const Key('weight_record_choose_date')),
+              )
+              .onPressed,
+          isNull,
+        );
+        final saveButton = tester.widget<AppActionButton>(
+          find.byKey(const Key('weight_record_save')),
+        );
+        expect(saveButton.isLoading, isTrue);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('weight_record_save')),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is Semantics &&
+                  w.properties.liveRegion == true &&
+                  w.properties.label == 'Saving…',
+            ),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pump();
+        expect(records.createCalls, 1);
+
+        pendingCreate.complete(
+          const WeightFailure(WeightFailureKind.unavailable),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('weight_record_save_error')),
+          findsOneWidget,
+        );
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('weight_record_save_error')),
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_record_value')))
+              .enabled,
+          isTrue,
+        );
+        expect(find.text('71.25'), findsOneWidget);
       },
     );
 
@@ -1227,14 +1318,18 @@ class _FakeRecords implements WeightRecordRepository {
   String? activeOwner = _owner;
   Completer<WeightResult<List<WeightRecord>>>? pendingNextPage;
   Completer<WeightResult<WeightRecord?>>? pendingLatest;
+  Completer<WeightResult<WeightRecord>>? pendingCreate;
   bool failHistory = false;
   bool failLatest = false;
   bool conflictUpdates = false;
   DateTime? lastExpectedUpdate;
+  int createCalls = 0;
   int nextId = 300;
 
   @override
   Future<WeightResult<WeightRecord>> create(WeightRecordDraft draft) async {
+    createCalls++;
+    if (pendingCreate != null) return pendingCreate!.future;
     final record = WeightRecord(
       id: '123e4567-e89b-42d3-a456-${(nextId++).toString().padLeft(12, '0')}',
       ownerUserId: _owner,

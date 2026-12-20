@@ -21,9 +21,16 @@ class NotificationPreferencesPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Notification preferences',
-              style: Theme.of(context).textTheme.titleLarge,
+            Semantics(
+              container: true,
+              header: true,
+              label: 'Notification preferences',
+              child: ExcludeSemantics(
+                child: Text(
+                  'Notification preferences',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
             ),
             const SizedBox(height: AppSpacing.xs),
             const Text(
@@ -58,11 +65,17 @@ class NotificationPreferencesPanel extends StatelessWidget {
               ),
             if (controller.message case final message?) ...[
               const SizedBox(height: AppSpacing.sm),
-              Text(
-                message,
-                key: const Key('notification_preferences_error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-                semanticsLabel: message,
+              Semantics(
+                container: true,
+                liveRegion: true,
+                label: message,
+                child: ExcludeSemantics(
+                  child: Text(
+                    message,
+                    key: const Key('notification_preferences_error'),
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
               ),
             ],
           ],

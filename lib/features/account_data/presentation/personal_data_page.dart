@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
@@ -477,9 +478,12 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                   'The trusted deletion service confirmed storage cleanup, database cleanup, and Auth identity deletion. This action is permanent.',
                 ),
                 const Spacer(),
-                FilledButton(
+                AppActionButton(
+                  key: const Key('account_deletion_finish'),
+                  label: _busy ? 'Signing out…' : 'Return to sign in',
+                  isLoading: _busy,
+                  expand: true,
                   onPressed: _busy ? null : _finish,
-                  child: Text(_busy ? 'Signing out…' : 'Return to sign in'),
                 ),
               ],
             ),
@@ -528,39 +532,62 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
             ),
             const SizedBox(height: AppSpacing.md),
             if (_failure != null)
-              Text(
-                _failure is AccountDeletionFailure
+              Semantics(
+                container: true,
+                liveRegion: true,
+                label: _failure is AccountDeletionFailure
                     ? (_failure as AccountDeletionFailure).message
                     : 'Deletion is still in progress.',
-                key: const Key('account_deletion_error'),
+                child: ExcludeSemantics(
+                  child: Text(
+                    _failure is AccountDeletionFailure
+                        ? (_failure as AccountDeletionFailure).message
+                        : 'Deletion is still in progress.',
+                    key: const Key('account_deletion_error'),
+                  ),
+                ),
               ),
             if (_state != null &&
                 _state != AccountDeletionState.retryableFailure)
-              Text(
-                'Deletion status: ${_state!.name}',
-                key: const Key('account_deletion_status'),
+              Semantics(
+                container: true,
+                liveRegion: true,
+                label: 'Deletion status: ${_state!.name}',
+                child: ExcludeSemantics(
+                  child: Text(
+                    'Deletion status: ${_state!.name}',
+                    key: const Key('account_deletion_status'),
+                  ),
+                ),
               ),
-            if (_message != null) Text(_message!),
+            if (_message != null)
+              Semantics(
+                container: true,
+                liveRegion: true,
+                label: _message!,
+                child: ExcludeSemantics(
+                  child: Text(
+                    _message!,
+                    key: const Key('account_deletion_message'),
+                  ),
+                ),
+              ),
             const SizedBox(height: AppSpacing.md),
-            FilledButton.icon(
+            AppActionButton(
               key: const Key('account_deletion_submit'),
+              variant: AppButtonVariant.destructive,
+              leadingIcon: Icons.delete_forever,
+              label: _busy
+                  ? 'Processing deletion…'
+                  : _operationId == null
+                  ? 'Permanently delete my account'
+                  : 'Retry deletion',
+              isLoading: _busy,
+              expand: true,
               onPressed:
                   _busy || _confirmation != 'DELETE' || _password.text.isEmpty
                   ? null
                   : _submit,
-              icon: _busy
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.delete_forever),
-              label: Text(
-                _busy
-                    ? 'Processing deletion…'
-                    : _operationId == null
-                    ? 'Permanently delete my account'
-                    : 'Retry deletion',
-              ),
             ),
             if (_operationId != null)
               TextButton(

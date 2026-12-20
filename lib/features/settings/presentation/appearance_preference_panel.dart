@@ -22,7 +22,17 @@ class AppearancePreferencePanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Appearance', style: Theme.of(context).textTheme.titleLarge),
+            Semantics(
+              container: true,
+              header: true,
+              label: 'Appearance',
+              child: ExcludeSemantics(
+                child: Text(
+                  'Appearance',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ),
             const SizedBox(height: AppSpacing.xs),
             const Text('Choose how FitTrack looks on this device.'),
             const SizedBox(height: AppSpacing.sm),
@@ -46,11 +56,17 @@ class AppearancePreferencePanel extends StatelessWidget {
             ),
             if (controller.persistenceMessage case final message?) ...[
               const SizedBox(height: AppSpacing.sm),
-              Text(
-                message,
-                key: const Key('appearance_persistence_error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-                semanticsLabel: message,
+              Semantics(
+                container: true,
+                liveRegion: true,
+                label: message,
+                child: ExcludeSemantics(
+                  child: Text(
+                    message,
+                    key: const Key('appearance_persistence_error'),
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
               ),
             ],
           ],

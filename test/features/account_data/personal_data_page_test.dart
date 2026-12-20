@@ -11,6 +11,7 @@ import 'package:fittrack/features/auth/domain/auth_repository.dart';
 import 'package:fittrack/features/auth/domain/registration.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/shared/widgets/app_action_button.dart';
 
 void main() {
   testWidgets(
@@ -32,7 +33,15 @@ void main() {
       expect(find.byType(DeleteAccountPage), findsOneWidget);
       expect(
         tester
-            .widget<FilledButton>(
+            .widget<AppActionButton>(
+              find.byKey(const Key('account_deletion_submit')),
+            )
+            .variant,
+        AppButtonVariant.destructive,
+      );
+      expect(
+        tester
+            .widget<AppActionButton>(
               find.byKey(const Key('account_deletion_submit')),
             )
             .onPressed,
@@ -43,7 +52,7 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<FilledButton>(
+            .widget<AppActionButton>(
               find.byKey(const Key('account_deletion_submit')),
             )
             .onPressed,
@@ -53,7 +62,7 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<FilledButton>(
+            .widget<AppActionButton>(
               find.byKey(const Key('account_deletion_submit')),
             )
             .onPressed,
@@ -67,19 +76,45 @@ void main() {
       await tester.tap(find.byKey(const Key('account_deletion_submit')));
       await tester.pump();
       expect(data.deleteCalls, 1);
+      final busySubmit = tester.widget<AppActionButton>(
+        find.byKey(const Key('account_deletion_submit')),
+      );
+      expect(busySubmit.onPressed, isNull);
+      expect(busySubmit.isLoading, isTrue);
       expect(
-        tester
-            .widget<FilledButton>(
-              find.byKey(const Key('account_deletion_submit')),
-            )
-            .onPressed,
-        isNull,
+        tester.widget<TextField>(find.byType(TextField).at(0)).enabled,
+        isFalse,
+      );
+      expect(
+        tester.widget<TextField>(find.byType(TextField).at(1)).enabled,
+        isFalse,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('account_deletion_submit')),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Semantics &&
+                w.properties.liveRegion == true &&
+                w.properties.label == 'Processing deletion…',
+          ),
+        ),
+        findsOneWidget,
       );
       pending.complete(
         const AccountDeletionFailure('Cleanup is incomplete.', retryable: true),
       );
       await tester.pumpAndSettle();
       expect(find.text('Cleanup is incomplete.'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('account_deletion_error')),
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Account deletion completed'), findsNothing);
       expect(data.lastOperationId, isNotEmpty);
       final firstOperation = data.lastOperationId;
@@ -95,6 +130,16 @@ void main() {
       expect(data.deleteCalls, 2);
       expect(data.operationIds, [firstOperation, firstOperation]);
       expect(find.text('Account deletion completed'), findsOneWidget);
+      expect(
+        find.byKey(const Key('account_deletion_finish')),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<AppActionButton>(
+          find.byKey(const Key('account_deletion_finish')),
+        ),
+        isNotNull,
+      );
       session.dispose();
       await auth.changes.close();
     },

@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../../account_data/presentation/personal_data_page.dart';
 import '../../account_data/presentation/personal_data_repository_scope.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
+import 'settings_page.dart';
 
 /// Describes the current app's actual data behavior and links to existing
 /// account controls. This screen makes no legal or compliance assertions.
@@ -23,20 +25,36 @@ class PrivacyInformationPage extends StatelessWidget {
     final signedIn = session?.status == AuthSessionStatus.authenticated;
     return Scaffold(
       appBar: AppBar(title: const Text('Privacy information')),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          Text(
-            'What FitTrack stores and what you can control',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          const Text(
-            'FitTrack is a personal fitness tracker. The information below '
-            'describes the features currently present in this app; it is not '
-            'a statement of legal or regulatory certification.',
-          ),
-          const SizedBox(height: AppSpacing.lg),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentReading,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      container: true,
+                      header: true,
+                      label: 'What FitTrack stores and what you can control',
+                      child: ExcludeSemantics(
+                        child: Text(
+                          'What FitTrack stores and what you can control',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    const Text(
+                      'FitTrack is a personal fitness tracker. The information below '
+                      'describes the features currently present in this app; it is not '
+                      'a statement of legal or regulatory certification.',
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
           const _PrivacySection(
             title: 'Account and profile',
             body:
@@ -109,32 +127,25 @@ class PrivacyInformationPage extends StatelessWidget {
                 'charts and summaries are calculated from saved records.',
           ),
           const SizedBox(height: AppSpacing.lg),
-          Text(
-            'Privacy controls',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
+          const SectionHeader(title: 'Privacy controls'),
           const SizedBox(height: AppSpacing.sm),
           AppCard(
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                ListTile(
+                SettingsNavigationTile(
                   key: const Key('privacy_manage_profile'),
-                  leading: const Icon(Icons.person_outline_rounded),
-                  title: const Text('Inspect profile and fitness information'),
-                  subtitle: const Text('Open your existing profile details'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  icon: Icons.person_outline_rounded,
+                  title: 'Inspect profile and fitness information',
+                  subtitle: 'Open your existing profile details',
                   onTap: signedIn && profiles != null ? onEditProfile : null,
                 ),
-                const Divider(height: 1, indent: 72),
-                ListTile(
+                const Divider(height: 1, indent: 56),
+                SettingsNavigationTile(
                   key: const Key('privacy_manage_account_data'),
-                  leading: const Icon(Icons.download_for_offline_outlined),
-                  title: const Text('Export data or delete account'),
-                  subtitle: const Text(
-                    'Open the existing personal data controls',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  icon: Icons.download_for_offline_outlined,
+                  title: 'Export data or delete account',
+                  subtitle: 'Open the existing personal data controls',
                   onTap: signedIn && personalData != null
                       ? () => Navigator.of(context).push<void>(
                           MaterialPageRoute<void>(
@@ -153,7 +164,12 @@ class PrivacyInformationPage extends StatelessWidget {
             'remove account data.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
-        ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -172,7 +188,14 @@ class _PrivacySection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          Semantics(
+            container: true,
+            header: true,
+            label: title,
+            child: ExcludeSemantics(
+              child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            ),
+          ),
           const SizedBox(height: AppSpacing.xs),
           Text(body),
         ],

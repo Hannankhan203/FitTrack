@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/auth_session.dart';
@@ -105,13 +106,14 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   }) => TextFormField(
     key: key,
     controller: controller,
+    enabled: !_busy,
     obscureText: !visible,
     autocorrect: false,
     enableSuggestions: false,
     autofillHints: autofillHints,
     textInputAction: textInputAction,
     validator: validator,
-    onFieldSubmitted: onSubmitted,
+    onFieldSubmitted: _busy ? null : onSubmitted,
     decoration: InputDecoration(
       labelText: label,
       prefixIcon: const Icon(Icons.lock_outline),
@@ -192,31 +194,46 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: AppSpacing.md),
-                  AppCard(
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    label: _error,
+                    child: ExcludeSemantics(
+                      child: AppCard(
+                        child: Text(
+                          _error!,
+                          key: const Key('change_password_error'),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ],
                 if (_succeeded) ...[
                   const SizedBox(height: AppSpacing.md),
-                  const AppCard(
-                    child: Text('Your password was updated successfully.'),
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    label: 'Your password was updated successfully.',
+                    child: const ExcludeSemantics(
+                      child: AppCard(
+                        child: Text(
+                          'Your password was updated successfully.',
+                          key: Key('change_password_success'),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
                 const SizedBox(height: AppSpacing.lg),
-                FilledButton(
+                AppActionButton(
                   key: const Key('change_password_submit'),
+                  label: _busy ? 'Updating password…' : 'Update password',
+                  isLoading: _busy,
+                  expand: true,
                   onPressed: _busy ? null : _submit,
-                  child: _busy
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Update password'),
                 ),
               ],
             ),

@@ -102,7 +102,28 @@ void main() {
     await tester.tap(find.byKey(const Key('appearance_dark')));
     await tester.pumpAndSettle();
     expect(
+      find.descendant(
+        of: find.byType(AppearancePreferencePanel),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.header == true &&
+              w.properties.label == 'Appearance',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
       find.byKey(const Key('appearance_persistence_error')),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.byKey(const Key('appearance_persistence_error')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.liveRegion == true,
+        ),
+      ),
       findsOneWidget,
     );
     expect(find.textContaining('private storage details'), findsNothing);

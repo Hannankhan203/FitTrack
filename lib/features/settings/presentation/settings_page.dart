@@ -179,7 +179,7 @@ class SettingsPage extends StatelessWidget {
                               ? onEditProfile
                               : null,
                         ),
-                        const Divider(height: 1, indent: 72),
+                        const Divider(height: 1, indent: 56),
                         SettingsNavigationTile(
                           key: const Key('settings_fitness_targets'),
                           icon: Icons.flag_outlined,
@@ -194,7 +194,7 @@ class SettingsPage extends StatelessWidget {
                                 )
                               : null,
                         ),
-                        const Divider(height: 1, indent: 72),
+                        const Divider(height: 1, indent: 56),
                         SettingsNavigationTile(
                           key: const Key('settings_nutrition_goals'),
                           icon: Icons.restaurant_outlined,
@@ -211,20 +211,33 @@ class SettingsPage extends StatelessWidget {
                                 )
                               : null,
                         ),
-                        const Divider(height: 1, indent: 72),
+                        const Divider(height: 1, indent: 56),
                         SettingsNavigationTile(
                           key: const Key('settings_weight_management'),
                           icon: Icons.monitor_weight_outlined,
                           title: 'Weight management',
-                          subtitle: 'Weight history, measurements, and goal',
+                          subtitle:
+                              'Weight history, measurements, and goal, separate from Profile weight',
                           onTap: personalSettingsAvailable
-                              ? () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => WeightManagementPage(
-                                      repositories: weightRepositories,
+                              ? () {
+                                  final navigator = Navigator.of(context);
+                                  var returned = false;
+                                  navigator.push<void>(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => WeightManagementPage(
+                                        repositories: weightRepositories,
+                                        onOpenProfile: () {
+                                          if (returned || !navigator.mounted) {
+                                            return;
+                                          }
+                                          returned = true;
+                                          navigator.pop();
+                                          onEditProfile();
+                                        },
+                                      ),
                                     ),
-                                  ),
-                                )
+                                  );
+                                }
                               : null,
                         ),
                       ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/change_password_page.dart';
@@ -13,8 +14,12 @@ import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_page.dart';
 import 'package:fittrack/features/settings/domain/appearance_preference.dart';
 import 'package:fittrack/features/settings/domain/notification_preference.dart';
+import 'package:fittrack/features/settings/presentation/notification_preferences_panel.dart';
 import 'package:fittrack/features/settings/presentation/settings_page.dart';
 import 'package:fittrack/features/settings/presentation/privacy_information_page.dart';
+import 'package:fittrack/features/weight/domain/weight_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_record.dart';
+import 'package:fittrack/features/weight/domain/weight_repository.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
@@ -85,20 +90,24 @@ void main() {
     }
     expect(
       tester
-          .widget<ListTile>(find.byKey(const Key('privacy_manage_profile')))
+          .widget<SettingsNavigationTile>(
+            find.byKey(const Key('privacy_manage_profile')),
+          )
           .onTap,
       isNotNull,
     );
     expect(
       tester
-          .widget<ListTile>(
+          .widget<SettingsNavigationTile>(
             find.byKey(const Key('privacy_manage_account_data')),
           )
           .onTap,
       isNull,
     );
     tester
-        .widget<ListTile>(find.byKey(const Key('privacy_manage_profile')))
+        .widget<SettingsNavigationTile>(
+          find.byKey(const Key('privacy_manage_profile')),
+        )
         .onTap!
         .call();
     await tester.pumpAndSettle();
@@ -331,6 +340,27 @@ void main() {
       find.byKey(const Key('notification_preferences_error')),
       findsOneWidget,
     );
+    expect(
+      find.ancestor(
+        of: find.byKey(const Key('notification_preferences_error')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.liveRegion == true,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(NotificationPreferencesPanel),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.header == true &&
+              w.properties.label == 'Notification preferences',
+        ),
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('sensitive storage details'), findsNothing);
   });
 
@@ -458,12 +488,165 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Settings standardizes Personal settings divider indentation', (
+    tester,
+  ) async {
+    final harness = await _openSettings(tester);
+    addTearDown(harness.dispose);
+
+    final dividers = tester
+        .widgetList<Divider>(
+          find.descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Divider),
+          ),
+        )
+        .toList();
+    expect(dividers, hasLength(3));
+    for (final divider in dividers) {
+      expect(divider.indent, 56);
+    }
+    expect(
+      find.text(
+        'Weight history, measurements, and goal, separate from Profile weight',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'Settings Weight Management Open Profile returns to existing Profile editor',
+    (tester) async {
+      final now = DateTime.now().toUtc();
+      final weightRepositories = WeightRepositories(
+        records: _SingleRecordWeightRepository(
+          WeightRecord(
+            id: '123e4567-e89b-42d3-a456-426614174101',
+            ownerUserId: fakeProfileUserId,
+            weightKg: 75,
+            measuredOn: DateTime(now.year, now.month, now.day),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ),
+        goals: _EmptyWeightGoalRepository(),
+        authenticatedUserId: () => fakeProfileUserId,
+      );
+      final harness = await _openSettings(
+        tester,
+        weightRepositories: weightRepositories,
+      );
+      addTearDown(harness.dispose);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('settings_weight_management')),
+      );
+      await tester.tap(find.byKey(const Key('settings_weight_management')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeightManagementPage), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Update Profile details'),
+        400,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('weight_management_scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(find.text('Update Profile details'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(WeightManagementPage), findsNothing);
+      expect(find.byType(SettingsPage), findsNothing);
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(find.byKey(const Key('profile_save_name')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PrivacyInformationPage applies SafeArea, reading width, shared tiles, divider indent, and headers',
+    (tester) async {
+      tester.view.physicalSize = const Size(1024, 5000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(home: PrivacyInformationPage(onEditProfile: () {})),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.ancestor(
+          of: find.byType(ListView),
+          matching: find.byType(SafeArea),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .getSize(find.byKey(const Key('privacy_manage_profile')))
+            .width,
+        lessThanOrEqualTo(AppSizes.pageContentReading),
+      );
+      expect(
+        tester
+            .widget<SettingsNavigationTile>(
+              find.byKey(const Key('privacy_manage_profile')),
+            )
+            .title,
+        'Inspect profile and fitness information',
+      );
+      expect(
+        tester
+            .widget<SettingsNavigationTile>(
+              find.byKey(const Key('privacy_manage_account_data')),
+            )
+            .title,
+        'Export data or delete account',
+      );
+      expect(
+        tester
+            .widget<Divider>(
+              find.descendant(
+                of: find.byType(PrivacyInformationPage),
+                matching: find.byType(Divider),
+              ),
+            )
+            .indent,
+        56,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.header == true &&
+              w.properties.label ==
+                  'What FitTrack stores and what you can control',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.header == true &&
+              w.properties.label == 'Privacy controls',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }
 
 Future<_SettingsHarness> _openSettings(
   WidgetTester tester, {
   FakeNotificationPreferencesRepository? notifications,
   AppearancePreference appearancePreference = AppearancePreference.system,
+  WeightRepositories? weightRepositories,
 }) async {
   final auth = FakeAuthRepository(
     initialStatus: AuthSessionStatus.authenticated,
@@ -488,6 +671,7 @@ Future<_SettingsHarness> _openSettings(
     FitTrackApp(
       authRepository: auth,
       profileRepositories: profiles.bundle,
+      weightRepositories: weightRepositories,
       sessionController: session,
       appearancePreferenceRepository: appearance,
       notificationPreferencesRepository: notifications,
@@ -521,4 +705,60 @@ class _SettingsHarness {
     session.dispose();
     auth.changes.close();
   }
+}
+
+class _SingleRecordWeightRepository implements WeightRecordRepository {
+  _SingleRecordWeightRepository(this.record);
+  final WeightRecord record;
+
+  @override
+  Future<WeightResult<WeightRecord>> create(WeightRecordDraft draft) async =>
+      const WeightFailure(WeightFailureKind.unavailable);
+
+  @override
+  Future<WeightResult<void>> delete(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) async => const WeightFailure(WeightFailureKind.unavailable);
+
+  @override
+  Future<WeightResult<WeightRecord?>> get(String id) async =>
+      WeightSuccess(id == record.id ? record : null);
+
+  @override
+  Future<WeightResult<WeightRecord?>> getLatest() async =>
+      WeightSuccess(record);
+
+  @override
+  Future<WeightResult<List<WeightRecord>>> listHistory({
+    DateTime? from,
+    DateTime? through,
+    DateTime? beforeDate,
+    String? beforeId,
+    int limit = 30,
+  }) async => WeightSuccess(beforeDate == null ? [record] : const []);
+
+  @override
+  Future<WeightResult<WeightRecord>> update(
+    String id,
+    WeightRecordDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) async => const WeightFailure(WeightFailureKind.unavailable);
+}
+
+class _EmptyWeightGoalRepository implements WeightGoalRepository {
+  @override
+  Future<WeightResult<WeightGoal>> create(WeightGoalDraft draft) async =>
+      const WeightFailure(WeightFailureKind.unavailable);
+
+  @override
+  Future<WeightResult<WeightGoal?>> getCurrent() async =>
+      const WeightSuccess(null);
+
+  @override
+  Future<WeightResult<WeightGoal>> update(
+    String id,
+    WeightGoalDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) async => const WeightFailure(WeightFailureKind.unavailable);
 }

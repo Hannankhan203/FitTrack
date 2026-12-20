@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_action_button.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
 import '../domain/weight_values.dart';
@@ -153,6 +154,7 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
                 TextField(
                   key: const Key('weight_record_value'),
                   controller: _weight,
+                  enabled: !_saving,
                   autofocus: !isEditing,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -160,7 +162,7 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
                   ),
                   textInputAction: TextInputAction.done,
                   onChanged: (_) => setState(() => _weightError = null),
-                  onSubmitted: (_) => _save(),
+                  onSubmitted: _saving ? null : (_) => _save(),
                   decoration: const InputDecoration(
                     labelText: 'Weight',
                     suffixText: 'kg',
@@ -178,16 +180,22 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
                 ),
                 if (_dateError != null) ...[
                   const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    _dateError!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(
+                      _dateError!,
+                      key: const Key('weight_record_date_error'),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ),
                 ],
                 if (_saveError != null) ...[
                   const SizedBox(height: AppSpacing.md),
                   Semantics(
+                    container: true,
                     liveRegion: true,
                     child: Text(
                       _saveError!,
@@ -199,20 +207,21 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
                   ),
                 ],
                 const SizedBox(height: AppSpacing.xl),
-                FilledButton(
+                AppActionButton(
                   key: const Key('weight_record_save'),
+                  label: _saving
+                      ? 'Saving…'
+                      : (isEditing ? 'Save changes' : 'Save measurement'),
+                  isLoading: _saving,
+                  expand: true,
                   onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(isEditing ? 'Save changes' : 'Save measurement'),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                TextButton(
+                AppActionButton(
+                  label: 'Cancel',
+                  variant: AppButtonVariant.text,
+                  expand: true,
                   onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                  child: const Text('Cancel'),
                 ),
               ],
             ),
