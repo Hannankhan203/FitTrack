@@ -1083,7 +1083,13 @@ void main() {
       expect(distanceRect.top, greaterThan(activitiesRect.bottom));
       expect(distanceRect.right, lessThanOrEqualTo(caloriesRect.left));
 
-      expect(find.text('Manually recorded calories'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: caloriesCard,
+          matching: find.text('Manually recorded calories'),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.descendant(of: durationCard, matching: find.text('31m 35s')),
         findsOneWidget,
@@ -1396,6 +1402,319 @@ void main() {
         find.byKey(const Key('cardio_missing_data_note')),
         findsNothing,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cardio By activity type displays structured metrics, missing vs zero vs partial values, and dividers across multiple types',
+    (tester) async {
+      final recentDate = DateTime.now().toUtc().subtract(
+        const Duration(days: 1),
+      );
+      final cardio = FakeCardioActivityRepository()
+        ..activities.addAll([
+          // Running: 2 activities -> 1 explicit 0 distance & 0 kcal, 1 missing both.
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174301',
+            CardioActivityType.running,
+            date: recentDate,
+            durationSeconds: 1200,
+            distance: 0,
+            calories: 0,
+          ),
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174302',
+            CardioActivityType.running,
+            date: recentDate.subtract(const Duration(days: 1)),
+            durationSeconds: 600,
+          ),
+          // Swimming: 1 activity -> complete 1.25 km, missing calories.
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174303',
+            CardioActivityType.swimming,
+            date: recentDate.subtract(const Duration(days: 2)),
+            durationSeconds: 2700,
+            distance: 1.25,
+          ),
+          // Jump rope: 1 activity -> explicit 0 km, explicit 0 kcal, 45s duration.
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174304',
+            CardioActivityType.jumpRope,
+            date: recentDate.subtract(const Duration(days: 3)),
+            durationSeconds: 45,
+            distance: 0,
+            calories: 0,
+          ),
+        ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: CardioRepositoryScope(
+              repository: cardio,
+              child: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final breakdown = find.byKey(const Key('cardio_type_breakdown'));
+      await _scrollProgressUntil(tester, breakdown);
+      await tester.ensureVisible(breakdown);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: breakdown, matching: find.text('By activity type')),
+        findsOneWidget,
+      );
+      // 3 distinct types separated by 2 dividers.
+      expect(
+        find.descendant(of: breakdown, matching: find.byType(Divider)),
+        findsNWidgets(2),
+      );
+      expect(find.text('Unavailable'), findsNothing);
+
+      final runningRow = find.byKey(const Key('cardio_type_row_running'));
+      expect(runningRow, findsOneWidget);
+      expect(
+        find.descendant(of: runningRow, matching: find.text('Running')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: runningRow, matching: find.text('Activities')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: runningRow, matching: find.text('2')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: runningRow, matching: find.text('Total duration')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: runningRow, matching: find.text('30m')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: runningRow,
+          matching: find.text('Recorded distance'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: runningRow,
+          matching: find.text('0 km · 1 missing'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: runningRow,
+          matching: find.text('Manually recorded calories'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: runningRow,
+          matching: find.text('0 kcal · 1 missing'),
+        ),
+        findsOneWidget,
+      );
+
+      final swimmingRow = find.byKey(const Key('cardio_type_row_swimming'));
+      expect(swimmingRow, findsOneWidget);
+      expect(
+        find.descendant(of: swimmingRow, matching: find.text('Swimming')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: swimmingRow, matching: find.text('1')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: swimmingRow, matching: find.text('45m')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: swimmingRow, matching: find.text('1.25 km')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: swimmingRow, matching: find.text('Not recorded')),
+        findsOneWidget,
+      );
+
+      final jumpRopeRow = find.byKey(const Key('cardio_type_row_jump_rope'));
+      expect(jumpRopeRow, findsOneWidget);
+      expect(
+        find.descendant(of: jumpRopeRow, matching: find.text('Jump rope')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: jumpRopeRow, matching: find.text('45s')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: jumpRopeRow, matching: find.text('0 km')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: jumpRopeRow, matching: find.text('0 kcal')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: jumpRopeRow, matching: find.text('Not recorded')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cardio By activity type layout adapts cleanly at 320 px and 1.5x text scale without overflow',
+    (tester) async {
+      final recentDate = DateTime.now().toUtc().subtract(
+        const Duration(days: 1),
+      );
+      final cardio = FakeCardioActivityRepository()
+        ..activities.addAll([
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174305',
+            CardioActivityType.outdoorCycling,
+            date: recentDate,
+            durationSeconds: 3600,
+            distance: 18.5,
+          ),
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174306',
+            CardioActivityType.outdoorCycling,
+            date: recentDate.subtract(const Duration(days: 1)),
+            durationSeconds: 1800,
+          ),
+        ]);
+
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: CardioRepositoryScope(
+              repository: cardio,
+              child: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final cyclingRow = find.byKey(
+        const Key('cardio_type_row_outdoor_cycling'),
+      );
+      await _scrollProgressUntil(tester, cyclingRow);
+      await tester.ensureVisible(cyclingRow);
+      await tester.pumpAndSettle();
+
+      // At 320 px and 1.0x text scale, metrics arrange in a compact 2-column grid.
+      final activitiesLabel = tester.getRect(
+        find.descendant(of: cyclingRow, matching: find.text('Activities')),
+      );
+      final durationLabel = tester.getRect(
+        find.descendant(of: cyclingRow, matching: find.text('Total duration')),
+      );
+      final distanceLabel = tester.getRect(
+        find.descendant(
+          of: cyclingRow,
+          matching: find.text('Recorded distance'),
+        ),
+      );
+      final caloriesLabel = tester.getRect(
+        find.descendant(
+          of: cyclingRow,
+          matching: find.text('Manually recorded calories'),
+        ),
+      );
+      expect(activitiesLabel.top, equals(durationLabel.top));
+      expect(activitiesLabel.right, lessThanOrEqualTo(durationLabel.left));
+      expect(distanceLabel.top, equals(caloriesLabel.top));
+      expect(distanceLabel.top, greaterThan(activitiesLabel.bottom));
+      expect(
+        find.descendant(
+          of: cyclingRow,
+          matching: find.text('18.50 km · 1 missing'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: cyclingRow, matching: find.text('Not recorded')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      // At 320 px and 1.5x text scale, metrics fall back to a single column without clipping.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: Scaffold(
+                body: CardioRepositoryScope(
+                  repository: cardio,
+                  child: ProgressPage(
+                    repository: _Analytics(const []),
+                    exercises: exercises,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _scrollProgressUntil(tester, cyclingRow);
+      await tester.ensureVisible(cyclingRow);
+      await tester.pumpAndSettle();
+
+      final scaledActivities = tester.getRect(
+        find.descendant(of: cyclingRow, matching: find.text('Activities')),
+      );
+      final scaledDuration = tester.getRect(
+        find.descendant(of: cyclingRow, matching: find.text('Total duration')),
+      );
+      final scaledDistance = tester.getRect(
+        find.descendant(
+          of: cyclingRow,
+          matching: find.text('Recorded distance'),
+        ),
+      );
+      final scaledCalories = tester.getRect(
+        find.descendant(
+          of: cyclingRow,
+          matching: find.text('Manually recorded calories'),
+        ),
+      );
+      expect(scaledActivities.bottom, lessThanOrEqualTo(scaledDuration.top));
+      expect(scaledDuration.bottom, lessThanOrEqualTo(scaledDistance.top));
+      expect(scaledDistance.bottom, lessThanOrEqualTo(scaledCalories.top));
       expect(tester.takeException(), isNull);
     },
   );

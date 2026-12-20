@@ -4066,18 +4066,21 @@ class _CardioProgressSection extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text('By activity type', style: theme.textTheme.titleLarge),
-                  for (final row in summary!.byType)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(row.activityType.label),
-                      subtitle: Text(
-                        '${row.activityCount} ${row.activityCount == 1 ? 'activity' : 'activities'} · ${_cardioDuration(row.durationSeconds)} · Distance: ${_measurement(row.distance, row.activityCount, 'km')} · Calories: ${_measurement(row.calories, row.activityCount, 'kcal')}',
+                  const SizedBox(height: AppSpacing.md),
+                  for (var index = 0; index < summary!.byType.length; index++) ...[
+                    if (index > 0)
+                      Divider(
+                        height: AppSpacing.lg,
+                        thickness: 1,
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.55,
+                        ),
                       ),
-                      isThreeLine: true,
-                    ),
+                    _CardioActivityTypeRow(row: summary!.byType[index]),
+                  ],
                 ],
               ),
             ),
@@ -4205,6 +4208,88 @@ class _CardioProgressSection extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _CardioActivityTypeRow extends StatelessWidget {
+  const _CardioActivityTypeRow({required this.row});
+
+  final CardioActivityTypeAnalytics row;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final metrics = <(String, String, bool)>[
+      ('Activities', '${row.activityCount}', false),
+      ('Total duration', _cardioDuration(row.durationSeconds), false),
+      (
+        'Recorded distance',
+        _measurement(row.distance, row.activityCount, 'km'),
+        !row.distance.hasRecordedValues,
+      ),
+      (
+        'Manually recorded calories',
+        _measurement(row.calories, row.activityCount, 'kcal'),
+        !row.calories.hasRecordedValues,
+      ),
+    ];
+
+    return Column(
+      key: Key('cardio_type_row_${row.activityType.id}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(row.activityType.label, style: theme.textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.sm),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = AppSpacing.md;
+            final textScale = MediaQuery.textScalerOf(
+              context,
+            ).scale(1).clamp(1.0, 2.0);
+            final effectiveMin = 120.0 * (textScale >= 1.4 ? 1.5 : 1.0);
+            final minTwoColWidth = effectiveMin * 2 + gap;
+            final columns = (constraints.maxWidth >= 640 && textScale <= 1.15)
+                ? 4
+                : (constraints.maxWidth >= minTwoColWidth ? 2 : 1);
+            final width =
+                (constraints.maxWidth - (columns - 1) * gap) / columns;
+
+            return Wrap(
+              spacing: gap,
+              runSpacing: AppSpacing.sm,
+              children: [
+                for (final metric in metrics)
+                  SizedBox(
+                    width: width,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          metric.$1,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          metric.$2,
+                          style: metric.$3
+                              ? theme.textTheme.titleSmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                )
+                              : AppTypography.metricCompact(theme.brightness),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }
