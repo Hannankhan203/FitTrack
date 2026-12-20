@@ -385,7 +385,8 @@ class _TrainingGroup extends StatelessWidget {
               display: _countDisplay(strengthWorkouts, 'workout', 'workouts'),
               supportingText: _comparisonText(
                 strengthWorkouts,
-                'workouts',
+                'workout',
+                pluralUnit: 'workouts',
                 integer: true,
               ),
               partial: strengthWorkouts.partial,
@@ -395,7 +396,8 @@ class _TrainingGroup extends StatelessWidget {
               display: _countDisplay(cardioSessions, 'session', 'sessions'),
               supportingText: _comparisonText(
                 cardioSessions,
-                'sessions',
+                'session',
+                pluralUnit: 'sessions',
                 integer: true,
               ),
               partial: cardioSessions.partial,
@@ -415,15 +417,23 @@ class _TrainingGroup extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
-        _InlineSupportingRow(
-          icon: Icons.route_outlined,
-          label: 'Cardio distance',
-          display: _distanceDisplay(cardioDistance),
-          detail: [
-            if (cardioDistance.currentRecordedDays > 0)
-              '${_groupInteger(cardioDistance.currentRecordedDays)} distance ${cardioDistance.currentRecordedDays == 1 ? 'day' : 'days'}',
-            _comparisonText(cardioDistance, 'km'),
-          ].join(' · '),
+        Builder(
+          builder: (context) {
+            final distanceComparison = _comparisonText(cardioDistance, 'km');
+            final distanceDetailParts = <String>[
+              if (cardioDistance.currentRecordedDays > 0)
+                '${_groupInteger(cardioDistance.currentRecordedDays)} distance ${cardioDistance.currentRecordedDays == 1 ? 'day' : 'days'}',
+              ?distanceComparison,
+            ];
+            return _InlineSupportingRow(
+              icon: Icons.route_outlined,
+              label: 'Cardio distance',
+              display: _distanceDisplay(cardioDistance),
+              detail: distanceDetailParts.isEmpty
+                  ? null
+                  : distanceDetailParts.join(' · '),
+            );
+          },
         ),
         const SizedBox(height: AppSpacing.md),
         _WeeklyMiniBars(
@@ -496,9 +506,18 @@ class _NutritionGroup extends StatelessWidget {
           label: 'Average daily calories',
           display: caloriesDisplay,
           prominent: true,
-          supportingText: calories.currentTotal == null
-              ? _comparisonText(calories, 'kcal', integer: true)
-              : 'Total ${_groupInteger(calories.currentTotal!.round())} kcal · ${_comparisonText(calories, 'kcal', integer: true)}',
+          supportingText: () {
+            final comparison = _comparisonText(
+              calories,
+              'kcal',
+              integer: true,
+            );
+            if (calories.currentTotal == null) return comparison;
+            return [
+              'Total ${_groupInteger(calories.currentTotal!.round())} kcal',
+              ?comparison,
+            ].join(' · ');
+          }(),
           partial: calories.partial,
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -549,9 +568,13 @@ class _NutritionGroup extends StatelessWidget {
         : avg == null
         ? _StatDisplay.missing(partial: metric.partial)
         : _StatDisplay.value('${_formatDecimal(avg)} g/day');
+    final comparison = _comparisonText(metric, 'g');
     final support = metric.currentTotal == null
-        ? _comparisonText(metric, 'g')
-        : 'Total ${_formatDecimal(metric.currentTotal!.toDouble())} g · ${_comparisonText(metric, 'g')}';
+        ? comparison
+        : [
+            'Total ${_formatDecimal(metric.currentTotal!.toDouble())} g',
+            ?comparison,
+          ].join(' · ');
     return _StatBlock(
       label: label,
       display: display,
@@ -633,7 +656,12 @@ class _DailyActivityGroup extends StatelessWidget {
               coverageText: !summary.stepsAvailable
                   ? null
                   : '${summary.stepsRecordedDays} step ${summary.stepsRecordedDays == 1 ? 'day' : 'days'} recorded',
-              comparisonText: _comparisonText(steps, 'steps', integer: true),
+              comparisonText: _comparisonText(
+                steps,
+                'step',
+                pluralUnit: 'steps',
+                integer: true,
+              ),
               goalText: stepsGoalLabel,
               bestText: bestStepsLabel,
               partial: steps.partial,
@@ -666,7 +694,7 @@ class _DailyActivityGroup extends StatelessWidget {
               coverageText: !summary.hydrationAvailable
                   ? null
                   : '${summary.hydrationRecordedDays} water ${summary.hydrationRecordedDays == 1 ? 'day' : 'days'} recorded',
-              comparisonText: _comparisonText(hydration, 'ml', integer: true),
+              comparisonText: _hydrationComparisonText(hydration),
               goalText: hydrationGoalLabel,
               bestText: null,
               partial: hydration.partial,
@@ -718,7 +746,7 @@ class _ActivityPanel extends StatelessWidget {
   final _StatDisplay display;
   final String? averageText;
   final String? coverageText;
-  final String comparisonText;
+  final String? comparisonText;
   final String? goalText;
   final String? bestText;
   final bool partial;
@@ -735,7 +763,7 @@ class _ActivityPanel extends StatelessWidget {
       ?coverageText,
       ?goalText,
       ?bestText,
-      comparisonText,
+      ?comparisonText,
       if (partial) 'Partial subtotal',
     ].join(', ');
 
@@ -808,13 +836,15 @@ class _ActivityPanel extends StatelessWidget {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 2),
-                    Text(
-                      comparisonText,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                    if (comparisonText != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        comparisonText!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
-                    ),
+                    ],
                     if (partial) ...[
                       const SizedBox(height: 2),
                       Text(
@@ -853,9 +883,6 @@ class _WeightGroup extends StatelessWidget {
     final surfaces = theme.extension<AppSurfaceColors>();
     final accent = _accentColor(context, AppIconRole.progress);
     final summary = analytics.current;
-    final measurements = analytics.metric(
-      WeeklyProgressMetricKind.weightMeasurements,
-    );
 
     final count = summary.weightMeasurements;
     final trailingCount = !summary.weightAvailable
@@ -897,18 +924,12 @@ class _WeightGroup extends StatelessWidget {
               : 'Range: ${minKg.toStringAsFixed(1)}–${maxKg.toStringAsFixed(1)} kg')
         : null;
 
-    final latestLabel = latest == null
-        ? null
-        : '${latest.toStringAsFixed(1)} kg latest';
-
     final semanticLabel = [
       'Weight',
       trailingCount,
       progressionDisplay.text,
-      ?latestLabel,
       ?netChangeLabel,
       ?rangeLabel,
-      _comparisonText(measurements, 'records', integer: true),
     ].join(', ');
 
     return Column(
@@ -970,40 +991,15 @@ class _WeightGroup extends StatelessWidget {
                               ),
                           ],
                         ),
-                        if (latestLabel != null || rangeLabel != null) ...[
+                        if (rangeLabel != null) ...[
                           const SizedBox(height: AppSpacing.xs),
-                          Wrap(
-                            spacing: AppSpacing.md,
-                            runSpacing: AppSpacing.xs / 2,
-                            children: [
-                              if (latestLabel != null)
-                                Text(
-                                  latestLabel,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              if (rangeLabel != null)
-                                Text(
-                                  rangeLabel,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                            ],
+                          Text(
+                            rangeLabel,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                           ),
                         ],
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          _comparisonText(
-                            measurements,
-                            'records',
-                            integer: true,
-                          ),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -1658,13 +1654,13 @@ class _InlineSupportingRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.display,
-    required this.detail,
+    this.detail,
   });
 
   final IconData icon;
   final String label;
   final _StatDisplay display;
-  final String detail;
+  final String? detail;
 
   @override
   Widget build(BuildContext context) {
@@ -1673,7 +1669,7 @@ class _InlineSupportingRow extends StatelessWidget {
     final surfaces = theme.extension<AppSurfaceColors>();
     return Semantics(
       container: true,
-      label: '$label, ${display.text}, $detail',
+      label: [label, display.text, ?detail].join(', '),
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -1712,13 +1708,15 @@ class _InlineSupportingRow extends StatelessWidget {
                           _ValueText(display: display),
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        detail,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
+                      if (detail != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          detail!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -2062,47 +2060,54 @@ double? _averagePerRecordedDay(WeeklyProgressMetric metric) {
   return metric.currentTotal!.toDouble() / metric.currentRecordedDays;
 }
 
-String _comparisonText(
+String? _comparisonText(
   WeeklyProgressMetric value,
-  String unit, {
+  String singularUnit, {
+  String? pluralUnit,
   bool integer = false,
 }) {
   final delta = value.delta;
-  if (delta == null) {
-    if (!value.available || value.partial) return 'Comparison unavailable';
-    if (value.previousTotal == 0) return 'Previous total was 0';
-    return 'No complete comparison';
-  }
+  if (delta == null) return null;
+  final roundedDelta = delta.round();
   final formattedDelta = integer
-      ? _groupInteger(delta.round())
+      ? _groupInteger(roundedDelta)
       : _formatDecimal(delta.toDouble());
-  final deltaText = '${delta >= 0 ? '+' : ''}$formattedDelta $unit';
+  final resolvedUnit = integer && pluralUnit != null
+      ? (roundedDelta.abs() == 1 ? singularUnit : pluralUnit)
+      : singularUnit;
+  final sign = delta > 0 && formattedDelta != '0' ? '+' : '';
+  final deltaText = '$sign$formattedDelta $resolvedUnit';
   final percent = value.percentChange;
-  if (percent == null && value.previousTotal == 0) {
-    return '$deltaText vs previous week · previous total 0; percentage unavailable';
-  }
-  return percent == null
-      ? '$deltaText vs previous week · % unavailable'
-      : '$deltaText vs previous week (${percent >= 0 ? '+' : ''}${percent.toStringAsFixed(0)}%)';
+  if (percent == null) return '$deltaText vs last wk';
+  final roundedPercent = percent.round();
+  final percentSign = roundedPercent > 0 ? '+' : '';
+  return '$deltaText vs last wk ($percentSign$roundedPercent%)';
 }
 
-String _durationComparisonText(WeeklyProgressMetric value) {
+String? _durationComparisonText(WeeklyProgressMetric value) {
   final delta = value.delta;
-  if (delta == null) {
-    if (!value.available || value.partial) return 'Comparison unavailable';
-    if (value.previousTotal == 0) return 'Previous total was 0';
-    return 'No complete comparison';
-  }
+  if (delta == null) return null;
   final seconds = delta.round();
-  final sign = seconds >= 0 ? '+' : '-';
+  final sign = seconds > 0 ? '+' : (seconds < 0 ? '-' : '');
   final deltaText = '$sign${_formatDurationSeconds(seconds.abs())}';
   final percent = value.percentChange;
-  if (percent == null && value.previousTotal == 0) {
-    return '$deltaText vs previous week · previous total 0; percentage unavailable';
-  }
-  return percent == null
-      ? '$deltaText vs previous week · % unavailable'
-      : '$deltaText vs previous week (${percent >= 0 ? '+' : ''}${percent.toStringAsFixed(0)}%)';
+  if (percent == null) return '$deltaText vs last wk';
+  final roundedPercent = percent.round();
+  final percentSign = roundedPercent > 0 ? '+' : '';
+  return '$deltaText vs last wk ($percentSign$roundedPercent%)';
+}
+
+String? _hydrationComparisonText(WeeklyProgressMetric value) {
+  final delta = value.delta;
+  if (delta == null) return null;
+  final milliliters = delta.round();
+  final sign = milliliters > 0 ? '+' : (milliliters < 0 ? '-' : '');
+  final deltaText = '$sign${_water(milliliters.abs())}';
+  final percent = value.percentChange;
+  if (percent == null) return '$deltaText vs last wk';
+  final roundedPercent = percent.round();
+  final percentSign = roundedPercent > 0 ? '+' : '';
+  return '$deltaText vs last wk ($percentSign$roundedPercent%)';
 }
 
 String _formatDurationSeconds(int seconds) {

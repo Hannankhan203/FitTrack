@@ -363,6 +363,19 @@ void main() {
       );
       expect(find.text('Average recorded duration'), findsOneWidget);
       expect(find.text('Active workout days'), findsOneWidget);
+      expect(
+        find.byKey(const Key('analytics_duration_excluded_summary')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('analytics_volume_semantics_note')),
+        findsNothing,
+      );
+      expect(
+        find.text('Completed weighted sets · total external kg × reps'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('zero-mass'), findsNothing);
       for (
         var i = 0;
         i < 8 &&
@@ -1725,30 +1738,90 @@ void main() {
         findsOneWidget,
       );
       expect(
+        find.text('Duration metrics count active-timer and manual entries only.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('analytics_duration_sources_toggle')),
+        findsOneWidget,
+      );
+      expect(find.text('Duration sources'), findsOneWidget);
+      expect(
+        tester
+            .getSize(find.byKey(const Key('analytics_duration_sources_toggle')))
+            .height,
+        greaterThanOrEqualTo(48),
+      );
+      expect(
+        find.byKey(const Key('analytics_duration_excluded_summary')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Excluded: 1 estimated · 1 legacy unspecified'),
+        findsOneWidget,
+      );
+      expect(
         find.byKey(const Key('analytics_duration_breakdown')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.textContaining('1 active timer (0h 30m)'), findsOneWidget);
-      expect(find.textContaining('1 user-entered (0h 20m)'), findsOneWidget);
-      expect(
-        find.textContaining(
-          '1 estimated (0h 10m, excluded from recorded duration)',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining(
-          '1 legacy unspecified (0h 15m, excluded from recorded duration)',
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('1 not recorded'), findsOneWidget);
       expect(
         find.byKey(const Key('analytics_volume_semantics_note')),
         findsOneWidget,
       );
-      expect(find.textContaining('excludes 3 non-mass sets'), findsOneWidget);
+      expect(
+        find.text(
+          'Counts 2 weighted sets; 3 bodyweight, plate, or resistance sets excluded.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('zero-mass'), findsNothing);
+      expect(
+        find.text('Completed weighted sets · total external kg × reps'),
+        findsOneWidget,
+      );
       expect(find.text('2 of 5'), findsOneWidget);
+
+      await Scrollable.ensureVisible(
+        tester.element(
+          find.byKey(const Key('analytics_duration_sources_toggle')),
+        ),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('analytics_duration_sources_toggle')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('analytics_duration_breakdown')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('analytics_duration_excluded_summary')),
+        findsNothing,
+      );
+      expect(find.textContaining('1 active timer (0h 30m)'), findsOneWidget);
+      expect(find.textContaining('1 user-entered (0h 20m)'), findsOneWidget);
+      expect(find.textContaining('1 estimated (0h 10m)'), findsOneWidget);
+      expect(
+        find.textContaining('1 legacy unspecified (0h 15m)'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('1 not recorded'), findsOneWidget);
+      expect(
+        find.textContaining('excluded from recorded duration'),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const Key('analytics_duration_sources_toggle')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('analytics_duration_breakdown')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('analytics_duration_excluded_summary')),
+        findsOneWidget,
+      );
 
       for (
         var i = 0;

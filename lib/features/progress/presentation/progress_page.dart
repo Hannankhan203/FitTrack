@@ -2513,7 +2513,8 @@ class _ProgressPageState extends State<ProgressPage> {
                       _constrainProgressWidth(
                         _ChartCard(
                           title: 'Training volume',
-                          subtitle: 'Completed mass-loaded sets only · total external kg × reps; excludes plate count, resistance level, bodyweight, and zero-mass sets',
+                          subtitle:
+                              'Completed weighted sets · total external kg × reps',
                           child: _TrendChart(
                             points: summary.volume,
                             color: theme.brightness == Brightness.dark
@@ -4789,18 +4790,6 @@ class _MetricGrid extends StatelessWidget {
       final mutedStyle = theme.textTheme.bodySmall?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
       );
-      final provenanceParts = <String>[
-        if (summary.activeTimerDurationRecords > 0)
-          '${summary.activeTimerDurationRecords} active timer (${_durationTotal(summary.activeTimerDuration)})',
-        if (summary.userEnteredDurationRecords > 0)
-          '${summary.userEnteredDurationRecords} user-entered (${_durationTotal(summary.userEnteredDuration)})',
-        if (summary.estimatedDurationRecords > 0)
-          '${summary.estimatedDurationRecords} estimated (${_durationTotal(summary.estimatedDuration)}, excluded from recorded duration)',
-        if (summary.legacyUnspecifiedDurationRecords > 0)
-          '${summary.legacyUnspecifiedDurationRecords} legacy unspecified (${_durationTotal(summary.legacyUnspecifiedDuration)}, excluded from recorded duration)',
-        if (summary.unrecordedDurationRecords > 0)
-          '${summary.unrecordedDurationRecords} not recorded',
-      ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -4832,30 +4821,145 @@ class _MetricGrid extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Recorded duration, average recorded duration, and sessions with duration include only active-timer and user-entered durations.',
+            'Duration metrics count active-timer and manual entries only.',
             key: const Key('analytics_duration_semantics_note'),
             style: mutedStyle,
           ),
-          if (provenanceParts.isNotEmpty) ...[
-            const SizedBox(height: 2),
+          _DurationSourcesDisclosure(summary: summary),
+          if (summary.nonMassCompletedSets > 0) ...[
+            const SizedBox(height: AppSpacing.xs),
             Text(
-              'Duration breakdown: ${provenanceParts.join(' · ')}.',
-              key: const Key('analytics_duration_breakdown'),
+              'Counts ${summary.massCompletedSets} '
+              '${summary.massCompletedSets == 1 ? 'weighted set' : 'weighted sets'}; '
+              '${summary.nonMassCompletedSets} bodyweight, plate, or resistance '
+              '${summary.nonMassCompletedSets == 1 ? 'set' : 'sets'} excluded.',
+              key: const Key('analytics_volume_semantics_note'),
               style: mutedStyle,
             ),
           ],
-          const SizedBox(height: 2),
-          Text(
-            summary.nonMassCompletedSets > 0
-                ? 'Weighted volume (kg × reps) uses total external mass from ${summary.massCompletedSets} mass-loaded sets and excludes ${summary.nonMassCompletedSets} non-mass sets (plate count, resistance level, or bodyweight) and zero-mass sets.'
-                : 'Weighted volume (kg × reps) uses total external mass from mass-loaded sets only and excludes plate count, resistance level, bodyweight, and zero-mass sets.',
-            key: const Key('analytics_volume_semantics_note'),
-            style: mutedStyle,
-          ),
         ],
       );
     },
   );
+}
+
+class _DurationSourcesDisclosure extends StatefulWidget {
+  const _DurationSourcesDisclosure({required this.summary});
+
+  final WorkoutAnalyticsSummary summary;
+
+  @override
+  State<_DurationSourcesDisclosure> createState() =>
+      _DurationSourcesDisclosureState();
+}
+
+class _DurationSourcesDisclosureState
+    extends State<_DurationSourcesDisclosure> {
+  var _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = widget.summary;
+    final provenanceParts = <String>[
+      if (summary.activeTimerDurationRecords > 0)
+        '${summary.activeTimerDurationRecords} active timer (${_durationTotal(summary.activeTimerDuration)})',
+      if (summary.userEnteredDurationRecords > 0)
+        '${summary.userEnteredDurationRecords} user-entered (${_durationTotal(summary.userEnteredDuration)})',
+      if (summary.estimatedDurationRecords > 0)
+        '${summary.estimatedDurationRecords} estimated (${_durationTotal(summary.estimatedDuration)})',
+      if (summary.legacyUnspecifiedDurationRecords > 0)
+        '${summary.legacyUnspecifiedDurationRecords} legacy unspecified (${_durationTotal(summary.legacyUnspecifiedDuration)})',
+      if (summary.unrecordedDurationRecords > 0)
+        '${summary.unrecordedDurationRecords} not recorded',
+    ];
+    if (provenanceParts.isEmpty) return const SizedBox.shrink();
+
+    final excludedParts = <String>[
+      if (summary.estimatedDurationRecords > 0)
+        '${summary.estimatedDurationRecords} estimated',
+      if (summary.legacyUnspecifiedDurationRecords > 0)
+        '${summary.legacyUnspecifiedDurationRecords} legacy unspecified',
+    ];
+
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final mutedStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          expanded: _expanded,
+          child: InkWell(
+            key: const Key('analytics_duration_sources_toggle'),
+            borderRadius: BorderRadius.circular(AppRadii.compact),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppSizes.minimumTapTarget,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                  vertical: AppSpacing.xs,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Duration sources',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: colors.onSurface,
+                            ),
+                          ),
+                          if (excludedParts.isNotEmpty && !_expanded) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              'Excluded: ${excludedParts.join(' · ')}',
+                              key: const Key(
+                                'analytics_duration_excluded_summary',
+                              ),
+                              style: mutedStyle,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Icon(
+                      _expanded ? Icons.expand_less : Icons.expand_more,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (_expanded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xs,
+              0,
+              AppSpacing.xs,
+              AppSpacing.xs,
+            ),
+            child: Text(
+              '${provenanceParts.join(' · ')}.',
+              key: const Key('analytics_duration_breakdown'),
+              style: mutedStyle,
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class _ChartCard extends StatelessWidget {

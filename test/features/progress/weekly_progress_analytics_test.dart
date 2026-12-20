@@ -183,70 +183,73 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets('weekly comparison names its dates and explains a zero baseline', (
-    tester,
-  ) async {
-    final start = DateTime.utc(2025, 1, 6);
-    final current = _summary(
-      start,
-      List.generate(
-        7,
-        (index) => _day(start.add(Duration(days: index)), steps: 1000),
-      ),
-      through: start.add(const Duration(days: 6)),
-    );
-    final previousStart = start.subtract(const Duration(days: 7));
-    final previous = _summary(
-      previousStart,
-      List.generate(
-        7,
-        (index) => _day(previousStart.add(Duration(days: index)), steps: 0),
-      ),
-      through: start.subtract(const Duration(days: 1)),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: WeeklyProgressSection(
-              analytics: WeeklyProgressAnalytics(
-                current: current,
-                previous: previous,
-                comparisonDayCount: 7,
+  testWidgets(
+    'weekly comparison names its dates and omits percentage noise on zero baseline',
+    (tester) async {
+      final start = DateTime.utc(2025, 1, 6);
+      final current = _summary(
+        start,
+        List.generate(
+          7,
+          (index) => _day(start.add(Duration(days: index)), steps: 1000),
+        ),
+        through: start.add(const Duration(days: 6)),
+      );
+      final previousStart = start.subtract(const Duration(days: 7));
+      final previous = _summary(
+        previousStart,
+        List.generate(
+          7,
+          (index) => _day(previousStart.add(Duration(days: index)), steps: 0),
+        ),
+        through: start.subtract(const Duration(days: 1)),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: WeeklyProgressSection(
+                analytics: WeeklyProgressAnalytics(
+                  current: current,
+                  previous: previous,
+                  comparisonDayCount: 7,
+                ),
+                selectedDate: DateTime(2025, 1, 8),
+                currentWeekStart: start,
+                loading: false,
+                error: null,
+                onPrevious: () {},
+                onNext: () {},
+                onRetry: () {},
               ),
-              selectedDate: DateTime(2025, 1, 8),
-              currentWeekStart: start,
-              loading: false,
-              error: null,
-              onPrevious: () {},
-              onNext: () {},
-              onRetry: () {},
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final localizations = MaterialLocalizations.of(
-      tester.element(find.byType(WeeklyProgressSection)),
-    );
-    final expectedFrom = localizations.formatMediumDate(DateTime(2024, 12, 30));
-    final expectedThrough = localizations.formatMediumDate(
-      DateTime(2025, 1, 5),
-    );
-    expect(
-      find.text(
-        'Comparison period (same weekdays): $expectedFrom – $expectedThrough.',
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('previous total 0; percentage unavailable'),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      final localizations = MaterialLocalizations.of(
+        tester.element(find.byType(WeeklyProgressSection)),
+      );
+      final expectedFrom = localizations.formatMediumDate(DateTime(2024, 12, 30));
+      final expectedThrough = localizations.formatMediumDate(
+        DateTime(2025, 1, 5),
+      );
+      expect(
+        find.text(
+          'Comparison period (same weekdays): $expectedFrom – $expectedThrough.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('+7,000 steps vs last wk'), findsOneWidget);
+      expect(find.textContaining('previous total 0'), findsNothing);
+      expect(find.textContaining('percentage unavailable'), findsNothing);
+      expect(find.textContaining('Previous total was 0'), findsNothing);
+      expect(find.textContaining('No complete comparison'), findsNothing);
+      expect(find.textContaining('vs previous week'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'all weekly measures are grouped and adapt to narrow enlarged layouts',
@@ -344,7 +347,18 @@ void main() {
           ]) {
             expect(find.text(metric), findsOneWidget);
           }
-          expect(find.textContaining('69.5 kg latest'), findsOneWidget);
+          expect(find.text('1,800 kcal / day'), findsOneWidget);
+          expect(find.text('Total 12,600 kcal'), findsOneWidget);
+          expect(find.text('Total 700 g'), findsOneWidget);
+          expect(find.text('Total 1,400 g'), findsOneWidget);
+          expect(find.text('Total 420 g'), findsOneWidget);
+          expect(find.text('70.0 kg → 69.5 kg'), findsOneWidget);
+          expect(find.text('Change: -0.5 kg'), findsOneWidget);
+          expect(find.text('Range: 69.5–70.0 kg'), findsOneWidget);
+          expect(find.textContaining('kg latest'), findsNothing);
+          expect(find.textContaining('records'), findsNothing);
+          expect(find.textContaining('No complete comparison'), findsNothing);
+          expect(find.textContaining('Comparison unavailable'), findsNothing);
           expect(find.textContaining('56,000 steps'), findsOneWidget);
           expect(find.textContaining('10.5 L'), findsOneWidget);
           expect(tester.takeException(), isNull);
@@ -606,6 +620,8 @@ void main() {
       expect(find.text('70.0 kg → 69.5 kg'), findsOneWidget);
       expect(find.text('Change: -0.5 kg'), findsOneWidget);
       expect(find.text('Range: 69.5–70.0 kg'), findsOneWidget);
+      expect(find.textContaining('kg latest'), findsNothing);
+      expect(find.textContaining('records'), findsNothing);
       final changeBox = tester.widget<DecoratedBox>(
         find
             .ancestor(
@@ -654,6 +670,8 @@ void main() {
       expect(find.text('1 weigh-in'), findsOneWidget);
       expect(find.text('70.0 kg'), findsOneWidget);
       expect(find.textContaining('Change:'), findsNothing);
+      expect(find.textContaining('kg latest'), findsNothing);
+      expect(find.textContaining('records'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -775,6 +793,193 @@ void main() {
       await tester.tap(find.byTooltip('Next week'));
       await tester.pump();
       expect(nextCalls, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'training, hydration, nutrition, and weight render concise comparisons and omit missing baselines',
+    (tester) async {
+      final start = DateTime.utc(2025, 1, 6);
+      final prevStart = start.subtract(const Duration(days: 7));
+
+      // Zero baseline for workouts, cardio sessions, duration, hydration (>= 1 L),
+      // plus weight with shifted weigh-in days across weeks.
+      final zeroBaselineCurrent = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: start,
+            completedStrengthWorkouts: 1,
+            cardioActivities: 1,
+            workoutDurationSeconds: 1800,
+            strengthDurationSeconds: 1800,
+            hydrationMl: 1500,
+            consumedCaloriesKcal: 1800,
+            proteinG: 90,
+            carbohydratesG: 180,
+            fatG: 60,
+            weightMeasurements: 1,
+            firstWeightKg: 70.0,
+            latestWeightKg: 70.0,
+            minimumWeightKg: 70.0,
+            maximumWeightKg: 70.0,
+          ),
+          HomeDashboardWeeklyDay(
+            date: start.add(const Duration(days: 3)),
+            weightMeasurements: 1,
+            firstWeightKg: 69.5,
+            latestWeightKg: 69.5,
+            minimumWeightKg: 69.5,
+            maximumWeightKg: 69.5,
+          ),
+          for (var i = 0; i < 7; i++)
+            if (i != 0 && i != 3)
+              HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ]..sort((a, b) => a.date.compareTo(b.date)),
+      );
+      final zeroBaselinePrevious = HomeDashboardWeeklySummary(
+        from: prevStart,
+        through: prevStart.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: prevStart,
+            completedStrengthWorkouts: 0,
+            cardioActivities: 0,
+            workoutDurationSeconds: 0,
+            strengthDurationSeconds: 0,
+            hydrationMl: 0,
+          ),
+          HomeDashboardWeeklyDay(
+            date: prevStart.add(const Duration(days: 1)),
+            consumedCaloriesKcal: 1500,
+            proteinG: 80,
+            carbohydratesG: 150,
+            fatG: 50,
+            weightMeasurements: 1,
+            firstWeightKg: 70.5,
+            latestWeightKg: 70.5,
+            minimumWeightKg: 70.5,
+            maximumWeightKg: 70.5,
+          ),
+          for (var i = 2; i < 7; i++)
+            HomeDashboardWeeklyDay(date: prevStart.add(Duration(days: i))),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: zeroBaselineCurrent,
+            previous: zeroBaselinePrevious,
+            comparisonDayCount: 7,
+          ),
+          selectedDate: DateTime(2025, 1, 8),
+          currentWeekStart: start,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('+1 workout vs last wk'), findsOneWidget);
+      expect(find.text('+1 session vs last wk'), findsOneWidget);
+      expect(find.text('+30 min vs last wk'), findsOneWidget);
+      expect(find.text('+1.5 L vs last wk'), findsOneWidget);
+      // Mismatched nutrition coverage omits comparison while keeping daily avg + weekly total.
+      expect(find.text('1,800 kcal / day'), findsOneWidget);
+      expect(find.text('Total 1,800 kcal'), findsOneWidget);
+      expect(find.text('Total 90 g'), findsOneWidget);
+      // Weight keeps count, progression, change, range, and drops latest/record comparison.
+      expect(find.text('2 weigh-ins'), findsOneWidget);
+      expect(find.text('70.0 kg → 69.5 kg'), findsOneWidget);
+      expect(find.text('Change: -0.5 kg'), findsOneWidget);
+      expect(find.text('Range: 69.5–70.0 kg'), findsOneWidget);
+      expect(find.textContaining('kg latest'), findsNothing);
+      expect(find.textContaining('records'), findsNothing);
+      expect(find.textContaining('No complete comparison'), findsNothing);
+      expect(find.textContaining('Comparison unavailable'), findsNothing);
+      expect(find.textContaining('Previous total was 0'), findsNothing);
+      expect(find.textContaining('percentage unavailable'), findsNothing);
+
+      // Nonzero baselines: plural/singular workouts, ml hydration delta, and nutrition %.
+      final nonzeroCurrent = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: start,
+            completedStrengthWorkouts: 4,
+            cardioActivities: 1,
+            strengthDurationSeconds: 2700,
+            hydrationMl: 500,
+            consumedCaloriesKcal: 2000,
+            proteinG: 110,
+            carbohydratesG: 150,
+            fatG: 50,
+          ),
+          HomeDashboardWeeklyDay(
+            date: start.add(const Duration(days: 1)),
+            consumedCaloriesKcal: 1600,
+            proteinG: 90,
+            carbohydratesG: 150,
+            fatG: 50,
+          ),
+          for (var i = 2; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+      final nonzeroPrevious = HomeDashboardWeeklySummary(
+        from: prevStart,
+        through: prevStart.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: prevStart,
+            completedStrengthWorkouts: 2,
+            cardioActivities: 2,
+            strengthDurationSeconds: 1800,
+            hydrationMl: 1000,
+            consumedCaloriesKcal: 1500,
+            proteinG: 80,
+            carbohydratesG: 150,
+            fatG: 50,
+          ),
+          HomeDashboardWeeklyDay(
+            date: prevStart.add(const Duration(days: 1)),
+            consumedCaloriesKcal: 1500,
+            proteinG: 80,
+            carbohydratesG: 150,
+            fatG: 50,
+          ),
+          for (var i = 2; i < 7; i++)
+            HomeDashboardWeeklyDay(date: prevStart.add(Duration(days: i))),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: nonzeroCurrent,
+            previous: nonzeroPrevious,
+            comparisonDayCount: 7,
+          ),
+          selectedDate: DateTime(2025, 1, 8),
+          currentWeekStart: start,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('+2 workouts vs last wk (+100%)'), findsOneWidget);
+      expect(find.text('-1 session vs last wk (-50%)'), findsOneWidget);
+      expect(find.text('+15 min vs last wk (+50%)'), findsOneWidget);
+      expect(find.text('-500 ml vs last wk (-50%)'), findsOneWidget);
+      expect(find.text('1,800 kcal / day'), findsOneWidget);
+      expect(
+        find.text('Total 3,600 kcal · +600 kcal vs last wk (+20%)'),
+        findsOneWidget,
+      );
+      expect(find.text('100 g/day'), findsOneWidget);
+      expect(find.text('Total 200 g · +40 g vs last wk (+25%)'), findsOneWidget);
+      expect(find.byKey(const Key('weekly_comparison_context')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
