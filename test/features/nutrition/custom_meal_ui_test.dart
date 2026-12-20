@@ -381,14 +381,16 @@ void main() {
     await tester.ensureVisible(find.text('Custom food 104'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Custom food 104'));
-    await tester.scrollUntilVisible(
-      find.text('Save meal'),
-      300,
-      scrollable: find.byType(Scrollable).hitTestable().first,
-    );
-    await tester.ensureVisible(find.text('Save meal'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save meal'));
+    final saveMeal = find.widgetWithText(FilledButton, 'Save meal');
+    await tester.scrollUntilVisible(
+      saveMeal,
+      300,
+      scrollable: _verticalScrollable(),
+    );
+    await tester.ensureVisible(saveMeal);
+    await tester.pumpAndSettle();
+    await tester.tap(saveMeal);
     await tester.pumpAndSettle();
     expect(meals.entries.single.foodName, 'Custom food 104');
   });
@@ -571,7 +573,15 @@ void main() {
     await tester.tap(find.text('Save meal'));
     await tester.pumpAndSettle();
     expect(find.textContaining('changes are still here'), findsOneWidget);
-    expect(find.text('Banana'), findsOneWidget);
+    final selectedFoodCard = find.ancestor(
+      of: find.textContaining('Selected food ·'),
+      matching: find.byType(AppCard),
+    );
+    expect(selectedFoodCard, findsOneWidget);
+    expect(
+      find.descendant(of: selectedFoodCard, matching: find.text('Banana')),
+      findsOneWidget,
+    );
     expect(tester.widget<TextField>(quantity).controller!.text, '175');
   });
 

@@ -4819,10 +4819,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.getRect(switcher).top, closeTo(initialSwitcherRect.top, 0.01));
-        expect(
-          tester.getRect(templatesHeading).top,
-          lessThan(templatesHeadingRect.top - 100),
-        );
+        expect(templatesHeading, findsNothing);
         expect(tester.takeException(), isNull);
       } finally {
         semantics.dispose();
@@ -5065,6 +5062,10 @@ void main() {
       await tester.tap(
         find.descendant(of: switcher, matching: find.text('Library')),
       );
+      await tester.pumpAndSettle();
+      // ensureVisible(chestChip) scrolls the first sliver above the viewport;
+      // return to the top so the search field is mounted before inspecting it.
+      tester.state<ScrollableState>(libraryScrollable).position.jumpTo(0);
       await tester.pumpAndSettle();
       expect(
         tester
