@@ -944,7 +944,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(tester.getSize(errorHistoryButton).height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSize(errorHistoryButton).height,
+        greaterThanOrEqualTo(48),
+      );
       await tester.scrollUntilVisible(
         find.byKey(const Key('retry_cardio_progress')),
         400,
@@ -989,7 +992,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(tester.getSize(emptyHistoryButton).height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSize(emptyHistoryButton).height,
+        greaterThanOrEqualTo(48),
+      );
       await tester.tap(emptyHistoryButton);
       await tester.pumpAndSettle();
       expect(find.byType(CardioSectionPage), findsOneWidget);
@@ -1084,9 +1090,7 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('cardio_summary_grid')));
       await tester.pumpAndSettle();
 
-      final activitiesCard = find.byKey(
-        const Key('cardio_summary_activities'),
-      );
+      final activitiesCard = find.byKey(const Key('cardio_summary_activities'));
       final durationCard = find.byKey(const Key('cardio_summary_duration'));
       final distanceCard = find.byKey(const Key('cardio_summary_distance'));
       final caloriesCard = find.byKey(const Key('cardio_summary_calories'));
@@ -1196,9 +1200,8 @@ void main() {
           theme: AppTheme.dark,
           home: Builder(
             builder: (context) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.5)),
               child: Scaffold(
                 body: CardioRepositoryScope(
                   repository: cardio,
@@ -1307,10 +1310,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Unavailable'), findsNothing);
-      expect(
-        find.byKey(const Key('cardio_missing_data_note')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('cardio_missing_data_note')), findsOneWidget);
 
       // Explicit zeroes and sub-hour duration (< 1 hour omits leading 0h) hide missing note when complete.
       cardio.activities
@@ -1362,10 +1362,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const Key('cardio_missing_data_note')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('cardio_missing_data_note')), findsNothing);
 
       // Duration >= 1 hour displays hours and minutes clearly.
       cardio.activities
@@ -1417,10 +1414,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const Key('cardio_missing_data_note')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('cardio_missing_data_note')), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1692,9 +1686,8 @@ void main() {
           theme: AppTheme.dark,
           home: Builder(
             builder: (context) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.5)),
               child: Scaffold(
                 body: CardioRepositoryScope(
                   repository: cardio,
@@ -1817,16 +1810,24 @@ void main() {
       expect(tester.getSize(historyButton).height, greaterThanOrEqualTo(48));
 
       final runRow = find.byKey(
-        const Key('progress_recent_cardio_123e4567-e89b-42d3-a456-426614174401'),
+        const Key(
+          'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174401',
+        ),
       );
       final swimRow = find.byKey(
-        const Key('progress_recent_cardio_123e4567-e89b-42d3-a456-426614174402'),
+        const Key(
+          'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174402',
+        ),
       );
       final bikeRow = find.byKey(
-        const Key('progress_recent_cardio_123e4567-e89b-42d3-a456-426614174403'),
+        const Key(
+          'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174403',
+        ),
       );
       final hikeRow = find.byKey(
-        const Key('progress_recent_cardio_123e4567-e89b-42d3-a456-426614174404'),
+        const Key(
+          'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174404',
+        ),
       );
 
       // Distinct activity-specific icons and trailing chevrons.
@@ -1856,10 +1857,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(
-          of: runRow,
-          matching: find.byIcon(Icons.chevron_right),
-        ),
+        find.descendant(of: runRow, matching: find.byIcon(Icons.chevron_right)),
         findsOneWidget,
       );
 
@@ -1870,8 +1868,14 @@ void main() {
             find.descendant(of: runRow, matching: find.byType(Text)).last,
           )
           .data!;
-      expect(runSubtitle, contains(localizations.formatMediumDate(dayOne.toLocal())));
-      expect(runSubtitle, isNot(contains('${dayOne.year}-${dayOne.month}-${dayOne.day}')));
+      expect(
+        runSubtitle,
+        contains(localizations.formatMediumDate(dayOne.toLocal())),
+      );
+      expect(
+        runSubtitle,
+        isNot(contains('${dayOne.year}-${dayOne.month}-${dayOne.day}')),
+      );
       expect(runSubtitle, contains('45s'));
       expect(runSubtitle, contains('1.20 km'));
       expect(runSubtitle, isNot(contains('1.2 km')));
@@ -1882,7 +1886,10 @@ void main() {
             find.descendant(of: swimRow, matching: find.byType(Text)).last,
           )
           .data!;
-      expect(swimSubtitle, contains(localizations.formatMediumDate(dayTwo.toLocal())));
+      expect(
+        swimSubtitle,
+        contains(localizations.formatMediumDate(dayTwo.toLocal())),
+      );
       expect(swimSubtitle, contains('30m'));
       expect(swimSubtitle, contains('1.25 km'));
       expect(swimSubtitle, isNot(contains('kcal')));
@@ -2030,9 +2037,8 @@ void main() {
           theme: AppTheme.dark,
           home: Builder(
             builder: (context) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.5)),
               child: Scaffold(
                 body: CardioRepositoryScope(
                   repository: cardio,
@@ -2064,7 +2070,9 @@ void main() {
       );
       expect(
         find.byKey(
-          const Key('progress_recent_cardio_123e4567-e89b-42d3-a456-426614174406'),
+          const Key(
+            'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174406',
+          ),
         ),
         findsOneWidget,
       );
@@ -2798,7 +2806,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Duration metrics count active-timer and manual entries only.'),
+        find.text(
+          'Duration metrics count active-timer and manual entries only.',
+        ),
         findsOneWidget,
       );
       expect(
@@ -2848,7 +2858,9 @@ void main() {
         alignment: 0.5,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('analytics_duration_sources_toggle')));
+      await tester.tap(
+        find.byKey(const Key('analytics_duration_sources_toggle')),
+      );
       await tester.pumpAndSettle();
 
       expect(
@@ -2872,7 +2884,9 @@ void main() {
         findsNothing,
       );
 
-      await tester.tap(find.byKey(const Key('analytics_duration_sources_toggle')));
+      await tester.tap(
+        find.byKey(const Key('analytics_duration_sources_toggle')),
+      );
       await tester.pumpAndSettle();
       expect(
         find.byKey(const Key('analytics_duration_breakdown')),

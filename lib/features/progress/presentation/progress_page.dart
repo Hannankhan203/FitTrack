@@ -2513,8 +2513,7 @@ class _ProgressPageState extends State<ProgressPage> {
                       _constrainProgressWidth(
                         _ChartCard(
                           title: 'Training volume',
-                          subtitle:
-                              'Completed weighted sets · total external kg × reps',
+                          subtitle: 'Completed weighted sets · total external kg × reps',
                           child: _TrendChart(
                             points: summary.volume,
                             color: theme.brightness == Brightness.dark
@@ -4107,7 +4106,11 @@ class _CardioProgressSection extends StatelessWidget {
                 children: [
                   Text('By activity type', style: theme.textTheme.titleLarge),
                   const SizedBox(height: AppSpacing.md),
-                  for (var index = 0; index < summary!.byType.length; index++) ...[
+                  for (
+                    var index = 0;
+                    index < summary!.byType.length;
+                    index++
+                  ) ...[
                     if (index > 0)
                       Divider(
                         height: AppSpacing.lg,
@@ -4217,9 +4220,9 @@ class _CardioProgressSection extends StatelessWidget {
         final theme = Theme.of(context);
         final colors = theme.colorScheme;
         const gap = AppSpacing.sm;
-        final textScale = MediaQuery.textScalerOf(
-          context,
-        ).scale(1).clamp(1.0, 2.0);
+        final textScale = MediaQuery.textScalerOf(context)
+            .scale(1)
+            .clamp(1.0, 2.0);
         final effectiveMin = 132.0 * (textScale >= 1.4 ? 1.45 : 1.0);
         final minTwoColWidth = effectiveMin * 2 + gap;
         final columns = (constraints.maxWidth >= 680 && textScale <= 1.15)
@@ -4297,9 +4300,9 @@ class _CardioActivityTypeRow extends StatelessWidget {
         LayoutBuilder(
           builder: (context, constraints) {
             const gap = AppSpacing.md;
-            final textScale = MediaQuery.textScalerOf(
-              context,
-            ).scale(1).clamp(1.0, 2.0);
+            final textScale = MediaQuery.textScalerOf(context)
+                .scale(1)
+                .clamp(1.0, 2.0);
             final effectiveMin = 120.0 * (textScale >= 1.4 ? 1.5 : 1.0);
             final minTwoColWidth = effectiveMin * 2 + gap;
             final columns = (constraints.maxWidth >= 640 && textScale <= 1.15)
