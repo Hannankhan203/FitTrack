@@ -200,6 +200,8 @@ void main() {
       expect(find.byKey(const Key('weight_bmi_unavailable')), findsOneWidget);
       expect(find.byKey(const Key('weight_bmi_value')), findsNothing);
       profiles.profile.loadOverride = null;
+      await tester.ensureVisible(find.text('Retry BMI data'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Retry BMI data'));
       await tester.pumpAndSettle();
       await _scrollDown(tester);
@@ -357,26 +359,32 @@ void main() {
     ) async {
       final goals = _FakeGoals();
       await _pumpPage(tester, _FakeRecords(), goals);
-      await _scrollDown(tester);
+      await tester.ensureVisible(find.byKey(const Key('weight_manage_goal')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('weight_manage_goal')));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('weight_goal_target')),
         '80.25',
       );
+      await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('weight_goal_save')));
       await tester.pumpAndSettle();
       expect(goals.goal?.targetWeightKg, 80.25);
       await _scrollDown(tester);
       expect(find.text('80.25 kg'), findsOneWidget);
 
-      await _scrollDown(tester);
+      await tester.ensureVisible(find.byKey(const Key('weight_manage_goal')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('weight_manage_goal')));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('weight_goal_target')),
         '78.5',
       );
+      await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('weight_goal_save')));
       await tester.pumpAndSettle();
       expect(goals.goal?.targetWeightKg, 78.5);
@@ -422,9 +430,7 @@ void main() {
       expect(find.text('Not set'), findsNothing);
       expect(
         tester
-            .widget<AppActionButton>(
-              find.byKey(const Key('weight_manage_goal')),
-            )
+            .widget<AppActionButton>(find.byKey(const Key('weight_manage_goal')))
             .onPressed,
         isNull,
       );
@@ -700,8 +706,7 @@ void main() {
     testWidgets(
       'shows current-weight context passed from WeightManagementPage and live preview',
       (tester) async {
-        final records = _FakeRecords()
-          ..values.add(_record(kg: 75, day: _today));
+        final records = _FakeRecords()..values.add(_record(kg: 75, day: _today));
         final goals = _FakeGoals();
         await _pumpPage(tester, records, goals);
         await _scrollDown(tester);
@@ -753,8 +758,7 @@ void main() {
     testWidgets(
       'loads latest weight from recordsRepository and handles failure gracefully',
       (tester) async {
-        final records = _FakeRecords()
-          ..values.add(_record(kg: 72.5, day: _today));
+        final records = _FakeRecords()..values.add(_record(kg: 72.5, day: _today));
         await tester.pumpWidget(
           _themedApp(
             WeightGoalFormPage(
@@ -768,6 +772,7 @@ void main() {
 
         final failingRecords = _FakeRecords()..failLatest = true;
         final goals = _FakeGoals();
+        await tester.pumpWidget(_themedApp(const SizedBox.shrink()));
         await tester.pumpWidget(
           _themedApp(
             WeightGoalFormPage(
@@ -785,6 +790,8 @@ void main() {
           find.byKey(const Key('weight_goal_target')),
           '68',
         );
+        await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('weight_goal_save')));
         await tester.pumpAndSettle();
         expect(goals.goal?.targetWeightKg, 68);
@@ -812,7 +819,10 @@ void main() {
         );
         expect(find.text('Goal start date'), findsOneWidget);
         expect(find.textContaining('Goal creation date'), findsNothing);
-        expect(find.textContaining('not a completion date'), findsOneWidget);
+        expect(
+          find.textContaining('not a completion date'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -860,9 +870,7 @@ void main() {
         );
         expect(
           tester
-              .widget<AppActionButton>(
-                find.byKey(const Key('weight_goal_save')),
-              )
+              .widget<AppActionButton>(find.byKey(const Key('weight_goal_save')))
               .isLoading,
           isTrue,
         );
@@ -923,8 +931,7 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final records = _FakeRecords()
-          ..values.add(_record(kg: 75, day: _today));
+        final records = _FakeRecords()..values.add(_record(kg: 75, day: _today));
         final goals = _FakeGoals()..goal = _goal(target: 70, date: _today);
         await tester.pumpWidget(
           _themedApp(
@@ -938,21 +945,13 @@ void main() {
         final logButtonSize = tester.getSize(
           find.byKey(const Key('weight_log_measurement')),
         );
-        expect(
-          logButtonSize.width,
-          lessThanOrEqualTo(AppSizes.pageContentReading),
-        );
+        expect(logButtonSize.width, lessThanOrEqualTo(AppSizes.pageContentReading));
         expect(logButtonSize.height, greaterThanOrEqualTo(48));
         expect(
           tester.getSize(find.byKey(const Key('weight_manage_goal'))).height,
           greaterThanOrEqualTo(48),
         );
-        expect(
-          find.text(
-            'Goal start date: ${MaterialLocalizations.of(tester.element(find.byType(WeightManagementPage))).formatMediumDate(_today)}',
-          ),
-          findsOneWidget,
-        );
+        expect(find.text('Goal start date: ${MaterialLocalizations.of(tester.element(find.byType(WeightManagementPage))).formatMediumDate(_today)}'), findsOneWidget);
 
         final failingRecords = _FakeRecords()..failHistory = true;
         await tester.pumpWidget(
@@ -987,8 +986,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
-          final goals = _FakeGoals()
-            ..saveFailure = WeightFailureKind.unavailable;
+          final goals = _FakeGoals()..saveFailure = WeightFailureKind.unavailable;
           await tester.pumpWidget(
             _themedApp(
               WeightGoalFormPage(
@@ -1028,8 +1026,7 @@ void main() {
                 day: _today.subtract(const Duration(days: 2)),
               ),
             ]);
-          final mgmtGoals = _FakeGoals()
-            ..goal = _goal(target: 70, date: _today);
+          final mgmtGoals = _FakeGoals()..goal = _goal(target: 70, date: _today);
           await tester.pumpWidget(
             _themedApp(
               WeightManagementPage(
@@ -1050,16 +1047,20 @@ void main() {
   });
 }
 
-Widget _themedApp(Widget home, {ThemeData? theme, double textScale = 1.0}) =>
-    MaterialApp(
-      theme: theme ?? AppTheme.light,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
-      ),
-      home: home,
-    );
+Widget _themedApp(
+  Widget home, {
+  ThemeData? theme,
+  double textScale = 1.0,
+}) => MaterialApp(
+  theme: theme ?? AppTheme.light,
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(
+      textScaler: TextScaler.linear(textScale),
+    ),
+    child: child!,
+  ),
+  home: home,
+);
 
 Future<void> _pumpPage(
   WidgetTester tester,

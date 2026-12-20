@@ -26,8 +26,9 @@ Widget _themedApp(
   darkTheme: AppTheme.dark,
   themeMode: mode,
   builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(context)
-        .copyWith(textScaler: TextScaler.linear(textScale)),
+    data: MediaQuery.of(
+      context,
+    ).copyWith(textScaler: TextScaler.linear(textScale)),
     child: child!,
   ),
   home: HydrationPage(
@@ -114,6 +115,7 @@ void main() {
   ) async {
     await tester.pumpWidget(_app(repository));
     await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const Key('hydration_preset_350')));
     await tester.tap(find.byKey(const Key('hydration_preset_350')));
     await tester.pump();
     expect(
@@ -123,6 +125,7 @@ void main() {
           .text,
       '350',
     );
+    await scrollTo(tester, find.byKey(const Key('hydration_preset_750')));
     await tester.tap(find.byKey(const Key('hydration_preset_750')));
     await scrollTo(tester, find.byKey(const Key('hydration_add_entry')));
     await tester.tap(find.byKey(const Key('hydration_add_entry')));
@@ -359,6 +362,7 @@ void main() {
         find.text('This item changed elsewhere. Refresh and try again.'),
         findsOneWidget,
       );
+      await scrollTo(tester, find.byTooltip('Manage 250 ml entry'));
       await tester.tap(find.byTooltip('Manage 250 ml entry'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit amount'));
@@ -850,89 +854,93 @@ void main() {
     'displays valid-range guidance, goal retry, and live-region error banners',
     (tester) async {
       final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
+      try {
+        // Goal load failure uses errorContainer banner with retry and liveRegion.
+        repository.readGoalFailure = HydrationFailureKind.unavailable;
+        await tester.pumpWidget(_themedApp(repository));
+        await tester.pumpAndSettle();
+        expect(find.text('Recommended range: 1–15,000 ml'), findsOneWidget);
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('hydration_amount_input')),
+              )
+              .decoration
+              ?.helperText,
+          'Enter a whole number from 1 to 5,000 ml.',
+        );
+        expect(
+          tester
+              .getSemantics(find.byKey(const Key('hydration_goal_load_error')))
+              .flagsCollection
+              .isLiveRegion,
+          isTrue,
+        );
+        repository.readGoalFailure = null;
+        await scrollTo(tester, find.byKey(const Key('hydration_goal_retry')));
+        await tester.tap(find.byKey(const Key('hydration_goal_retry')));
+        await tester.pumpAndSettle();
+        expect(find.text('Not set'), findsOneWidget);
 
-      // Goal load failure uses errorContainer banner with retry and liveRegion.
-      repository.readGoalFailure = HydrationFailureKind.unavailable;
-      await tester.pumpWidget(_themedApp(repository));
-      await tester.pumpAndSettle();
-      expect(find.text('Recommended range: 1–15,000 ml'), findsOneWidget);
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const Key('hydration_amount_input')))
-            .decoration
-            ?.helperText,
-        'Enter a whole number from 1 to 5,000 ml.',
-      );
-      expect(
-        tester
-            .getSemantics(find.byKey(const Key('hydration_goal_load_error')))
-            .flagsCollection
-            .isLiveRegion,
-        isTrue,
-      );
-      repository.readGoalFailure = null;
-      await scrollTo(tester, find.byKey(const Key('hydration_goal_retry')));
-      await tester.tap(find.byKey(const Key('hydration_goal_retry')));
-      await tester.pumpAndSettle();
-      expect(find.text('Not set'), findsOneWidget);
+        // Entry save failure renders live-region error banner.
+        repository.writeEntryFailure = HydrationFailureKind.unavailable;
+        await scrollTo(tester, find.byKey(const Key('hydration_amount_input')));
+        await tester.enterText(
+          find.byKey(const Key('hydration_amount_input')),
+          '300',
+        );
+        await scrollTo(tester, find.byKey(const Key('hydration_add_entry')));
+        await tester.tap(find.byKey(const Key('hydration_add_entry')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .getSemantics(find.byKey(const Key('hydration_entry_error')))
+              .flagsCollection
+              .isLiveRegion,
+          isTrue,
+        );
+        repository.writeEntryFailure = null;
 
-      // Entry save failure renders live-region error banner.
-      repository.writeEntryFailure = HydrationFailureKind.unavailable;
-      await scrollTo(tester, find.byKey(const Key('hydration_amount_input')));
-      await tester.enterText(
-        find.byKey(const Key('hydration_amount_input')),
-        '300',
-      );
-      await scrollTo(tester, find.byKey(const Key('hydration_add_entry')));
-      await tester.tap(find.byKey(const Key('hydration_add_entry')));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .getSemantics(find.byKey(const Key('hydration_entry_error')))
-            .flagsCollection
-            .isLiveRegion,
-        isTrue,
-      );
-      repository.writeEntryFailure = null;
+        // Goal save failure inside open dialog renders live-region error banner.
+        await scrollTo(tester, find.byKey(const Key('hydration_manage_goal')));
+        await tester.tap(find.byKey(const Key('hydration_manage_goal')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('hydration_dialog_amount')),
+          '2400',
+        );
+        repository.writeGoalFailure = HydrationFailureKind.unavailable;
+        await tester.tap(find.byKey(const Key('hydration_dialog_save')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .getSemantics(find.byKey(const Key('hydration_goal_error')))
+              .flagsCollection
+              .isLiveRegion,
+          isTrue,
+        );
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
 
-      // Goal save failure inside open dialog renders live-region error banner.
-      await scrollTo(tester, find.byKey(const Key('hydration_manage_goal')));
-      await tester.tap(find.byKey(const Key('hydration_manage_goal')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('hydration_dialog_amount')),
-        '2400',
-      );
-      repository.writeGoalFailure = HydrationFailureKind.unavailable;
-      await tester.tap(find.byKey(const Key('hydration_dialog_save')));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .getSemantics(find.byKey(const Key('hydration_goal_error')))
-            .flagsCollection
-            .isLiveRegion,
-        isTrue,
-      );
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-
-      // Entries load failure renders live-region error card.
-      repository.readEntriesFailure = HydrationFailureKind.unavailable;
-      await tester.tap(find.byKey(const Key('hydration_refresh')));
-      await tester.pumpAndSettle();
-      final loadSemantics = find.ancestor(
-        of: find.byKey(const Key('hydration_load_error')),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Semantics && (widget.properties.liveRegion ?? false),
-        ),
-      );
-      expect(loadSemantics, findsWidgets);
-      expect(
-        tester.getSemantics(loadSemantics.first).flagsCollection.isLiveRegion,
-        isTrue,
-      );
+        // Entries load failure renders live-region error card.
+        repository.readEntriesFailure = HydrationFailureKind.unavailable;
+        await tester.tap(find.byKey(const Key('hydration_refresh')));
+        await tester.pumpAndSettle();
+        final loadSemantics = find.ancestor(
+          of: find.byKey(const Key('hydration_load_error')),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && (widget.properties.liveRegion ?? false),
+          ),
+        );
+        expect(loadSemantics, findsWidgets);
+        expect(
+          tester.getSemantics(loadSemantics.first).flagsCollection.isLiveRegion,
+          isTrue,
+        );
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 
@@ -987,11 +995,15 @@ void main() {
       expectMinTarget(find.byKey(key));
     }
 
+    await scrollTo(tester, find.byKey(const Key('hydration_manage_goal')));
     await tester.tap(find.byKey(const Key('hydration_manage_goal')));
     await tester.pumpAndSettle();
     expectMinTarget(find.byKey(const Key('hydration_dialog_save')));
     expectMinTarget(
-      find.ancestor(of: find.text('Cancel'), matching: find.byType(TextButton)),
+      find.ancestor(
+        of: find.text('Cancel'),
+        matching: find.byType(TextButton),
+      ),
     );
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
