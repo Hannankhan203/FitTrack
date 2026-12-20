@@ -7,7 +7,9 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
+import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../home/domain/home_dashboard.dart';
 import '../../home/domain/home_dashboard_repository.dart';
@@ -2427,13 +2429,30 @@ class _ProgressPageState extends State<ProgressPage> {
             _constrainProgressWidth(
               KeyedSubtree(
                 key: _dailyActivitySectionAnchor,
-                child: const SectionHeader(
+                child: SectionHeader(
+                  key: const Key('daily_activity_heading'),
                   title: 'Daily activity',
                   subtitle: 'Recorded steps and hydration over time.',
+                  leading: ExcludeSemantics(
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colors.secondary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(AppRadii.compact),
+                      ),
+                      child: Icon(
+                        Icons.directions_walk_outlined,
+                        size: AppIconSizes.standard,
+                        color: colors.secondary,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.md),
           ],
           if (_stepsRepository != null) ...[
             _constrainProgressWidth(
@@ -3133,165 +3152,398 @@ class _DailyStepProgressSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final semantic = theme.extension<AppSemanticColors>();
     final value = summary;
-    return Card(
+    return AppCard(
       key: const Key('progress_daily_steps_section'),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Daily step progress', style: theme.textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              '$rangeLabel · manually recorded entries · missing dates are not counted as zero.',
-              style: theme.textTheme.bodySmall,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(
+            title: 'Daily step progress',
+            subtitle: '$rangeLabel · manually recorded entries',
+            leading: ExcludeSemantics(
+              child: Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.secondary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(AppRadii.compact),
+                ),
+                child: Icon(
+                  Icons.directions_walk_rounded,
+                  size: AppIconSizes.standard,
+                  color: colors.secondary,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Missing dates are not counted as zero.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (loading) ...[
+            const LinearProgressIndicator(
+              key: Key('progress_steps_loading'),
+              semanticsLabel: 'Loading daily step progress',
             ),
             const SizedBox(height: AppSpacing.md),
-            if (loading)
-              const Center(
-                child: CircularProgressIndicator(
-                  key: Key('progress_steps_loading'),
-                ),
-              )
-            else if (error != null)
-              Column(
+            const _DailyStepsLoadingPlaceholder(),
+          ] else if (error != null) ...[
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: colors.errorContainer,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(error!, key: const Key('progress_steps_error')),
-                  TextButton.icon(
-                    key: const Key('retry_progress_steps'),
-                    onPressed: onRetry,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Retry'),
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.cloud_off_outlined,
+                      size: AppIconSizes.standard,
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      error!,
+                      key: const Key('progress_steps_error'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onErrorContainer,
+                      ),
+                    ),
                   ),
                 ],
-              )
-            else if (value != null) ...[
-              if (partial)
-                const Text(
-                  'Showing a partial history; some saved records could not be read safely.',
-                  key: Key('progress_steps_partial'),
-                ),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final columns = constraints.maxWidth >= 560 ? 4 : 2;
-                  final gap = 8.0;
-                  final width =
-                      (constraints.maxWidth - (columns - 1) * gap) / columns;
-                  final highest = value.highestRecord;
-                  final dateText = highest == null
-                      ? 'Not set'
-                      : MaterialLocalizations.of(context).formatShortDate(
-                          DateTime(
-                            highest.calendarDate.year,
-                            highest.calendarDate.month,
-                            highest.calendarDate.day,
-                          ),
-                        );
-                  final tiles = <(String, String)>[
-                    ('Total steps', formatStepCount(value.totalSteps)),
-                    ('Days recorded', '${value.recordedDays}'),
-                    (
-                      'Average per recorded day',
-                      value.averageStepsPerRecordedDay == null
-                          ? 'Not set'
-                          : formatStepAverage(
-                              value.averageStepsPerRecordedDay!,
-                            ),
-                    ),
-                    (
-                      'Highest day',
-                      highest == null
-                          ? 'Not set'
-                          : '${formatStepCount(highest.stepCount)} · $dateText',
-                    ),
-                  ];
-                  return Wrap(
-                    spacing: gap,
-                    runSpacing: gap,
-                    children: [
-                      for (final tile in tiles)
-                        SizedBox(
-                          width: width,
-                          child: _StepMetricTile(
-                            label: tile.$1,
-                            value: tile.$2,
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              if (value.recordedDays == 0)
-                const Text(
-                  'No recorded step days in this range.',
-                  key: Key('progress_steps_empty'),
-                ),
-              if (records.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.md),
-                _StepHistoryChart(
-                  records: records,
-                  goal: goal,
-                  rangeLabel: rangeLabel,
-                ),
-              ],
-              if (goalUnavailable)
-                const Text(
-                  'Daily goal data is unavailable.',
-                  key: Key('progress_steps_goal_unavailable'),
-                )
-              else if (goal == null)
-                const Text(
-                  'No daily step goal is set.',
-                  key: Key('progress_steps_no_goal'),
-                )
-              else
-                Text(
-                  '${value.goalAchievedDays ?? 0} of ${value.recordedDays} recorded days met your ${goal!.dailyTarget}-step goal.',
-                  key: const Key('progress_steps_goal_days'),
-                ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('progress_open_step_history'),
-                onPressed: onOpenHistory,
-                icon: const Icon(Icons.history),
-                label: const Text('View step history'),
               ),
             ),
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('retry_progress_steps'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    AppSizes.minimumTapTarget,
+                    AppSizes.minimumTapTarget,
+                  ),
+                ),
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
+              ),
+            ),
+          ] else if (value == null) ...[
+            _StepStatusPanel(
+              icon: Icons.info_outline,
+              backgroundColor: surfaces?.raised ?? colors.surfaceContainer,
+              foregroundColor: colors.onSurfaceVariant,
+              child: Text(
+                'Unavailable',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ] else ...[
+            if (partial) ...[
+              _StepStatusPanel(
+                icon: Icons.warning_amber_rounded,
+                backgroundColor:
+                    semantic?.warningContainer ?? colors.tertiaryContainer,
+                foregroundColor:
+                    semantic?.onWarningContainer ?? colors.onTertiaryContainer,
+                child: Text(
+                  'Showing a partial history; some saved records could not be read safely.',
+                  key: const Key('progress_steps_partial'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color:
+                        semantic?.onWarningContainer ??
+                        colors.onTertiaryContainer,
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = AppSpacing.sm;
+                final textScale = MediaQuery.textScalerOf(context)
+                    .scale(1)
+                    .clamp(1.0, 2.0);
+                final effectiveMin = 132.0 * (textScale >= 1.4 ? 1.35 : 1.0);
+                final minTwoColWidth = effectiveMin * 2 + gap;
+                final columns =
+                    (constraints.maxWidth >= 680 && textScale <= 1.15)
+                    ? 4
+                    : (constraints.maxWidth >= minTwoColWidth ? 2 : 1);
+                final width =
+                    (constraints.maxWidth - (columns - 1) * gap) / columns;
+                final highest = value.highestRecord;
+                final dateText = highest == null
+                    ? null
+                    : MaterialLocalizations.of(context).formatShortDate(
+                        DateTime(
+                          highest.calendarDate.year,
+                          highest.calendarDate.month,
+                          highest.calendarDate.day,
+                        ),
+                      );
+                final tiles = <(String, String, bool)>[
+                  ('Total steps', formatStepCount(value.totalSteps), false),
+                  ('Days recorded', '${value.recordedDays}', false),
+                  (
+                    'Average per recorded day',
+                    value.averageStepsPerRecordedDay == null
+                        ? 'Not recorded'
+                        : formatStepAverage(value.averageStepsPerRecordedDay!),
+                    value.averageStepsPerRecordedDay == null,
+                  ),
+                  (
+                    'Highest day',
+                    highest == null
+                        ? 'Not recorded'
+                        : '${formatStepCount(highest.stepCount)} · $dateText',
+                    highest == null,
+                  ),
+                ];
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final tile in tiles)
+                      SizedBox(
+                        width: width,
+                        child: _StepMetricTile(
+                          label: tile.$1,
+                          value: tile.$2,
+                          missing: tile.$3,
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+            if (value.recordedDays == 0) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _StepStatusPanel(
+                icon: Icons.info_outline,
+                backgroundColor: surfaces?.raised ?? colors.surfaceContainer,
+                foregroundColor: colors.onSurfaceVariant,
+                child: Text(
+                  'No recorded step days in this range.',
+                  key: const Key('progress_steps_empty'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+            if (records.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                child: Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: colors.outlineVariant.withValues(alpha: 0.55),
+                ),
+              ),
+              _StepHistoryChart(
+                records: records,
+                goal: goal,
+                rangeLabel: rangeLabel,
+              ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            if (goalUnavailable)
+              _StepStatusPanel(
+                icon: Icons.info_outline,
+                backgroundColor: colors.surfaceContainerHighest,
+                foregroundColor: colors.onSurfaceVariant,
+                child: Text(
+                  'Daily goal data is unavailable.',
+                  key: const Key('progress_steps_goal_unavailable'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else if (goal == null)
+              _StepStatusPanel(
+                icon: Icons.flag_outlined,
+                backgroundColor: colors.surfaceContainerHighest,
+                foregroundColor: colors.onSurfaceVariant,
+                child: Text(
+                  'No daily step goal is set.',
+                  key: const Key('progress_steps_no_goal'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else
+              _StepStatusPanel(
+                icon: Icons.flag_outlined,
+                backgroundColor: (value.goalAchievedDays ?? 0) > 0
+                    ? (semantic?.successContainer ?? colors.secondaryContainer)
+                    : (surfaces?.raised ?? colors.surfaceContainer),
+                foregroundColor: (value.goalAchievedDays ?? 0) > 0
+                    ? (semantic?.onSuccessContainer ??
+                          colors.onSecondaryContainer)
+                    : colors.onSurfaceVariant,
+                child: Text(
+                  '${value.goalAchievedDays ?? 0} of ${value.recordedDays} recorded days met your ${goal!.dailyTarget}-step goal.',
+                  key: const Key('progress_steps_goal_days'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: (value.goalAchievedDays ?? 0) > 0
+                        ? (semantic?.onSuccessContainer ??
+                              colors.onSecondaryContainer)
+                        : colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
           ],
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(
+            key: const Key('progress_open_step_history'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(
+                AppSizes.minimumTapTarget,
+                AppSizes.minimumTapTarget,
+              ),
+            ),
+            onPressed: onOpenHistory,
+            icon: const Icon(Icons.history),
+            label: const Text('View step history'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepStatusPanel extends StatelessWidget {
+  const _StepStatusPanel({
+    required this.icon,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    required this.child,
+  });
+
+  final IconData icon;
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(AppSpacing.sm),
+    decoration: BoxDecoration(
+      color: backgroundColor,
+      borderRadius: BorderRadius.circular(AppRadii.compact),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: Icon(
+            icon,
+            size: AppIconSizes.standard,
+            color: foregroundColor,
+          ),
         ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: child),
+      ],
+    ),
+  );
+}
+
+class _DailyStepsLoadingPlaceholder extends StatelessWidget {
+  const _DailyStepsLoadingPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final surfaces = Theme.of(context).extension<AppSurfaceColors>();
+    final blockColor = (surfaces?.raised ?? colors.surfaceContainer)
+        .withValues(alpha: 0.75);
+    return ExcludeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final height in const [88.0, 112.0]) ...[
+            Container(
+              height: height,
+              decoration: BoxDecoration(
+                color: blockColor,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        ],
       ),
     );
   }
 }
 
 class _StepMetricTile extends StatelessWidget {
-  const _StepMetricTile({required this.label, required this.value});
+  const _StepMetricTile({
+    required this.label,
+    required this.value,
+    this.missing = false,
+  });
+
   final String label;
   final String value;
+  final bool missing;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 4),
-          Text(value, style: Theme.of(context).textTheme.titleMedium),
-        ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces?.raised ?? colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadii.control),
       ),
-    ),
-  );
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs / 2),
+            Text(
+              value,
+              style: missing
+                  ? theme.textTheme.titleSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    )
+                  : AppTypography.metricCompact(theme.brightness),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _StepHistoryChart extends StatelessWidget {
@@ -3316,16 +3568,28 @@ class _StepHistoryChart extends StatelessWidget {
           .scale(10)
           .clamp(10.0, 18.0)
           .toDouble();
-      final minimumPointWidth = hasMultipleYears ? 54.0 : 44.0;
-      final scaledPointWidth = labelFontSize * (hasMultipleYears ? 5.4 : 4.2);
+      final minimumPointWidth = hasMultipleYears ? 68.0 : 54.0;
+      final scaledPointWidth = labelFontSize * (hasMultipleYears ? 6.4 : 5.0);
       final pointWidth = scaledPointWidth > minimumPointWidth
           ? scaledPointWidth
           : minimumPointWidth;
-      final axisInset = (labelFontSize * 5.8).clamp(58.0, 104.0).toDouble();
+      final axisInset = (labelFontSize * 6.0).clamp(60.0, 108.0).toDouble();
       final chartWidth = constraints.maxWidth > points.length * pointWidth
           ? constraints.maxWidth
           : points.length * pointWidth;
       final localizations = MaterialLocalizations.of(context);
+      final formattedLabels = points
+          .map((record) {
+            final localDate = DateTime(
+              record.calendarDate.year,
+              record.calendarDate.month,
+              record.calendarDate.day,
+            );
+            return hasMultipleYears
+                ? localizations.formatShortDate(localDate)
+                : localizations.formatShortMonthDay(localDate);
+          })
+          .toList(growable: false);
       final values = points
           .map(
             (record) =>
@@ -3338,7 +3602,13 @@ class _StepHistoryChart extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Step history', style: theme.textTheme.titleMedium),
+          Text(
+            'Step history',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs / 2),
           Text(
             'Latest ${points.length} recorded dates in $rangeLabel · gaps are omitted.',
             style: theme.textTheme.bodySmall?.copyWith(
@@ -3365,11 +3635,15 @@ class _StepHistoryChart extends StatelessWidget {
                 ),
             ],
           ),
-          if (goal != null)
+          if (goal != null) ...[
+            const SizedBox(height: AppSpacing.xs / 2),
             Text(
               'The target line uses your current configured goal; historical target changes are not stored.',
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
+          ],
           const SizedBox(height: AppSpacing.xs),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -3389,7 +3663,7 @@ class _StepHistoryChart extends StatelessWidget {
                         : AppColors.deepCoral,
                     labelColor: theme.colorScheme.onSurfaceVariant,
                     textStyle: theme.textTheme.labelSmall,
-                    yearLabels: hasMultipleYears,
+                    formattedLabels: formattedLabels,
                     axisInset: axisInset,
                     labelFontSize: labelFontSize,
                   ),
@@ -3411,7 +3685,7 @@ class _StepHistoryPainter extends CustomPainter {
     required this.targetColor,
     required this.labelColor,
     required this.textStyle,
-    required this.yearLabels,
+    required this.formattedLabels,
     required this.axisInset,
     required this.labelFontSize,
   });
@@ -3422,7 +3696,7 @@ class _StepHistoryPainter extends CustomPainter {
   final Color targetColor;
   final Color labelColor;
   final TextStyle? textStyle;
-  final bool yearLabels;
+  final List<String> formattedLabels;
   final double axisInset;
   final double labelFontSize;
 
@@ -3449,7 +3723,7 @@ class _StepHistoryPainter extends CustomPainter {
       final amount = (scale * (1 - index / 3)).round();
       _paintChartText(
         canvas,
-        amount.toString(),
+        formatStepCount(amount),
         Offset(0, y - 7),
         labelColor,
         scaledTextStyle,
@@ -3496,12 +3770,9 @@ class _StepHistoryPainter extends CustomPainter {
       final recordIndex = labelCount == 1
           ? records.length - 1
           : (index * (records.length - 1) / (labelCount - 1)).round();
-      final date = records[recordIndex].calendarDate;
-      final label = yearLabels
-          ? '${date.month}/${date.day}/${date.year % 100}'
-          : '${date.month}/${date.day}';
+      final label = formattedLabels[recordIndex];
       final x = left + slot * (recordIndex + .5);
-      final labelWidth = slot.clamp(48.0, 104.0).toDouble();
+      final labelWidth = slot.clamp(54.0, 112.0).toDouble();
       _paintChartText(
         canvas,
         label,
@@ -3514,6 +3785,14 @@ class _StepHistoryPainter extends CustomPainter {
     }
   }
 
+  bool _labelsEqual(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   @override
   bool shouldRepaint(covariant _StepHistoryPainter oldDelegate) =>
       oldDelegate.records != records ||
@@ -3522,7 +3801,7 @@ class _StepHistoryPainter extends CustomPainter {
       oldDelegate.targetColor != targetColor ||
       oldDelegate.labelColor != labelColor ||
       oldDelegate.textStyle != textStyle ||
-      oldDelegate.yearLabels != yearLabels ||
+      !_labelsEqual(oldDelegate.formattedLabels, formattedLabels) ||
       oldDelegate.axisInset != axisInset ||
       oldDelegate.labelFontSize != labelFontSize;
 }

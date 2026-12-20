@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
@@ -253,7 +256,8 @@ void main() {
     await _pumpProgress(tester, repository);
     expect(find.text('No recorded step days in this range.'), findsOneWidget);
     expect(find.text('No daily step goal is set.'), findsOneWidget);
-    expect(find.text('Not set'), findsNWidgets(2));
+    expect(find.text('Not recorded'), findsNWidgets(2));
+    expect(find.text('Not set'), findsNothing);
 
     repository.goalReadFailure = DailyStepsFailureKind.unavailable;
     await tester.drag(
@@ -263,6 +267,153 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Daily goal data is unavailable.'), findsOneWidget);
   });
+
+  testWidgets(
+    'Daily activity heading aligns icon well and steps card stacks at 320 px with enlarged text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repository = FakeDailyStepsRepository()
+        ..goal = _goal(8000)
+        ..records[formatStepsDate(_today())] = _record(_today(), 9500, 0)
+        ..records[formatStepsDate(_today().subtract(const Duration(days: 1)))] =
+            _record(_today().subtract(const Duration(days: 1)), 4200, 1);
+
+      for (final (theme, scale) in [
+        (AppTheme.light, 1.5),
+        (AppTheme.dark, 2.0),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: Scaffold(
+                  body: ProgressPage(
+                    key: ValueKey((theme.brightness, scale)),
+                    stepsRepository: repository,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final headingFinder = find.byKey(const Key('daily_activity_heading'));
+        await tester.scrollUntilVisible(
+          headingFinder,
+          250,
+          scrollable: _progressScrollable(),
+        );
+        await tester.pumpAndSettle();
+
+        final headingIcon = find.descendant(
+          of: headingFinder,
+          matching: find.byIcon(Icons.directions_walk_outlined),
+        );
+        final headingText = find.descendant(
+          of: headingFinder,
+          matching: find.text('Daily activity'),
+        );
+        expect(
+          (tester.getCenter(headingIcon).dy -
+                  tester.getCenter(headingText).dy)
+              .abs(),
+          lessThanOrEqualTo(1.0),
+        );
+
+        await tester.scrollUntilVisible(
+          find.text('Average per recorded day'),
+          250,
+          scrollable: _progressScrollable(),
+        );
+        await tester.pumpAndSettle();
+
+        final totalRect = tester.getRect(
+          find.ancestor(
+            of: find.text('Total steps'),
+            matching: find.byType(DecoratedBox),
+          ).first,
+        );
+        final averageRect = tester.getRect(
+          find.ancestor(
+            of: find.text('Average per recorded day'),
+            matching: find.byType(DecoratedBox),
+          ).first,
+        );
+        expect(totalRect.width, closeTo(averageRect.width, 1.0));
+        expect(averageRect.top, greaterThan(totalRect.bottom - 1.0));
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('progress_open_step_history')),
+          250,
+          scrollable: _progressScrollable(),
+        );
+        await tester.pumpAndSettle();
+
+        final historyButton = find.byKey(const Key('progress_open_step_history'));
+        expect(tester.widget(historyButton), isA<OutlinedButton>());
+        expect(tester.getSize(historyButton).height, greaterThanOrEqualTo(48));
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'Daily step progress loading semantics and error retry preserve 48px target',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final gate = Completer<void>();
+        final repository = FakeDailyStepsRepository()
+          ..listGate = gate
+          ..listFailure = DailyStepsFailureKind.unavailable;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(body: ProgressPage(stepsRepository: repository)),
+          ),
+        );
+        await tester.pump();
+
+        expect(
+          find.byKey(const Key('progress_steps_loading')),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel('Loading daily step progress'),
+          findsOneWidget,
+        );
+
+        gate.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('progress_steps_error')), findsOneWidget);
+        final retryButton = find.byKey(const Key('retry_progress_steps'));
+        expect(tester.getSize(retryButton).height, greaterThanOrEqualTo(48));
+
+        repository
+          ..listGate = null
+          ..listFailure = null;
+        await tester.ensureVisible(retryButton);
+        await tester.pumpAndSettle();
+        await tester.tap(retryButton);
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('progress_steps_error')), findsNothing);
+        expect(find.byKey(const Key('progress_steps_empty')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
 }
 
 Finder _progressScrollable() => find
