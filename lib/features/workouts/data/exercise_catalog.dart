@@ -69,7 +69,7 @@ class ExerciseCatalog {
   ];
 
   static final List<Exercise> builtInExercises = List.unmodifiable([
-    // Chest (5)
+    // Chest (7)
     _e(
       'barbell_bench_press',
       'Barbell Bench Press',
@@ -80,6 +80,8 @@ class ExerciseCatalog {
       'Triceps',
       [Equipment.barbell, Equipment.bench],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     _e(
       'incline_bench_press',
@@ -91,6 +93,21 @@ class ExerciseCatalog {
       'Shoulders, Triceps',
       [Equipment.barbell, Equipment.bench],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
+    ),
+    _e(
+      'incline_dumbbell_chest_press',
+      'Incline Dumbbell Chest Press',
+      'An angled dumbbell press targeting the upper chest while allowing a natural arm path.',
+      'Set a bench to a modest incline, sit back with a dumbbell in each hand above chest level, and stack your wrists over elbows.',
+      'Lower the dumbbells with control alongside the upper chest, then press back up until arms extend smoothly.',
+      'Upper Chest',
+      'Shoulders, Triceps',
+      [Equipment.dumbbell, Equipment.bench],
+      ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
     ),
     _e(
       'push_up',
@@ -102,7 +119,9 @@ class ExerciseCatalog {
       'Triceps, Core',
       [Equipment.none],
       ExerciseDifficulty.beginner,
-      ExerciseType.bodyweight,
+      type: ExerciseType.bodyweight,
+      defaultLoadType: WorkoutLoadType.bodyweight,
+      defaultLoadBasis: WorkoutLoadBasis.notApplicable,
     ),
     _e(
       'cable_chest_fly',
@@ -121,6 +140,17 @@ class ExerciseCatalog {
       'A machine fly that trains the chest through a controlled inward arc.',
       'Adjust the seat so the handles align with mid-chest and rest your back against the pad.',
       'Bring the pads together without shrugging, then return until the chest is comfortably stretched.',
+      'Chest',
+      'Front Deltoids',
+      [Equipment.machine],
+      ExerciseDifficulty.beginner,
+    ),
+    _e(
+      'butterfly',
+      'Butterfly',
+      'A seated machine chest fly guiding both arms inward with steady resistance.',
+      'Adjust the seat so upper arms are comfortable against the pads or handles and keep your chest lifted.',
+      'Press both arms together in front of your chest, then return with control until a light stretch.',
       'Chest',
       'Front Deltoids',
       [Equipment.machine],
@@ -148,6 +178,8 @@ class ExerciseCatalog {
       'Lats, Biceps',
       [Equipment.barbell],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     _e(
       'seated_cable_row',
@@ -181,6 +213,8 @@ class ExerciseCatalog {
       'Upper Back, Biceps',
       [Equipment.dumbbell, Equipment.bench],
       ExerciseDifficulty.beginner,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     // Shoulders (5)
     _e(
@@ -193,6 +227,8 @@ class ExerciseCatalog {
       'Triceps',
       [Equipment.dumbbell, Equipment.bench],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
     ),
     _e(
       'dumbbell_lateral_raise',
@@ -204,6 +240,8 @@ class ExerciseCatalog {
       'Upper Trapezius',
       [Equipment.dumbbell],
       ExerciseDifficulty.beginner,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
     ),
     _e(
       'face_pull',
@@ -226,6 +264,8 @@ class ExerciseCatalog {
       'Triceps',
       [Equipment.dumbbell],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
     ),
     _e(
       'reverse_pec_deck',
@@ -249,6 +289,8 @@ class ExerciseCatalog {
       'Forearms',
       [Equipment.barbell],
       ExerciseDifficulty.beginner,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     _e(
       'incline_dumbbell_curl',
@@ -260,6 +302,8 @@ class ExerciseCatalog {
       'Forearms',
       [Equipment.dumbbell, Equipment.bench],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
     ),
     _e(
       'hammer_curl',
@@ -271,6 +315,8 @@ class ExerciseCatalog {
       'Brachialis, Forearms',
       [Equipment.dumbbell],
       ExerciseDifficulty.beginner,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
     ),
     _e(
       'preacher_curl',
@@ -282,6 +328,8 @@ class ExerciseCatalog {
       'Forearms',
       [Equipment.barbell, Equipment.bench],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     _e(
       'cable_biceps_curl',
@@ -316,6 +364,8 @@ class ExerciseCatalog {
       'Shoulders',
       [Equipment.dumbbell],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     _e(
       'close_grip_bench_press',
@@ -327,6 +377,8 @@ class ExerciseCatalog {
       'Chest, Front Deltoids',
       [Equipment.barbell, Equipment.bench],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     _e(
       'bench_dip',
@@ -338,7 +390,9 @@ class ExerciseCatalog {
       'Front Deltoids, Chest',
       [Equipment.bench],
       ExerciseDifficulty.intermediate,
-      ExerciseType.bodyweight,
+      type: ExerciseType.bodyweight,
+      defaultLoadType: WorkoutLoadType.bodyweight,
+      defaultLoadBasis: WorkoutLoadBasis.notApplicable,
     ),
     // Forearms (4)
     _e(
@@ -351,6 +405,8 @@ class ExerciseCatalog {
       'Biceps',
       [Equipment.dumbbell],
       ExerciseDifficulty.beginner,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
     ),
     _e(
       'reverse_wrist_curl',
@@ -362,6 +418,8 @@ class ExerciseCatalog {
       'Brachioradialis',
       [Equipment.dumbbell],
       ExerciseDifficulty.beginner,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
     ),
     _e(
       'farmer_carry',
@@ -373,6 +431,8 @@ class ExerciseCatalog {
       'Core, Trapezius',
       [Equipment.dumbbell],
       ExerciseDifficulty.beginner,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
     ),
     _e(
       'dead_hang',
@@ -384,7 +444,9 @@ class ExerciseCatalog {
       'Lats, Shoulders',
       [Equipment.pullUpBar],
       ExerciseDifficulty.beginner,
-      ExerciseType.bodyweight,
+      type: ExerciseType.bodyweight,
+      defaultLoadType: WorkoutLoadType.bodyweight,
+      defaultLoadBasis: WorkoutLoadBasis.notApplicable,
     ),
     // Legs (5)
     _e(
@@ -397,6 +459,8 @@ class ExerciseCatalog {
       'Glutes, Hamstrings, Core',
       [Equipment.barbell],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     _e(
       'leg_press',
@@ -419,7 +483,9 @@ class ExerciseCatalog {
       'Glutes, Hamstrings',
       [Equipment.bench],
       ExerciseDifficulty.advanced,
-      ExerciseType.bodyweight,
+      type: ExerciseType.bodyweight,
+      defaultLoadType: WorkoutLoadType.bodyweight,
+      defaultLoadBasis: WorkoutLoadBasis.notApplicable,
     ),
     _e(
       'dumbbell_romanian_deadlift',
@@ -431,6 +497,8 @@ class ExerciseCatalog {
       'Glutes, Back',
       [Equipment.dumbbell],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
     ),
     _e(
       'leg_extension',
@@ -454,6 +522,8 @@ class ExerciseCatalog {
       'Hamstrings, Core',
       [Equipment.barbell, Equipment.bench],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     _e(
       'glute_bridge',
@@ -465,7 +535,9 @@ class ExerciseCatalog {
       'Hamstrings, Core',
       [Equipment.none],
       ExerciseDifficulty.beginner,
-      ExerciseType.bodyweight,
+      type: ExerciseType.bodyweight,
+      defaultLoadType: WorkoutLoadType.bodyweight,
+      defaultLoadBasis: WorkoutLoadBasis.notApplicable,
     ),
     _e(
       'cable_glute_kickback',
@@ -488,6 +560,8 @@ class ExerciseCatalog {
       'Hamstrings, Core',
       [Equipment.kettlebell],
       ExerciseDifficulty.advanced,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     // Calves (4)
     _e(
@@ -522,7 +596,9 @@ class ExerciseCatalog {
       'Foot Stabilizers',
       [Equipment.none],
       ExerciseDifficulty.intermediate,
-      ExerciseType.bodyweight,
+      type: ExerciseType.bodyweight,
+      defaultLoadType: WorkoutLoadType.bodyweight,
+      defaultLoadBasis: WorkoutLoadBasis.notApplicable,
     ),
     _e(
       'leg_press_calf_press',
@@ -546,7 +622,9 @@ class ExerciseCatalog {
       'Shoulders, Glutes',
       [Equipment.none],
       ExerciseDifficulty.beginner,
-      ExerciseType.bodyweight,
+      type: ExerciseType.bodyweight,
+      defaultLoadType: WorkoutLoadType.bodyweight,
+      defaultLoadBasis: WorkoutLoadBasis.notApplicable,
     ),
     _e(
       'dead_bug',
@@ -558,7 +636,9 @@ class ExerciseCatalog {
       'Hip Flexors',
       [Equipment.none],
       ExerciseDifficulty.beginner,
-      ExerciseType.bodyweight,
+      type: ExerciseType.bodyweight,
+      defaultLoadType: WorkoutLoadType.bodyweight,
+      defaultLoadBasis: WorkoutLoadBasis.notApplicable,
     ),
     _e(
       'cable_woodchop',
@@ -581,7 +661,9 @@ class ExerciseCatalog {
       'Hip Flexors, Forearms',
       [Equipment.pullUpBar],
       ExerciseDifficulty.intermediate,
-      ExerciseType.bodyweight,
+      type: ExerciseType.bodyweight,
+      defaultLoadType: WorkoutLoadType.bodyweight,
+      defaultLoadBasis: WorkoutLoadBasis.notApplicable,
     ),
     _e(
       'bicycle_crunch',
@@ -593,7 +675,9 @@ class ExerciseCatalog {
       'Core, Hip Flexors',
       [Equipment.none],
       ExerciseDifficulty.beginner,
-      ExerciseType.bodyweight,
+      type: ExerciseType.bodyweight,
+      defaultLoadType: WorkoutLoadType.bodyweight,
+      defaultLoadBasis: WorkoutLoadBasis.notApplicable,
     ),
     // Cardio (4)
     _e(
@@ -606,7 +690,7 @@ class ExerciseCatalog {
       'Quadriceps, Glutes',
       [Equipment.treadmill],
       ExerciseDifficulty.beginner,
-      ExerciseType.cardio,
+      type: ExerciseType.cardio,
     ),
     _e(
       'stationary_bike',
@@ -618,7 +702,7 @@ class ExerciseCatalog {
       'Hamstrings, Glutes',
       [Equipment.stationaryBike],
       ExerciseDifficulty.beginner,
-      ExerciseType.cardio,
+      type: ExerciseType.cardio,
     ),
     _e(
       'rowing_machine',
@@ -630,7 +714,7 @@ class ExerciseCatalog {
       'Quadriceps, Glutes, Biceps',
       [Equipment.rower],
       ExerciseDifficulty.intermediate,
-      ExerciseType.cardio,
+      type: ExerciseType.cardio,
     ),
     _e(
       'jump_rope',
@@ -642,7 +726,7 @@ class ExerciseCatalog {
       'Shoulders, Forearms',
       [Equipment.jumpRope],
       ExerciseDifficulty.intermediate,
-      ExerciseType.cardio,
+      type: ExerciseType.cardio,
     ),
     // Full Body (4)
     _e(
@@ -655,6 +739,8 @@ class ExerciseCatalog {
       'Hamstrings, Back, Forearms',
       [Equipment.barbell],
       ExerciseDifficulty.advanced,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     _e(
       'kettlebell_goblet_squat',
@@ -666,6 +752,8 @@ class ExerciseCatalog {
       'Glutes, Core',
       [Equipment.kettlebell],
       ExerciseDifficulty.beginner,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.total,
     ),
     _e(
       'burpee',
@@ -677,7 +765,9 @@ class ExerciseCatalog {
       'Glutes, Core',
       [Equipment.none],
       ExerciseDifficulty.intermediate,
-      ExerciseType.bodyweight,
+      type: ExerciseType.bodyweight,
+      defaultLoadType: WorkoutLoadType.bodyweight,
+      defaultLoadBasis: WorkoutLoadBasis.notApplicable,
     ),
     _e(
       'dumbbell_thruster',
@@ -689,6 +779,8 @@ class ExerciseCatalog {
       'Shoulders, Glutes, Core',
       [Equipment.dumbbell],
       ExerciseDifficulty.intermediate,
+      defaultLoadType: WorkoutLoadType.mass,
+      defaultLoadBasis: WorkoutLoadBasis.perHand,
     ),
   ]);
 
@@ -701,9 +793,11 @@ class ExerciseCatalog {
     String primary,
     String secondary,
     List<Equipment> equipment,
-    ExerciseDifficulty difficulty, [
+    ExerciseDifficulty difficulty, {
     ExerciseType type = ExerciseType.strength,
-  ]) => Exercise(
+    WorkoutLoadType? defaultLoadType,
+    WorkoutLoadBasis? defaultLoadBasis,
+  }) => Exercise(
     id: id,
     name: name,
     categoryId: id.split('_').first == 'full' ? 'full_body' : _categoryFor(id),
@@ -719,15 +813,19 @@ class ExerciseCatalog {
     difficulty: difficulty,
     type: type,
     source: ExerciseSource.builtIn,
+    defaultLoadType: defaultLoadType,
+    defaultLoadBasis: defaultLoadBasis,
   );
 
   static String _categoryFor(String id) {
     const categories = {
       'barbell_bench_press': 'chest',
       'incline_bench_press': 'chest',
+      'incline_dumbbell_chest_press': 'chest',
       'push_up': 'chest',
       'cable_chest_fly': 'chest',
       'pec_deck': 'chest',
+      'butterfly': 'chest',
       'lat_pulldown': 'back',
       'barbell_bent_over_row': 'back',
       'seated_cable_row': 'back',

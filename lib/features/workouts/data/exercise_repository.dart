@@ -146,6 +146,8 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
         type: draft.type,
         source: ExerciseSource.custom,
         ownerUserId: userId,
+        defaultLoadType: draft.defaultLoadType,
+        defaultLoadBasis: draft.defaultLoadBasis,
       );
       _validateForStorage(exercise);
       final row = await gateway.insertOwned(userId, _toStorageRow(exercise));
@@ -324,6 +326,8 @@ ExerciseDataRow _toStorageRow(Exercise exercise) => {
       .toList(growable: false),
   'difficulty': exercise.difficulty.name,
   'exercise_type': exercise.type.name,
+  'default_load_type': exercise.defaultLoadType?.storageValue,
+  'default_load_basis': exercise.defaultLoadBasis?.storageValue,
 };
 
 bool _duplicateName(List<Exercise> exercises, String name, {String? exceptId}) {

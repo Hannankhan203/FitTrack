@@ -352,19 +352,35 @@ class SupabaseWorkoutSessionRepository
       return _failure(WorkoutFailureKind.invalidData);
     }
     try {
+      for (final set in draft.sets) {
+        if (set.loadBasis == WorkoutLoadBasis.legacyUnspecified) {
+          return _failure(WorkoutFailureKind.invalidData);
+        }
+        resolveRequiredWorkoutLoad(
+          weightKg: set.weightKg,
+          loadType: set.loadType,
+          loadValue: set.loadValue,
+          loadUnit: set.loadUnit,
+          loadBasis: set.loadBasis,
+          allowLegacyUnspecified: false,
+          weightField: 'weight_kg',
+          loadField: 'load',
+        );
+      }
       final row = await _gateway.logManualExercise(
         userId,
         {
           ...draft.exercise.toJson(),
           'exercise_name': draft.exerciseName,
           'recorded_duration_seconds': draft.recordedDurationSeconds,
+          'duration_source': draft.durationSource.storageValue,
         },
         [
           for (var index = 0; index < draft.sets.length; index++)
             {
               'set_number': index + 1,
               'repetitions': draft.sets[index].repetitions,
-              'weight_kg': draft.sets[index].weightKg,
+              ...draft.sets[index].toLoadRpcFields(),
               'is_completed': true,
               'notes': draft.sets[index].notes,
             },
@@ -378,6 +394,7 @@ class SupabaseWorkoutSessionRepository
           session.status != WorkoutSessionStatus.completed ||
           !session.isManualLog ||
           session.recordedDurationSeconds != draft.recordedDurationSeconds ||
+          session.durationSource != draft.durationSource ||
           session.name != draft.exerciseName) {
         return _failure(WorkoutFailureKind.invalidData);
       }
@@ -470,28 +487,53 @@ class SupabaseWorkoutSessionRepository
             }
           }
 
-          final row = await _gateway.logManualTemplate(userId, template.id, [
-            for (var index = 0; index < draft.exercises.length; index++)
-              {
-                ...draft.exercises[index].exercise.toJson(),
-                'exercise_order': index + 1,
-                'sets': [
-                  for (
-                    var setIndex = 0;
-                    setIndex < draft.exercises[index].sets.length;
-                    setIndex++
-                  )
-                    {
-                      'set_number': setIndex + 1,
-                      'repetitions':
-                          draft.exercises[index].sets[setIndex].repetitions,
-                      'weight_kg':
-                          draft.exercises[index].sets[setIndex].weightKg,
-                      'is_completed': true,
-                    },
-                ],
-              },
-          ], draft.recordedDurationSeconds);
+          for (final actual in draft.exercises) {
+            for (final set in actual.sets) {
+              if (set.loadBasis == WorkoutLoadBasis.legacyUnspecified) {
+                return _failure(WorkoutFailureKind.invalidData);
+              }
+              resolveRequiredWorkoutLoad(
+                weightKg: set.weightKg,
+                loadType: set.loadType,
+                loadValue: set.loadValue,
+                loadUnit: set.loadUnit,
+                loadBasis: set.loadBasis,
+                allowLegacyUnspecified: false,
+                weightField: 'weight_kg',
+                loadField: 'load',
+              );
+            }
+          }
+
+          final row = await _gateway.logManualTemplate(
+            userId,
+            template.id,
+            [
+              for (var index = 0; index < draft.exercises.length; index++)
+                {
+                  ...draft.exercises[index].exercise.toJson(),
+                  'exercise_order': index + 1,
+                  'sets': [
+                    for (
+                      var setIndex = 0;
+                      setIndex < draft.exercises[index].sets.length;
+                      setIndex++
+                    )
+                      {
+                        'set_number': setIndex + 1,
+                        'repetitions':
+                            draft.exercises[index].sets[setIndex].repetitions,
+                        ...draft.exercises[index].sets[setIndex]
+                            .toLoadRpcFields(),
+                        'is_completed': true,
+                        'notes': draft.exercises[index].sets[setIndex].notes,
+                      },
+                  ],
+                },
+            ],
+            draft.recordedDurationSeconds,
+            durationSource: draft.durationSource.storageValue,
+          );
           if (!_sameUser(userId)) {
             return _failure(WorkoutFailureKind.ownershipMismatch);
           }
@@ -502,6 +544,7 @@ class SupabaseWorkoutSessionRepository
               !session.isManualLog ||
               session.recordedDurationSeconds !=
                   draft.recordedDurationSeconds ||
+              session.durationSource != draft.durationSource ||
               session.name != template.name) {
             return _failure(WorkoutFailureKind.invalidData);
           }
@@ -693,31 +736,64 @@ class SupabaseWorkoutSessionRepository
   }
 
   @override
-  Future<WorkoutResult<WorkoutSession>> completeSession(String id) =>
-      _finish(id, 'completed');
+  Future<WorkoutResult<WorkoutSession>> completeSession(
+    String id, {
+    int? recordedDurationSeconds,
+    WorkoutDurationSource durationSource = WorkoutDurationSource.none,
+  }) {
+    if (!isValidActiveCompletionDuration(
+      recordedDurationSeconds: recordedDurationSeconds,
+      durationSource: durationSource,
+    )) {
+      return Future.value(_failure(WorkoutFailureKind.invalidData));
+    }
+    return _finish(
+      id,
+      'completed',
+      recordedDurationSeconds: recordedDurationSeconds,
+      durationSource: durationSource,
+    );
+  }
 
   @override
-  Future<WorkoutResult<WorkoutSession>> abandonSession(String id) =>
-      _finish(id, 'abandoned');
+  Future<WorkoutResult<WorkoutSession>> abandonSession(String id) => _finish(
+    id,
+    'abandoned',
+    recordedDurationSeconds: null,
+    durationSource: WorkoutDurationSource.none,
+  );
 
   Future<WorkoutResult<WorkoutSession>> _finish(
     String id,
-    String status,
-  ) async {
+    String status, {
+    required int? recordedDurationSeconds,
+    required WorkoutDurationSource durationSource,
+  }) async {
     final userId = _userId;
     if (userId == null) return _failure(WorkoutFailureKind.unauthenticated);
     if (!_uuid.hasMatch(id)) return _failure(WorkoutFailureKind.invalidData);
     try {
-      final row = await _gateway.finishSession(userId, id, status);
+      final row = await _gateway.finishSession(
+        userId,
+        id,
+        status,
+        recordedDurationSeconds: recordedDurationSeconds,
+        durationSource: durationSource.storageValue,
+      );
       if (!_sameUser(userId)) {
         return _failure(WorkoutFailureKind.ownershipMismatch);
       }
       final session = _parseSession(row, userId);
-      return session == null
-          ? _failure(WorkoutFailureKind.invalidData)
-          : WorkoutSuccess(session);
+      if (session == null ||
+          session.recordedDurationSeconds != recordedDurationSeconds ||
+          session.durationSource != durationSource) {
+        return _failure(WorkoutFailureKind.invalidData);
+      }
+      return WorkoutSuccess(session);
     } on WorkoutGatewayException catch (error) {
       return _failure(_map(error.kind));
+    } on WorkoutValidationException {
+      return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
       return _failure(
         _sameUser(userId)
@@ -778,11 +854,24 @@ class SupabaseWorkoutSessionRepository
       return _failure(WorkoutFailureKind.invalidData);
     }
     try {
+      if (draft.targetLoadBasis == WorkoutLoadBasis.legacyUnspecified) {
+        return _failure(WorkoutFailureKind.invalidData);
+      }
+      resolveOptionalWorkoutLoad(
+        weightKg: draft.targetWeightKg,
+        loadType: draft.targetLoadType,
+        loadValue: draft.targetLoadValue,
+        loadUnit: draft.targetLoadUnit,
+        loadBasis: draft.targetLoadBasis,
+        allowLegacyUnspecified: false,
+        weightField: 'target_weight_kg',
+        loadField: 'target_load',
+      );
       final row = await _gateway.addSessionExercise(userId, sessionId, {
         ...draft.exercise.toJson(),
         'planned_sets': draft.plannedSets,
         'target_repetitions': draft.targetRepetitions,
-        'target_weight_kg': draft.targetWeightKg,
+        ...draft.toTargetLoadRpcFields(),
         'notes': draft.notes?.trim().isEmpty == true
             ? null
             : draft.notes?.trim(),
@@ -796,6 +885,8 @@ class SupabaseWorkoutSessionRepository
           : WorkoutSuccess(item);
     } on WorkoutGatewayException catch (error) {
       return _failure(_map(error.kind));
+    } on WorkoutValidationException {
+      return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
       return _failure(
         _sameUser(userId)
@@ -1035,10 +1126,23 @@ class SupabaseWorkoutSetRepository
       return _failure(WorkoutFailureKind.invalidData);
     }
     try {
+      if (draft.loadBasis == WorkoutLoadBasis.legacyUnspecified) {
+        return _failure(WorkoutFailureKind.invalidData);
+      }
+      resolveRequiredWorkoutLoad(
+        weightKg: draft.weightKg,
+        loadType: draft.loadType,
+        loadValue: draft.loadValue,
+        loadUnit: draft.loadUnit,
+        loadBasis: draft.loadBasis,
+        allowLegacyUnspecified: false,
+        weightField: 'weight_kg',
+        loadField: 'load',
+      );
       final row = await _gateway.saveSet(userId, sessionExerciseId, {
         'id': draft.id,
         'repetitions': draft.repetitions,
-        'weight_kg': draft.weightKg,
+        ...draft.toLoadRpcFields(),
         'is_completed': draft.isCompleted,
         'notes': draft.notes?.trim().isEmpty == true
             ? null

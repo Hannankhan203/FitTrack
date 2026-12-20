@@ -184,7 +184,11 @@ class _SessionRepository
   }
 
   @override
-  Future<WorkoutResult<WorkoutSession>> completeSession(String id) async {
+  Future<WorkoutResult<WorkoutSession>> completeSession(
+    String id, {
+    int? recordedDurationSeconds,
+    WorkoutDurationSource durationSource = WorkoutDurationSource.none,
+  }) async {
     final old = session;
     if (old == null || old.status != WorkoutSessionStatus.unfinished) {
       return const WorkoutFailure(WorkoutFailureKind.notFound);
@@ -196,6 +200,8 @@ class _SessionRepository
       name: old.name,
       startedAt: old.startedAt,
       completedAt: now.add(const Duration(minutes: 40)),
+      recordedDurationSeconds: recordedDurationSeconds,
+      durationSource: durationSource,
       status: WorkoutSessionStatus.completed,
       notes: old.notes,
     );

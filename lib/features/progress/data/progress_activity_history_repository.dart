@@ -143,9 +143,17 @@ final class RepositoryProgressActivityHistory
         calendarDate: _localDate(row.startedAt),
         occurredAt: row.startedAt,
         title: row.name,
-        description: row.recordedDurationSeconds == null
-            ? 'Completed workout · duration not recorded'
-            : 'Completed workout · recorded ${_duration(Duration(seconds: row.recordedDurationSeconds!))}',
+        description: switch (row.durationSource) {
+          WorkoutDurationSource.none =>
+            'Completed workout · duration not recorded',
+          WorkoutDurationSource.activeTimer ||
+          WorkoutDurationSource.userEntered =>
+            'Completed workout · recorded ${_duration(Duration(seconds: row.recordedDurationSeconds!))}',
+          WorkoutDurationSource.estimated =>
+            'Completed workout · estimated ${_duration(Duration(seconds: row.recordedDurationSeconds!))}',
+          WorkoutDurationSource.legacyUnspecified =>
+            'Completed workout · saved ${_duration(Duration(seconds: row.recordedDurationSeconds!))}',
+        },
       ),
       dates: dates,
     );

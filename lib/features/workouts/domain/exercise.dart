@@ -1,3 +1,7 @@
+import 'workout_load.dart';
+
+export 'workout_load.dart' show WorkoutLoadBasis, WorkoutLoadType;
+
 enum ExerciseDifficulty { beginner, intermediate, advanced }
 
 enum ExerciseType { strength, cardio, bodyweight }
@@ -38,6 +42,8 @@ class Exercise {
     required this.type,
     required this.source,
     this.ownerUserId,
+    this.defaultLoadType,
+    this.defaultLoadBasis,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) : instructions = List.unmodifiable(instructions.map(_cleanText)),
@@ -61,6 +67,8 @@ class Exercise {
   final ExerciseType type;
   final ExerciseSource source;
   final String? ownerUserId;
+  final WorkoutLoadType? defaultLoadType;
+  final WorkoutLoadBasis? defaultLoadBasis;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -121,6 +129,7 @@ class Exercise {
         'Custom exercises require an owner UUID.',
       );
     }
+    _validateDefaultLoad(defaultLoadType, defaultLoadBasis);
     if (createdAt != null &&
         updatedAt != null &&
         updatedAt!.isBefore(createdAt!)) {
@@ -144,6 +153,8 @@ class Exercise {
     'exercise_type': type.name,
     'source': source.name,
     'owner_user_id': ownerUserId,
+    'default_load_type': defaultLoadType?.storageValue,
+    'default_load_basis': defaultLoadBasis?.storageValue,
     'created_at': createdAt?.toIso8601String(),
     'updated_at': updatedAt?.toIso8601String(),
   };
@@ -157,6 +168,14 @@ class Exercise {
                 ? ExerciseSource.builtIn
                 : ExerciseSource.custom
           : ExerciseSource.values.byName(rawSource as String);
+      final rawLoadType = json['default_load_type'];
+      final rawLoadBasis = json['default_load_basis'];
+      final defaultLoadType = rawLoadType == null
+          ? null
+          : WorkoutLoadType.fromStorage(rawLoadType as String);
+      final defaultLoadBasis = rawLoadBasis == null
+          ? null
+          : WorkoutLoadBasis.fromStorage(rawLoadBasis as String);
       return Exercise(
         id: json['id'] as String,
         name: json['name'] as String,
@@ -175,6 +194,8 @@ class Exercise {
         type: ExerciseType.values.byName(json['exercise_type'] as String),
         source: source,
         ownerUserId: owner as String?,
+        defaultLoadType: defaultLoadType,
+        defaultLoadBasis: defaultLoadBasis,
         createdAt: _optionalDate(json['created_at']),
         updatedAt: _optionalDate(json['updated_at']),
       );
@@ -185,6 +206,45 @@ class Exercise {
     } catch (_) {
       throw const FormatException('Invalid exercise record.');
     }
+  }
+}
+
+void _validateDefaultLoad(
+  WorkoutLoadType? defaultLoadType,
+  WorkoutLoadBasis? defaultLoadBasis,
+) {
+  if (defaultLoadBasis == WorkoutLoadBasis.legacyUnspecified) {
+    throw const ExerciseValidationException(
+      'default_load_basis',
+      'Exercise defaults cannot use legacy_unspecified.',
+    );
+  }
+  if (defaultLoadType == null) {
+    if (defaultLoadBasis != null) {
+      throw const ExerciseValidationException(
+        'default_load_basis',
+        'Default load basis requires a default load type.',
+      );
+    }
+    return;
+  }
+  if (defaultLoadType == WorkoutLoadType.mass) {
+    if (defaultLoadBasis != null &&
+        defaultLoadBasis != WorkoutLoadBasis.total &&
+        defaultLoadBasis != WorkoutLoadBasis.perHand) {
+      throw const ExerciseValidationException(
+        'default_load_basis',
+        'Mass exercises allow only total or per_hand default load basis.',
+      );
+    }
+    return;
+  }
+  if (defaultLoadBasis != null &&
+      defaultLoadBasis != WorkoutLoadBasis.notApplicable) {
+    throw const ExerciseValidationException(
+      'default_load_basis',
+      'Non-mass exercises allow only not_applicable default load basis.',
+    );
   }
 }
 

@@ -1,5 +1,7 @@
+import '../../../core/constants/safe_integer.dart';
 import 'workout_models.dart';
 
+export 'workout_load.dart';
 export 'workout_models.dart' show WorkoutSetDraft;
 
 /// Domain-only persistence boundary; user identity is supplied by the
@@ -53,33 +55,78 @@ class WorkoutTemplateDraft {
 }
 
 class WorkoutTemplateExerciseDraft {
-  WorkoutTemplateExerciseDraft({
+  factory WorkoutTemplateExerciseDraft({
+    required WorkoutExerciseReference exercise,
+    required int order,
+    required int plannedSets,
+    int? targetRepetitions,
+    double? targetWeightKg,
+    WorkoutLoadType? targetLoadType,
+    double? targetLoadValue,
+    WorkoutLoadUnit? targetLoadUnit,
+    WorkoutLoadBasis? targetLoadBasis,
+    String? notes,
+  }) {
+    final resolved = resolveOptionalWorkoutLoad(
+      weightKg: targetWeightKg,
+      loadType: targetLoadType,
+      loadValue: targetLoadValue,
+      loadUnit: targetLoadUnit,
+      loadBasis: targetLoadBasis,
+      allowLegacyUnspecified: false,
+      weightField: 'target_weight_kg',
+      loadField: 'target_load',
+    );
+    return WorkoutTemplateExerciseDraft._(
+      exercise: exercise,
+      order: order,
+      plannedSets: plannedSets,
+      targetRepetitions: targetRepetitions,
+      resolvedLoad: resolved,
+      notes: notes,
+    );
+  }
+
+  WorkoutTemplateExerciseDraft._({
     required this.exercise,
     required this.order,
     required this.plannedSets,
     this.targetRepetitions,
-    double? targetWeightKg,
+    required ResolvedWorkoutLoad? resolvedLoad,
     String? notes,
-  }) : targetWeightKg = targetWeightKg,
+  }) : targetWeightKg = resolvedLoad?.weightKg,
+       targetLoadType = resolvedLoad?.loadType,
+       targetLoadValue = resolvedLoad?.loadValue,
+       targetLoadUnit = resolvedLoad?.loadUnit,
+       targetLoadBasis = resolvedLoad?.loadBasis,
        notes = notes?.trim().isEmpty == true ? null : notes?.trim() {
     if (order < 1 ||
         plannedSets < 1 ||
         (targetRepetitions != null && targetRepetitions! < 1)) {
       throw const WorkoutValidationException('template_exercise_values');
     }
-    if (targetWeightKg != null &&
-        (!targetWeightKg.isFinite || targetWeightKg < 0)) {
-      throw const WorkoutValidationException('target_weight_kg');
-    }
     if (this.notes != null && this.notes!.length > 1000) {
       throw const WorkoutValidationException('notes');
     }
   }
+
   final WorkoutExerciseReference exercise;
   final int order, plannedSets;
   final int? targetRepetitions;
   final double? targetWeightKg;
+  final WorkoutLoadType? targetLoadType;
+  final double? targetLoadValue;
+  final WorkoutLoadUnit? targetLoadUnit;
+  final WorkoutLoadBasis? targetLoadBasis;
   final String? notes;
+
+  Map<String, Object?> toTargetLoadRpcFields() => {
+    'target_weight_kg': targetWeightKg,
+    'target_load_type': targetLoadType?.storageValue,
+    'target_load_value': targetLoadValue,
+    'target_load_unit': targetLoadUnit?.storageValue,
+    'target_load_basis': targetLoadBasis?.storageValue,
+  };
 }
 
 abstract interface class WorkoutSessionRepository {
@@ -108,7 +155,11 @@ abstract interface class WorkoutSessionRepository {
     required String name,
     required String? notes,
   });
-  Future<WorkoutResult<WorkoutSession>> completeSession(String id);
+  Future<WorkoutResult<WorkoutSession>> completeSession(
+    String id, {
+    int? recordedDurationSeconds,
+    WorkoutDurationSource durationSource = WorkoutDurationSource.none,
+  });
   Future<WorkoutResult<WorkoutSession>> abandonSession(String id);
   Future<WorkoutResult<List<WorkoutSessionExercise>>> sessionExercises(
     String sessionId,
@@ -199,30 +250,90 @@ abstract interface class WorkoutAnalyticsRepository {
 }
 
 class WorkoutSessionExerciseDraft {
-  WorkoutSessionExerciseDraft({
+  factory WorkoutSessionExerciseDraft({
+    required WorkoutExerciseReference exercise,
+    int plannedSets = 1,
+    int? targetRepetitions,
+    double? targetWeightKg,
+    WorkoutLoadType? targetLoadType,
+    double? targetLoadValue,
+    WorkoutLoadUnit? targetLoadUnit,
+    WorkoutLoadBasis? targetLoadBasis,
+    String? notes,
+  }) {
+    final resolved = resolveOptionalWorkoutLoad(
+      weightKg: targetWeightKg,
+      loadType: targetLoadType,
+      loadValue: targetLoadValue,
+      loadUnit: targetLoadUnit,
+      loadBasis: targetLoadBasis,
+      allowLegacyUnspecified: false,
+      weightField: 'target_weight_kg',
+      loadField: 'target_load',
+    );
+    return WorkoutSessionExerciseDraft._(
+      exercise: exercise,
+      plannedSets: plannedSets,
+      targetRepetitions: targetRepetitions,
+      resolvedLoad: resolved,
+      notes: notes,
+    );
+  }
+
+  WorkoutSessionExerciseDraft._({
     required this.exercise,
     this.plannedSets = 1,
     this.targetRepetitions,
-    this.targetWeightKg,
-    this.notes,
-  }) {
+    required ResolvedWorkoutLoad? resolvedLoad,
+    String? notes,
+  }) : targetWeightKg = resolvedLoad?.weightKg,
+       targetLoadType = resolvedLoad?.loadType,
+       targetLoadValue = resolvedLoad?.loadValue,
+       targetLoadUnit = resolvedLoad?.loadUnit,
+       targetLoadBasis = resolvedLoad?.loadBasis,
+       notes = notes?.trim().isEmpty == true ? null : notes?.trim() {
     if (plannedSets < 1 ||
         (targetRepetitions != null && targetRepetitions! < 1)) {
       throw const WorkoutValidationException('session_exercise_values');
     }
-    if (targetWeightKg != null &&
-        (!targetWeightKg!.isFinite || targetWeightKg! < 0)) {
-      throw const WorkoutValidationException('target_weight_kg');
-    }
-    if (notes != null && notes!.trim().length > 1000) {
+    if (this.notes != null && this.notes!.length > 1000) {
       throw const WorkoutValidationException('notes');
     }
   }
+
   final WorkoutExerciseReference exercise;
   final int plannedSets;
   final int? targetRepetitions;
   final double? targetWeightKg;
+  final WorkoutLoadType? targetLoadType;
+  final double? targetLoadValue;
+  final WorkoutLoadUnit? targetLoadUnit;
+  final WorkoutLoadBasis? targetLoadBasis;
   final String? notes;
+
+  Map<String, Object?> toTargetLoadRpcFields() => {
+    'target_weight_kg': targetWeightKg,
+    'target_load_type': targetLoadType?.storageValue,
+    'target_load_value': targetLoadValue,
+    'target_load_unit': targetLoadUnit?.storageValue,
+    'target_load_basis': targetLoadBasis?.storageValue,
+  };
+}
+
+bool isValidActiveCompletionDuration({
+  required int? recordedDurationSeconds,
+  required WorkoutDurationSource durationSource,
+}) {
+  if (recordedDurationSeconds == null) {
+    return durationSource == WorkoutDurationSource.none;
+  }
+  if (recordedDurationSeconds <= 0 ||
+      recordedDurationSeconds > maxSafeJavaScriptInteger) {
+    return false;
+  }
+  return durationSource == WorkoutDurationSource.activeTimer ||
+      durationSource == WorkoutDurationSource.userEntered ||
+      durationSource == WorkoutDurationSource.estimated;
 }
 
 abstract interface class WorkoutSetRepository {

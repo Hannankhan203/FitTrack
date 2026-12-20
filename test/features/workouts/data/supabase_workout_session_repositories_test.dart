@@ -34,6 +34,12 @@ class _Gateway implements WorkoutSessionGateway {
   bool failWrites = false;
   int batchCalls = 0;
   List<WorkoutDataRow> lastBatchExercises = const [];
+  WorkoutDataRow? lastLogManualValues;
+  List<WorkoutDataRow> lastLogManualSets = const [];
+  String? lastTemplateDurationSource;
+  int? lastFinishDurationSeconds;
+  String? lastFinishDurationSource;
+  WorkoutDataRow? lastSavedSetValues;
   int nextSession = 20;
   int nextExercise = 30;
   int nextSet = 40;
@@ -51,6 +57,7 @@ class _Gateway implements WorkoutSessionGateway {
     String? abandonedAt,
     String? notes,
     int? recordedDurationSeconds,
+    String? durationSource,
     bool isManualLog = false,
   }) => {
     'id': id,
@@ -63,6 +70,9 @@ class _Gateway implements WorkoutSessionGateway {
     'status': status,
     'notes': notes,
     'recorded_duration_seconds': recordedDurationSeconds,
+    'duration_source':
+        durationSource ??
+        (recordedDurationSeconds == null ? 'none' : 'user_entered'),
     'is_manual_log': isManualLog,
   };
 
@@ -77,6 +87,8 @@ class _Gateway implements WorkoutSessionGateway {
         WorkoutGatewayFailureKind.unavailable,
       );
     }
+    lastLogManualValues = Map.of(values);
+    lastLogManualSets = draftSets.map(Map.of).toList();
     final id = _id(nextSession++);
     final row = _sessionRow(
       id: id,
@@ -85,6 +97,7 @@ class _Gateway implements WorkoutSessionGateway {
       status: 'completed',
       completedAt: now.toIso8601String(),
       recordedDurationSeconds: values['recorded_duration_seconds'] as int?,
+      durationSource: values['duration_source'] as String?,
       isManualLog: true,
     );
     final childId = _id(nextExercise++);
@@ -121,9 +134,11 @@ class _Gateway implements WorkoutSessionGateway {
     String userId,
     String selectedTemplateId,
     List<WorkoutDataRow> exerciseRows,
-    int? recordedDurationSeconds,
-  ) async {
+    int? recordedDurationSeconds, {
+    String durationSource = 'none',
+  }) async {
     batchCalls++;
+    lastTemplateDurationSource = durationSource;
     if (failWrites || authenticatedUserId != userId) {
       throw const WorkoutGatewayException(
         WorkoutGatewayFailureKind.unavailable,
@@ -146,6 +161,7 @@ class _Gateway implements WorkoutSessionGateway {
       status: 'completed',
       completedAt: now.toIso8601String(),
       recordedDurationSeconds: recordedDurationSeconds,
+      durationSource: durationSource,
       isManualLog: true,
     );
     final pendingExercises = <String, WorkoutDataRow>{};
@@ -411,8 +427,12 @@ class _Gateway implements WorkoutSessionGateway {
   Future<WorkoutDataRow> finishSession(
     String userId,
     String id,
-    String status,
-  ) async {
+    String status, {
+    int? recordedDurationSeconds,
+    String durationSource = 'none',
+  }) async {
+    lastFinishDurationSeconds = recordedDurationSeconds;
+    lastFinishDurationSource = durationSource;
     final row = sessions[id];
     if (row == null ||
         row['owner_user_id'] != userId ||
@@ -420,6 +440,8 @@ class _Gateway implements WorkoutSessionGateway {
       throw const WorkoutGatewayException(WorkoutGatewayFailureKind.notFound);
     }
     row['status'] = status;
+    row['recorded_duration_seconds'] = recordedDurationSeconds;
+    row['duration_source'] = durationSource;
     row['completed_at'] = status == 'completed'
         ? now.add(const Duration(hours: 1)).toIso8601String()
         : null;
@@ -592,6 +614,7 @@ class _Gateway implements WorkoutSessionGateway {
                 .where((row) => row['session_exercise_id'] == parentId)
                 .length +
             1);
+    lastSavedSetValues = Map.of(values);
     final row = {
       'id': id,
       'owner_user_id': userId,
@@ -599,6 +622,10 @@ class _Gateway implements WorkoutSessionGateway {
       'set_number': number,
       'repetitions': values['repetitions'],
       'weight_kg': values['weight_kg'],
+      if (values.containsKey('load_type')) 'load_type': values['load_type'],
+      if (values.containsKey('load_value')) 'load_value': values['load_value'],
+      if (values.containsKey('load_unit')) 'load_unit': values['load_unit'],
+      if (values.containsKey('load_basis')) 'load_basis': values['load_basis'],
       'is_completed': values['is_completed'],
       'notes': values['notes'],
       'created_at': existing?['created_at'] ?? now.toIso8601String(),
@@ -1388,6 +1415,97 @@ void main() {
         () => WorkoutSetDraft(repetitions: 1, weightKg: double.nan),
         throwsA(isA<WorkoutValidationException>()),
       );
+    },
+  );
+
+  test(
+    'manual log and set repository forward canonical load metadata and duration provenance to gateway',
+    () async {
+      final manualResult = await sessions.logManualExercise(
+        WorkoutManualExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: 'incline_dumbbell_chest_press',
+            isCustom: false,
+          ),
+          exerciseName: 'Incline Dumbbell Chest Press',
+          recordedDurationSeconds: 180,
+          durationSource: WorkoutDurationSource.estimated,
+          sets: [
+            WorkoutSetDraft.mass(
+              repetitions: 10,
+              value: 12.5,
+              unit: WorkoutLoadUnit.kg,
+              basis: WorkoutLoadBasis.perHand,
+              isCompleted: true,
+            ),
+            WorkoutSetDraft.bodyweight(repetitions: 12, isCompleted: true),
+          ],
+        ),
+      );
+      expect(manualResult, isA<WorkoutSuccess<WorkoutSession>>());
+      final manualSession =
+          (manualResult as WorkoutSuccess<WorkoutSession>).value;
+      expect(manualSession.durationSource, WorkoutDurationSource.estimated);
+      expect(gateway.lastLogManualValues?['duration_source'], 'estimated');
+      expect(gateway.lastLogManualSets[0]['weight_kg'], 25.0);
+      expect(gateway.lastLogManualSets[0]['load_basis'], 'per_hand');
+      expect(gateway.lastLogManualSets[1]['weight_kg'], isNull);
+      expect(gateway.lastLogManualSets[1]['load_type'], 'bodyweight');
+
+      final active =
+          (await sessions.startSession() as WorkoutSuccess<WorkoutSession>)
+              .value;
+      final added = (await sessions.addExercise(
+        active.id,
+        WorkoutSessionExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: 'butterfly',
+            isCustom: false,
+          ),
+          targetLoadType: WorkoutLoadType.plateCount,
+          targetLoadValue: 5,
+          targetLoadUnit: WorkoutLoadUnit.plate,
+          targetLoadBasis: WorkoutLoadBasis.notApplicable,
+        ),
+      ) as WorkoutSuccess<WorkoutSessionExercise>).value;
+      expect(added.targetWeightKg, isNull);
+      expect(added.targetLoadType, WorkoutLoadType.plateCount);
+
+      final savedSet = (await setRepo.saveSet(
+        added.id,
+        WorkoutSetDraft.plateCount(
+          repetitions: 12,
+          plates: 5,
+          isCompleted: true,
+        ),
+      ) as WorkoutSuccess<WorkoutSet>).value;
+      expect(savedSet.weightKg, isNull);
+      expect(savedSet.loadType, WorkoutLoadType.plateCount);
+      expect(gateway.lastSavedSetValues?['load_unit'], 'plate');
+
+      final invalidFinish = await sessions.completeSession(
+        active.id,
+        recordedDurationSeconds: 120,
+        durationSource: WorkoutDurationSource.estimated,
+      );
+      expect(invalidFinish, isA<WorkoutFailure<WorkoutSession>>());
+      expect(
+        (invalidFinish as WorkoutFailure<WorkoutSession>).kind,
+        WorkoutFailureKind.invalidData,
+      );
+
+      final validFinish = await sessions.completeSession(
+        active.id,
+        recordedDurationSeconds: 1500,
+        durationSource: WorkoutDurationSource.activeTimer,
+      );
+      expect(validFinish, isA<WorkoutSuccess<WorkoutSession>>());
+      expect(
+        (validFinish as WorkoutSuccess<WorkoutSession>).value.durationSource,
+        WorkoutDurationSource.activeTimer,
+      );
+      expect(gateway.lastFinishDurationSource, 'active_timer');
+      expect(gateway.lastFinishDurationSeconds, 1500);
     },
   );
 }

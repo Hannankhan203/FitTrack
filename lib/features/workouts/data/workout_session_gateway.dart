@@ -13,8 +13,9 @@ abstract interface class WorkoutSessionGateway {
     String userId,
     String templateId,
     List<WorkoutDataRow> exercises,
-    int? recordedDurationSeconds,
-  );
+    int? recordedDurationSeconds, {
+    String durationSource = 'none',
+  });
   Future<void> deleteManualExercise(String userId, String sessionId);
   Future<WorkoutDataRow> startSession(
     String userId, {
@@ -41,8 +42,10 @@ abstract interface class WorkoutSessionGateway {
   Future<WorkoutDataRow> finishSession(
     String userId,
     String sessionId,
-    String status,
-  );
+    String status, {
+    int? recordedDurationSeconds,
+    String durationSource = 'none',
+  });
   Future<List<WorkoutDataRow>> selectSessionExercises(
     String userId,
     String sessionId,
@@ -119,13 +122,14 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
   ) async => _guard(() async {
     _requireUser(userId);
     final result = await _client.rpc(
-      'fittrack_log_manual_strength_exercise',
+      'fittrack_log_manual_strength_exercise_v2',
       params: {
         'p_exercise_id': values['exercise_id'],
         'p_exercise_source': values['exercise_source'],
         'p_exercise_owner_id': values['exercise_owner_id'],
         'p_exercise_name': values['exercise_name'],
         'p_recorded_duration_seconds': values['recorded_duration_seconds'],
+        'p_duration_source': values['duration_source'],
         'p_sets': sets,
       },
     );
@@ -137,15 +141,17 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
     String userId,
     String templateId,
     List<WorkoutDataRow> exercises,
-    int? recordedDurationSeconds,
-  ) async => _guard(() async {
+    int? recordedDurationSeconds, {
+    String durationSource = 'none',
+  }) async => _guard(() async {
     _requireUser(userId);
     final result = await _client.rpc(
-      'fittrack_log_manual_strength_template',
+      'fittrack_log_manual_strength_template_v2',
       params: {
         'p_template_id': templateId,
         'p_exercises': exercises,
         'p_recorded_duration_seconds': recordedDurationSeconds,
+        'p_duration_source': durationSource,
       },
     );
     return Map<String, dynamic>.from(result as Map);
@@ -259,12 +265,19 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
   Future<WorkoutDataRow> finishSession(
     String userId,
     String sessionId,
-    String status,
-  ) async => _guard(() async {
+    String status, {
+    int? recordedDurationSeconds,
+    String durationSource = 'none',
+  }) async => _guard(() async {
     _requireUser(userId);
     final result = await _client.rpc(
-      'fittrack_finish_workout_session',
-      params: {'p_session_id': sessionId, 'p_status': status},
+      'fittrack_finish_workout_session_v2',
+      params: {
+        'p_session_id': sessionId,
+        'p_status': status,
+        'p_recorded_duration_seconds': recordedDurationSeconds,
+        'p_duration_source': durationSource,
+      },
     );
     return Map<String, dynamic>.from(result as Map);
   });
@@ -363,7 +376,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
   ) async => _guard(() async {
     _requireUser(userId);
     final result = await _client.rpc(
-      'fittrack_add_workout_session_exercise',
+      'fittrack_add_workout_session_exercise_v2',
       params: {
         'p_session_id': sessionId,
         'p_exercise_id': values['exercise_id'],
@@ -372,6 +385,10 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
         'p_planned_sets': values['planned_sets'],
         'p_target_repetitions': values['target_repetitions'],
         'p_target_weight_kg': values['target_weight_kg'],
+        'p_target_load_type': values['target_load_type'],
+        'p_target_load_value': values['target_load_value'],
+        'p_target_load_unit': values['target_load_unit'],
+        'p_target_load_basis': values['target_load_basis'],
         'p_notes': values['notes'],
       },
     );
@@ -429,12 +446,16 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
   ) async => _guard(() async {
     _requireUser(userId);
     final result = await _client.rpc(
-      'fittrack_save_workout_set',
+      'fittrack_save_workout_set_v2',
       params: {
         'p_set_id': values['id'],
         'p_session_exercise_id': sessionExerciseId,
         'p_repetitions': values['repetitions'],
         'p_weight_kg': values['weight_kg'],
+        'p_load_type': values['load_type'],
+        'p_load_value': values['load_value'],
+        'p_load_unit': values['load_unit'],
+        'p_load_basis': values['load_basis'],
         'p_is_completed': values['is_completed'],
         'p_notes': values['notes'],
       },

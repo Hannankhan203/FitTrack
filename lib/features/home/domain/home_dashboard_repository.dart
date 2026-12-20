@@ -475,7 +475,7 @@ final class HomeDashboardRepository {
           : ([...weightForDay]
               ..sort((a, b) => a.createdAt.compareTo(b.createdAt)));
       final recordedStrengthDurations = sessionsForDay
-          ?.where((session) => session.recordedDurationSeconds != null)
+          ?.where((session) => session.hasMeasuredOrUserDuration)
           .map((session) => session.recordedDurationSeconds!)
           .toList(growable: false);
       final recordedCardioDurations = cardioForDay
@@ -688,7 +688,7 @@ final class HomeDashboardRepository {
             partial: partial,
           );
           final durationSessions = sessions
-              .where((session) => session.recordedDurationSeconds != null)
+              .where((session) => session.hasMeasuredOrUserDuration)
               .toList(growable: false);
           strengthDuration = HomeDashboardAvailable<int?>(
             durationSessions.isEmpty

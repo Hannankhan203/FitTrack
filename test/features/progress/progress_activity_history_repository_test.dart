@@ -217,6 +217,66 @@ void main() {
       );
     },
   );
+
+  test(
+    'workout activity descriptions distinguish recorded, estimated, saved, and unrecorded durations',
+    () async {
+      final now = DateTime.now().toUtc();
+      final workouts = _Workouts([
+        WorkoutSession(
+          id: '123e4567-e89b-42d3-a456-426614174101',
+          ownerId: _owner,
+          name: 'Timed Lift',
+          startedAt: now.subtract(const Duration(hours: 4)),
+          completedAt: now.subtract(const Duration(hours: 3, minutes: 30)),
+          recordedDurationSeconds: 1800,
+          durationSource: WorkoutDurationSource.activeTimer,
+          status: WorkoutSessionStatus.completed,
+        ),
+        WorkoutSession(
+          id: '123e4567-e89b-42d3-a456-426614174102',
+          ownerId: _owner,
+          name: 'Estimated Lift',
+          startedAt: now.subtract(const Duration(hours: 3)),
+          completedAt: now.subtract(const Duration(hours: 3)),
+          recordedDurationSeconds: 600,
+          durationSource: WorkoutDurationSource.estimated,
+          isManualLog: true,
+          status: WorkoutSessionStatus.completed,
+        ),
+        WorkoutSession(
+          id: '123e4567-e89b-42d3-a456-426614174103',
+          ownerId: _owner,
+          name: 'Legacy Lift',
+          startedAt: now.subtract(const Duration(hours: 2)),
+          completedAt: now.subtract(const Duration(hours: 1, minutes: 30)),
+          recordedDurationSeconds: 1200,
+          durationSource: WorkoutDurationSource.legacyUnspecified,
+          status: WorkoutSessionStatus.completed,
+        ),
+        _workout(
+          '123e4567-e89b-42d3-a456-426614174104',
+          _owner,
+          now.subtract(const Duration(hours: 1)),
+        ),
+      ]);
+      final result = await _repository(
+        owner: () => _owner,
+        workouts: workouts,
+      ).load(ProgressAnalyticsRange.sevenDays);
+      final items = result.forCategory(ProgressActivityCategory.workouts);
+      expect(items, hasLength(4));
+      expect(
+        items.map((item) => item.description),
+        containsAll([
+          'Completed workout · recorded 30m',
+          'Completed workout · estimated 10m',
+          'Completed workout · saved 20m',
+          'Completed workout · duration not recorded',
+        ]),
+      );
+    },
+  );
 }
 
 RepositoryProgressActivityHistory _repository({

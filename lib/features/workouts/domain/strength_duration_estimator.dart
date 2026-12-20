@@ -126,7 +126,8 @@ int? estimateStrengthDurationSeconds(Iterable<StrengthSetDurationInput> sets) {
 }
 
 /// Estimates an approximate duration in seconds from completed
-/// [WorkoutSetDraft] entries. Incomplete drafts are excluded.
+/// [WorkoutSetDraft] entries. Incomplete drafts are excluded; non-mass loads
+/// have `weightKg == null` and contribute `0` seconds of weight adjustment.
 int? estimateStrengthDurationSecondsFromDrafts(Iterable<WorkoutSetDraft> sets) {
   return estimateStrengthDurationSeconds(
     sets

@@ -556,4 +556,51 @@ void main() {
       expect(gateway.templates, isEmpty);
     },
   );
+
+  test(
+    'persists and restores per-hand mass and non-mass template target loads',
+    () async {
+      final result = await repository.createTemplate(
+        WorkoutTemplateDraft(
+          name: 'Mixed targets',
+          exercises: [
+            WorkoutTemplateExerciseDraft(
+              exercise: WorkoutExerciseReference(
+                exerciseId: 'incline_dumbbell_chest_press',
+                isCustom: false,
+              ),
+              order: 1,
+              plannedSets: 3,
+              targetRepetitions: 10,
+              targetLoadType: WorkoutLoadType.mass,
+              targetLoadValue: 12.5,
+              targetLoadUnit: WorkoutLoadUnit.kg,
+              targetLoadBasis: WorkoutLoadBasis.perHand,
+            ),
+            WorkoutTemplateExerciseDraft(
+              exercise: WorkoutExerciseReference(
+                exerciseId: 'butterfly',
+                isCustom: false,
+              ),
+              order: 2,
+              plannedSets: 3,
+              targetRepetitions: 12,
+              targetLoadType: WorkoutLoadType.plateCount,
+              targetLoadValue: 6,
+              targetLoadUnit: WorkoutLoadUnit.plate,
+              targetLoadBasis: WorkoutLoadBasis.notApplicable,
+            ),
+          ],
+        ),
+      );
+      expect(result, isA<WorkoutSuccess<WorkoutTemplate>>());
+      final created = (result as WorkoutSuccess<WorkoutTemplate>).value;
+      expect(created.exercises[0].targetWeightKg, 25.0);
+      expect(created.exercises[0].targetLoadValue, 12.5);
+      expect(created.exercises[0].targetLoadBasis, WorkoutLoadBasis.perHand);
+      expect(created.exercises[1].targetWeightKg, isNull);
+      expect(created.exercises[1].targetLoadType, WorkoutLoadType.plateCount);
+      expect(created.exercises[1].targetLoadValue, 6);
+    },
+  );
 }

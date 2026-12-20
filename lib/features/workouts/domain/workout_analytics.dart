@@ -29,6 +29,9 @@ class ExercisePerformanceSummary {
     required this.highestRepetitions,
     required this.bestEstimatedOneRepMax,
     required this.trend,
+    this.hasNonMassSets = false,
+    this.hasLegacyUnspecifiedLoad = false,
+    this.hasPerHandMassSets = false,
   });
   final String identity;
   final int sessions, loggedSets, repetitions;
@@ -37,6 +40,9 @@ class ExercisePerformanceSummary {
       highestRepetitions,
       bestEstimatedOneRepMax;
   final List<WorkoutMetricPoint> trend;
+  final bool hasNonMassSets;
+  final bool hasLegacyUnspecifiedLoad;
+  final bool hasPerHandMassSets;
 }
 
 class WorkoutAnalyticsSummary {
@@ -57,11 +63,38 @@ class WorkoutAnalyticsSummary {
     required this.exerciseFrequency,
     required this.recentSessions,
     required this.performanceByIdentity,
+    this.activeTimerDuration = Duration.zero,
+    this.activeTimerDurationRecords = 0,
+    this.userEnteredDuration = Duration.zero,
+    this.userEnteredDurationRecords = 0,
+    this.estimatedDuration = Duration.zero,
+    this.estimatedDurationRecords = 0,
+    this.legacyUnspecifiedDuration = Duration.zero,
+    this.legacyUnspecifiedDurationRecords = 0,
+    this.unrecordedDurationRecords = 0,
+    this.massCompletedSets = 0,
+    this.nonMassCompletedSets = 0,
   });
   final int completedWorkouts, completedSets, repetitions;
+
+  /// Sum of measured ([WorkoutDurationSource.activeTimer]) and user-entered
+  /// ([WorkoutDurationSource.userEntered]) workout durations only.
+  /// Estimated and legacy-unspecified rows are tracked separately and never
+  /// combined into [duration] or [durationRecords].
   final Duration duration;
   final Duration? averageDuration;
   final int durationRecords;
+  final Duration activeTimerDuration;
+  final int activeTimerDurationRecords;
+  final Duration userEnteredDuration;
+  final int userEnteredDurationRecords;
+  final Duration estimatedDuration;
+  final int estimatedDurationRecords;
+  final Duration legacyUnspecifiedDuration;
+  final int legacyUnspecifiedDurationRecords;
+  final int unrecordedDurationRecords;
+  final int massCompletedSets;
+  final int nonMassCompletedSets;
   final int activeWorkoutDays;
   final bool isPartial;
   final double weightedVolumeKgReps;
@@ -121,17 +154,45 @@ class WorkoutAnalyticsCalculator {
     final completedSets = completedSetsById.values
         .where((s) => s.isCompleted)
         .toList();
-    final validDurations = sessionList
-        .map((session) => session.recordedDurationSeconds)
-        .whereType<int>()
-        .map((seconds) => Duration(seconds: seconds));
-    final totalDuration = validDurations.fold<Duration>(
-      Duration.zero,
-      (sum, value) => sum + value,
-    );
-    final durationRecords = sessionList
-        .where((session) => session.recordedDurationSeconds != null)
-        .length;
+
+    var activeTimerDuration = Duration.zero;
+    var activeTimerDurationRecords = 0;
+    var userEnteredDuration = Duration.zero;
+    var userEnteredDurationRecords = 0;
+    var estimatedDuration = Duration.zero;
+    var estimatedDurationRecords = 0;
+    var legacyUnspecifiedDuration = Duration.zero;
+    var legacyUnspecifiedDurationRecords = 0;
+    var unrecordedDurationRecords = 0;
+
+    for (final session in sessionList) {
+      final seconds = session.recordedDurationSeconds;
+      if (seconds == null || session.durationSource == WorkoutDurationSource.none) {
+        unrecordedDurationRecords++;
+        continue;
+      }
+      final span = Duration(seconds: seconds);
+      switch (session.durationSource) {
+        case WorkoutDurationSource.activeTimer:
+          activeTimerDuration += span;
+          activeTimerDurationRecords++;
+        case WorkoutDurationSource.userEntered:
+          userEnteredDuration += span;
+          userEnteredDurationRecords++;
+        case WorkoutDurationSource.estimated:
+          estimatedDuration += span;
+          estimatedDurationRecords++;
+        case WorkoutDurationSource.legacyUnspecified:
+          legacyUnspecifiedDuration += span;
+          legacyUnspecifiedDurationRecords++;
+        case WorkoutDurationSource.none:
+          unrecordedDurationRecords++;
+      }
+    }
+
+    final totalDuration = activeTimerDuration + userEnteredDuration;
+    final durationRecords =
+        activeTimerDurationRecords + userEnteredDurationRecords;
     final averageDuration = durationRecords == 0
         ? null
         : Duration(
@@ -172,17 +233,20 @@ class WorkoutAnalyticsCalculator {
       final exerciseSets = exerciseSetsById.values.toList();
       WorkoutRecordValue? heaviest, highestReps, bestE1rm;
       final bestE1rmBySession = <String, WorkoutMetricPoint>{};
+      var hasNonMassSets = false;
+      var hasLegacyUnspecifiedLoad = false;
+      var hasPerHandMassSets = false;
       for (final row in sessionExerciseRows) {
         final set = row.set;
         if (set == null || !set.isCompleted) continue;
-        final value = WorkoutRecordValue(
-          value: set.weightKg,
-          date: row.session.startedAt,
-          workoutName: row.session.name,
-        );
-        if (set.weightKg > 0 &&
-            (heaviest == null || set.weightKg > heaviest.value)) {
-          heaviest = value;
+        if (set.loadType != WorkoutLoadType.mass) {
+          hasNonMassSets = true;
+        } else {
+          if (set.loadBasis == WorkoutLoadBasis.legacyUnspecified) {
+            hasLegacyUnspecifiedLoad = true;
+          } else if (set.loadBasis == WorkoutLoadBasis.perHand) {
+            hasPerHandMassSets = true;
+          }
         }
         if (highestReps == null || set.repetitions > highestReps.value) {
           highestReps = WorkoutRecordValue(
@@ -191,9 +255,19 @@ class WorkoutAnalyticsCalculator {
             workoutName: row.session.name,
           );
         }
-        // Epley is used only for loaded sets of 1–12 repetitions.
-        if (set.weightKg > 0 && set.repetitions <= 12) {
-          final estimated = set.weightKg * (1 + set.repetitions / 30);
+        final massKg = _canonicalPositiveMassKg(set);
+        if (massKg == null) continue;
+        final value = WorkoutRecordValue(
+          value: massKg,
+          date: row.session.startedAt,
+          workoutName: row.session.name,
+        );
+        if (heaviest == null || massKg > heaviest.value) {
+          heaviest = value;
+        }
+        // Epley is used only for loaded mass sets of 1–12 repetitions.
+        if (set.repetitions <= 12) {
+          final estimated = massKg * (1 + set.repetitions / 30);
           final record = WorkoutRecordValue(
             value: estimated,
             date: row.session.startedAt,
@@ -224,6 +298,9 @@ class WorkoutAnalyticsCalculator {
         highestRepetitions: highestReps,
         bestEstimatedOneRepMax: bestE1rm,
         trend: List.unmodifiable(e1rmPoints),
+        hasNonMassSets: hasNonMassSets,
+        hasLegacyUnspecifiedLoad: hasLegacyUnspecifiedLoad,
+        hasPerHandMassSets: hasPerHandMassSets,
       );
     }
     final freq = <DateTime, int>{};
@@ -245,14 +322,13 @@ class WorkoutAnalyticsCalculator {
     final volumeSetIds = <String>{};
     for (final row in rows) {
       final set = row.set;
-      if (set == null ||
-          !set.isCompleted ||
-          set.weightKg <= 0 ||
-          !volumeSetIds.add(set.id)) {
+      if (set == null || !set.isCompleted) continue;
+      final massKg = _canonicalPositiveMassKg(set);
+      if (massKg == null || !volumeSetIds.add(set.id)) {
         continue;
       }
       final b = bucket(row.session.startedAt);
-      vol[b] = (vol[b] ?? 0) + set.weightKg * set.repetitions;
+      vol[b] = (vol[b] ?? 0) + massKg * set.repetitions;
     }
     final frequencyPoints = _fillBuckets(
       freq,
@@ -277,18 +353,41 @@ class WorkoutAnalyticsCalculator {
             double.infinity,
           );
     final sortedRecent = sessionList.reversed.take(5).toList();
+    var massCompletedSets = 0;
+    var nonMassCompletedSets = 0;
+    var weightedVolumeKgReps = 0.0;
+    for (final set in completedSets) {
+      if (set.loadType == WorkoutLoadType.mass) {
+        massCompletedSets++;
+        final massKg = _canonicalPositiveMassKg(set);
+        if (massKg != null) {
+          weightedVolumeKgReps += massKg * set.repetitions;
+        }
+      } else {
+        nonMassCompletedSets++;
+      }
+    }
     return WorkoutAnalyticsSummary(
       completedWorkouts: sessionList.length,
       duration: totalDuration,
       averageDuration: averageDuration,
       durationRecords: durationRecords,
+      activeTimerDuration: activeTimerDuration,
+      activeTimerDurationRecords: activeTimerDurationRecords,
+      userEnteredDuration: userEnteredDuration,
+      userEnteredDurationRecords: userEnteredDurationRecords,
+      estimatedDuration: estimatedDuration,
+      estimatedDurationRecords: estimatedDurationRecords,
+      legacyUnspecifiedDuration: legacyUnspecifiedDuration,
+      legacyUnspecifiedDurationRecords: legacyUnspecifiedDurationRecords,
+      unrecordedDurationRecords: unrecordedDurationRecords,
+      massCompletedSets: massCompletedSets,
+      nonMassCompletedSets: nonMassCompletedSets,
       activeWorkoutDays: activeWorkoutDays,
       isPartial: isPartial,
       completedSets: completedSets.length,
       repetitions: completedSets.fold(0, (sum, s) => sum + s.repetitions),
-      weightedVolumeKgReps: completedSets
-          .where((s) => s.weightKg > 0)
-          .fold(0.0, (sum, s) => sum + s.weightKg * s.repetitions),
+      weightedVolumeKgReps: weightedVolumeKgReps,
       averageWorkoutsPerWeek: isPartial
           ? null
           : sessionList.length / denominator,
@@ -299,6 +398,13 @@ class WorkoutAnalyticsCalculator {
       recentSessions: List.unmodifiable(sortedRecent),
       performanceByIdentity: Map.unmodifiable(performance),
     );
+  }
+
+  static double? _canonicalPositiveMassKg(WorkoutSet set) {
+    if (set.loadType != WorkoutLoadType.mass) return null;
+    final kg = set.weightKg;
+    if (kg == null || !kg.isFinite || kg <= 0) return null;
+    return kg;
   }
 
   double _allHistoryWeeks(List<WorkoutSession> sessions) {

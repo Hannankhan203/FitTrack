@@ -728,10 +728,10 @@ void main() {
 
     expect(find.text('Exercise Library'), findsOneWidget);
     expect(
-      find.text('54 built-in exercises available offline · 0 custom'),
+      find.text('56 built-in exercises available offline · 0 custom'),
       findsOneWidget,
     );
-    expect(find.text('54 exercises'), findsOneWidget);
+    expect(find.text('56 exercises'), findsOneWidget);
     expect(find.text('Barbell Bench Press'), findsOneWidget);
     expect(find.text('Built-in'), findsWidgets);
     for (final category in const [
@@ -874,7 +874,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('exercise_category_all')));
     await tester.pumpAndSettle();
-    expect(find.text('54 exercises'), findsOneWidget);
+    expect(find.text('56 exercises'), findsOneWidget);
   });
 
   testWidgets('search and category filters combine without clearing query', (
@@ -913,7 +913,7 @@ void main() {
     await tester.tap(find.byKey(const Key('exercise_search_clear')));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(search).controller!.text, isEmpty);
-    expect(find.text('54 exercises'), findsOneWidget);
+    expect(find.text('56 exercises'), findsOneWidget);
   });
 
   testWidgets('exercise card exposes a selection callback', (tester) async {
@@ -2351,10 +2351,10 @@ void main() {
     );
     await _open(tester, repository: repository);
     expect(
-      find.text('54 built-in exercises available offline · 1 custom'),
+      find.text('56 built-in exercises available offline · 1 custom'),
       findsOneWidget,
     );
-    expect(find.text('55 exercises'), findsOneWidget);
+    expect(find.text('57 exercises'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('exercise_search_field')),
@@ -2522,7 +2522,7 @@ void main() {
         find.descendant(
           of: headingFinder,
           matching: find.text(
-            '54 built-in exercises available offline · 0 custom',
+            '56 built-in exercises available offline · 0 custom',
           ),
         ),
         findsOneWidget,
@@ -2783,7 +2783,7 @@ void main() {
       await tester.tap(allChip);
       await tester.pumpAndSettle();
       expect(tester.widget<FilterChip>(allChip).selected, isTrue);
-      expect(find.text('54 exercises'), findsOneWidget);
+      expect(find.text('56 exercises'), findsOneWidget);
     },
   );
 
@@ -2830,7 +2830,7 @@ void main() {
     await tester.tap(allChip);
     await tester.pumpAndSettle();
     expect(tester.widget<FilterChip>(allChip).selected, isTrue);
-    expect(find.text('54 exercises'), findsOneWidget);
+    expect(find.text('56 exercises'), findsOneWidget);
   });
 
   testWidgets(
@@ -2859,7 +2859,7 @@ void main() {
           ),
         );
         final metadataRect = tester.getRect(
-          find.text('54 built-in exercises available offline · 0 custom'),
+          find.text('56 built-in exercises available offline · 0 custom'),
         );
         final titleLineHeight =
             (tester.widget<Text>(titleFinder).style?.fontSize ?? 22) *
@@ -3337,7 +3337,7 @@ void main() {
           scrollable: scrollable,
         );
         await tester.pumpAndSettle();
-        expect(tester.widget<Text>(countFinder).data, '54 exercises');
+        expect(tester.widget<Text>(countFinder).data, '56 exercises');
 
         final row = find.byKey(const Key('exercise_item_barbell_bench_press'));
         await tester.scrollUntilVisible(row, 200, scrollable: scrollable);
@@ -6079,6 +6079,10 @@ class _UnifiedWorkoutLogRepository
             setNumber: i + 1,
             repetitions: setDraft.repetitions,
             weightKg: setDraft.weightKg,
+            loadType: setDraft.loadType,
+            loadValue: setDraft.loadValue,
+            loadUnit: setDraft.loadUnit,
+            loadBasis: setDraft.loadBasis,
             isCompleted: setDraft.isCompleted,
             createdAt: now,
             updatedAt: now,

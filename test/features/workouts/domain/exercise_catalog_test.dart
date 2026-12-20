@@ -43,14 +43,14 @@ void main() {
   });
 
   test(
-    'contains exactly 54 unique complete exercises with balanced categories',
+    'contains exactly 56 unique complete exercises with balanced categories',
     () {
       final exercises = ExerciseCatalog.builtInExercises;
-      expect(exercises, hasLength(54));
-      expect(exercises.map((exercise) => exercise.id).toSet(), hasLength(54));
+      expect(exercises, hasLength(56));
+      expect(exercises.map((exercise) => exercise.id).toSet(), hasLength(56));
       expect(
         exercises.map((exercise) => exercise.name.toLowerCase()).toSet(),
-        hasLength(54),
+        hasLength(56),
       );
       expect(
         exercises.map((exercise) => exercise.name),
@@ -61,6 +61,8 @@ void main() {
           'Preacher Curl',
           'Lat Pulldown',
           'Incline Bench Press',
+          'Incline Dumbbell Chest Press',
+          'Butterfly',
           'Leg Press',
           'Bulgarian Split Squat',
           'Pec Deck',
@@ -90,7 +92,7 @@ void main() {
         expect(exercise.id, matches(RegExp(r'^[a-z0-9]+(?:_[a-z0-9]+)*$')));
       }
       expect(counts, {
-        'chest': 5,
+        'chest': 7,
         'back': 5,
         'shoulders': 5,
         'biceps': 5,
@@ -278,6 +280,116 @@ void main() {
       expect(decoded.primaryMuscles, isEmpty);
       expect(decoded.secondaryMuscles, isEmpty);
       expect(decoded.equipment, isEmpty);
+    },
+  );
+
+  test(
+    'built-in catalog assigns canonical defaultLoadType and defaultLoadBasis',
+    () {
+      final byId = {
+        for (final e in ExerciseCatalog.builtInExercises) e.id: e,
+      };
+      final barbellBench = byId['barbell_bench_press']!;
+      expect(barbellBench.defaultLoadType, WorkoutLoadType.mass);
+      expect(barbellBench.defaultLoadBasis, WorkoutLoadBasis.total);
+
+      final inclineDbChestPress = byId['incline_dumbbell_chest_press']!;
+      expect(inclineDbChestPress.categoryId, 'chest');
+      expect(inclineDbChestPress.equipment, [Equipment.dumbbell, Equipment.bench]);
+      expect(inclineDbChestPress.defaultLoadType, WorkoutLoadType.mass);
+      expect(inclineDbChestPress.defaultLoadBasis, WorkoutLoadBasis.perHand);
+
+      final butterfly = byId['butterfly']!;
+      expect(butterfly.categoryId, 'chest');
+      expect(butterfly.equipment, [Equipment.machine]);
+      expect(butterfly.defaultLoadType, isNull);
+      expect(butterfly.defaultLoadBasis, isNull);
+
+      final pushUp = byId['push_up']!;
+      expect(pushUp.defaultLoadType, WorkoutLoadType.bodyweight);
+      expect(pushUp.defaultLoadBasis, WorkoutLoadBasis.notApplicable);
+
+      final latPulldown = byId['lat_pulldown']!;
+      expect(latPulldown.defaultLoadType, isNull);
+      expect(latPulldown.defaultLoadBasis, isNull);
+
+      final running = byId['treadmill_run']!;
+      expect(running.defaultLoadType, isNull);
+      expect(running.defaultLoadBasis, isNull);
+    },
+  );
+
+  test(
+    'custom Exercise validates defaultLoadType and defaultLoadBasis consistency',
+    () {
+      final valid = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174094',
+        name: 'Custom DB Fly',
+        categoryId: 'chest',
+        description: 'Dumbbell chest fly.',
+        instructions: const ['Lie on bench.', 'Lower dumbbells with soft elbows.'],
+        primaryMuscles: const ['Chest'],
+        difficulty: ExerciseDifficulty.intermediate,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        defaultLoadType: WorkoutLoadType.mass,
+        defaultLoadBasis: WorkoutLoadBasis.perHand,
+      );
+      final restored = Exercise.fromJson(valid.toJson());
+      expect(restored.defaultLoadType, WorkoutLoadType.mass);
+      expect(restored.defaultLoadBasis, WorkoutLoadBasis.perHand);
+
+      expect(
+        () => Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174095',
+          name: 'Invalid Basis Without Type',
+          categoryId: 'chest',
+          description: 'Invalid default load.',
+          instructions: const ['Step 1', 'Step 2'],
+          primaryMuscles: const ['Chest'],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+          defaultLoadBasis: WorkoutLoadBasis.total,
+        ),
+        throwsA(isA<ExerciseValidationException>()),
+      );
+      expect(
+        () => Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174096',
+          name: 'Invalid Legacy Default',
+          categoryId: 'chest',
+          description: 'Legacy basis forbidden as default.',
+          instructions: const ['Step 1', 'Step 2'],
+          primaryMuscles: const ['Chest'],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+          defaultLoadType: WorkoutLoadType.mass,
+          defaultLoadBasis: WorkoutLoadBasis.legacyUnspecified,
+        ),
+        throwsA(isA<ExerciseValidationException>()),
+      );
+      expect(
+        () => Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174097',
+          name: 'Invalid Plate Basis',
+          categoryId: 'chest',
+          description: 'Plate count cannot use total basis.',
+          instructions: const ['Step 1', 'Step 2'],
+          primaryMuscles: const ['Chest'],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+          defaultLoadType: WorkoutLoadType.plateCount,
+          defaultLoadBasis: WorkoutLoadBasis.total,
+        ),
+        throwsA(isA<ExerciseValidationException>()),
+      );
     },
   );
 }

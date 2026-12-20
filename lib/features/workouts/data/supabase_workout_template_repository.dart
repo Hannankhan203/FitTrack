@@ -153,6 +153,22 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
         }
       }
 
+      for (final entry in draft.exercises) {
+        if (entry.targetLoadBasis == WorkoutLoadBasis.legacyUnspecified) {
+          return _failure(WorkoutFailureKind.invalidData);
+        }
+        resolveOptionalWorkoutLoad(
+          weightKg: entry.targetWeightKg,
+          loadType: entry.targetLoadType,
+          loadValue: entry.targetLoadValue,
+          loadUnit: entry.targetLoadUnit,
+          loadBasis: entry.targetLoadBasis,
+          allowLegacyUnspecified: false,
+          weightField: 'target_weight_kg',
+          loadField: 'target_load',
+        );
+      }
+
       final values = <String, Object?>{
         'name': draft.name,
         'description': draft.description,
@@ -164,7 +180,7 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
               'exercise_order': entry.order,
               'planned_sets': entry.plannedSets,
               'target_repetitions': entry.targetRepetitions,
-              'target_weight_kg': entry.targetWeightKg,
+              ...entry.toTargetLoadRpcFields(),
               'notes': entry.notes,
             },
           )

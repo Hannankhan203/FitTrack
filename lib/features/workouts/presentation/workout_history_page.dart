@@ -645,7 +645,7 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                 TimelineRow(
                   title: 'Set ${set.setNumber}',
                   metadata:
-                      '${set.repetitions} ${set.repetitions == 1 ? 'rep' : 'reps'} · ${_kg(set.weightKg)} kg${set.notes == null ? '' : ' · ${set.notes}'}',
+                      '${set.repetitions} ${set.repetitions == 1 ? 'rep' : 'reps'} · ${_setLoadText(set)}${set.notes == null ? '' : ' · ${set.notes}'}',
                   trailing: Text(
                     set.isCompleted ? 'Completed' : 'Not completed',
                     style: theme.textTheme.labelSmall?.copyWith(
@@ -675,7 +675,7 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                   in (_previousSets[previous.previousExercise!.id] ??
                       const <WorkoutSet>[]))
                 Text(
-                  'Set ${priorSet.setNumber}: ${_kg(priorSet.weightKg)} kg × ${priorSet.repetitions} reps${priorSet.isCompleted ? '' : ' · Not completed'}',
+                  'Set ${priorSet.setNumber}: ${_setLoadText(priorSet)} × ${priorSet.repetitions} reps${priorSet.isCompleted ? '' : ' · Not completed'}',
                 ),
               const Text(
                 'Compare the logged values above; no improvement is inferred.',
@@ -781,6 +781,14 @@ String _endTime(WorkoutSession session) {
 String _historyTiming(WorkoutSession session) => session.isManualLog
     ? 'Manually logged'
     : 'Started ${_time(session.startedAt)} · ${_endTime(session)}';
+
+String _setLoadText(WorkoutSet set) => switch (set.loadType) {
+  WorkoutLoadType.mass => '${_kg(set.weightKg!)} kg',
+  WorkoutLoadType.plateCount =>
+    '${_kg(set.loadValue)} ${set.loadValue == 1 ? 'plate' : 'plates'}',
+  WorkoutLoadType.resistanceLevel => 'Level ${_kg(set.loadValue)}',
+  WorkoutLoadType.bodyweight => 'Bodyweight',
+};
 
 String _kg(double value) =>
     value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');

@@ -37,7 +37,7 @@ void main() {
     () async {
       const repository = LocalExerciseRepository();
       expect(repository.categories, hasLength(12));
-      expect(repository.getAllBuiltInExercises(), hasLength(54));
+      expect(repository.getAllBuiltInExercises(), hasLength(56));
       expect(repository.getBuiltInExercisesByCategory('biceps'), hasLength(5));
       expect(
         repository.getBuiltInExerciseById('barbell_curl')?.name,
@@ -136,7 +136,7 @@ void main() {
         (result as ExerciseRepositoryFailure<List<Exercise>>).kind,
         ExerciseRepositoryFailureKind.ownershipMismatch,
       );
-      expect(repository.getAllBuiltInExercises(), hasLength(54));
+      expect(repository.getAllBuiltInExercises(), hasLength(56));
     },
   );
 
@@ -243,7 +243,7 @@ void main() {
       (builtInDelete as ExerciseRepositoryFailure<void>).kind,
       ExerciseRepositoryFailureKind.invalidData,
     );
-    expect(repository.getAllBuiltInExercises(), hasLength(54));
+    expect(repository.getAllBuiltInExercises(), hasLength(56));
   });
 
   test('sanitizes custom query failures', () async {
@@ -336,6 +336,54 @@ void main() {
       expect(sprints.primaryMuscles, isEmpty);
       expect(sprints.secondaryMuscles, isEmpty);
       expect(sprints.equipment, isEmpty);
+    },
+  );
+
+  test(
+    'creates and reads custom exercise with defaultLoadType and defaultLoadBasis',
+    () async {
+      final gateway = _FakeCustomExerciseGateway(_userId);
+      final repository = LocalExerciseRepository(customGateway: gateway);
+
+      final result = await repository.createCustomExercise(
+        const ExerciseDraft(
+          name: 'Incline DB Row',
+          categoryId: 'back',
+          description: 'Chest-supported dumbbell row.',
+          instructions: ['Set bench to 30 degrees.', 'Row both dumbbells up.'],
+          primaryMuscles: ['Lats'],
+          equipment: [Equipment.dumbbell, Equipment.bench],
+          difficulty: ExerciseDifficulty.intermediate,
+          type: ExerciseType.strength,
+          defaultLoadType: WorkoutLoadType.mass,
+          defaultLoadBasis: WorkoutLoadBasis.perHand,
+        ),
+      );
+      expect(result, isA<ExerciseRepositorySuccess<Exercise>>());
+      final created = (result as ExerciseRepositorySuccess<Exercise>).value;
+      expect(created.defaultLoadType, WorkoutLoadType.mass);
+      expect(created.defaultLoadBasis, WorkoutLoadBasis.perHand);
+      expect(gateway.insertedRow?['default_load_type'], 'mass');
+      expect(gateway.insertedRow?['default_load_basis'], 'per_hand');
+
+      final invalidResult = await repository.createCustomExercise(
+        const ExerciseDraft(
+          name: 'Bad Default Load',
+          categoryId: 'back',
+          description: 'Invalid default load metadata.',
+          instructions: ['Step 1', 'Step 2'],
+          primaryMuscles: ['Lats'],
+          equipment: [Equipment.machine],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.strength,
+          defaultLoadType: WorkoutLoadType.plateCount,
+          defaultLoadBasis: WorkoutLoadBasis.perHand,
+        ),
+      );
+      expect(
+        (invalidResult as ExerciseRepositoryFailure<Exercise>).kind,
+        ExerciseRepositoryFailureKind.invalidData,
+      );
     },
   );
 }

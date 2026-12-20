@@ -379,4 +379,172 @@ void main() {
       expect(summary.durationRecords, 1);
     },
   );
+
+  test(
+    'separates non-mass sets from volume/E1RM and uses canonical total kg for per_hand and legacy rows',
+    () {
+      final plateSet = WorkoutSet(
+        id: '123e4567-e89b-42d3-a456-426614174040',
+        ownerId: owner,
+        sessionExerciseId: rowA,
+        setNumber: 1,
+        repetitions: 12,
+        loadType: WorkoutLoadType.plateCount,
+        loadValue: 6,
+        loadUnit: WorkoutLoadUnit.plate,
+        loadBasis: WorkoutLoadBasis.notApplicable,
+        isCompleted: true,
+        createdAt: dayOne,
+        updatedAt: dayOne,
+      );
+      final perHandSet = WorkoutSet(
+        id: '123e4567-e89b-42d3-a456-426614174041',
+        ownerId: owner,
+        sessionExerciseId: rowB,
+        setNumber: 1,
+        repetitions: 10,
+        loadType: WorkoutLoadType.mass,
+        loadValue: 12.5,
+        loadUnit: WorkoutLoadUnit.kg,
+        loadBasis: WorkoutLoadBasis.perHand,
+        isCompleted: true,
+        createdAt: dayOne,
+        updatedAt: dayOne,
+      );
+      final legacySet = WorkoutSet.fromJson({
+        'id': '123e4567-e89b-42d3-a456-426614174042',
+        'owner_user_id': owner,
+        'session_exercise_id': rowB,
+        'set_number': 2,
+        'repetitions': 5,
+        'weight_kg': 20.0,
+        'is_completed': true,
+        'created_at': dayOne.toIso8601String(),
+        'updated_at': dayOne.toIso8601String(),
+      });
+
+      final summary = calculator.calculate(
+        [
+          _record(session: current, exerciseId: 'butterfly', set: plateSet),
+          _record(
+            session: current,
+            exerciseId: 'incline_dumbbell_chest_press',
+            order: 2,
+            set: perHandSet,
+          ),
+          _record(
+            session: current,
+            exerciseId: 'incline_dumbbell_chest_press',
+            order: 2,
+            set: legacySet,
+          ),
+        ],
+        periodStart: dayOne.subtract(const Duration(days: 1)),
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
+
+      expect(summary.completedSets, 3);
+      expect(summary.massCompletedSets, 2);
+      expect(summary.nonMassCompletedSets, 1);
+      // 25.0 kg (2 x 12.5 kg) * 10 reps + 20.0 kg * 5 reps = 350.0 kg*reps.
+      expect(summary.weightedVolumeKgReps, 350.0);
+
+      final butterflyPerf = summary.performanceByIdentity['built_in:butterfly:']!;
+      expect(butterflyPerf.hasNonMassSets, isTrue);
+      expect(butterflyPerf.heaviest, isNull);
+      expect(butterflyPerf.bestEstimatedOneRepMax, isNull);
+      expect(butterflyPerf.highestRepetitions?.value, 12);
+
+      final dbPerf = summary
+          .performanceByIdentity['built_in:incline_dumbbell_chest_press:']!;
+      expect(dbPerf.hasPerHandMassSets, isTrue);
+      expect(dbPerf.hasLegacyUnspecifiedLoad, isTrue);
+      expect(dbPerf.heaviest?.value, 25.0);
+      expect(
+        dbPerf.bestEstimatedOneRepMax?.value,
+        closeTo(25.0 * (1 + 10 / 30), 0.001),
+      );
+    },
+  );
+
+  test(
+    'duration summary includes only activeTimer and userEntered while isolating estimated and legacy durations',
+    () {
+      final active = WorkoutSession(
+        id: '123e4567-e89b-42d3-a456-426614174050',
+        ownerId: owner,
+        name: 'Active Timer',
+        startedAt: dayOne,
+        completedAt: dayOne.add(const Duration(minutes: 30)),
+        recordedDurationSeconds: 1800,
+        durationSource: WorkoutDurationSource.activeTimer,
+        status: WorkoutSessionStatus.completed,
+      );
+      final userEntered = WorkoutSession(
+        id: '123e4567-e89b-42d3-a456-426614174051',
+        ownerId: owner,
+        name: 'Manual User Duration',
+        startedAt: dayOne.add(const Duration(hours: 2)),
+        completedAt: dayOne.add(const Duration(hours: 2)),
+        recordedDurationSeconds: 600,
+        durationSource: WorkoutDurationSource.userEntered,
+        isManualLog: true,
+        status: WorkoutSessionStatus.completed,
+      );
+      final estimated = WorkoutSession(
+        id: '123e4567-e89b-42d3-a456-426614174052',
+        ownerId: owner,
+        name: 'Manual Estimated',
+        startedAt: dayOne.add(const Duration(hours: 3)),
+        completedAt: dayOne.add(const Duration(hours: 3)),
+        recordedDurationSeconds: 300,
+        durationSource: WorkoutDurationSource.estimated,
+        isManualLog: true,
+        status: WorkoutSessionStatus.completed,
+      );
+      final legacy = WorkoutSession(
+        id: '123e4567-e89b-42d3-a456-426614174053',
+        ownerId: owner,
+        name: 'Legacy Row',
+        startedAt: dayOne.add(const Duration(hours: 4)),
+        completedAt: dayOne.add(const Duration(hours: 5)),
+        recordedDurationSeconds: 2400,
+        durationSource: WorkoutDurationSource.legacyUnspecified,
+        status: WorkoutSessionStatus.completed,
+      );
+      final unrecorded = _session(
+        '123e4567-e89b-42d3-a456-426614174054',
+        dayOne.add(const Duration(hours: 6)),
+        WorkoutSessionStatus.completed,
+      );
+
+      final summary = calculator.calculate(
+        [
+          _record(session: active, exerciseId: 'squat'),
+          _record(session: userEntered, exerciseId: 'squat'),
+          _record(session: estimated, exerciseId: 'squat'),
+          _record(session: legacy, exerciseId: 'squat'),
+          _record(session: unrecorded, exerciseId: 'squat'),
+        ],
+        periodStart: dayOne.subtract(const Duration(days: 1)),
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
+
+      expect(summary.completedWorkouts, 5);
+      expect(summary.duration, const Duration(seconds: 2400));
+      expect(summary.durationRecords, 2);
+      expect(summary.averageDuration, const Duration(seconds: 1200));
+      expect(summary.activeTimerDuration, const Duration(seconds: 1800));
+      expect(summary.activeTimerDurationRecords, 1);
+      expect(summary.userEnteredDuration, const Duration(seconds: 600));
+      expect(summary.userEnteredDurationRecords, 1);
+      expect(summary.estimatedDuration, const Duration(seconds: 300));
+      expect(summary.estimatedDurationRecords, 1);
+      expect(summary.legacyUnspecifiedDuration, const Duration(seconds: 2400));
+      expect(summary.legacyUnspecifiedDurationRecords, 1);
+      expect(summary.unrecordedDurationRecords, 1);
+    },
+  );
 }

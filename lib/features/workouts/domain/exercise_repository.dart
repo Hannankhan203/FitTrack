@@ -44,6 +44,8 @@ class ExerciseDraft {
     required this.equipment,
     required this.difficulty,
     required this.type,
+    this.defaultLoadType,
+    this.defaultLoadBasis,
   });
 
   final String name;
@@ -55,6 +57,8 @@ class ExerciseDraft {
   final List<Equipment> equipment;
   final ExerciseDifficulty difficulty;
   final ExerciseType type;
+  final WorkoutLoadType? defaultLoadType;
+  final WorkoutLoadBasis? defaultLoadBasis;
 }
 
 sealed class ExerciseRepositoryResult<T> {

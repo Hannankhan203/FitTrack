@@ -892,6 +892,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       ),
       exerciseName: _exercise!.name,
       recordedDurationSeconds: estimatedDurationSeconds,
+      durationSource: estimatedDurationSeconds == null
+          ? WorkoutDurationSource.none
+          : WorkoutDurationSource.estimated,
       sets: sets,
     );
     setState(() => _saving = true);
@@ -3807,13 +3810,27 @@ String _strengthRepsLabel(List<WorkoutSet> sets) {
 }
 
 String _strengthWeightLabel(List<WorkoutSet> sets) {
-  final weights = [for (final set in sets) set.weightKg];
-  final minKg = weights.reduce((a, b) => a < b ? a : b);
-  final maxKg = weights.reduce((a, b) => a > b ? a : b);
-  if (minKg == maxKg) {
-    return '${_formatDecimal(minKg)} kg';
+  final weights = [
+    for (final set in sets)
+      if (set.weightKg != null) set.weightKg!,
+  ];
+  if (weights.isNotEmpty) {
+    final minKg = weights.reduce((a, b) => a < b ? a : b);
+    final maxKg = weights.reduce((a, b) => a > b ? a : b);
+    if (minKg == maxKg) {
+      return '${_formatDecimal(minKg)} kg';
+    }
+    return '${_formatDecimal(minKg)}–${_formatDecimal(maxKg)} kg';
   }
-  return '${_formatDecimal(minKg)}–${_formatDecimal(maxKg)} kg';
+  if (sets.isEmpty) return '';
+  return switch (sets.first.loadType) {
+    WorkoutLoadType.bodyweight => 'Bodyweight',
+    WorkoutLoadType.plateCount =>
+      '${_formatDecimal(sets.first.loadValue)} plates',
+    WorkoutLoadType.resistanceLevel =>
+      'Level ${_formatDecimal(sets.first.loadValue)}',
+    WorkoutLoadType.mass => '',
+  };
 }
 
 String _cardioDuration(int seconds) {

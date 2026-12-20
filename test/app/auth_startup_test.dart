@@ -60,7 +60,7 @@ void main() {
         profileRepositories?.fitnessTargets,
         isA<SupabaseFitnessTargetsRepository>(),
       );
-      expect(exerciseRepository.getAllBuiltInExercises(), hasLength(54));
+      expect(exerciseRepository.getAllBuiltInExercises(), hasLength(56));
       expect(
         workoutRepositories?.templates,
         isA<SupabaseWorkoutTemplateRepository>(),
@@ -112,7 +112,7 @@ void main() {
     expect(hydrationGoalRepositoryForStartup(initialized), isNull);
     expect(weightRepositoriesForStartup(initialized), isNull);
     expect(progressPhotoRepositoriesForStartup(initialized), isNull);
-    expect(exercises.getAllBuiltInExercises(), hasLength(54));
-    expect(exercises.getBuiltInExercisesByCategory('chest'), hasLength(5));
+    expect(exercises.getAllBuiltInExercises(), hasLength(56));
+    expect(exercises.getBuiltInExercisesByCategory('chest'), hasLength(7));
   });
 }

@@ -285,6 +285,12 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
         id: set.id,
         repetitions: set.repetitions,
         weightKg: set.weightKg,
+        loadType: set.loadType,
+        loadValue: set.loadValue,
+        loadUnit: set.loadUnit,
+        loadBasis: set.loadBasis == WorkoutLoadBasis.legacyUnspecified
+            ? WorkoutLoadBasis.total
+            : set.loadBasis,
         isCompleted: !set.isCompleted,
         notes: set.notes,
       ),
@@ -570,7 +576,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                   semanticLabel: 'Set ${set.setNumber} complete',
                 ),
                 title: Text(
-                  'Set ${set.setNumber}: ${set.weightKg} kg × ${set.repetitions} reps',
+                  'Set ${set.setNumber}: ${_setLoadLabel(set)} × ${set.repetitions} reps',
                 ),
                 subtitle: set.notes == null ? null : Text(set.notes!),
                 trailing: _active
@@ -781,3 +787,14 @@ String _failureMessage(WorkoutFailureKind kind) => switch (kind) {
   WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected =>
     'Workout service is temporarily unavailable. Please retry.',
 };
+
+String _setLoadLabel(WorkoutSet set) => switch (set.loadType) {
+  WorkoutLoadType.mass => '${set.weightKg} kg',
+  WorkoutLoadType.plateCount =>
+    '${_compactNumber(set.loadValue)} ${set.loadValue == 1 ? 'plate' : 'plates'}',
+  WorkoutLoadType.resistanceLevel => 'Level ${_compactNumber(set.loadValue)}',
+  WorkoutLoadType.bodyweight => 'Bodyweight',
+};
+
+String _compactNumber(double value) =>
+    value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
