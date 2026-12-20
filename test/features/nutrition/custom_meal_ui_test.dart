@@ -22,6 +22,7 @@ import 'package:fittrack/features/nutrition/presentation/food_detail_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/nutrition/domain/food_serving.dart';
@@ -4253,7 +4254,11 @@ void main() {
         expect(find.text('Today'), findsNothing);
         expect(find.text('Choose date'), findsOneWidget);
         expect(find.text('Nothing logged for this day'), findsOneWidget);
-        expect(find.text('0 entries · 0 kcal'), findsOneWidget);
+        expect(find.text('0 entries · 0 kcal'), findsNothing);
+        expect(
+          find.text('Your daily meal groups are ready when you are.'),
+          findsNothing,
+        );
 
         final pastHeaderFinder = find.descendant(
           of: find.byKey(const Key('daily_meals_date_summary')),
@@ -4448,6 +4453,7 @@ void main() {
       );
       expect(find.text('Meals are unavailable'), findsNothing);
       expect(find.text('Nothing logged for this day'), findsNothing);
+      expect(find.text('Log a food'), findsNothing);
 
       meals.pendingList = null;
       pending.complete(
@@ -4459,6 +4465,7 @@ void main() {
         const Key('daily_meals_unavailable_card'),
       );
       expect(unavailableCard, findsOneWidget);
+      expect(find.text('Log a food'), findsNothing);
       expect(
         find.ancestor(
           of: find.text('Meals are unavailable'),
@@ -4476,7 +4483,279 @@ void main() {
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(find.text('Nothing logged for this day'), findsOneWidget);
+      expect(find.text('Log a food'), findsOneWidget);
       expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'daily meals Pass 2 refines Log a food responsiveness, availability gating, empty-day card, and unified semantics',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      addTearDown(semanticsHandle.dispose);
+
+      // 1. Null repository shows unavailable state and hides/blocks Log a food.
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: DailyMealsPage(
+            foodRepository: const BuiltInFoodRepository(),
+            date: DateTime(2026, 12, 3),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('daily_meals_unavailable_card')), findsOneWidget);
+      expect(find.byKey(const Key('daily_meals_log_food')), findsNothing);
+      expect(find.text('Log a food'), findsNothing);
+      expect(find.byType(MealEntryFormPage), findsNothing);
+
+      // 2. Loaded empty day on mobile (< 560 px): full-width Log a food, AppSpacing gaps,
+      // left-aligned compact empty card with AppIconRole.nutrition & Icons.restaurant_outlined.
+      final meals = _FakeMeals();
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('meals_pass2_mobile'),
+          theme: AppTheme.light,
+          home: DailyMealsPage(
+            repository: meals,
+            foodRepository: const BuiltInFoodRepository(),
+            date: DateTime(2026, 12, 3),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final dateCardRect = tester.getRect(
+        find.byKey(const Key('daily_meals_date_card')),
+      );
+      final logButtonFinder = find.byKey(const Key('daily_meals_log_food'));
+      final emptyCardFinder = find.byKey(const Key('daily_meals_empty_card'));
+      final iconWellFinder = find.byKey(
+        const Key('daily_meals_empty_icon_well'),
+      );
+      final startHeadingFinder = find.text('Choose a meal to start');
+      final breakfastQuickAddFinder = find.widgetWithText(
+        OutlinedButton,
+        MealType.breakfast.label,
+      );
+
+      final logRect = tester.getRect(logButtonFinder);
+      final emptyRect = tester.getRect(emptyCardFinder);
+      final iconWellRect = tester.getRect(iconWellFinder);
+      final emptyTitleRect = tester.getRect(
+        find.text('Nothing logged for this day'),
+      );
+      final startHeadingRect = tester.getRect(startHeadingFinder);
+
+      expect(logRect.width, closeTo(dateCardRect.width, 0.5));
+      expect(logRect.height, greaterThanOrEqualTo(AppSizes.buttonHeight));
+      expect(logRect.top - dateCardRect.bottom, closeTo(AppSpacing.md, 0.5));
+      expect(emptyRect.top - logRect.bottom, closeTo(AppSpacing.md, 0.5));
+      expect(
+        startHeadingRect.top - emptyRect.bottom,
+        closeTo(AppSpacing.lg, 0.5),
+      );
+
+      expect(iconWellRect.width, AppSizes.compactIconWell);
+      expect(iconWellRect.height, AppSizes.compactIconWell);
+      expect(emptyTitleRect.left, greaterThan(iconWellRect.right));
+      expect(
+        emptyTitleRect.left - iconWellRect.right,
+        closeTo(AppSpacing.md, 0.5),
+      );
+
+      final restaurantIcon = tester.widget<FitTrackIcon>(
+        find.descendant(
+          of: iconWellFinder,
+          matching: find.byType(FitTrackIcon),
+        ),
+      );
+      expect(restaurantIcon.icon, Icons.restaurant_outlined);
+      expect(restaurantIcon.role, AppIconRole.nutrition);
+      expect(restaurantIcon.size, AppIconSizes.standard);
+      final renderedIcon = tester.widget<Icon>(
+        find.descendant(of: iconWellFinder, matching: find.byType(Icon)),
+      );
+      expect(renderedIcon.color, AppColors.deepCoral);
+
+      expect(find.byIcon(Icons.no_food_outlined), findsNothing);
+      expect(
+        find.text('Your daily meal groups are ready when you are.'),
+        findsNothing,
+      );
+      expect(find.text('0 entries · 0 kcal'), findsNothing);
+      expect(
+        tester.getSemantics(emptyCardFinder).getSemanticsData().label,
+        'Nothing logged for this day. Pick a meal below or tap Log a food to add an entry.',
+      );
+
+      // Meal-specific quick-add stays functional on empty day.
+      await tester.ensureVisible(breakfastQuickAddFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(breakfastQuickAddFinder);
+      await tester.pumpAndSettle();
+      expect(find.byType(MealEntryFormPage), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // 3. Desktop width (>= AppSizes.pageContentCompact): Log a food is start-aligned & bounded.
+      tester.view.physicalSize = const Size(1280, 900);
+      await tester.pumpAndSettle();
+      final wideDateRect = tester.getRect(
+        find.byKey(const Key('daily_meals_date_card')),
+      );
+      final wideLogRect = tester.getRect(logButtonFinder);
+      expect(wideLogRect.left, closeTo(wideDateRect.left, 0.5));
+      expect(wideLogRect.width, lessThan(wideDateRect.width * 0.5));
+      expect(wideLogRect.height, greaterThanOrEqualTo(AppSizes.buttonHeight));
+
+      // Primary Log a food navigates to MealEntryFormPage cleanly.
+      await tester.tap(logButtonFinder);
+      await tester.pumpAndSettle();
+      expect(find.byType(MealEntryFormPage), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // 4. Narrow 320 px + 2.0x text scale in dark theme stays overflow-free.
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('meals_pass2_narrow_dark'),
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: DailyMealsPage(
+            repository: meals,
+            foodRepository: const BuiltInFoodRepository(),
+            date: DateTime(2026, 12, 3),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final darkIcon = tester.widget<Icon>(
+        find.descendant(
+          of: find.byKey(const Key('daily_meals_empty_icon_well')),
+          matching: find.byType(Icon),
+        ),
+      );
+      expect(darkIcon.color, AppTheme.dark.colorScheme.tertiary);
+      expect(find.text('Nothing logged for this day'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'daily meals populated summary and meal groups format thousands, apply tabular figures, and merge semantics',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      addTearDown(semanticsHandle.dispose);
+
+      final now = DateTime.now().toUtc();
+      final highEnergyEntry = MealEntry(
+        id: '123e4567-e89b-42d3-a456-426614174095',
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        foodId: 'banana',
+        foodName: 'High energy platter',
+        mealType: MealType.lunch,
+        calendarDate: DateTime(2026, 12, 3),
+        quantityGrams: 500,
+        nutrition: FoodNutrition(
+          caloriesKcal: 12345,
+          proteinG: 120,
+          carbohydratesG: 600,
+          fatG: 80,
+        ),
+        createdAt: now,
+        updatedAt: now,
+      );
+      final meals = _FakeMeals()..entries.add(highEnergyEntry);
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: DailyMealsPage(
+            repository: meals,
+            foodRepository: const BuiltInFoodRepository(),
+            date: DateTime(2026, 12, 3),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final summaryCardFinder = find.byKey(
+        const Key('daily_meals_summary_card'),
+      );
+      expect(summaryCardFinder, findsOneWidget);
+      expect(find.text('1 meal entry'), findsOneWidget);
+      expect(find.text('12,345 kcal'), findsAtLeastNWidgets(1));
+      expect(find.text('1 · 12,345 kcal'), findsOneWidget);
+      expect(find.text('Add food to a meal'), findsOneWidget);
+      expect(
+        tester.getSemantics(summaryCardFinder).getSemanticsData().label,
+        '1 meal entry, 12,345 kcal logged',
+      );
+      expect(
+        find.bySemanticsLabel('Lunch, 1 entry, 12,345 kcal'),
+        findsOneWidget,
+      );
+
+      final summaryCaloriesText = tester.widget<Text>(
+        find.descendant(
+          of: summaryCardFinder,
+          matching: find.text('12,345 kcal'),
+        ),
+      );
+      expect(
+        summaryCaloriesText.style?.fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+      );
+
+      final groupCaloriesText = tester.widget<Text>(
+        find.text('1 · 12,345 kcal'),
+      );
+      expect(
+        groupCaloriesText.style?.fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+      );
+
+      // Narrow 320 px + 2.0x text scale renders populated large calories without overflow.
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('meals_pass2_populated_narrow'),
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: DailyMealsPage(
+            repository: meals,
+            foodRepository: const BuiltInFoodRepository(),
+            date: DateTime(2026, 12, 3),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1 meal entry'), findsOneWidget);
+      expect(find.text('12,345 kcal'), findsAtLeastNWidgets(1));
       expect(tester.takeException(), isNull);
     },
   );
