@@ -101,6 +101,7 @@ void main() {
     );
     expect(find.text('Fitness goals and targets'), findsOneWidget);
     expect(find.text('Daily nutrition goals'), findsOneWidget);
+    expect(find.text('Manage daily nutrition goals'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/nutrition/data/nutrition_goals_gateway.dart';
 import 'package:fittrack/features/nutrition/data/supabase_nutrition_goals_repository.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
+import 'package:fittrack/shared/widgets/app_action_button.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
 const _other = '123e4567-e89b-42d3-a456-426614174001';
@@ -179,7 +183,437 @@ void main() {
       NutritionGoalsFailureKind.unavailable,
     );
   });
+
+  group('Daily nutrition goals UX polish', () {
+    testWidgets(
+      'conflict preserves draft, supports inline reload, refreshes populated values, and saves with refreshed version',
+      (tester) async {
+        final t1 = DateTime.utc(2026, 5, 1, 10);
+        final t2 = DateTime.utc(2026, 5, 1, 11);
+        final repo = _FakeUiGoalsRepository(
+          current: _goals(
+            calories: 2000,
+            protein: 140,
+            carbs: 220,
+            fat: 65,
+            updatedAt: t1,
+          ),
+        )..saveResult = const NutritionGoalsFailure(
+          NutritionGoalsFailureKind.conflict,
+        );
+
+        await tester.pumpWidget(_themedGoalsApp(repo));
+        await tester.pumpAndSettle();
+
+        expect(_fieldText(tester, 'nutrition_goals_calories_field'), '2000');
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_calories_field')),
+          '2350',
+        );
+        await tester.pump();
+
+        // Trigger save conflict.
+        await _tapVisible(tester, find.byKey(const Key('nutrition_goals_save_button')));
+        await tester.pumpAndSettle();
+
+        // Draft is preserved and inline Reload goals button is shown inside a live-region error state.
+        expect(_fieldText(tester, 'nutrition_goals_calories_field'), '2350');
+        expect(
+          find.byKey(const Key('nutrition_goals_error_banner')),
+          findsOneWidget,
+        );
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('nutrition_goals_error_banner')),
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('nutrition_goals_reload_button')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .getSize(find.byKey(const Key('nutrition_goals_reload_button')))
+              .height,
+          greaterThanOrEqualTo(48),
+        );
+        expect(
+          tester
+              .getSize(find.byKey(const Key('nutrition_goals_save_button')))
+              .height,
+          greaterThanOrEqualTo(48),
+        );
+
+        // Editing a field during conflict does not dismiss conflict recovery.
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_protein_field')),
+          '155',
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const Key('nutrition_goals_reload_button')),
+          findsOneWidget,
+        );
+
+        // Remote row updated; first reload fails and keeps draft intact.
+        repo.current = _goals(
+          calories: 2500,
+          protein: 170,
+          carbs: 260,
+          fat: 70,
+          updatedAt: t2,
+        );
+        repo.loadFailure = NutritionGoalsFailureKind.unavailable;
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('nutrition_goals_reload_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(_fieldText(tester, 'nutrition_goals_calories_field'), '2350');
+        expect(_fieldText(tester, 'nutrition_goals_protein_field'), '155');
+        expect(
+          find.textContaining('could not be loaded. Your draft is still here'),
+          findsOneWidget,
+        );
+
+        // Second reload uses a pending future to verify duplicate prevention & loading state.
+        repo.loadFailure = null;
+        final pendingReload =
+            Completer<NutritionGoalsResult<NutritionGoals?>>();
+        repo.pendingLoad = pendingReload;
+        final loadsBeforeReload = repo.loadCalls;
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('nutrition_goals_reload_button')),
+        );
+        await tester.pump();
+
+        expect(
+          tester
+              .widget<AppActionButton>(
+                find.byKey(const Key('nutrition_goals_reload_button')),
+              )
+              .isLoading,
+          isTrue,
+        );
+        expect(find.text('Reloading…'), findsOneWidget);
+        expect(
+          tester
+              .widget<TextFormField>(
+                find.byKey(const Key('nutrition_goals_calories_field')),
+              )
+              .enabled,
+          isFalse,
+        );
+        expect(
+          tester
+              .widget<AppActionButton>(
+                find.byKey(const Key('nutrition_goals_save_button')),
+              )
+              .onPressed,
+          isNull,
+        );
+
+        // Duplicate tap while reloading is ignored.
+        await tester.tap(
+          find.byKey(const Key('nutrition_goals_reload_button')),
+        );
+        await tester.pump();
+        expect(repo.loadCalls, loadsBeforeReload + 1);
+
+        // Complete reload: repopulates fresh values (not blocked by _populated).
+        pendingReload.complete(NutritionGoalsSuccess(repo.current));
+        await tester.pumpAndSettle();
+
+        expect(_fieldText(tester, 'nutrition_goals_calories_field'), '2500');
+        expect(_fieldText(tester, 'nutrition_goals_protein_field'), '170');
+        expect(_fieldText(tester, 'nutrition_goals_carbs_field'), '260');
+        expect(_fieldText(tester, 'nutrition_goals_fat_field'), '70');
+        expect(
+          find.byKey(const Key('nutrition_goals_error_banner')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('nutrition_goals_reload_button')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('nutrition_goals_status_banner')),
+          findsOneWidget,
+        );
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('nutrition_goals_status_banner')),
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+          findsOneWidget,
+        );
+
+        // Saving again uses the freshly loaded updatedAt token.
+        repo.saveResult = null;
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('nutrition_goals_save_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(repo.lastExpectedUpdatedAt, t2);
+      },
+    );
+
+    testWidgets(
+      'validation banner persists until all invalid fields are resolved and handles all-blank transitions',
+      (tester) async {
+        final repo = _FakeUiGoalsRepository();
+        await tester.pumpWidget(_themedGoalsApp(repo));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_calories_field')),
+          '0',
+        );
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_protein_field')),
+          'abc',
+        );
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('nutrition_goals_save_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Review the highlighted target values above.'),
+          findsOneWidget,
+        );
+
+        // Fix calories while protein remains invalid: banner must stay visible.
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_calories_field')),
+          '2100',
+        );
+        await tester.pump();
+        expect(
+          find.text('Review the highlighted target values above.'),
+          findsOneWidget,
+        );
+
+        // Fix protein: all errors resolved, so banner clears.
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_protein_field')),
+          '140',
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const Key('nutrition_goals_error_banner')),
+          findsNothing,
+        );
+
+        // Clear all fields and submit: all-blank banner appears.
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_calories_field')),
+          '',
+        );
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_protein_field')),
+          '',
+        );
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('nutrition_goals_save_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Set at least one valid goal and check the target values.'),
+          findsOneWidget,
+        );
+
+        // Entering an invalid number updates the banner rather than clearing it.
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_carbs_field')),
+          '-5',
+        );
+        await tester.pump();
+        expect(
+          find.text('Review the highlighted target values above.'),
+          findsOneWidget,
+        );
+
+        // Fixing carbs clears the banner.
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_carbs_field')),
+          '200',
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const Key('nutrition_goals_error_banner')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'preserves calories -> protein -> carbs -> fat focus order and Done submission',
+      (tester) async {
+        final repo = _FakeUiGoalsRepository();
+        await tester.pumpWidget(_themedGoalsApp(repo));
+        await tester.pumpAndSettle();
+
+        final calories = find.byKey(const Key('nutrition_goals_calories_field'));
+        final protein = find.byKey(const Key('nutrition_goals_protein_field'));
+        final carbs = find.byKey(const Key('nutrition_goals_carbs_field'));
+        final fat = find.byKey(const Key('nutrition_goals_fat_field'));
+
+        await tester.enterText(calories, '2200');
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pump();
+        expect(_hasFocus(tester, protein), isTrue);
+
+        await tester.enterText(protein, '150');
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pump();
+        expect(_hasFocus(tester, carbs), isTrue);
+
+        await tester.enterText(carbs, '240');
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pump();
+        expect(_hasFocus(tester, fat), isTrue);
+
+        await tester.enterText(fat, '70');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+
+        expect(repo.saveCalls, 1);
+        expect(repo.lastDraft?.dailyCaloriesKcal, 2200);
+        expect(repo.lastDraft?.dailyProteinG, 150);
+        expect(repo.lastDraft?.dailyCarbohydratesG, 240);
+        expect(repo.lastDraft?.dailyFatG, 70);
+      },
+    );
+
+    testWidgets(
+      'signed-out copy uses Daily nutrition goals terminology consistently',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const NutritionGoalsPage(repository: null),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Daily nutrition goals'), findsOneWidget);
+        expect(
+          find.text('Daily nutrition goals are unavailable.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Sign in to load and update your daily nutrition goals.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'conflict and reload layout fits 320px at 2.0x text scaling in light and dark themes',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final repo = _FakeUiGoalsRepository(
+            current: _goals(
+              calories: 2000,
+              protein: 140,
+              carbs: 220,
+              fat: 65,
+              updatedAt: DateTime.utc(2026, 5, 1, 10),
+            ),
+          )..saveResult = const NutritionGoalsFailure(
+            NutritionGoalsFailureKind.conflict,
+          );
+
+          await tester.pumpWidget(
+            _themedGoalsApp(repo, theme: theme, textScale: 2.0),
+          );
+          await tester.pumpAndSettle();
+
+          await _tapVisible(
+            tester,
+            find.byKey(const Key('nutrition_goals_save_button')),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const Key('nutrition_goals_reload_button')),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  });
 }
+
+Widget _themedGoalsApp(
+  NutritionGoalsRepository repo, {
+  ThemeData? theme,
+  double textScale = 1.0,
+}) => MaterialApp(
+  theme: theme ?? AppTheme.light,
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(
+      textScaler: TextScaler.linear(textScale),
+    ),
+    child: child!,
+  ),
+  home: NutritionGoalsPage(repository: repo),
+);
+
+String? _fieldText(WidgetTester tester, String key) =>
+    tester.widget<TextFormField>(find.byKey(Key(key))).controller?.text;
+
+bool _hasFocus(WidgetTester tester, Finder fieldFinder) {
+  final focusNode = tester.widget<TextFormField>(fieldFinder).focusNode;
+  return focusNode?.hasFocus ?? false;
+}
+
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    200,
+    scrollable: find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    ),
+  );
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+}
+
+NutritionGoals _goals({
+  double? calories,
+  double? protein,
+  double? carbs,
+  double? fat,
+  required DateTime updatedAt,
+}) => NutritionGoals(
+  userId: _owner,
+  dailyCaloriesKcal: calories,
+  dailyProteinG: protein,
+  dailyCarbohydratesG: carbs,
+  dailyFatG: fat,
+  createdAt: DateTime.utc(2026, 5, 1, 9),
+  updatedAt: updatedAt,
+);
 
 class _EmptyGoalsRepository implements NutritionGoalsRepository {
   @override
@@ -245,5 +679,52 @@ class _FakeGoalsGateway implements NutritionGoalsGateway {
 
   void _throwIfFailed() {
     if (failure case final kind?) throw NutritionGoalsGatewayException(kind);
+  }
+}
+
+class _FakeUiGoalsRepository implements NutritionGoalsRepository {
+  _FakeUiGoalsRepository({this.current});
+
+  NutritionGoals? current;
+  NutritionGoalsFailureKind? loadFailure;
+  Completer<NutritionGoalsResult<NutritionGoals?>>? pendingLoad;
+  NutritionGoalsResult<NutritionGoals>? saveResult;
+  NutritionGoalsDraft? lastDraft;
+  DateTime? lastExpectedUpdatedAt;
+  int loadCalls = 0;
+  int saveCalls = 0;
+
+  @override
+  String? get currentUserId => _owner;
+
+  @override
+  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async {
+    loadCalls++;
+    if (pendingLoad != null) return pendingLoad!.future;
+    if (loadFailure case final kind?) return NutritionGoalsFailure(kind);
+    return NutritionGoalsSuccess(current);
+  }
+
+  @override
+  Future<NutritionGoalsResult<NutritionGoals>> save(
+    NutritionGoalsDraft draft, {
+    DateTime? expectedUpdatedAt,
+  }) async {
+    saveCalls++;
+    lastDraft = draft;
+    lastExpectedUpdatedAt = expectedUpdatedAt;
+    if (saveResult case final result?) return result;
+    final saved = NutritionGoals(
+      userId: _owner,
+      dailyCaloriesKcal: draft.dailyCaloriesKcal,
+      dailyProteinG: draft.dailyProteinG,
+      dailyCarbohydratesG: draft.dailyCarbohydratesG,
+      dailyFatG: draft.dailyFatG,
+      createdAt: current?.createdAt ?? DateTime.utc(2026, 5, 1, 9),
+      updatedAt: (expectedUpdatedAt ?? DateTime.utc(2026, 5, 1, 9))
+          .add(const Duration(minutes: 1)),
+    );
+    current = saved;
+    return NutritionGoalsSuccess(saved);
   }
 }

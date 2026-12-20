@@ -18,6 +18,15 @@ class NutritionGoalsPage extends StatefulWidget {
   State<NutritionGoalsPage> createState() => _NutritionGoalsPageState();
 }
 
+enum _BannerKind {
+  none,
+  fieldValidation,
+  allBlank,
+  saveError,
+  conflict,
+  reloadError,
+}
+
 class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
   static const double _maxCaloriesKcal = 100000;
   static const double _maxMacroGrams = 10000;
@@ -33,10 +42,17 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
   final _fatFocus = FocusNode();
   late Future<NutritionGoalsResult<NutritionGoals?>> _load;
   NutritionGoals? _existing;
+  int _loadRequest = 0;
   bool _populated = false;
   bool _submitted = false;
   bool _saving = false;
+  bool _reloading = false;
+  bool _hasConflict = false;
+  _BannerKind _bannerKind = _BannerKind.none;
   String? _message;
+  String? _statusMessage;
+
+  bool get _isBusy => _saving || _reloading;
 
   @override
   void initState() {
@@ -53,21 +69,92 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
       );
 
   void _retryLoad() {
-    if (widget.repository == null) return;
+    if (widget.repository == null || _isBusy) return;
+    _loadRequest++;
     final future = _loadGoals();
     setState(() {
+      _populated = false;
+      _hasConflict = false;
+      _bannerKind = _BannerKind.none;
+      _message = null;
+      _statusMessage = null;
       _load = future;
     });
   }
 
   void _populate(NutritionGoals? goals) {
     if (_populated) return;
+    _applyGoals(goals);
+  }
+
+  void _applyGoals(NutritionGoals? goals) {
     _existing = goals;
     _calories.text = _formatTargetInput(goals?.dailyCaloriesKcal);
     _protein.text = _formatTargetInput(goals?.dailyProteinG);
     _carbs.text = _formatTargetInput(goals?.dailyCarbohydratesG);
     _fat.text = _formatTargetInput(goals?.dailyFatG);
     _populated = true;
+  }
+
+  Future<void> _reloadGoals() async {
+    if (_isBusy) return;
+    final repository = widget.repository;
+    if (repository == null) {
+      setState(() {
+        _bannerKind = _BannerKind.reloadError;
+        _message =
+            'Reloading daily nutrition goals is unavailable. Sign in and try again.';
+      });
+      return;
+    }
+    final token = ++_loadRequest;
+    setState(() {
+      _reloading = true;
+      _statusMessage = null;
+    });
+    try {
+      final result = await repository.loadCurrent();
+      if (!mounted || token != _loadRequest) return;
+      if (result case NutritionGoalsSuccess<NutritionGoals?>(:final value)) {
+        setState(() {
+          _applyGoals(value);
+          _reloading = false;
+          _hasConflict = false;
+          _submitted = false;
+          _bannerKind = _BannerKind.none;
+          _message = null;
+          _statusMessage = value == null
+              ? 'Latest daily nutrition goals loaded. No goals are saved yet.'
+              : 'Latest daily nutrition goals loaded.';
+        });
+        _formKey.currentState?.validate();
+      } else {
+        final failure = result as NutritionGoalsFailure<NutritionGoals?>;
+        setState(() {
+          _reloading = false;
+          _hasConflict = true;
+          _bannerKind = _BannerKind.reloadError;
+          _message = switch (failure.kind) {
+            NutritionGoalsFailureKind.unauthenticated ||
+            NutritionGoalsFailureKind.ownershipMismatch =>
+              'Your session changed. Sign in again to reload daily nutrition goals. Your draft is still here.',
+            NutritionGoalsFailureKind.permissionDenied =>
+              'You do not have permission to reload these daily nutrition goals. Your draft is still here.',
+            _ =>
+              'Latest daily nutrition goals could not be loaded. Your draft is still here; retry reloading.',
+          };
+        });
+      }
+    } on Exception {
+      if (!mounted || token != _loadRequest) return;
+      setState(() {
+        _reloading = false;
+        _hasConflict = true;
+        _bannerKind = _BannerKind.reloadError;
+        _message =
+            'Latest daily nutrition goals could not be loaded. Your draft is still here; retry reloading.';
+      });
+    }
   }
 
   double? _parse(TextEditingController controller) {
@@ -97,28 +184,115 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
     return null;
   }
 
+  bool _allFieldsBlank() =>
+      _calories.text.trim().isEmpty &&
+      _protein.text.trim().isEmpty &&
+      _carbs.text.trim().isEmpty &&
+      _fat.text.trim().isEmpty;
+
+  bool _hasInvalidField() =>
+      _validateTargetInput(
+            _calories.text,
+            label: 'Daily calories',
+            unit: 'kcal',
+            max: _maxCaloriesKcal,
+          ) !=
+          null ||
+      _validateTargetInput(
+            _protein.text,
+            label: 'Protein',
+            unit: 'g',
+            max: _maxMacroGrams,
+          ) !=
+          null ||
+      _validateTargetInput(
+            _carbs.text,
+            label: 'Carbohydrates',
+            unit: 'g',
+            max: _maxMacroGrams,
+          ) !=
+          null ||
+      _validateTargetInput(
+            _fat.text,
+            label: 'Fat',
+            unit: 'g',
+            max: _maxMacroGrams,
+          ) !=
+          null;
+
   void _onFieldChanged(String _) {
-    if (_message != null) {
-      setState(() => _message = null);
+    String? nextMessage = _message;
+    _BannerKind nextKind = _bannerKind;
+    String? nextStatus = _statusMessage;
+
+    if (nextStatus != null) {
+      nextStatus = null;
+    }
+
+    switch (_bannerKind) {
+      case _BannerKind.fieldValidation:
+        if (!_hasInvalidField()) {
+          nextMessage = null;
+          nextKind = _BannerKind.none;
+        }
+      case _BannerKind.allBlank:
+        if (!_allFieldsBlank()) {
+          if (_hasInvalidField()) {
+            nextMessage = 'Review the highlighted target values above.';
+            nextKind = _BannerKind.fieldValidation;
+          } else {
+            nextMessage = null;
+            nextKind = _BannerKind.none;
+          }
+        }
+      case _BannerKind.saveError:
+        if (_hasInvalidField()) {
+          nextMessage = 'Review the highlighted target values above.';
+          nextKind = _BannerKind.fieldValidation;
+        } else {
+          nextMessage = null;
+          nextKind = _BannerKind.none;
+        }
+      case _BannerKind.conflict:
+      case _BannerKind.reloadError:
+      case _BannerKind.none:
+        break;
+    }
+
+    if (nextMessage != _message ||
+        nextKind != _bannerKind ||
+        nextStatus != _statusMessage) {
+      setState(() {
+        _message = nextMessage;
+        _bannerKind = nextKind;
+        _statusMessage = nextStatus;
+      });
     }
   }
 
   Future<void> _save() async {
-    if (_saving) return;
+    if (_isBusy) return;
     final repository = widget.repository;
     if (repository == null) {
-      setState(
-        () => _message = 'Saving goals is unavailable. Sign in and try again.',
-      );
+      setState(() {
+        _bannerKind = _BannerKind.saveError;
+        _message =
+            'Saving daily nutrition goals is unavailable. Sign in and try again.';
+      });
       return;
     }
     setState(() {
       _submitted = true;
-      _message = null;
+      _statusMessage = null;
+      if (!_hasConflict) {
+        _bannerKind = _BannerKind.none;
+        _message = null;
+      }
     });
     final fieldsValid = _formKey.currentState?.validate() ?? false;
     if (!fieldsValid) {
       setState(() {
+        _bannerKind = _BannerKind.fieldValidation;
         _message = 'Review the highlighted target values above.';
       });
       return;
@@ -134,12 +308,14 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
       fat = _parse(_fat);
     } on FormatException {
       setState(() {
+        _bannerKind = _BannerKind.fieldValidation;
         _message = 'Enter a valid positive number, or leave the field blank.';
       });
       return;
     }
     if (calories == null && protein == null && carbs == null && fat == null) {
       setState(() {
+        _bannerKind = _BannerKind.allBlank;
         _message = _existing != null
             ? 'At least one target must remain configured. Enter a goal to save.'
             : 'Set at least one valid goal and check the target values.';
@@ -149,7 +325,9 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
 
     setState(() {
       _saving = true;
+      _bannerKind = _BannerKind.none;
       _message = null;
+      _statusMessage = null;
     });
     try {
       final draft = NutritionGoalsDraft(
@@ -164,49 +342,61 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
       );
       if (!mounted) return;
       if (result case NutritionGoalsSuccess<NutritionGoals>(:final value)) {
+        _hasConflict = false;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Daily nutrition goals saved.')),
         );
         Navigator.of(context).pop(value);
       } else {
         final failure = result as NutritionGoalsFailure<NutritionGoals>;
+        final isConflict = failure.kind == NutritionGoalsFailureKind.conflict;
         setState(() {
           _saving = false;
+          _hasConflict = isConflict;
+          _bannerKind = isConflict
+              ? _BannerKind.conflict
+              : _BannerKind.saveError;
           _message = switch (failure.kind) {
             NutritionGoalsFailureKind.conflict =>
-              'Goals changed elsewhere. Reload them before saving again.',
+              'Daily nutrition goals changed elsewhere. Your draft is still here. Reload goals to view the latest saved values before saving again.',
             NutritionGoalsFailureKind.invalidData =>
-              'One or more targets are invalid or outside the allowed range.',
+              'One or more target values are invalid or outside the allowed range.',
             NutritionGoalsFailureKind.unauthenticated ||
             NutritionGoalsFailureKind.ownershipMismatch =>
-              'Your session changed. Sign in again to save goals.',
+              'Your session changed. Sign in again to save daily nutrition goals.',
             NutritionGoalsFailureKind.permissionDenied =>
-              'You do not have permission to save these goals.',
-            _ => 'Goals could not be saved. Check your connection and retry.',
+              'You do not have permission to save these daily nutrition goals.',
+            _ =>
+              'Daily nutrition goals could not be saved. Check your connection and retry.',
           };
         });
       }
     } on FormatException {
       setState(() {
         _saving = false;
+        _bannerKind = _BannerKind.fieldValidation;
         _message = 'Enter a valid positive number, or leave the field blank.';
       });
     } on ArgumentError {
       setState(() {
         _saving = false;
+        _bannerKind = _BannerKind.allBlank;
         _message = 'Set at least one valid goal and check the target values.';
       });
     } on Exception {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _message = 'Goals could not be saved. Check your connection and retry.';
+        _bannerKind = _BannerKind.saveError;
+        _message =
+            'Daily nutrition goals could not be saved. Check your connection and retry.';
       });
     }
   }
 
   @override
   void dispose() {
+    _loadRequest++;
     _calories.dispose();
     _protein.dispose();
     _carbs.dispose();
@@ -300,7 +490,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                     Text(
                                       canRetryLoad
                                           ? 'Check your connection and try again.'
-                                          : 'Sign in to load and update your daily nutrition targets.',
+                                          : 'Sign in to load and update your daily nutrition goals.',
                                       style: theme.textTheme.bodyMedium
                                           ?.copyWith(
                                             color: colors.onSurfaceVariant,
@@ -367,7 +557,26 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                     colors.primaryContainer,
                                 foregroundColor: colors.onPrimaryContainer,
                                 iconColor: colors.onPrimaryContainer,
-                                text: 'No targets saved yet. Enter at least one goal below.',
+                                text: 'No daily nutrition goals saved yet. Enter at least one target below.',
+                              ),
+                            ],
+                            if (_statusMessage != null) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              Semantics(
+                                container: true,
+                                liveRegion: true,
+                                child: _InlineNotice(
+                                  key: const Key(
+                                    'nutrition_goals_status_banner',
+                                  ),
+                                  icon: Icons.check_circle_outline,
+                                  backgroundColor:
+                                      surfaces?.selected ??
+                                      colors.primaryContainer,
+                                  foregroundColor: colors.onPrimaryContainer,
+                                  iconColor: colors.onPrimaryContainer,
+                                  text: _statusMessage!,
+                                ),
                               ),
                             ],
                             const SizedBox(height: AppSpacing.md),
@@ -503,6 +712,20 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                 ),
                               ),
                             ],
+                            if (_hasConflict && widget.repository != null) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              AppActionButton(
+                                key: const Key('nutrition_goals_reload_button'),
+                                label: _reloading
+                                    ? 'Reloading…'
+                                    : 'Reload goals',
+                                leadingIcon: Icons.refresh,
+                                variant: AppButtonVariant.secondary,
+                                isLoading: _reloading,
+                                expand: true,
+                                onPressed: _isBusy ? null : _reloadGoals,
+                              ),
+                            ],
                             const SizedBox(height: AppSpacing.lg),
                             AppActionButton(
                               key: const Key('nutrition_goals_save_button'),
@@ -510,7 +733,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                               leadingIcon: Icons.save_outlined,
                               isLoading: _saving,
                               expand: true,
-                              onPressed: _saving ? null : _save,
+                              onPressed: _isBusy ? null : _save,
                             ),
                           ],
                         ),
@@ -542,14 +765,14 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
       key: fieldKey,
       controller: controller,
       focusNode: focusNode,
-      enabled: !_saving,
+      enabled: !_isBusy,
       keyboardType: const TextInputType.numberWithOptions(
         decimal: true,
         signed: false,
       ),
       textInputAction: textInputAction,
       onChanged: _onFieldChanged,
-      onFieldSubmitted: _saving
+      onFieldSubmitted: _isBusy
           ? null
           : (_) {
               if (nextFocusNode != null) {

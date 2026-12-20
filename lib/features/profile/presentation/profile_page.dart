@@ -1159,7 +1159,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                       icon: const Icon(Icons.restaurant_outlined),
-                      label: const Text('Daily nutrition targets'),
+                      label: const Text('Manage daily nutrition goals'),
                     ),
                   ],
                 ),

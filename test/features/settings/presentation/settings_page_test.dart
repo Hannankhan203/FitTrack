@@ -225,6 +225,7 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const Key('settings_nutrition_goals')),
     );
+    expect(find.text('Daily nutrition goals'), findsOneWidget);
     expect(
       find.text('Calories and macros used by Home daily progress'),
       findsOneWidget,
