@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
@@ -941,7 +942,7 @@ class _ProfilePageState extends State<ProfilePage> {
       labelText: label,
       suffixText: suffixText,
       helperText: helperText,
-      helperMaxLines: 2,
+      helperMaxLines: 4,
       errorText: errorText,
       errorMaxLines: 3,
     ),
@@ -964,7 +965,7 @@ class _ProfilePageState extends State<ProfilePage> {
     decoration: InputDecoration(
       labelText: label,
       helperText: helperText,
-      helperMaxLines: 2,
+      helperMaxLines: 4,
       errorText: errorText,
       errorMaxLines: 3,
     ),
@@ -1008,35 +1009,60 @@ class _ProfilePageState extends State<ProfilePage> {
           onChanged: (_) => setState(() => _clearFieldError('full_name')),
         ),
         const SizedBox(height: AppSpacing.md),
-        OutlinedButton.icon(
-          key: const Key('profile_birth_date'),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(
-              AppSizes.minimumTapTarget,
-              AppSizes.buttonHeight,
+        Semantics(
+          container: true,
+          button: true,
+          enabled: !_saving && !_reloading,
+          label: _birthDate == null
+              ? 'Date of birth (optional)'
+              : 'Date of birth: ${_formattedBirthDate(context, _birthDate)}',
+          onTapHint: 'Choose date',
+          child: InkWell(
+            key: const Key('profile_birth_date'),
+            borderRadius: BorderRadius.circular(AppRadii.control),
+            onTap: _saving || _reloading
+                ? null
+                : () async {
+                    final chosen = await showDatePicker(
+                      context: context,
+                      initialDate: _birthDate ?? DateTime(2000),
+                      firstDate: DateTime(1900),
+                      lastDate: DateTime.now(),
+                    );
+                    if (chosen != null && mounted) {
+                      setState(() {
+                        _birthDate = chosen;
+                        _clearFieldError('date_of_birth');
+                      });
+                    }
+                  },
+            child: ExcludeSemantics(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppSizes.buttonHeight,
+                ),
+                child: InputDecorator(
+                  isEmpty: _birthDate == null,
+                  decoration: InputDecoration(
+                    labelText: 'Date of birth (optional)',
+                    suffixIcon: const Icon(Icons.calendar_today_outlined),
+                    enabled: !_saving && !_reloading,
+                  ),
+                  child: _birthDate == null
+                      ? const SizedBox(height: 24)
+                      : Text(
+                          _formattedBirthDate(context, _birthDate)!,
+                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            color: _saving || _reloading
+                                ? Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface.withValues(alpha: 0.38)
+                                : null,
+                          ),
+                        ),
+                ),
+              ),
             ),
-          ),
-          onPressed: _saving || _reloading
-              ? null
-              : () async {
-                  final chosen = await showDatePicker(
-                    context: context,
-                    initialDate: _birthDate ?? DateTime(2000),
-                    firstDate: DateTime(1900),
-                    lastDate: DateTime.now(),
-                  );
-                  if (chosen != null && mounted) {
-                    setState(() {
-                      _birthDate = chosen;
-                      _clearFieldError('date_of_birth');
-                    });
-                  }
-                },
-          icon: const Icon(Icons.calendar_today_outlined),
-          label: Text(
-            _birthDate == null
-                ? 'Date of birth (optional)'
-                : 'Date of birth: ${_formattedBirthDate(context, _birthDate)}',
           ),
         ),
         if (_birthDate != null)
@@ -1113,45 +1139,60 @@ class _ProfilePageState extends State<ProfilePage> {
             },
           )
         else if (_heightUnit == MeasurementSystem.imperial)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _textField(
-                  'Feet',
-                  _feet,
-                  keyName: 'profile_height_feet',
-                  suffixText: 'ft',
-                  helperText: '0 or more',
-                  keyboard: TextInputType.number,
-                  onChanged: (_) {
-                    _heightDirty = true;
-                    if (_errorField == 'height') {
-                      setState(() => _clearFieldError('height'));
-                    }
-                  },
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final scaledBody = MediaQuery.textScalerOf(context).scale(14);
+              final stackHeightFields =
+                  constraints.maxWidth < 300 || scaledBody > 18;
+              final feetField = _textField(
+                'Feet',
+                _feet,
+                keyName: 'profile_height_feet',
+                suffixText: 'ft',
+                helperText: '0 or more',
+                keyboard: TextInputType.number,
+                onChanged: (_) {
+                  _heightDirty = true;
+                  if (_errorField == 'height') {
+                    setState(() => _clearFieldError('height'));
+                  }
+                },
+              );
+              final inchesField = _textField(
+                'Inches',
+                _inches,
+                keyName: 'profile_height_inches',
+                suffixText: 'in',
+                helperText: '0 to less than 12',
+                keyboard: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: _textField(
-                  'Inches',
-                  _inches,
-                  keyName: 'profile_height_inches',
-                  suffixText: 'in',
-                  helperText: '0 to less than 12',
-                  keyboard: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  onChanged: (_) {
-                    _heightDirty = true;
-                    if (_errorField == 'height') {
-                      setState(() => _clearFieldError('height'));
-                    }
-                  },
-                ),
-              ),
-            ],
+                onChanged: (_) {
+                  _heightDirty = true;
+                  if (_errorField == 'height') {
+                    setState(() => _clearFieldError('height'));
+                  }
+                },
+              );
+              if (stackHeightFields) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    feetField,
+                    const SizedBox(height: AppSpacing.md),
+                    inchesField,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: feetField),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: inchesField),
+                ],
+              );
+            },
           ),
         if (_hasPersonalError) _sectionErrorBanner(includeReload: true),
       ],
@@ -1406,7 +1447,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
     // Settings does not cache personal summaries; refresh Profile before
     // showing values after a nested management route or account change.
-    await _load();
+    await _load(preserveCurrent: true);
   }
 
   bool get _hasLoadedData =>
@@ -1484,7 +1525,11 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         );
 
-        final editCallback = _saving || _loadFailed ? null : _beginEdit;
+        final editCallback =
+            _loading || _saving || _loadFailed ? null : _beginEdit;
+        final showInlineEditLabel =
+            constraints.maxWidth >= 560 ||
+            (constraints.maxWidth >= 480 && scaledBody <= 22);
 
         if (stackEditAction) {
           return Column(
@@ -1532,20 +1577,47 @@ class _ProfilePageState extends State<ProfilePage> {
             Expanded(child: identity),
             if (!_editing) ...[
               const SizedBox(width: AppSpacing.sm),
-              IconButton.filledTonal(
-                key: const Key('profile_edit'),
-                tooltip: 'Edit profile',
-                constraints: const BoxConstraints(
-                  minWidth: AppSizes.iconButton,
-                  minHeight: AppSizes.iconButton,
+              if (showInlineEditLabel)
+                Tooltip(
+                  message: 'Edit profile',
+                  excludeFromSemantics: true,
+                  child: FilledButton.tonalIcon(
+                    key: const Key('profile_edit'),
+                    onPressed: editCallback,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(
+                        AppSizes.minimumTapTarget,
+                        AppSizes.buttonHeight,
+                      ),
+                    ),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Edit profile'),
+                  ),
+                )
+              else
+                IconButton.filledTonal(
+                  key: const Key('profile_edit'),
+                  tooltip: 'Edit profile',
+                  constraints: const BoxConstraints(
+                    minWidth: AppSizes.iconButton,
+                    minHeight: AppSizes.iconButton,
+                  ),
+                  onPressed: editCallback,
+                  icon: const Icon(Icons.edit_outlined),
                 ),
-                onPressed: editCallback,
-                icon: const Icon(Icons.edit_outlined),
-              ),
             ],
           ],
         );
       },
+    ),
+  );
+
+  Widget _cardTitle(ThemeData theme, String title) => Semantics(
+    container: true,
+    header: true,
+    label: title,
+    child: ExcludeSemantics(
+      child: Text(title, style: theme.textTheme.titleMedium),
     ),
   );
 
@@ -1557,8 +1629,11 @@ class _ProfilePageState extends State<ProfilePage> {
         _allowPop || (!_saving && (!_editing || !_hasUnsavedChanges()));
     final theme = Theme.of(context);
     final disabledColor = theme.colorScheme.onSurface.withValues(alpha: 0.38);
+    final successColor =
+        theme.extension<AppSemanticColors>()?.success ??
+        theme.colorScheme.primary;
 
-    final Widget bodyContent = _loading
+    final Widget bodyContent = _loading && !_hasLoadedData
         ? const Padding(
             padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
             child: Center(
@@ -1574,6 +1649,20 @@ class _ProfilePageState extends State<ProfilePage> {
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_loading && _hasLoadedData)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    label: 'Refreshing profile',
+                    child: const ExcludeSemantics(
+                      child: LinearProgressIndicator(
+                        key: Key('profile_refreshing'),
+                      ),
+                    ),
+                  ),
+                ),
               _buildProfileHeader(context, theme),
               if (_loadFailed && _error != null) ...[
                 const SizedBox(height: AppSpacing.md),
@@ -1589,7 +1678,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     label: 'Retry loading profile',
                     leadingIcon: Icons.refresh,
                     variant: AppButtonVariant.text,
-                    onPressed: _load,
+                    onPressed: _loading ? null : _load,
                   ),
                 ),
               ],
@@ -1603,7 +1692,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SectionHeader(title: 'Personal information'),
+                    _cardTitle(theme, 'Personal information'),
                     const SizedBox(height: AppSpacing.sm),
                     _personalContent(),
                   ],
@@ -1614,7 +1703,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SectionHeader(title: 'Fitness details'),
+                    _cardTitle(theme, 'Fitness details'),
                     const SizedBox(height: AppSpacing.sm),
                     _fitnessContent(),
                   ],
@@ -1634,15 +1723,13 @@ class _ProfilePageState extends State<ProfilePage> {
                           Icon(
                             Icons.check_circle_outline,
                             size: 18,
-                            color: theme.colorScheme.primary,
+                            color: successColor,
                           ),
                           const SizedBox(width: AppSpacing.xs),
                           Expanded(
                             child: Text(
                               _success!,
-                              style: TextStyle(
-                                color: theme.colorScheme.primary,
-                              ),
+                              style: TextStyle(color: successColor),
                             ),
                           ),
                         ],
@@ -1698,6 +1785,18 @@ class _ProfilePageState extends State<ProfilePage> {
                 title: 'Goals and settings',
                 subtitle: 'Manage app preferences, nutrition, weight, and fitness targets.',
               ),
+              if (navigationLocked) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  _saving
+                      ? 'Saving profile changes. Navigation is temporarily locked.'
+                      : 'Save or cancel your edits to open these pages.',
+                  key: const Key('profile_navigation_locked_note'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.sm),
               AppCard(
                 padding: EdgeInsets.zero,
@@ -1785,14 +1884,37 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SectionHeader(title: 'Account'),
+                    _cardTitle(theme, 'Account'),
                     const SizedBox(height: AppSpacing.sm),
                     _info('Account display name', _originalAccountName),
-                    Text(
-                      'Synchronized automatically from Personal information → Full name.',
+                    Semantics(
                       key: const Key('profile_account_name_note'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      container: true,
+                      label:
+                          'Synchronized automatically from Personal information to Full name.',
+                      child: ExcludeSemantics(
+                        child: Text.rich(
+                          TextSpan(
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            children: [
+                              const TextSpan(
+                                text:
+                                    'Synchronized automatically from Personal information ',
+                              ),
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 14,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const TextSpan(text: ' Full name.'),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                     if ((_profile?.fullName.length ?? 0) > 80)
@@ -1823,6 +1945,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
     final scrollView = SingleChildScrollView(
       key: const Key('profile_scroll'),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Center(
         child: ConstrainedBox(
@@ -1833,19 +1956,7 @@ class _ProfilePageState extends State<ProfilePage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (!isStandaloneRoute) ...[
-                const SectionHeader(
-                  title: 'Profile',
-                  subtitle: 'Your personal details and fitness preferences.',
-                  prominent: true,
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ] else ...[
-                Text(
-                  'Your personal details and fitness preferences.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                const SectionHeader(title: 'Profile', prominent: true),
                 const SizedBox(height: AppSpacing.md),
               ],
               bodyContent,

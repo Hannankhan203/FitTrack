@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
@@ -190,6 +191,13 @@ void main() {
       expect(data.profile.existingProfile?.fullName, 'Jordan Lee');
       expect(auth.updatedName, 'Jordan Lee');
       expect(find.text('Display name saved.'), findsOneWidget);
+      final statusIcon = tester.widget<Icon>(
+        find.descendant(
+          of: find.byKey(const Key('profile_status_success')),
+          matching: find.byIcon(Icons.check_circle_outline),
+        ),
+      );
+      expect(statusIcon.color, AppTheme.light.extension<AppSemanticColors>()!.success);
       _expectLiveRegion(
         tester,
         find.byKey(const Key('profile_status_success')),
@@ -1209,8 +1217,35 @@ void main() {
 
         if (c.expectStackedEdit) {
           expect(editTop, greaterThanOrEqualTo(emailBottom), reason: label);
+          expect(
+            find.descendant(
+              of: editFinder,
+              matching: find.text('Edit profile'),
+            ),
+            findsOneWidget,
+            reason: label,
+          );
         } else {
           expect(editTop, lessThan(emailBottom), reason: label);
+          if (c.width >= 720) {
+            expect(
+              find.descendant(
+                of: editFinder,
+                matching: find.text('Edit profile'),
+              ),
+              findsOneWidget,
+              reason: label,
+            );
+          } else {
+            expect(
+              find.descendant(
+                of: editFinder,
+                matching: find.text('Edit profile'),
+              ),
+              findsNothing,
+              reason: label,
+            );
+          }
         }
         if (c.expectAvatarStacked) {
           expect(nameTop, greaterThanOrEqualTo(avatarBottom), reason: label);
@@ -1477,10 +1512,39 @@ void main() {
       expect(find.text('1994-05-14'), findsNothing);
 
       await _tapEdit(tester);
-      expect(find.text('Date of birth: $formatted'), findsOneWidget);
+      final birthFinder = find.byKey(const Key('profile_birth_date'));
+      expect(
+        find.descendant(
+          of: birthFinder,
+          matching: find.byType(InputDecorator),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: birthFinder,
+          matching: find.text('Date of birth (optional)'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: birthFinder, matching: find.text(formatted)),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('profile_clear_birth_date')), findsOneWidget);
-      final birthSize = tester.getSize(find.byKey(const Key('profile_birth_date')));
+      final birthSize = tester.getSize(birthFinder);
       expect(birthSize.height, greaterThanOrEqualTo(48));
+
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_clear_birth_date')),
+      );
+      await tester.tap(find.byKey(const Key('profile_clear_birth_date')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('profile_clear_birth_date')), findsNothing);
+      expect(
+        find.descendant(of: birthFinder, matching: find.text(formatted)),
+        findsNothing,
+      );
     },
   );
 
@@ -1500,6 +1564,15 @@ void main() {
       // Full name character counter reflects 80-character limit.
       expect(find.byKey(const Key('profile_display_name_counter')), findsOneWidget);
       expect(find.text('11/80 characters'), findsOneWidget);
+      final nameDec = tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('profile_display_name')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .decoration!;
+      expect(nameDec.helperMaxLines, 4);
       await tester.enterText(
         find.byKey(const Key('profile_display_name')),
         'Jordan Lee',
@@ -1518,6 +1591,7 @@ void main() {
           .decoration!;
       expect(heightDec.suffixText, 'cm');
       expect(heightDec.helperText, contains('99,999.99 cm'));
+      expect(heightDec.helperMaxLines, 4);
 
       // Switch to imperial -> ft / in suffixes and helper text.
       await tester.ensureVisible(find.byKey(const Key('profile_height_unit')));
@@ -1743,11 +1817,25 @@ void main() {
       addTearDown(refreshVersion.dispose);
       await _openProfile(tester, auth, data, refreshVersion: refreshVersion);
 
-      expect(find.byKey(const Key('profile_account_name_note')), findsOneWidget);
+      final noteFinder = find.byKey(const Key('profile_account_name_note'));
+      expect(noteFinder, findsOneWidget);
       expect(
-        find.textContaining('Personal information → Full name'),
+        find.descendant(
+          of: noteFinder,
+          matching: find.byIcon(Icons.arrow_forward_rounded),
+        ),
         findsOneWidget,
       );
+      expect(find.textContaining('→'), findsNothing);
+      final noteSemantics = tester.ensureSemantics();
+      try {
+        expect(
+          tester.getSemantics(noteFinder).getSemanticsData().label,
+          'Synchronized automatically from Personal information to Full name.',
+        );
+      } finally {
+        noteSemantics.dispose();
+      }
       expect(find.text('Improve general fitness'), findsOneWidget);
       expect(find.byKey(const Key('profile_weight_legacy_notice')), findsOneWidget);
 
@@ -2048,6 +2136,31 @@ void main() {
         semantics.dispose();
       }
 
+      // Page title > Section headings > Card subsection titles.
+      final theme = AppTheme.light;
+      expect(
+        tester.widget<Text>(find.text('Profile')).style?.fontSize,
+        theme.textTheme.headlineSmall?.fontSize,
+      );
+      expect(
+        tester.widget<Text>(find.text('Your profile')).style?.fontSize,
+        theme.textTheme.titleLarge?.fontSize,
+      );
+      expect(
+        tester.widget<Text>(find.text('Goals and settings')).style?.fontSize,
+        theme.textTheme.titleLarge?.fontSize,
+      );
+      for (final cardTitle in const [
+        'Personal information',
+        'Fitness details',
+        'Account',
+      ]) {
+        expect(
+          tester.widget<Text>(find.text(cardTitle)).style?.fontSize,
+          theme.textTheme.titleMedium?.fontSize,
+        );
+      }
+
       final signOutSize = tester.getSize(
         find.byKey(const Key('profile_sign_out')),
       );
@@ -2065,6 +2178,211 @@ void main() {
         expect(size.width, greaterThanOrEqualTo(48));
         expect(size.height, greaterThanOrEqualTo(48));
       }
+    },
+  );
+
+  testWidgets(
+    'imperial Feet and Inches stack narrowly, fit side-by-side when wide, and long names/emails do not overflow',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        accountProfile: const AuthAccountProfile(
+          email:
+              'alexandria.morgan.bennett.very.long.email@fitness-tracker.example.com',
+          fullName: 'Alexandria Catherine Morgan-Bennett-Fitzwilliam III',
+        ),
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: PersonalProfile(
+          userId: fakeProfileUserId,
+          fullName: 'Alexandria Catherine Morgan-Bennett-Fitzwilliam III',
+          preferredMeasurementUnit: MeasurementSystem.imperial,
+          heightCm: 175.26,
+        ),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+
+      // 320px at 2.0x scale: long name/email wrap cleanly and Feet/Inches stack vertically.
+      await _openProfile(
+        tester,
+        auth,
+        data,
+        size: const Size(320, 720),
+        textScale: 2.0,
+      );
+      expect(tester.takeException(), isNull);
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_height_feet')));
+      await tester.ensureVisible(find.byKey(const Key('profile_height_inches')));
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getBottomLeft(find.byKey(const Key('profile_height_feet'))).dy,
+        lessThanOrEqualTo(
+          tester.getTopLeft(find.byKey(const Key('profile_height_inches'))).dy,
+        ),
+      );
+
+      // 400px at 1.0x scale: Feet and Inches render side-by-side on the same row.
+      await _openProfile(
+        tester,
+        auth,
+        data,
+        size: const Size(400, 900),
+        textScale: 1.0,
+      );
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_height_feet')));
+      expect(
+        tester.getTopLeft(find.byKey(const Key('profile_height_feet'))).dy,
+        equals(
+          tester.getTopLeft(find.byKey(const Key('profile_height_inches'))).dy,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'scroll view dismisses keyboard on drag and explains locked navigation',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+
+      expect(
+        find.byKey(const Key('profile_navigation_locked_note')),
+        findsNothing,
+      );
+      final scrollView = tester.widget<SingleChildScrollView>(
+        find.byKey(const Key('profile_scroll')),
+      );
+      expect(
+        scrollView.keyboardDismissBehavior,
+        ScrollViewKeyboardDismissBehavior.onDrag,
+      );
+
+      await _tapEdit(tester);
+      expect(
+        find.byKey(const Key('profile_navigation_locked_note')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Save or cancel your edits to open these pages.'),
+        findsOneWidget,
+      );
+
+      // Draft survives drag-scrolling across the form.
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Scroll Draft Name',
+      );
+      await tester.drag(
+        find.byKey(const Key('profile_scroll')),
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('profile_display_name')))
+            .controller!
+            .text,
+        'Scroll Draft Name',
+      );
+    },
+  );
+
+  testWidgets(
+    'background refresh keeps existing content visible without full-page spinner',
+    (tester) async {
+      final pendingRefresh = Completer<ProfileDataResult<PersonalProfile?>>();
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(fullName: 'Alex Morgan'),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final gatedProfile = _GatedProfileRepository(data.profile);
+      final bundle = ProfileDataRepositories(
+        profile: gatedProfile,
+        fitnessProfile: data.fitness,
+        fitnessTargets: data.targets,
+      );
+      final refreshVersion = ValueNotifier(0);
+      addTearDown(refreshVersion.dispose);
+
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AuthRepositoryScope(
+            repository: auth,
+            sessionController: controller,
+            child: ProfileRepositoryScope(
+              repositories: bundle,
+              child: Scaffold(
+                body: ValueListenableBuilder<int>(
+                  valueListenable: refreshVersion,
+                  builder: (context, version, _) =>
+                      ProfilePage(refreshVersion: version),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Alex Morgan'), findsWidgets);
+
+      // Gate the next background refresh load.
+      final refreshingRepo = _GatedProfileRepository(
+        data.profile,
+        pendingLoad: pendingRefresh,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AuthRepositoryScope(
+            repository: auth,
+            sessionController: controller,
+            child: ProfileRepositoryScope(
+              repositories: ProfileDataRepositories(
+                profile: refreshingRepo,
+                fitnessProfile: data.fitness,
+                fitnessTargets: data.targets,
+              ),
+              child: Scaffold(
+                body: ValueListenableBuilder<int>(
+                  valueListenable: refreshVersion,
+                  builder: (context, version, _) =>
+                      ProfilePage(refreshVersion: version),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      data.profile.existingProfile = existingPersonalProfile(
+        fullName: 'Alex Updated',
+      );
+      refreshVersion.value++;
+      await tester.pump();
+
+      expect(find.byKey(const Key('profile_refreshing')), findsOneWidget);
+      expect(find.byKey(const Key('profile_loading')), findsNothing);
+      expect(find.text('Alex Morgan'), findsWidgets);
+      expect(find.text('Personal information'), findsOneWidget);
+
+      pendingRefresh.complete(ProfileDataSuccess(data.profile.existingProfile));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('profile_refreshing')), findsNothing);
+      expect(find.text('Alex Updated'), findsWidgets);
     },
   );
 }
