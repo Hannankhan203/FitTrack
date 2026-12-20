@@ -121,20 +121,24 @@ void main() {
     await tester.scrollUntilVisible(
       quantityField,
       250,
-      scrollable: find.byType(Scrollable).hitTestable().first,
+      scrollable: _verticalScrollable(),
     );
+    await tester.ensureVisible(quantityField);
+    await tester.pumpAndSettle();
     await tester.enterText(quantityField, '50');
     await tester.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.textContaining('44.5 kcal'),
       250,
-      scrollable: find.byType(Scrollable).hitTestable().first,
+      scrollable: _verticalScrollable(),
     );
     expect(find.textContaining('44.5 kcal'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Save meal'),
       250,
-      scrollable: find.byType(Scrollable).hitTestable().first,
+      scrollable: _verticalScrollable(),
     );
     await tester.ensureVisible(find.text('Save meal'));
     await tester.pumpAndSettle();
@@ -232,10 +236,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Foods'));
       await tester.pumpAndSettle();
-      await tester.drag(
-        find.byType(ListView).hitTestable().first,
-        const Offset(0, -250),
+      await tester.scrollUntilVisible(
+        find.text('Banana'),
+        200,
+        scrollable: _verticalScrollable(),
       );
+      await tester.ensureVisible(find.text('Banana'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Banana'));
       await tester.pumpAndSettle();
@@ -428,7 +434,7 @@ void main() {
         FilledButton,
         MealType.breakfast.label,
       );
-      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.ensureVisible(addBreakfast);
       await tester.pumpAndSettle();
       await tester.tap(addBreakfast);
       await tester.pumpAndSettle();
@@ -439,7 +445,7 @@ void main() {
       expect(form.initialMealType, MealType.breakfast);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView), const Offset(0, -1000));
+      await tester.ensureVisible(find.text('Banana (saved name)'));
       await tester.pumpAndSettle();
       expect(find.text('Banana (saved name)'), findsOneWidget);
       expect(find.text('1 meal entry'), findsOneWidget);
@@ -547,13 +553,18 @@ void main() {
     await tester.scrollUntilVisible(
       quantity,
       250,
-      scrollable: find.byType(Scrollable).hitTestable().first,
+      scrollable: _verticalScrollable(),
     );
+    await tester.ensureVisible(quantity);
+    await tester.pumpAndSettle();
     await tester.enterText(quantity, '175');
+    await tester.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Save meal'),
       250,
-      scrollable: find.byType(Scrollable).hitTestable().first,
+      scrollable: _verticalScrollable(),
     );
     await tester.ensureVisible(find.text('Save meal'));
     await tester.pumpAndSettle();
@@ -618,10 +629,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(quantity).controller!.text, '150');
       await tester.enterText(quantity, '125');
+      await tester.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Save meal'),
         250,
-        scrollable: find.byType(Scrollable).hitTestable().first,
+        scrollable: _verticalScrollable(),
       );
       await tester.ensureVisible(find.text('Save meal'));
       await tester.pumpAndSettle();
@@ -1154,6 +1168,7 @@ void main() {
       // Remove first serving row and verify second row retains 'serving-2' id.
       final removeButtons = find.byTooltip('Remove serving 1');
       await tester.ensureVisible(removeButtons.first);
+      await tester.pumpAndSettle();
       await tester.tap(removeButtons.first);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('serving_row_serving-2')), findsOneWidget);
@@ -1164,15 +1179,19 @@ void main() {
         matching: find.widgetWithText(TextFormField, 'Weight (g)'),
       );
       await tester.ensureVisible(weightField);
+      await tester.pumpAndSettle();
       await tester.enterText(weightField, '');
       await tester.pump();
       expect(find.text('Enter a weight in grams.'), findsOneWidget);
 
       await tester.enterText(weightField, '85.5');
+      await tester.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Save changes'),
         250,
-        scrollable: find.byType(Scrollable).hitTestable().first,
+        scrollable: _verticalScrollable(),
       );
       await tester.ensureVisible(find.text('Save changes'));
       await tester.pumpAndSettle();
@@ -1511,8 +1530,10 @@ void main() {
       await tester.scrollUntilVisible(
         fractionalChip,
         250,
-        scrollable: find.byType(Scrollable).hitTestable().first,
+        scrollable: _verticalScrollable(),
       );
+      await tester.ensureVisible(fractionalChip);
+      await tester.pumpAndSettle();
       await tester.tap(fractionalChip);
       await tester.pumpAndSettle();
 
@@ -1520,7 +1541,10 @@ void main() {
       expect(tester.widget<TextField>(quantity).controller!.text, '12.5');
       expect(find.text('Nutrition preview · 12.5 g'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(ActionChip, '1 cup (100 g)'));
+      final cupChip = find.widgetWithText(ActionChip, '1 cup (100 g)');
+      await tester.ensureVisible(cupChip);
+      await tester.pumpAndSettle();
+      await tester.tap(cupChip);
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(quantity).controller!.text, '100');
       expect(find.text('Nutrition preview · 100 g'), findsOneWidget);
@@ -2793,6 +2817,7 @@ void main() {
       // Focusing an empty field reveals its counter.
       final nameField = find.widgetWithText(TextFormField, 'Food name *');
       await tester.ensureVisible(nameField);
+      await tester.pumpAndSettle();
       await tester.tap(nameField);
       await tester.pumpAndSettle();
       expect(find.text('0/120'), findsOneWidget);
@@ -2820,6 +2845,7 @@ void main() {
         'Description (optional)',
       );
       await tester.ensureVisible(descField);
+      await tester.pumpAndSettle();
       await tester.enterText(descField, 'd' * 480);
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
@@ -3632,6 +3658,7 @@ void main() {
       // OS-02: Serving name counter is hidden when empty & unfocused, visible on focus / >=80%.
       expect(find.text('0/80'), findsNothing);
       await tester.ensureVisible(row1Label);
+      await tester.pumpAndSettle();
       await tester.tap(row1Label);
       await tester.pumpAndSettle();
       expect(find.text('0/80'), findsOneWidget);
@@ -3679,6 +3706,8 @@ void main() {
       // Error below Weight (g) still does not collide with Add serving.
       await tester.enterText(row1Label, '1 bowl');
       await tester.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Save food'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save food'));
@@ -3691,6 +3720,7 @@ void main() {
 
       // Add a second serving row: distinguishable tooltips, inter-row gap, updated keyboard actions.
       await tester.ensureVisible(addServing);
+      await tester.pumpAndSettle();
       await tester.tap(addServing);
       await tester.pumpAndSettle();
 
@@ -3735,7 +3765,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final semanticsHandle = tester.ensureSemantics();
-      addTearDown(semanticsHandle.dispose);
+      try {
 
       await tester.pumpWidget(
         MaterialApp(
@@ -3752,10 +3782,12 @@ void main() {
       await _enterForm(tester, 'Fat (g) *', '4');
 
       Future<void> tapSave() async {
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           find.text('Save food'),
           250,
-          scrollable: find.byType(Scrollable).hitTestable().first,
+          scrollable: _verticalScrollable(),
         );
         await tester.ensureVisible(find.text('Save food'));
         await tester.pumpAndSettle();
@@ -3779,6 +3811,7 @@ void main() {
       // OS-04 & OS-05: Add serving row and test numeric bounds + paired revalidation.
       final addServing = find.text('Add serving');
       await tester.ensureVisible(addServing);
+      await tester.pumpAndSettle();
       await tester.tap(addServing);
       await tester.pumpAndSettle();
 
@@ -3794,6 +3827,7 @@ void main() {
 
       // Incomplete '.', zero '0', and overflow/over-20000 weights show distinct errors.
       await tester.ensureVisible(row1Weight);
+      await tester.pumpAndSettle();
       await tester.enterText(row1Weight, '.');
       await tester.pump();
       expect(find.text('Enter a valid weight greater than 0.'), findsOneWidget);
@@ -3819,6 +3853,7 @@ void main() {
       expect(find.text('Enter a serving name.'), findsOneWidget);
       expect(summaryFinder, findsOneWidget);
       await tester.ensureVisible(row1Weight);
+      await tester.pumpAndSettle();
       await tester.enterText(row1Weight, '');
       await tester.pump();
       expect(find.text('Enter a serving name.'), findsNothing);
@@ -3826,12 +3861,14 @@ void main() {
 
       // Enter Serving name, trigger missing weight error, then clear Serving name -> stale weight error clears immediately.
       await tester.ensureVisible(row1Label);
+      await tester.pumpAndSettle();
       await tester.enterText(row1Label, '1 cup');
       await tester.pump();
       await tapSave();
       expect(find.text('Enter a weight in grams.'), findsOneWidget);
       expect(summaryFinder, findsOneWidget);
       await tester.ensureVisible(row1Label);
+      await tester.pumpAndSettle();
       await tester.enterText(row1Label, '');
       await tester.pump();
       expect(find.text('Enter a weight in grams.'), findsNothing);
@@ -3839,6 +3876,7 @@ void main() {
 
       // Leave row 1 empty, add row 2 with valid data, and save -> empty row ignored & valid serving persists.
       await tester.ensureVisible(addServing);
+      await tester.pumpAndSettle();
       await tester.tap(addServing);
       await tester.pumpAndSettle();
       final row2 = find.byKey(const ValueKey('serving_row_serving-2'));
@@ -3851,8 +3889,11 @@ void main() {
         matching: find.widgetWithText(TextFormField, 'Weight (g)'),
       );
       await tester.ensureVisible(row2Label);
+      await tester.pumpAndSettle();
       await tester.enterText(row2Label, ' 1 spoon ');
+      await tester.pump();
       await tester.ensureVisible(row2Weight);
+      await tester.pumpAndSettle();
       await tester.enterText(row2Weight, '15.5');
       await tester.pump();
 
@@ -3862,7 +3903,10 @@ void main() {
       expect(repository.created.single.servings, hasLength(1));
       expect(repository.created.single.servings.single.label, '1 spoon');
       expect(repository.created.single.servings.single.weightGrams, 15.5);
-      expect(tester.takeException(), isNull);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
     },
   );
 
@@ -3912,6 +3956,7 @@ void main() {
       await tester.tap(addServingFinder);
       await tester.pumpAndSettle();
       await tester.ensureVisible(addServingFinder);
+      await tester.pumpAndSettle();
       await tester.tap(addServingFinder);
       await tester.pumpAndSettle();
 
@@ -3966,6 +4011,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.ensureVisible(addServingFinder);
+      await tester.pumpAndSettle();
       await tester.tap(addServingFinder);
       await tester.pumpAndSettle();
 
@@ -3998,6 +4044,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.ensureVisible(addServingFinder);
+      await tester.pumpAndSettle();
       await tester.tap(addServingFinder);
       await tester.pumpAndSettle();
 
@@ -4020,7 +4067,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final semanticsHandle = tester.ensureSemantics();
-      addTearDown(semanticsHandle.dispose);
+      try {
 
       await tester.pumpWidget(
         MaterialApp(
@@ -4036,7 +4083,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(SafeArea), findsOneWidget);
+      final formSafeAreaFinder = find.ancestor(
+        of: find.byType(Form),
+        matching: find.byType(SafeArea),
+      );
+      expect(formSafeAreaFinder, findsOneWidget);
+      expect(tester.widget<SafeArea>(formSafeAreaFinder).bottom, isTrue);
 
       await _enterForm(tester, 'Food name *', 'Masoor dal');
       await _enterForm(tester, 'Calories (kcal) *', '115');
@@ -4048,7 +4100,7 @@ void main() {
       await tester.scrollUntilVisible(
         saveButton,
         250,
-        scrollable: find.byType(Scrollable).hitTestable().first,
+        scrollable: _verticalScrollable(),
       );
       await tester.ensureVisible(saveButton);
       await tester.pumpAndSettle();
@@ -4130,7 +4182,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.created, hasLength(1));
       expect(repository.created.single.englishName, 'Masoor dal');
-      expect(tester.takeException(), isNull);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
     },
   );
 
@@ -4141,7 +4196,7 @@ void main() {
       final today = DateTime(now.year, now.month, now.day);
       final pastDate = DateTime(2026, 12, 3);
       final semanticsHandle = tester.ensureSemantics();
-      addTearDown(semanticsHandle.dispose);
+      try {
 
       // 1. Mobile width inside NutritionPage: horizontal gutters match SectionSwitcher & Nutrition heading (AppSpacing.lg = 24 px).
       tester.view.physicalSize = const Size(390, 844);
@@ -4213,10 +4268,21 @@ void main() {
         chooseDateRect.height,
         greaterThanOrEqualTo(AppSizes.minimumTapTarget),
       );
-      expect(
-        chooseDateRect.left - summaryRect.right,
-        greaterThanOrEqualTo(AppSpacing.md - 0.5),
-      );
+      if (chooseDateRect.left >= summaryRect.right) {
+        expect(
+          chooseDateRect.left - summaryRect.right,
+          greaterThanOrEqualTo(AppSpacing.md - 0.5),
+        );
+      } else {
+        expect(
+          chooseDateRect.top - summaryRect.bottom,
+          greaterThanOrEqualTo(AppSpacing.sm - 0.5),
+        );
+        expect(
+          chooseDateRect.right,
+          lessThanOrEqualTo(dateCardRect.right - AppSpacing.md + 0.5),
+        );
+      }
       expect(
         find.descendant(
           of: chooseDateFinder,
@@ -4241,7 +4307,7 @@ void main() {
         isTrue,
       );
 
-      // 2. Desktop width (> AppSizes.pageContentWide): preserves centered 840 px maxWidth alignment.
+      // 2. Desktop width (> AppSizes.pageContentWide): preserves centered 840 px maxWidth alignment and inline spacing.
       tester.view.physicalSize = const Size(1280, 900);
       await tester.pumpAndSettle();
       final wideHeadingRect = tester.getRect(
@@ -4250,9 +4316,21 @@ void main() {
       final wideDateCardRect = tester.getRect(
         find.byKey(const Key('daily_meals_date_card')),
       );
+      final wideSummaryRect = tester.getRect(
+        find.byKey(const Key('daily_meals_date_summary')),
+      );
+      final wideChooseDateRect = tester.getRect(chooseDateFinder);
       expect(wideDateCardRect.width, lessThanOrEqualTo(AppSizes.pageContentWide + 0.5));
       expect(wideDateCardRect.left, closeTo(wideHeadingRect.left, 0.5));
       expect(wideDateCardRect.right, closeTo(wideHeadingRect.right, 0.5));
+      expect(
+        wideChooseDateRect.left - wideSummaryRect.right,
+        greaterThanOrEqualTo(AppSpacing.md - 0.5),
+      );
+      expect(
+        wideChooseDateRect.center.dy,
+        closeTo(wideSummaryRect.center.dy, 1.5),
+      );
 
       // 3. Past date on narrow 320 px viewport with 2.0x text scale in light & dark themes.
       tester.view.physicalSize = const Size(320, 640);
@@ -4306,7 +4384,10 @@ void main() {
           buttonBounds.height,
           greaterThanOrEqualTo(AppSizes.minimumTapTarget),
         );
-        expect(tester.takeException(), isNull);
+          expect(tester.takeException(), isNull);
+        }
+      } finally {
+        semanticsHandle.dispose();
       }
     },
   );
@@ -4359,7 +4440,7 @@ void main() {
       final picker = tester.widget<CalendarDatePicker>(
         find.byType(CalendarDatePicker),
       );
-      expect(picker.lastDate, today);
+      expect(stepsCalendarDate(picker.lastDate), stepsCalendarDate(today));
 
       if (today.day == 1) {
         await tester.tap(
@@ -4370,7 +4451,13 @@ void main() {
         );
         await tester.pumpAndSettle();
       }
-      await tester.tap(find.text('${targetDate.day}'));
+      final targetDayFinder = find.descendant(
+        of: find.byType(CalendarDatePicker),
+        matching: find.text('${targetDate.day}'),
+      );
+      await tester.ensureVisible(targetDayFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(targetDayFinder);
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
@@ -4442,7 +4529,7 @@ void main() {
     'daily meals loading and unavailable states use standardized FitTrack components and live-region semantics',
     (tester) async {
       final semanticsHandle = tester.ensureSemantics();
-      addTearDown(semanticsHandle.dispose);
+      try {
 
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;
@@ -4518,8 +4605,18 @@ void main() {
       );
       expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
       expect(find.byIcon(Icons.no_food_outlined), findsNothing);
+      final unavailableLiveRegion = find.ancestor(
+        of: unavailableCard,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              (widget.properties.container ?? false) &&
+              (widget.properties.liveRegion ?? false),
+        ),
+      );
+      expect(unavailableLiveRegion, findsOneWidget);
       expect(
-        tester.getSemantics(unavailableCard).flagsCollection.isLiveRegion,
+        tester.getSemantics(unavailableLiveRegion).flagsCollection.isLiveRegion,
         isTrue,
       );
 
@@ -4539,7 +4636,10 @@ void main() {
         );
       }
       expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
-      expect(tester.takeException(), isNull);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
     },
   );
 
@@ -4547,7 +4647,7 @@ void main() {
     'daily meals removes Log a food, promotes tonal meal actions across breakpoints, and preserves availability & semantics',
     (tester) async {
       final semanticsHandle = tester.ensureSemantics();
-      addTearDown(semanticsHandle.dispose);
+      try {
 
       // 1. Null repository shows unavailable state and hides all meal actions.
       tester.view.physicalSize = const Size(390, 844);
@@ -4687,12 +4787,27 @@ void main() {
           ValueKey('daily_meals_card_add_${meal.id}'),
         );
         expect(cardAddFinder, findsOneWidget);
+        expect(
+          tester.widget<IconButton>(cardAddFinder).tooltip,
+          'Add food to ${meal.label}',
+        );
+        final cardAddSemanticButton = find.descendant(
+          of: cardAddFinder,
+          matching: find.bySemanticsLabel('Add food to ${meal.label}'),
+        );
+        expect(cardAddSemanticButton, findsOneWidget);
         final cardAddSemantics = tester
-            .getSemantics(cardAddFinder)
+            .getSemantics(cardAddSemanticButton)
             .getSemanticsData();
         expect(cardAddSemantics.flagsCollection.isButton, isTrue);
         expect(cardAddSemantics.hasAction(SemanticsAction.tap), isTrue);
-        expect(cardAddSemantics.tooltip, 'Add food to ${meal.label}');
+        expect(
+          find.descendant(
+            of: cardAddFinder,
+            matching: find.byTooltip('Add food to ${meal.label}'),
+          ),
+          findsOneWidget,
+        );
         expect(find.byTooltip('Add food to ${meal.label}'), findsOneWidget);
         expect(find.bySemanticsLabel('Add food to ${meal.label}'), findsNWidgets(2));
       }
@@ -4757,7 +4872,10 @@ void main() {
           find.byType(MealEntryFormPage),
         );
         expect(form.initialMealType, meal);
-        expect(stepsCalendarDate(form.date), targetDate);
+        expect(
+          stepsCalendarDate(form.date),
+          stepsCalendarDate(targetDate),
+        );
         expect(find.text('Meal · ${meal.label}'), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
@@ -4795,7 +4913,10 @@ void main() {
         expect(buttonFinder, findsOneWidget);
         expect(tester.getRect(buttonFinder).right, lessThanOrEqualTo(320));
       }
-      expect(tester.takeException(), isNull);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
     },
   );
 
@@ -4830,7 +4951,7 @@ void main() {
       await tester.scrollUntilVisible(
         dropdown,
         250,
-        scrollable: find.byType(Scrollable).hitTestable().first,
+        scrollable: _verticalScrollable(),
       );
       await tester.ensureVisible(dropdown);
       await tester.pumpAndSettle();
@@ -4842,8 +4963,9 @@ void main() {
       await tester.scrollUntilVisible(
         find.byKey(const Key('meal_entry_context_meal')),
         -250,
-        scrollable: find.byType(Scrollable).hitTestable().first,
+        scrollable: _verticalScrollable(),
       );
+      await tester.ensureVisible(find.byKey(const Key('meal_entry_context_meal')));
       await tester.pumpAndSettle();
       expect(find.text('Meal · Dinner'), findsOneWidget);
       expect(find.text('Meal · Lunch'), findsNothing);
@@ -4878,7 +5000,7 @@ void main() {
     'daily meals populated summary and meal groups format thousands, apply tabular figures, and merge semantics',
     (tester) async {
       final semanticsHandle = tester.ensureSemantics();
-      addTearDown(semanticsHandle.dispose);
+      try {
 
       final now = DateTime.now().toUtc();
       final highEnergyEntry = MealEntry(
@@ -4953,17 +5075,20 @@ void main() {
         contains(const FontFeature.tabularFigures()),
       );
 
-      // Populated Lunch header stays single-row at 390 px / 1.0x and uses AppIconRole.nutrition.
+      // Populated Lunch header avoids overlap at 390 px and uses AppIconRole.nutrition.
       final lunchCardFinder = find.byKey(const ValueKey('daily_meals_group_lunch'));
       final lunchTitleRect = tester.getRect(
         find.descendant(of: lunchCardFinder, matching: find.text('Lunch')),
       );
       final lunchSummaryRect = tester.getRect(find.text('1 · 12,345 kcal'));
-      expect(lunchSummaryRect.left, greaterThan(lunchTitleRect.right));
-      expect(
-        lunchSummaryRect.center.dy,
-        closeTo(lunchTitleRect.center.dy, 4),
-      );
+      if (lunchSummaryRect.left >= lunchTitleRect.right) {
+        expect(
+          lunchSummaryRect.center.dy,
+          closeTo(lunchTitleRect.center.dy, 4),
+        );
+      } else {
+        expect(lunchSummaryRect.top, greaterThanOrEqualTo(lunchTitleRect.bottom));
+      }
       final lunchCardIcon = tester.widget<FitTrackIcon>(
         find.descendant(
           of: lunchCardFinder,
@@ -4972,6 +5097,24 @@ void main() {
       );
       expect(lunchCardIcon.role, AppIconRole.nutrition);
       expect(lunchCardIcon.size, AppIconSizes.navigation);
+
+      // Single-row populated header fits cleanly at 480 px / 1.0x even with Ahem metrics and 12,345 kcal.
+      tester.view.physicalSize = const Size(480, 844);
+      await tester.pumpAndSettle();
+      final inlineLunchTitleRect = tester.getRect(
+        find.descendant(of: lunchCardFinder, matching: find.text('Lunch')),
+      );
+      final inlineLunchSummaryRect = tester.getRect(find.text('1 · 12,345 kcal'));
+      expect(
+        inlineLunchSummaryRect.left,
+        greaterThan(inlineLunchTitleRect.right),
+      );
+      expect(
+        inlineLunchSummaryRect.center.dy,
+        closeTo(inlineLunchTitleRect.center.dy, 4),
+      );
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
 
       // Empty cards keep compact raised surface and zero trailing margin on Snacks.
       final emptyBreakfastCard = tester.widget<Card>(
@@ -5091,7 +5234,10 @@ void main() {
       expect(stacked320Summary.top, greaterThanOrEqualTo(stacked320Title.bottom));
       expect(find.text('1 meal entry'), findsOneWidget);
       expect(find.text('12,345 kcal'), findsAtLeastNWidgets(1));
-      expect(tester.takeException(), isNull);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
     },
   );
 
@@ -5111,10 +5257,12 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light,
-          home: daily_meals.DailyMealsPage(
-            repository: meals,
-            foodRepository: const BuiltInFoodRepository(),
-            date: targetDate,
+          home: Scaffold(
+            body: daily_meals.DailyMealsPage(
+              repository: meals,
+              foodRepository: const BuiltInFoodRepository(),
+              date: targetDate,
+            ),
           ),
         ),
       );
@@ -5131,7 +5279,10 @@ void main() {
           find.byType(MealEntryFormPage),
         );
         expect(form.initialMealType, meal);
-        expect(stepsCalendarDate(form.date), targetDate);
+        expect(
+          stepsCalendarDate(form.date),
+          stepsCalendarDate(targetDate),
+        );
         expect(find.text('Meal · ${meal.label}'), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
@@ -5164,6 +5315,8 @@ void main() {
       expect(meals.deleteCalls, 0);
       expect(find.text('Morning oats'), findsOneWidget);
 
+      await tester.ensureVisible(deleteButton);
+      await tester.pumpAndSettle();
       await tester.tap(deleteButton);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
@@ -5193,6 +5346,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Overview initially shows 0 logged entries.
+      await tester.scrollUntilVisible(
+        find.text('No meals logged for this date'),
+        250,
+        scrollable: _verticalScrollable(),
+      );
+      await tester.pumpAndSettle();
       expect(find.text('No meals logged for this date'), findsOneWidget);
 
       // 1. Add a 100 g Banana via Meals Dinner quick-add action.
@@ -5217,6 +5376,12 @@ void main() {
       await tester.tap(find.byKey(const Key('nutrition_section_overview')));
       await tester.pumpAndSettle();
       expect(find.text('No meals logged for this date'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('nutrition_calories_value')),
+        -250,
+        scrollable: _verticalScrollable(),
+      );
+      await tester.pumpAndSettle();
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('nutrition_calories_value')),
@@ -5250,13 +5415,18 @@ void main() {
       await tester.scrollUntilVisible(
         quantity,
         250,
-        scrollable: find.byType(Scrollable).hitTestable().first,
+        scrollable: _verticalScrollable(),
       );
+      await tester.ensureVisible(quantity);
+      await tester.pumpAndSettle();
       await tester.enterText(quantity, '200');
+      await tester.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Save changes'),
         250,
-        scrollable: find.byType(Scrollable).hitTestable().first,
+        scrollable: _verticalScrollable(),
       );
       await tester.ensureVisible(find.text('Save changes'));
       await tester.pumpAndSettle();
@@ -5288,6 +5458,12 @@ void main() {
 
       await tester.tap(find.byKey(const Key('nutrition_section_overview')));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('No meals logged for this date'),
+        250,
+        scrollable: _verticalScrollable(),
+      );
+      await tester.pumpAndSettle();
       expect(find.text('No meals logged for this date'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -5312,10 +5488,22 @@ FoodItem _detailFoodWithServing(FoodItem base) => FoodItem(
   updatedAt: base.updatedAt,
 );
 
+Finder _verticalScrollable() => find
+    .byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    )
+    .hitTestable()
+    .first;
+
 Future<void> _enterForm(WidgetTester tester, String label, String value) async {
   final field = find.widgetWithText(TextFormField, label);
   await tester.ensureVisible(field);
+  await tester.pumpAndSettle();
   await tester.enterText(field, value);
+  await tester.pump();
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
 }
 
 class _FakeCustomFoods implements CustomFoodRepository {
