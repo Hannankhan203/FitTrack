@@ -67,6 +67,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
   int _requestGeneration = 0;
   bool _loadingFoods = true;
   bool _loadingMore = false;
+  bool _searchBusy = false;
   bool _saving = false;
   bool _originalLoading = false;
   bool _originalUnavailable = false;
@@ -102,7 +103,9 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
 
   @override
   void dispose() {
+    _requestGeneration++;
     _searchDebounce?.cancel();
+    _searchDebounce = null;
     _search.dispose();
     _grams.dispose();
     super.dispose();
@@ -110,13 +113,15 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
 
   Future<void> _loadFoods() async {
     if (!mounted) return;
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
     final generation = ++_requestGeneration;
     setState(() {
+      _searchBusy = false;
       _loadingFoods = true;
+      _loadingMore = false;
       _foodError = null;
       _loadMoreError = null;
-      _foods = const [];
-      _foodCount = 0;
     });
     try {
       final page = await _foodRepository.browse(
@@ -129,19 +134,28 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
         _foods = page.foods;
         _foodCount = page.totalCount;
         _loadingFoods = false;
+        _searchBusy = false;
       });
     } on Object {
       if (!mounted || generation != _requestGeneration) return;
       setState(() {
+        _foods = const [];
+        _foodCount = 0;
         _foodError =
             'Foods could not be loaded. Check your connection and retry.';
         _loadingFoods = false;
+        _searchBusy = false;
       });
     }
   }
 
   Future<void> _loadMore() async {
-    if (_loadingMore || _loadingFoods || _foods.length >= _foodCount) return;
+    if (_loadingMore ||
+        _loadingFoods ||
+        _searchBusy ||
+        _foods.length >= _foodCount) {
+      return;
+    }
     final generation = _requestGeneration;
     setState(() {
       _loadingMore = true;
@@ -174,10 +188,11 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
     final generation = ++_requestGeneration;
     _searchDebounce?.cancel();
     setState(() {
-      _loadingFoods = true;
+      _searchBusy = true;
+      _loadingFoods = false;
+      _loadingMore = false;
       _foodError = null;
-      _foods = const [];
-      _foodCount = 0;
+      _loadMoreError = null;
     });
     _searchDebounce = Timer(const Duration(milliseconds: 250), () {
       if (!mounted || generation != _requestGeneration) return;
@@ -331,7 +346,10 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final resultsBusy = _loadingFoods || _searchBusy;
+    return Scaffold(
     appBar: AppBar(
       title: Text(widget.existing == null ? 'Log food' : 'Edit meal entry'),
     ),
@@ -406,11 +424,14 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             labelText: 'Search foods',
+            hintText: 'Try “banana”, “mango”, or “kela”',
+            helperText: 'Matches food names, local names, and aliases.',
+            helperMaxLines: 2,
             prefixIcon: const Icon(Icons.search),
             suffixIcon: _search.text.isEmpty
                 ? null
                 : IconButton(
-                    tooltip: 'Clear food search',
+                    tooltip: 'Clear search',
                     onPressed: () {
                       _search.clear();
                       _onSearchChanged('');
@@ -419,10 +440,22 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                   ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.md),
+        Semantics(
+          container: true,
+          header: true,
+          label: 'Food source',
+          child: ExcludeSemantics(
+            child: Text(
+              'Food source',
+              style: theme.textTheme.titleSmall,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
         Wrap(
-          spacing: 8,
-          runSpacing: 4,
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
           children: [
             for (final view in FoodSourceView.values)
               ChoiceChip(
@@ -438,6 +471,17 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
               ),
           ],
         ),
+        const SizedBox(height: AppSpacing.md),
+        if (_searchBusy || (_loadingFoods && _foods.isNotEmpty))
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              label: 'Searching foods',
+              child: const LinearProgressIndicator(),
+            ),
+          ),
         if (_loadingFoods && _foods.isEmpty)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -456,11 +500,11 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
         else if (_foods.isEmpty)
           _foodState(context, 'No foods found', 'Try another search or view.')
         else ...[
-          if (_loadingFoods) const LinearProgressIndicator(),
           for (final item in _foods)
             Card(
               margin: const EdgeInsets.only(top: 6),
               child: ListTile(
+                enabled: !resultsBusy,
                 selected: _selected?.id == item.id,
                 leading: Icon(
                   _selected?.id == item.id
@@ -473,11 +517,13 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                       ? '${item.isBuiltIn ? 'Built-in fruit' : 'Custom'} · Nutrition unavailable'
                       : '${item.isBuiltIn ? 'Built-in fruit' : 'Custom'} · Per 100 g · ${_fmt(item.nutrition!.caloriesKcal)} kcal',
                 ),
-                onTap: () => setState(() {
-                  _selected = item;
-                  _selectionRevision++;
-                  _error = null;
-                }),
+                onTap: resultsBusy
+                    ? null
+                    : () => setState(() {
+                          _selected = item;
+                          _selectionRevision++;
+                          _error = null;
+                        }),
               ),
             ),
           if (_loadMoreError != null)
@@ -492,7 +538,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
             ),
           if (_foods.length < _foodCount)
             OutlinedButton.icon(
-              onPressed: _loadingMore ? null : _loadMore,
+              onPressed: (_loadingMore || resultsBusy) ? null : _loadMore,
               icon: _loadingMore
                   ? const SizedBox.square(
                       dimension: 16,
@@ -643,6 +689,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
       ),
     ),
   );
+  }
 }
 
 IconData _mealContextIcon(MealType meal) => switch (meal) {
