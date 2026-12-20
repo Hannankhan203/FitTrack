@@ -1003,6 +1003,187 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     repository.dispose();
   });
+
+  testWidgets(
+    'Long-term progress chapter transition, heading semantics, and range selector integrate cleanly',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 840);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final repository = _Analytics([_record(exercise)]);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(
+                repository: repository,
+                exercises: exercises,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await _jumpToProgressSection(tester, 'Long-term progress');
+        final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+        final pinnedRect = tester.getRect(jumpButton);
+        final longTermHeading = find.byKey(
+          const Key('long_term_progress_heading'),
+        );
+        expect(longTermHeading, findsOneWidget);
+        expect(
+          tester.getRect(longTermHeading).top,
+          greaterThanOrEqualTo(pinnedRect.bottom),
+        );
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel('Long-term progress'))
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+        expect(
+          find.text('Explore your fitness trends across different time ranges.'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('progress_long_term_divider')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('progress_long_term_range_selector')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Historical range · recorded dates only'),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: jumpButton,
+            matching: find.text('Long-term progress'),
+          ),
+          findsOneWidget,
+        );
+
+        // Verify all four range chips meet 48 px minimum height, expose
+        // selected state, preserve active section, and ignore no-op re-taps.
+        for (final rangeKey in const [
+          'analytics_range_sevenDays',
+          'analytics_range_thirtyDays',
+          'analytics_range_ninetyDays',
+          'analytics_range_allHistory',
+        ]) {
+          final chip = find.byKey(Key(rangeKey));
+          await tester.ensureVisible(chip);
+          await tester.pumpAndSettle();
+          expect(tester.getSize(chip).height, greaterThanOrEqualTo(48));
+        }
+
+        final callsBeforeNoOp = repository.calls;
+        await tester.tap(find.byKey(const Key('analytics_range_thirtyDays')));
+        await tester.pumpAndSettle();
+        expect(repository.calls, callsBeforeNoOp);
+
+        await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ChoiceChip>(
+                find.byKey(const Key('analytics_range_sevenDays')),
+              )
+              .selected,
+          isTrue,
+        );
+        expect(
+          find.descendant(
+            of: jumpButton,
+            matching: find.text('Long-term progress'),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const Key('analytics_range_ninetyDays')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ChoiceChip>(
+                find.byKey(const Key('analytics_range_ninetyDays')),
+              )
+              .selected,
+          isTrue,
+        );
+
+        await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ChoiceChip>(
+                find.byKey(const Key('analytics_range_allHistory')),
+              )
+              .selected,
+          isTrue,
+        );
+        expect(
+          find.descendant(
+            of: jumpButton,
+            matching: find.text('Long-term progress'),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Long-term range selector and pinned navigation tolerate 320 px and 200% text in light and dark themes',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              useMaterial3: true,
+              colorSchemeSeed: Colors.teal,
+              brightness: brightness,
+            ),
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
+                child: Scaffold(
+                  body: ProgressPage(
+                    key: ValueKey(brightness),
+                    repository: _Analytics(const []),
+                    exercises: exercises,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _jumpToProgressSection(tester, 'Long-term progress');
+        expect(
+          find.byKey(const Key('progress_long_term_range_selector')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('analytics_range_allHistory')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }
 
 Finder _progressScrollable(WidgetTester tester) => find

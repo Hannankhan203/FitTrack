@@ -782,7 +782,6 @@ class _ProgressPageState extends State<ProgressPage> {
       setState(() {
         _nutritionAnalytics = null;
         _nutritionGoals = null;
-        _nutritionGoals = null;
         _nutritionLoading = false;
         _nutritionPartial = false;
         _nutritionGoalsUnavailable = true;
@@ -795,7 +794,6 @@ class _ProgressPageState extends State<ProgressPage> {
     setState(() {
       if (_nutritionOwner != owner) {
         _nutritionAnalytics = null;
-        _nutritionGoals = null;
         _nutritionGoals = null;
         _nutritionError = null;
         _nutritionPartial = false;
@@ -2155,9 +2153,23 @@ class _ProgressPageState extends State<ProgressPage> {
     }
   }
 
+  void _selectRange(ProgressAnalyticsRange range) {
+    if (_range == range) return;
+    setState(() => _range = range);
+    _load();
+    _loadCardio();
+    _loadSteps();
+    _loadHydration();
+    _loadWeight();
+    _loadNutrition();
+    _scheduleActiveSectionUpdate();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final horizontalPadding = _progressHorizontalPadding(context);
     final summary = _summary;
     final today = DateTime.now();
     final todayStart = DateTime(today.year, today.month, today.day);
@@ -2287,10 +2299,10 @@ class _ProgressPageState extends State<ProgressPage> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
                 AppSpacing.md,
-                AppSpacing.lg,
+                horizontalPadding,
                 AppSpacing.xs,
               ),
               sliver: SliverToBoxAdapter(
@@ -2315,10 +2327,10 @@ class _ProgressPageState extends State<ProgressPage> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
                 AppSpacing.sm,
-                AppSpacing.lg,
+                horizontalPadding,
                 AppSpacing.lg,
               ),
               sliver: SliverList(
@@ -2339,42 +2351,53 @@ class _ProgressPageState extends State<ProgressPage> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.xl),
+                  _constrainProgressWidth(
+                    Divider(
+                      key: const Key('progress_long_term_divider'),
+                      height: 1,
+                      thickness: 1,
+                      color: colors.outlineVariant.withValues(alpha: 0.6),
+                    ),
+                  ),
                   const SizedBox(height: AppSpacing.lg),
                   _constrainProgressWidth(
                     KeyedSubtree(
                       key: _longTermSectionAnchor,
-                      child: const SectionHeader(
+                      child: SectionHeader(
+                        key: const Key('long_term_progress_heading'),
                         title: 'Long-term progress',
                         subtitle:
-                            'Choose a calendar range for workout, cardio, nutrition, hydration, steps, weight, and goal history. Charts show recorded dates only.',
+                            'Explore your fitness trends across different time ranges.',
+                        leading: ExcludeSemantics(
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: colors.secondary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.compact,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.insights_outlined,
+                              size: AppIconSizes.standard,
+                              color: colors.secondary,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-          const SizedBox(height: AppSpacing.sm),
-          _constrainProgressWidth(
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final entry in _rangeLabels.entries)
-                  ChoiceChip(
-                    key: Key('analytics_range_${entry.key.name}'),
-                    label: Text(entry.value),
-                    selected: _range == entry.key,
-                    onSelected: (_) {
-                      setState(() => _range = entry.key);
-                      _load();
-                      _loadCardio();
-                      _loadSteps();
-                      _loadHydration();
-                      _loadWeight();
-                      _loadNutrition();
-                    },
+                  const SizedBox(height: AppSpacing.md),
+                  _constrainProgressWidth(
+                    _LongTermRangeSelector(
+                      selected: _range,
+                      onSelected: _selectRange,
+                    ),
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.lg),
           if (_weightRepositories != null) ...[
             _constrainProgressWidth(
               KeyedSubtree(
@@ -2845,10 +2868,10 @@ class _ProgressPinnedNavigationBar extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
+        padding: EdgeInsets.fromLTRB(
+          _progressHorizontalPadding(context),
           AppSpacing.xs,
-          AppSpacing.lg,
+          _progressHorizontalPadding(context),
           AppSpacing.sm,
         ),
         child: _constrainProgressWidth(
@@ -2857,6 +2880,80 @@ class _ProgressPinnedNavigationBar extends StatelessWidget {
             activeSectionId: activeSectionId,
             onSelected: onSelected,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LongTermRangeSelector extends StatelessWidget {
+  const _LongTermRangeSelector({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final ProgressAnalyticsRange selected;
+  final ValueChanged<ProgressAnalyticsRange> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      key: const Key('progress_long_term_range_selector'),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadii.control),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.55),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Historical range · recorded dates only',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Semantics(
+              container: true,
+              label: 'Historical date range',
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final entry in _rangeLabels.entries)
+                    ChoiceChip(
+                      key: Key('analytics_range_${entry.key.name}'),
+                      label: Text(entry.value),
+                      selected: selected == entry.key,
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      selectedColor: colors.primaryContainer,
+                      checkmarkColor: colors.onPrimaryContainer,
+                      side: BorderSide(
+                        color: selected == entry.key
+                            ? colors.primary
+                            : colors.outlineVariant,
+                      ),
+                      labelStyle: theme.textTheme.labelLarge?.copyWith(
+                        color: selected == entry.key
+                            ? colors.onPrimaryContainer
+                            : colors.onSurface,
+                        fontWeight: selected == entry.key
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                      onSelected: (_) => onSelected(entry.key),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -4603,6 +4700,9 @@ String _mealFailure(MealRepositoryFailureKind kind) => switch (kind) {
   MealRepositoryFailureKind.unexpected =>
     'Nutrition history is unavailable. Check your connection and retry.',
 };
+
+double _progressHorizontalPadding(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 400 ? AppSpacing.md : AppSpacing.lg;
 
 Widget _constrainProgressWidth(Widget child) => Center(
   child: ConstrainedBox(
