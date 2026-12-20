@@ -18,6 +18,7 @@ import 'package:fittrack/features/workouts/presentation/exercise_repository_scop
 import 'package:fittrack/features/workouts/presentation/workouts_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workout_repository_scope.dart';
+import 'package:fittrack/shared/widgets/section_switcher.dart';
 
 import '../../cardio/support/fake_cardio_activity_repository.dart';
 
@@ -2670,9 +2671,9 @@ void main() {
         expect(filtersRect.left, closeTo(headingRect.left, 0.01));
         expect(resultCountRect.left, closeTo(headingRect.left, 0.01));
         expect(firstCardRect.left, closeTo(headingRect.left, 0.01));
-        expect(headingRect.width, lessThanOrEqualTo(760.01));
-        expect(filtersRect.width, lessThanOrEqualTo(760.01));
-        expect(resultCountRect.width, lessThanOrEqualTo(760.01));
+        expect(headingRect.width, lessThanOrEqualTo(AppSizes.pageContentWide + 0.01));
+        expect(filtersRect.width, lessThanOrEqualTo(AppSizes.pageContentWide + 0.01));
+        expect(resultCountRect.width, lessThanOrEqualTo(AppSizes.pageContentWide + 0.01));
         expect(tester.takeException(), isNull);
       }
     },
@@ -3447,7 +3448,7 @@ void main() {
 
         final cardRect = tester.getRect(benchRow);
         expect(cardRect.left, closeTo(countRect.left, 0.01));
-        expect(cardRect.width, lessThanOrEqualTo(760.01));
+        expect(cardRect.width, lessThanOrEqualTo(AppSizes.pageContentWide + 0.01));
         expect(cardRect.height, greaterThanOrEqualTo(48));
         expect(
           find.descendant(of: benchRow, matching: find.text('Targets Chest')),
@@ -4694,6 +4695,405 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'pinned shared SectionSwitcher stays visible while Workouts headings scroll away and desktop widths align to 840px',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      final semantics = tester.ensureSemantics();
+      try {
+        final created = DateTime.utc(2026, 4, 1);
+        final templates = _CountingTemplateRepository([
+          for (var i = 0; i < 6; i++)
+            WorkoutTemplate(
+              id: '123e4567-e89b-42d3-a456-4266141741${i.toString().padLeft(2, '0')}',
+              ownerId: cardioTestOwner,
+              name: 'Template Plan $i',
+              createdAt: created,
+              updatedAt: created,
+              exercises: [
+                WorkoutTemplateExercise(
+                  id: '123e4567-e89b-42d3-a456-4266141742${i.toString().padLeft(2, '0')}',
+                  templateId: '123e4567-e89b-42d3-a456-4266141741${i.toString().padLeft(2, '0')}',
+                  exercise: const WorkoutExerciseReference(
+                    exerciseId: 'barbell_bench_press',
+                    isCustom: false,
+                  ),
+                  order: 1,
+                  plannedSets: 3,
+                  targetRepetitions: 8,
+                  targetWeightKg: 40,
+                ),
+              ],
+            ),
+        ]);
+        final sessions = _UnifiedWorkoutLogRepository();
+        await tester.pumpWidget(
+          ExerciseRepositoryScope(
+            repository: const LocalExerciseRepository(),
+            child: WorkoutRepositoryScope(
+              repositories: WorkoutRepositories(
+                templates: templates,
+                sessions: sessions,
+              ),
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: const Scaffold(body: WorkoutsPage()),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final switcher = find.byKey(const Key('workout_section_switcher'));
+        expect(find.byType(SectionSwitcher), findsOneWidget);
+        final initialSwitcherRect = tester.getRect(switcher);
+        final libraryHeading = find.byKey(const Key('exercise_library_heading'));
+        final libraryHeadingRect = tester.getRect(libraryHeading);
+        expect(libraryHeadingRect.left, closeTo(initialSwitcherRect.left, 0.01));
+        expect(libraryHeadingRect.width, closeTo(AppSizes.pageContentWide, 0.01));
+        expect(
+          libraryHeadingRect.top - initialSwitcherRect.bottom,
+          closeTo(AppSpacing.md, 0.01),
+        );
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel('Exercise Library'))
+              .getSemanticsData()
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+
+        await tester.drag(
+          find.byKey(const Key('exercise_library_scroll')),
+          const Offset(0, -400),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getRect(switcher).top, closeTo(initialSwitcherRect.top, 0.01));
+        expect(tester.getRect(libraryHeading).top, lessThan(libraryHeadingRect.top - 100));
+
+        await _openManualStrengthLogger(tester);
+        final loggingHeading = find.byKey(const Key('manual_workout_heading'));
+        final loggingHeadingRect = tester.getRect(loggingHeading);
+        expect(loggingHeadingRect.left, closeTo(initialSwitcherRect.left, 0.01));
+        expect(loggingHeadingRect.width, closeTo(AppSizes.pageContentWide, 0.01));
+        expect(
+          loggingHeadingRect.top - initialSwitcherRect.bottom,
+          closeTo(AppSpacing.md, 0.01),
+        );
+        await tester.drag(
+          find.byKey(const Key('workout_logging_scroll')),
+          const Offset(0, -400),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getRect(switcher).top, closeTo(initialSwitcherRect.top, 0.01));
+        expect(tester.getRect(loggingHeading).top, lessThan(loggingHeadingRect.top - 100));
+
+        await tester.tap(
+          find.descendant(of: switcher, matching: find.text('Templates')),
+        );
+        await tester.pumpAndSettle();
+        final templatesHeading = find.byKey(const Key('workout_templates_heading'));
+        final templatesHeadingRect = tester.getRect(templatesHeading);
+        expect(templatesHeadingRect.left, closeTo(initialSwitcherRect.left, 0.01));
+        expect(templatesHeadingRect.width, closeTo(AppSizes.pageContentWide, 0.01));
+        expect(
+          templatesHeadingRect.top - initialSwitcherRect.bottom,
+          closeTo(AppSpacing.md, 0.01),
+        );
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel('Workout Templates'))
+              .getSemanticsData()
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+        await tester.drag(
+          find.byKey(const Key('workout_templates_scroll')),
+          const Offset(0, -400),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getRect(switcher).top, closeTo(initialSwitcherRect.top, 0.01));
+        expect(
+          tester.getRect(templatesHeading).top,
+          lessThan(templatesHeadingRect.top - 100),
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Workouts lazily mounts visited sections and refreshes only the active or revisited stale tab',
+    (tester) async {
+      final gateway = _ConfigurableLibraryGateway();
+      final exerciseRepository = LocalExerciseRepository(customGateway: gateway);
+      final sessions = _UnifiedWorkoutLogRepository();
+      final templates = _CountingTemplateRepository(const []);
+      final refreshVersion = ValueNotifier<int>(0);
+      addTearDown(refreshVersion.dispose);
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<int>(
+          valueListenable: refreshVersion,
+          builder: (context, version, _) => ExerciseRepositoryScope(
+            repository: exerciseRepository,
+            child: WorkoutRepositoryScope(
+              repositories: WorkoutRepositories(
+                templates: templates,
+                sessions: sessions,
+              ),
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(body: WorkoutsPage(refreshVersion: version)),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Only Library initializes on first mount.
+      expect(gateway.selectCalls, 1);
+      expect(sessions.historyCalls, 0);
+      expect(templates.listCalls, 0);
+
+      final switcher = find.byKey(const Key('workout_section_switcher'));
+      await _openManualStrengthLogger(tester);
+      expect(gateway.selectCalls, 2);
+      expect(sessions.historyCalls, 1);
+      expect(templates.listCalls, 0);
+
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Templates')),
+      );
+      await tester.pumpAndSettle();
+      expect(gateway.selectCalls, 2);
+      expect(sessions.historyCalls, 1);
+      expect(templates.listCalls, 1);
+
+      // Revisiting already-mounted tabs without refresh avoids duplicate loads.
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Library')),
+      );
+      await tester.pumpAndSettle();
+      await _openManualStrengthLogger(tester);
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Templates')),
+      );
+      await tester.pumpAndSettle();
+      expect(gateway.selectCalls, 2);
+      expect(sessions.historyCalls, 1);
+      expect(templates.listCalls, 1);
+
+      // Refresh while on Library updates only Library; hidden visited tabs defer refresh.
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Library')),
+      );
+      await tester.pumpAndSettle();
+      refreshVersion.value++;
+      await tester.pumpAndSettle();
+      expect(gateway.selectCalls, 3);
+      expect(sessions.historyCalls, 1);
+      expect(templates.listCalls, 1);
+
+      // Returning to stale visited tabs refreshes each one once.
+      await _openManualStrengthLogger(tester);
+      expect(gateway.selectCalls, 4);
+      expect(templates.listCalls, 1);
+
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Templates')),
+      );
+      await tester.pumpAndSettle();
+      expect(templates.listCalls, 2);
+      expect(gateway.selectCalls, 4);
+    },
+  );
+
+  testWidgets(
+    'Workouts preserves Library, Log Workout, and Templates state and template handoff across switches',
+    (tester) async {
+      final created = DateTime.utc(2026, 4, 1);
+      final template = WorkoutTemplate(
+        id: '123e4567-e89b-42d3-a456-426614174300',
+        ownerId: cardioTestOwner,
+        name: 'Chest Strength Plan',
+        createdAt: created,
+        updatedAt: created,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: '123e4567-e89b-42d3-a456-426614174301',
+            templateId: '123e4567-e89b-42d3-a456-426614174300',
+            exercise: const WorkoutExerciseReference(
+              exerciseId: 'barbell_bench_press',
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 3,
+            targetRepetitions: 8,
+            targetWeightKg: 40,
+          ),
+        ],
+      );
+      final templates = _CountingTemplateRepository([
+        template,
+        for (var i = 1; i < 6; i++)
+          WorkoutTemplate(
+            id: '123e4567-e89b-42d3-a456-42661417431$i',
+            ownerId: cardioTestOwner,
+            name: 'Extra Template $i',
+            createdAt: created,
+            updatedAt: created,
+            exercises: [
+              WorkoutTemplateExercise(
+                id: '123e4567-e89b-42d3-a456-42661417441$i',
+                templateId: '123e4567-e89b-42d3-a456-42661417431$i',
+                exercise: const WorkoutExerciseReference(
+                  exerciseId: 'barbell_bench_press',
+                  isCustom: false,
+                ),
+                order: 1,
+                plannedSets: 2,
+                targetRepetitions: 10,
+                targetWeightKg: 30,
+              ),
+            ],
+          ),
+      ]);
+      final sessions = _UnifiedWorkoutLogRepository();
+      await tester.pumpWidget(
+        ExerciseRepositoryScope(
+          repository: const LocalExerciseRepository(),
+          child: WorkoutRepositoryScope(
+            repositories: WorkoutRepositories(
+              templates: templates,
+              sessions: sessions,
+            ),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const Scaffold(body: WorkoutsPage()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll full Library list so saved offset is guaranteed > 0.
+      final libraryScrollable = find.descendant(
+        of: find.byKey(const Key('exercise_library_scroll')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      );
+      await tester.drag(
+        find.byKey(const Key('exercise_library_scroll')),
+        const Offset(0, -320),
+      );
+      await tester.pumpAndSettle();
+      final savedLibraryOffset = tester
+          .state<ScrollableState>(libraryScrollable)
+          .position
+          .pixels;
+      expect(savedLibraryOffset, greaterThan(0));
+
+      // Enter unsaved input in Log Workout.
+      await _openManualStrengthLogger(tester);
+      final repsField = find.byKey(const Key('manual_set_reps_0'));
+      await tester.enterText(repsField, '12');
+      await tester.pumpAndSettle();
+
+      // Scroll Templates.
+      final switcher = find.byKey(const Key('workout_section_switcher'));
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Templates')),
+      );
+      await tester.pumpAndSettle();
+      final templatesScrollable = find.descendant(
+        of: find.byKey(const Key('workout_templates_scroll')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      );
+      await tester.drag(
+        find.byKey(const Key('workout_templates_scroll')),
+        const Offset(0, -240),
+      );
+      await tester.pumpAndSettle();
+      final savedTemplatesOffset = tester
+          .state<ScrollableState>(templatesScrollable)
+          .position
+          .pixels;
+      expect(savedTemplatesOffset, greaterThan(0));
+
+      // Return to Library: scroll offset is preserved; then verify search + category persist too.
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Library')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.state<ScrollableState>(libraryScrollable).position.pixels,
+        closeTo(savedLibraryOffset, 0.01),
+      );
+      await tester.enterText(
+        find.byKey(const Key('exercise_search_field')),
+        'press',
+      );
+      await tester.pumpAndSettle();
+      final chestChip = find.byKey(const Key('exercise_category_chest'));
+      await tester.ensureVisible(chestChip);
+      await tester.tap(chestChip);
+      await tester.pumpAndSettle();
+
+      // Return to Log Workout: unsaved form input is preserved.
+      await _openManualStrengthLogger(tester);
+      expect(
+        tester.widget<TextFormField>(repsField).controller?.text,
+        '12',
+      );
+
+      // Return to Library: search query and category filter are preserved.
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Library')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('exercise_search_field')))
+            .controller
+            ?.text,
+        'press',
+      );
+      expect(tester.widget<FilterChip>(chestChip).selected, isTrue);
+
+      // Return to Templates: scroll offset is preserved, then Log from Template hands off.
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Templates')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.state<ScrollableState>(templatesScrollable).position.pixels,
+        closeTo(savedTemplatesOffset, 0.01),
+      );
+      final logTemplateButton = find.byKey(
+        Key('log_workout_template_${template.id}'),
+      );
+      await tester.ensureVisible(logTemplateButton);
+      await tester.pumpAndSettle();
+      await tester.tap(logTemplateButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Chest Strength Plan'), findsOneWidget);
+      expect(find.byKey(const Key('template_log_exercise_0')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 void _expectSwitcherSegmentSemantics(
@@ -4951,6 +5351,22 @@ class _ManualSessionRepository implements WorkoutSessionRepository {
 }
 
 class _UnusedTemplateRepository implements WorkoutTemplateRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CountingTemplateRepository implements WorkoutTemplateRepository {
+  _CountingTemplateRepository(this.values);
+
+  final List<WorkoutTemplate> values;
+  int listCalls = 0;
+
+  @override
+  Future<WorkoutResult<List<WorkoutTemplate>>> listTemplates() async {
+    listCalls++;
+    return WorkoutSuccess(List<WorkoutTemplate>.of(values));
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

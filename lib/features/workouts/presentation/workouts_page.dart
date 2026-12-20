@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/theme/app_surface_colors.dart';
+import '../../../shared/widgets/section_switcher.dart';
 import '../../cardio/presentation/cardio_repository_scope.dart';
 import '../../home/presentation/home_dashboard_repository_scope.dart';
 import '../domain/exercise.dart';
@@ -35,6 +35,12 @@ class WorkoutsPage extends StatefulWidget {
 }
 
 class _WorkoutsPageState extends State<WorkoutsPage> {
+  static const _sections = <SectionSwitcherItem>[
+    SectionSwitcherItem(value: 0, label: 'Library'),
+    SectionSwitcherItem(value: 1, label: 'Log Workout'),
+    SectionSwitcherItem(value: 2, label: 'Templates'),
+  ];
+
   final _searchController = TextEditingController();
   ExerciseRepository? _repository;
   List<Exercise> _exercises = const [];
@@ -48,7 +54,13 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   bool _started = false;
   int _selectedSection = 0;
   int _customRequest = 0;
+  bool _loggingVisited = false;
+  bool _templatesVisited = false;
   bool _libraryNeedsRefresh = false;
+  bool _loggingNeedsRefresh = false;
+  bool _templatesNeedsRefresh = false;
+  int _loggingRefreshVersion = 0;
+  int _templatesRefreshVersion = 0;
   WorkoutTemplate? _templateForLogging;
 
   @override
@@ -61,16 +73,28 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     }
   }
 
+  void _markOtherSectionsStale({required int except}) {
+    if (except != 0) _libraryNeedsRefresh = true;
+    if (except != 1 && _loggingVisited) _loggingNeedsRefresh = true;
+    if (except != 2 && _templatesVisited) _templatesNeedsRefresh = true;
+  }
+
   @override
   void didUpdateWidget(covariant WorkoutsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshVersion != widget.refreshVersion) {
-      if (_selectedSection != 0) {
-        _libraryNeedsRefresh = true;
-        return;
+      _markOtherSectionsStale(except: _selectedSection);
+      switch (_selectedSection) {
+        case 0:
+          _libraryNeedsRefresh = false;
+          _loadCustomExercises();
+        case 1:
+          _loggingNeedsRefresh = false;
+          setState(() => _loggingRefreshVersion++);
+        case 2:
+          _templatesNeedsRefresh = false;
+          setState(() => _templatesRefreshVersion++);
       }
-      _libraryNeedsRefresh = false;
-      _loadCustomExercises();
     }
   }
 
@@ -161,13 +185,16 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   }
 
   Future<void> _openCreateForm() async {
-    await Navigator.of(context).push<bool>(
+    final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) =>
             ExerciseFormPage(initialCategoryId: _selectedCategoryId),
       ),
     );
     if (!mounted) return;
+    if (saved == true) {
+      _markOtherSectionsStale(except: 0);
+    }
     await _loadCustomExercises();
   }
 
@@ -181,6 +208,9 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     }
     await callback(exercise);
     if (!mounted) return;
+    if (exercise.source == ExerciseSource.custom) {
+      _markOtherSectionsStale(except: 0);
+    }
     await _loadCustomExercises();
   }
 
@@ -205,11 +235,25 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
 
   void _selectSection(int value, {WorkoutTemplate? template}) {
     final returningToLibrary = value == 0 && _selectedSection != 0;
+    final returningToLogging =
+        value == 1 && _selectedSection != 1 && _loggingVisited;
+    final returningToTemplates =
+        value == 2 && _selectedSection != 2 && _templatesVisited;
     setState(() {
-      if (value == 2) {
-        _templateForLogging = null;
-      } else if (value == 1) {
+      if (value == 1) {
+        _loggingVisited = true;
         _templateForLogging = template;
+        if (returningToLogging && _loggingNeedsRefresh) {
+          _loggingNeedsRefresh = false;
+          _loggingRefreshVersion++;
+        }
+      } else if (value == 2) {
+        _templatesVisited = true;
+        _templateForLogging = null;
+        if (returningToTemplates && _templatesNeedsRefresh) {
+          _templatesNeedsRefresh = false;
+          _templatesRefreshVersion++;
+        }
       }
       _selectedSection = value;
     });
@@ -219,44 +263,81 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     }
   }
 
-  Widget _buildSectionSwitcher() => _WorkoutSectionSwitcher(
-    key: const Key('workout_section_switcher'),
-    selectedSection: _selectedSection,
-    onSelected: (value) => _selectSection(value),
-  );
-
   @override
   Widget build(BuildContext context) {
-    if (_selectedSection == 2) {
-      return WorkoutTemplatesPage(
-        refreshVersion: widget.refreshVersion,
-        sectionSwitcher: _buildSectionSwitcher(),
-        onLibraryPressed: () => _selectSection(0),
-        onLogPressed: () => _selectSection(1),
-        onLogTemplate: (template) => _selectSection(1, template: template),
-      );
-    }
-    if (_selectedSection == 1) {
-      final repositories = WorkoutRepositoryScope.maybeOf(context);
-      final sessions = repositories?.sessions;
-      return WorkoutLoggingPage(
-        refreshVersion: widget.refreshVersion,
-        template: _templateForLogging,
-        exercises: _repository!,
-        sessions: sessions,
-        sets: repositories?.sets,
-        history: sessions is WorkoutHistoryRepository
-            ? sessions as WorkoutHistoryRepository
-            : null,
-        cardio: CardioRepositoryScope.maybeOf(context),
-        dashboard: HomeDashboardRepositoryScope.maybeOf(context),
-        sectionSwitcher: _buildSectionSwitcher(),
-        onLibraryPressed: () => _selectSection(0),
-        onTemplatesPressed: () => _selectSection(2),
-      );
-    }
     final theme = Theme.of(context);
     final visibleExercises = _visibleExercises;
+    final repositories = WorkoutRepositoryScope.maybeOf(context);
+    final sessions = repositories?.sessions;
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.sm,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentWide,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: SectionSwitcher(
+                    key: const Key('workout_section_switcher'),
+                    items: _sections,
+                    selectedValue: _selectedSection,
+                    onSelected: (value) => _selectSection(value),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: IndexedStack(
+              index: _selectedSection,
+              children: [
+                _buildLibraryView(theme, visibleExercises),
+                _loggingVisited
+                    ? WorkoutLoggingPage(
+                        refreshVersion: _loggingRefreshVersion,
+                        template: _templateForLogging,
+                        exercises: _repository!,
+                        sessions: sessions,
+                        sets: repositories?.sets,
+                        history: sessions is WorkoutHistoryRepository
+                            ? sessions as WorkoutHistoryRepository
+                            : null,
+                        cardio: CardioRepositoryScope.maybeOf(context),
+                        dashboard: HomeDashboardRepositoryScope.maybeOf(
+                          context,
+                        ),
+                        onLibraryPressed: () => _selectSection(0),
+                        onTemplatesPressed: () => _selectSection(2),
+                      )
+                    : const SizedBox.shrink(),
+                _templatesVisited
+                    ? WorkoutTemplatesPage(
+                        refreshVersion: _templatesRefreshVersion,
+                        onLibraryPressed: () => _selectSection(0),
+                        onLogPressed: () => _selectSection(1),
+                        onLogTemplate: (template) =>
+                            _selectSection(1, template: template),
+                      )
+                    : const SizedBox.shrink(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLibraryView(ThemeData theme, List<Exercise> visibleExercises) {
     return CustomScrollView(
       key: const Key('exercise_library_scroll'),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -264,19 +345,19 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
-            AppSpacing.md,
+            AppSpacing.sm,
             AppSpacing.lg,
             AppSpacing.sm,
           ),
           sliver: SliverToBoxAdapter(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentWide,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildSectionSwitcher(),
-                    const SizedBox(height: AppSpacing.md),
                     _ExerciseLibraryHeader(
                       key: const Key('exercise_library_heading'),
                       title: 'Exercise Library',
@@ -363,7 +444,9 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                 ),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
+                    constraints: const BoxConstraints(
+                      maxWidth: AppSizes.pageContentWide,
+                    ),
                     child: SizedBox(
                       width: double.infinity,
                       child: _CategoryFilterBar(
@@ -391,7 +474,9 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
           sliver: SliverToBoxAdapter(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentWide,
+                ),
                 child: SizedBox(
                   width: double.infinity,
                   child: Text(
@@ -454,7 +539,9 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                 final exercise = visibleExercises[index];
                 return Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
+                    constraints: const BoxConstraints(
+                      maxWidth: AppSizes.pageContentWide,
+                    ),
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                       child: _ExerciseListRow(
@@ -745,238 +832,6 @@ class _LibraryMessage extends StatelessWidget {
   }
 }
 
-class _WorkoutSectionSwitcher extends StatelessWidget {
-  const _WorkoutSectionSwitcher({
-    required this.selectedSection,
-    required this.onSelected,
-    super.key,
-  });
-
-  final int selectedSection;
-  final ValueChanged<int> onSelected;
-
-  static const _sections = <({int value, String label})>[
-    (value: 0, label: 'Library'),
-    (value: 1, label: 'Log Workout'),
-    (value: 2, label: 'Templates'),
-  ];
-
-  static const double _desktopMaxWidth = 460;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
-    final trackColor = surfaces?.base ?? colors.surface;
-    final textScaler = MediaQuery.textScalerOf(context);
-    final textDirection = Directionality.of(context);
-    final baseLabelStyle =
-        theme.textTheme.labelLarge ??
-        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
-    final selectedTextStyle = baseLabelStyle.copyWith(
-      color: colors.onPrimaryContainer,
-      fontWeight: FontWeight.w700,
-    );
-    final unselectedTextStyle = baseLabelStyle.copyWith(
-      color: colors.onSurfaceVariant,
-      fontWeight: FontWeight.w500,
-    );
-
-    final labelWidths = <double>[
-      for (final section in _sections)
-        _measureLabelWidth(
-          section.label,
-          selectedTextStyle,
-          textDirection,
-          textScaler,
-        ),
-    ];
-    final totalLabelWidth = labelWidths.fold<double>(0, (a, b) => a + b);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isCompactViewport = constraints.maxWidth < 540;
-        final trackMaxWidth = isCompactViewport
-            ? constraints.maxWidth
-            : math.min(constraints.maxWidth, _desktopMaxWidth);
-        const horizontalChrome = AppSpacing.xs * 4 + 2;
-        final innerAvailableWidth = trackMaxWidth - horizontalChrome;
-        const minHorizontalPaddingPerSide = 7.0;
-        final minRequiredSingleRowWidth =
-            totalLabelWidth + _sections.length * minHorizontalPaddingPerSide * 2;
-        final fitsSingleRow = minRequiredSingleRowWidth <= innerAvailableWidth;
-
-        Widget buildSegment({
-          required ({int value, String label}) section,
-          required EdgeInsetsGeometry textPadding,
-          required bool fillCellWidth,
-        }) {
-          final isSelected = selectedSection == section.value;
-          final pill = DecoratedBox(
-            decoration: BoxDecoration(
-              color: isSelected ? colors.primaryContainer : Colors.transparent,
-              borderRadius: BorderRadius.circular(AppRadii.compact),
-              border: isSelected
-                  ? Border.all(color: colors.primary.withValues(alpha: 0.25))
-                  : null,
-            ),
-            child: Padding(
-              padding: textPadding,
-              child: Center(
-                widthFactor: fillCellWidth ? null : 1,
-                child: Text(
-                  section.label,
-                  maxLines: fitsSingleRow ? 1 : null,
-                  softWrap: !fitsSingleRow,
-                  textAlign: TextAlign.center,
-                  style: isSelected ? selectedTextStyle : unselectedTextStyle,
-                ),
-              ),
-            ),
-          );
-
-          return Semantics(
-            container: true,
-            button: true,
-            selected: isSelected,
-            inMutuallyExclusiveGroup: true,
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(AppRadii.compact),
-                onTap: () => onSelected(section.value),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: AppSizes.minimumTapTarget,
-                    minHeight: AppSizes.minimumTapTarget,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.xs,
-                    ),
-                    child: pill,
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
-
-        final Widget content;
-        if (!fitsSingleRow) {
-          content = Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.xs,
-              vertical: AppSpacing.xs,
-            ),
-            child: Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: [
-                for (final section in _sections)
-                  buildSegment(
-                    section: section,
-                    textPadding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.xs,
-                    ),
-                    fillCellWidth: false,
-                  ),
-              ],
-            ),
-          );
-        } else if (isCompactViewport) {
-          content = Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: Row(
-              children: [
-                for (var i = 0; i < _sections.length; i++) ...[
-                  if (i > 0) const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    flex: (labelWidths[i] + 16).round(),
-                    child: buildSegment(
-                      section: _sections[i],
-                      textPadding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xs,
-                        vertical: AppSpacing.xs,
-                      ),
-                      fillCellWidth: true,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          );
-        } else {
-          final horizontalSidePadding =
-              ((innerAvailableWidth - totalLabelWidth) /
-                      (_sections.length * 2))
-                  .clamp(minHorizontalPaddingPerSide, AppSpacing.md);
-          content = Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < _sections.length; i++) ...[
-                  if (i > 0) const SizedBox(width: AppSpacing.xs),
-                  buildSegment(
-                    section: _sections[i],
-                    textPadding: EdgeInsets.symmetric(
-                      horizontal: horizontalSidePadding,
-                      vertical: AppSpacing.xs,
-                    ),
-                    fillCellWidth: false,
-                  ),
-                ],
-              ],
-            ),
-          );
-        }
-
-        final track = DecoratedBox(
-          decoration: BoxDecoration(
-            color: trackColor,
-            borderRadius: BorderRadius.circular(AppRadii.control),
-            border: Border.all(
-              color: colors.outlineVariant.withValues(alpha: 0.7),
-            ),
-          ),
-          child: content,
-        );
-
-        if (isCompactViewport) {
-          return track;
-        }
-        return Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _desktopMaxWidth),
-            child: track,
-          ),
-        );
-      },
-    );
-  }
-
-  static double _measureLabelWidth(
-    String text,
-    TextStyle style,
-    TextDirection textDirection,
-    TextScaler textScaler,
-  ) {
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: textDirection,
-      textScaler: textScaler,
-      maxLines: 1,
-    )..layout();
-    final width = painter.width.ceilToDouble();
-    painter.dispose();
-    return width;
-  }
-}
-
 class _ExerciseLibraryHeader extends StatelessWidget {
   const _ExerciseLibraryHeader({
     required this.title,
@@ -1034,9 +889,16 @@ class _ExerciseLibraryHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final titleWidget = Text(
-      title,
-      style: theme.textTheme.headlineSmall,
+    final titleWidget = Semantics(
+      container: true,
+      header: true,
+      label: title,
+      child: ExcludeSemantics(
+        child: Text(
+          title,
+          style: theme.textTheme.headlineSmall,
+        ),
+      ),
     );
     final actionButton = FilledButton.icon(
       key: const Key('add_custom_exercise'),
@@ -1281,7 +1143,9 @@ class _LibraryLoading extends StatelessWidget {
       child: ExcludeSemantics(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.pageContentWide,
+            ),
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.lg),
               child: Column(

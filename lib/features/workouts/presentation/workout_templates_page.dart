@@ -221,9 +221,9 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               AppSpacing.lg,
-              AppSpacing.md,
+              widget.sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
               AppSpacing.lg,
               AppSpacing.sm,
             ),
@@ -439,9 +439,16 @@ class _WorkoutTemplatesHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final titleWidget = Text(
-      title,
-      style: theme.textTheme.headlineSmall,
+    final titleWidget = Semantics(
+      container: true,
+      header: true,
+      label: title,
+      child: ExcludeSemantics(
+        child: Text(
+          title,
+          style: theme.textTheme.headlineSmall,
+        ),
+      ),
     );
     final actionButton = FilledButton.icon(
       key: const Key('create_workout_template'),
