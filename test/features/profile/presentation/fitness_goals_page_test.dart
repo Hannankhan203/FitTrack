@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/features/profile/domain/fitness_profile.dart';
+import 'package:fittrack/features/profile/domain/fitness_profile_repository.dart';
 import 'package:fittrack/features/profile/domain/fitness_targets.dart';
+import 'package:fittrack/features/profile/domain/profile_data_repositories.dart';
 import 'package:fittrack/features/profile/domain/profile_data_result.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
@@ -351,6 +356,330 @@ void main() {
       Brightness.dark,
     );
   });
+
+  testWidgets(
+    'preserves genuine weight edits across kg/lb unit switches without false warnings',
+    (tester) async {
+      final data = FakeProfileRepositories(
+        existingFitnessProfile: existingFitnessProfile(),
+        existingTargets: FitnessTargets(
+          userId: fakeProfileUserId,
+          currentWeightKg: 75,
+          targetWeightKg: 68,
+        ),
+      );
+      await tester.pumpWidget(
+        ProfileRepositoryScope(
+          repositories: data.bundle,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const FitnessGoalsPage(),
+                      ),
+                    ),
+                    child: const Text('Go to Goals'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Go to Goals'));
+      await tester.pumpAndSettle();
+
+      // Harmless unit round-trips do not trigger false discard warnings.
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('weight_unit')));
+      await tester.tap(find.byKey(const Key('weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pounds (lb)').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('weight_unit')));
+      await tester.tap(find.byKey(const Key('weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kilograms (kg)').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsNothing);
+      expect(find.byKey(const Key('goals_edit')), findsOneWidget);
+
+      // Re-entering equivalent rounded display values across units causes no false warning.
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('weight_unit')));
+      await tester.tap(find.byKey(const Key('weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pounds (lb)').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('current_weight')), '165.35');
+      await tester.enterText(find.byKey(const Key('target_weight')), '149.91');
+      await tester.ensureVisible(find.byKey(const Key('weight_unit')));
+      await tester.tap(find.byKey(const Key('weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kilograms (kg)').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsNothing);
+
+      // Genuine edits survive unit round-trips for Cancel, system Back, and Save.
+      await _tapEdit(tester);
+      await tester.enterText(find.byKey(const Key('current_weight')), '77');
+      await tester.enterText(find.byKey(const Key('target_weight')), '66');
+      await tester.ensureVisible(find.byKey(const Key('weight_unit')));
+      await tester.tap(find.byKey(const Key('weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pounds (lb)').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('weight_unit')));
+      await tester.tap(find.byKey(const Key('weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kilograms (kg)').last);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pumpAndSettle();
+      expect(data.fitness.existingProfile?.currentWeightKg, 77);
+      expect(data.targets.existingTargets?.currentWeightKg, 77);
+      expect(data.targets.existingTargets?.targetWeightKg, 66);
+    },
+  );
+
+  testWidgets(
+    'current weight edit with null targets persists after unit conversion',
+    (tester) async {
+      final data = FakeProfileRepositories(
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _open(tester, data);
+      await _tapEdit(tester);
+      await tester.enterText(find.byKey(const Key('current_weight')), '77');
+      await tester.ensureVisible(find.byKey(const Key('weight_unit')));
+      await tester.tap(find.byKey(const Key('weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pounds (lb)').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pumpAndSettle();
+
+      expect(data.fitness.saveCalls, 1);
+      expect(data.targets.saveCalls, 1);
+      expect(data.targets.existingTargets?.currentWeightKg, 77);
+    },
+  );
+
+  testWidgets('blocks editing on initial load failure until retry succeeds', (
+    tester,
+  ) async {
+    final data = FakeProfileRepositories(
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    data.targets.loadOverride = const ProfileDataFailure(
+      ProfileFailureKind.unavailable,
+    );
+    await _open(tester, data);
+
+    expect(find.byKey(const Key('goals_error')), findsOneWidget);
+    expect(find.byKey(const Key('goals_retry_load')), findsOneWidget);
+    expect(find.byKey(const Key('goals_edit')), findsNothing);
+    expect(find.text('Selected goal'), findsNothing);
+
+    data.targets.loadOverride = null;
+    await tester.ensureVisible(find.byKey(const Key('goals_retry_load')));
+    await tester.tap(find.byKey(const Key('goals_retry_load')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('goals_edit')), findsOneWidget);
+    expect(find.text('75 kg'), findsOneWidget);
+  });
+
+  testWidgets(
+    'disables fields, dropdowns, and nutrition navigation while editing and saving',
+    (tester) async {
+      final pendingSave = Completer<ProfileDataResult<FitnessProfile>>();
+      final data = FakeProfileRepositories(
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final gatedFitness = _GatedFitnessProfileRepository(
+        data.fitness,
+        pendingSave: pendingSave,
+      );
+      final bundle = ProfileDataRepositories(
+        profile: data.profile,
+        fitnessProfile: gatedFitness,
+        fitnessTargets: data.targets,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProfileRepositoryScope(
+            repositories: bundle,
+            child: const FitnessGoalsPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(
+                const Key('fitness_targets_manage_home_nutrition_goals'),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+
+      await _tapEdit(tester);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(
+                const Key('fitness_targets_manage_home_nutrition_goals'),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      await tester.ensureVisible(find.byKey(const Key('goal_category')));
+      await tester.tap(find.byKey(const Key('goal_category')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gain muscle').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('daily_calories')), '2150');
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pump();
+
+      for (final key in const [
+        'current_weight',
+        'target_weight',
+        'daily_calories',
+        'daily_protein',
+        'daily_carbohydrates',
+        'daily_fat',
+      ]) {
+        expect(
+          tester.widget<TextFormField>(find.byKey(Key(key))).enabled,
+          isFalse,
+          reason: '$key should be disabled while saving',
+        );
+      }
+      expect(
+        tester
+            .widget<DropdownButtonFormField<FitnessGoalCategory>>(
+              find.byKey(const Key('goal_category')),
+            )
+            .onChanged,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<DropdownButtonFormField<WeightUnit>>(
+              find.byKey(const Key('weight_unit')),
+            )
+            .onChanged,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(
+                const Key('fitness_targets_manage_home_nutrition_goals'),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('goals_save')))
+            .onPressed,
+        isNull,
+      );
+
+      final updated = FitnessProfile(
+        userId: fakeProfileUserId,
+        currentWeightKg: 75,
+        preferredWeightUnit: WeightUnit.kg,
+        activityLevel: ActivityLevel.moderatelyActive,
+        experienceLevel: FitnessExperience.beginner,
+        goalCategory: FitnessGoalCategory.gainMuscle,
+      );
+      data.fitness.existingProfile = updated;
+      pendingSave.complete(ProfileDataSuccess(updated));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(
+                const Key('fitness_targets_manage_home_nutrition_goals'),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(find.text('Fitness goals and targets saved.'), findsOneWidget);
+    },
+  );
+
+  testWidgets('cancelling edit clears reloadRequired after conflict', (
+    tester,
+  ) async {
+    final data = FakeProfileRepositories(
+      existingFitnessProfile: existingFitnessProfile(),
+      existingTargets: FitnessTargets(
+        userId: fakeProfileUserId,
+        dailyCalorieTarget: 2000,
+      ),
+    );
+    data.targets.saveResults.add(
+      const ProfileDataFailure(ProfileFailureKind.conflict),
+    );
+    await _open(tester, data);
+    await _tapEdit(tester);
+    await tester.enterText(find.byKey(const Key('daily_calories')), '2100');
+    await tester.ensureVisible(find.byKey(const Key('goals_save')));
+    await tester.tap(find.byKey(const Key('goals_save')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('goals_reload_latest')), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('goals_reload_latest')), findsNothing);
+    expect(find.byKey(const Key('goals_error')), findsNothing);
+    expect(find.byKey(const Key('goals_edit')), findsOneWidget);
+  });
 }
 
 void _expectLiveRegion(WidgetTester tester, Finder finder) {
@@ -393,4 +722,28 @@ Future<void> _tapEdit(WidgetTester tester) async {
   await tester.ensureVisible(find.byKey(const Key('goals_edit')));
   await tester.tap(find.byKey(const Key('goals_edit')));
   await tester.pumpAndSettle();
+}
+
+class _GatedFitnessProfileRepository implements FitnessProfileRepository {
+  _GatedFitnessProfileRepository(this._inner, {this.pendingSave});
+
+  final FakeFitnessProfileRepository _inner;
+  final Completer<ProfileDataResult<FitnessProfile>>? pendingSave;
+
+  @override
+  String? get currentUserId => _inner.currentUserId;
+
+  @override
+  Future<ProfileDataResult<FitnessProfile?>> loadCurrentFitnessProfile() =>
+      _inner.loadCurrentFitnessProfile();
+
+  @override
+  Future<ProfileDataResult<FitnessProfile>> saveFitnessProfile(
+    FitnessProfile profile,
+  ) {
+    if (pendingSave != null && !pendingSave!.isCompleted) {
+      return pendingSave!.future;
+    }
+    return _inner.saveFitnessProfile(profile);
+  }
 }

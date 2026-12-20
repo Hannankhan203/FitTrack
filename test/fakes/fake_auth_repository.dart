@@ -22,9 +22,9 @@ class FakeAuthRepository implements AuthRepository {
   final AuthSessionStatus initialStatus;
   final String? initialUserId;
   String? currentUserId;
-  AuthOperationResult loginResult, logoutResult;
+  AuthOperationResult loginResult, logoutResult, profileUpdateResult;
   AuthAccountProfile accountProfile;
-  final AuthOperationResult recoveryResult, passwordResult, profileUpdateResult;
+  final AuthOperationResult recoveryResult, passwordResult;
   final AuthOperationResult changePasswordResult;
   final changes = StreamController<AuthSession>.broadcast();
   int loginCalls = 0, logoutCalls = 0, registrationCalls = 0;

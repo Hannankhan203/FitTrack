@@ -65,6 +65,8 @@ class _ProfilePageState extends State<ProfilePage> {
   WeightUnit? _weightUnit;
   double? _heightCm;
   double? _weightKg;
+  MeasurementSystem? _heightEditUnit;
+  WeightUnit? _weightEditUnit;
   ActivityLevel? _activity;
   FitnessExperience? _experience;
   FitnessGoalCategory? _goal;
@@ -262,6 +264,8 @@ class _ProfilePageState extends State<ProfilePage> {
     if (_weightKg != null && _weightUnit != null) _showWeight();
     _heightDirty = false;
     _weightDirty = false;
+    _heightEditUnit = null;
+    _weightEditUnit = null;
   }
 
   void _showHeight() {
@@ -471,14 +475,10 @@ class _ProfilePageState extends State<ProfilePage> {
         throw _ProfileUiFailure(account.failure.userMessage);
       }
       if (personal is ProfileDataFailure<PersonalProfile?>) {
-        throw _ProfileUiFailure(
-          _failureMessage(personal.kind, 'personal profile'),
-        );
+        throw _ProfileUiFailure(_failureMessage(personal.kind, 'personal profile'));
       }
       if (fitness is ProfileDataFailure<FitnessProfile?>) {
-        throw _ProfileUiFailure(
-          _failureMessage(fitness.kind, 'fitness profile'),
-        );
+        throw _ProfileUiFailure(_failureMessage(fitness.kind, 'fitness profile'));
       }
       if (account is! AuthAccountLoaded ||
           personal is! ProfileDataSuccess<PersonalProfile?> ||
@@ -520,19 +520,134 @@ class _ProfilePageState extends State<ProfilePage> {
       if (mounted) {
         setState(() {
           _reloading = false;
-          _error = 'We could not reload your profile. Your unsaved edits are still here.';
+          _error =
+              'We could not reload your profile. Your unsaved edits are still here.';
           _errorField = previousErrorField ?? 'general';
         });
       }
     }
   }
 
+  ({bool valid, double? value}) _peekHeightCm() {
+    if (!_heightDirty) return (valid: true, value: _heightCm);
+    try {
+      if (_heightUnit == MeasurementSystem.metric) {
+        final text = _height.text.trim();
+        return (
+          valid: true,
+          value: text.isEmpty
+              ? null
+              : profilePositiveNumber(
+                  double.parse(text),
+                  'height_cm',
+                  maximum: 99999.99,
+                ),
+        );
+      }
+      if (_heightUnit == MeasurementSystem.imperial) {
+        final feetText = _feet.text.trim();
+        final inchesText = _inches.text.trim();
+        if (feetText.isEmpty && inchesText.isEmpty) {
+          return (valid: true, value: null);
+        }
+        return (
+          valid: true,
+          value: centimetersFromFeetAndInches(
+            int.parse(feetText.isEmpty ? '0' : feetText),
+            double.parse(inchesText.isEmpty ? '0' : inchesText),
+          ),
+        );
+      }
+      return (valid: true, value: _heightCm);
+    } on ProfileValidationException {
+      return (valid: false, value: null);
+    } on FormatException {
+      return (valid: false, value: null);
+    } catch (_) {
+      return (valid: false, value: null);
+    }
+  }
+
+  ({bool valid, double? value}) _peekWeightKg() {
+    if (!_weightDirty) return (valid: true, value: _weightKg);
+    try {
+      final text = _weight.text.trim();
+      if (text.isEmpty) return (valid: true, value: null);
+      final value = profilePositiveNumber(double.parse(text), 'weight')!;
+      return (
+        valid: true,
+        value: _weightUnit == WeightUnit.lb
+            ? kilogramsFromPounds(value)
+            : value,
+      );
+    } on ProfileValidationException {
+      return (valid: false, value: null);
+    } on FormatException {
+      return (valid: false, value: null);
+    } catch (_) {
+      return (valid: false, value: null);
+    }
+  }
+
+  bool _hasHeightChanged() {
+    if (!_heightDirty && _heightEditUnit == null) return false;
+    final parsed = _peekHeightCm();
+    if (!parsed.valid) return true;
+    final baseline = _profile?.heightCm;
+    final current = parsed.value;
+    if (baseline == null || current == null) return current != baseline;
+    final editUnit =
+        (_heightDirty ? _heightUnit : _heightEditUnit) ??
+        _profile?.preferredMeasurementUnit;
+    final baselineUnit = _profile?.preferredMeasurementUnit;
+    if (editUnit == baselineUnit || editUnit == null) {
+      return (current - baseline).abs() > 1e-6;
+    }
+    if (editUnit == MeasurementSystem.imperial) {
+      final a = feetAndInchesFromCentimeters(current);
+      final b = feetAndInchesFromCentimeters(baseline);
+      return a.feet != b.feet ||
+          formatProfileMeasurement(a.inches, fractionDigits: 1) !=
+              formatProfileMeasurement(b.inches, fractionDigits: 1);
+    }
+    return formatProfileMeasurement(current, fractionDigits: 1) !=
+        formatProfileMeasurement(baseline, fractionDigits: 1);
+  }
+
+  bool _hasWeightChanged() {
+    if (!_weightDirty && _weightEditUnit == null) return false;
+    final parsed = _peekWeightKg();
+    if (!parsed.valid) return true;
+    final baseline = _fitness?.currentWeightKg;
+    final current = parsed.value;
+    if (baseline == null || current == null) return current != baseline;
+    final editUnit =
+        (_weightDirty ? _weightUnit : _weightEditUnit) ??
+        _fitness?.preferredWeightUnit;
+    final baselineUnit = _fitness?.preferredWeightUnit;
+    if (editUnit == baselineUnit || editUnit == null) {
+      return (current - baseline).abs() > 1e-6;
+    }
+    if (editUnit == WeightUnit.lb) {
+      return formatProfileMeasurement(
+            poundsFromKilograms(current),
+            fractionDigits: 2,
+          ) !=
+          formatProfileMeasurement(
+            poundsFromKilograms(baseline),
+            fractionDigits: 2,
+          );
+    }
+    return formatProfileMeasurement(current, fractionDigits: 2) !=
+        formatProfileMeasurement(baseline, fractionDigits: 2);
+  }
+
   bool _hasUnsavedChanges() =>
       _name.text.trim() != (_profile?.fullName ?? '') ||
       !_sameDate(_birthDate, _profile?.dateOfBirth) ||
       _genderValue != _profile?.gender ||
-      _heightDirty ||
-      _weightDirty ||
+      _hasHeightChanged() ||
+      _hasWeightChanged() ||
       _activity != _fitness?.activityLevel ||
       _experience != _fitness?.experienceLevel ||
       _goal != _fitness?.goalCategory ||
@@ -662,8 +777,9 @@ class _ProfilePageState extends State<ProfilePage> {
     final fitnessChanged =
         currentFitness == null ||
         !_sameJson(fitness.toJson(), currentFitness.toJson());
+    final currentAccountName = _originalAccountName?.trim() ?? '';
     final accountNameChanged =
-        personal.fullName != (currentProfile?.fullName ?? '') &&
+        personal.fullName != currentAccountName &&
         personal.fullName.length <= 80;
     var personalSavedDuringAttempt = false;
     setState(() {
@@ -794,18 +910,19 @@ class _ProfilePageState extends State<ProfilePage> {
           FitnessGoalCategory.loseWeight => 'Lose weight',
           FitnessGoalCategory.gainMuscle => 'Gain muscle',
           FitnessGoalCategory.maintainWeight => 'Maintain weight',
-          FitnessGoalCategory.improveGeneralFitness =>
-            'Improve general fitness',
+          FitnessGoalCategory.improveGeneralFitness => 'Improve general fitness',
           _ => 'Not set',
         };
 
-  String _goalLabel(FitnessGoalCategory? value) =>
-      value == null ? 'Not set' : _enumLabel(value);
+  String _goalLabel(FitnessGoalCategory? value) => value == null
+      ? 'Not set'
+      : _enumLabel(value);
 
   String? _formattedBirthDate(BuildContext context, DateTime? value) {
     if (value == null) return null;
-    return MaterialLocalizations.of(context)
-        .formatMediumDate(DateTime(value.year, value.month, value.day));
+    return MaterialLocalizations.of(context).formatMediumDate(
+      DateTime(value.year, value.month, value.day),
+    );
   }
 
   bool get _hasPersonalError =>
@@ -1007,8 +1124,7 @@ class _ProfilePageState extends State<ProfilePage> {
           keyName: 'profile_display_name',
           maxLength: 80,
           showCounter: true,
-          helperText:
-              'Required. 1 to 80 characters. Syncs with Account display name.',
+          helperText: 'Required. 1 to 80 characters. Syncs with Account display name.',
           onChanged: (_) => setState(() => _clearFieldError('full_name')),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -1055,13 +1171,13 @@ class _ProfilePageState extends State<ProfilePage> {
                       ? const SizedBox(height: 24)
                       : Text(
                           _formattedBirthDate(context, _birthDate)!,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(
-                                color: _saving || _reloading
-                                    ? Theme.of(context).colorScheme.onSurface
-                                          .withValues(alpha: 0.38)
-                                    : null,
-                              ),
+                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            color: _saving || _reloading
+                                ? Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface.withValues(alpha: 0.38)
+                                : null,
+                          ),
                         ),
                 ),
               ),
@@ -1134,12 +1250,11 @@ class _ProfilePageState extends State<ProfilePage> {
             suffixText: 'cm',
             helperText: 'Enter a value above 0 and up to 99,999.99 cm.',
             keyboard: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: (_) {
+            onChanged: (_) => setState(() {
               _heightDirty = true;
-              if (_errorField == 'height') {
-                setState(() => _clearFieldError('height'));
-              }
-            },
+              _heightEditUnit = _heightUnit;
+              _clearFieldError('height');
+            }),
           )
         else if (_heightUnit == MeasurementSystem.imperial)
           LayoutBuilder(
@@ -1154,12 +1269,11 @@ class _ProfilePageState extends State<ProfilePage> {
                 suffixText: 'ft',
                 helperText: '0 or more',
                 keyboard: TextInputType.number,
-                onChanged: (_) {
+                onChanged: (_) => setState(() {
                   _heightDirty = true;
-                  if (_errorField == 'height') {
-                    setState(() => _clearFieldError('height'));
-                  }
-                },
+                  _heightEditUnit = _heightUnit;
+                  _clearFieldError('height');
+                }),
               );
               final inchesField = _textField(
                 'Inches',
@@ -1167,13 +1281,14 @@ class _ProfilePageState extends State<ProfilePage> {
                 keyName: 'profile_height_inches',
                 suffixText: 'in',
                 helperText: '0 to less than 12',
-                keyboard: const TextInputType.numberWithOptions(decimal: true),
-                onChanged: (_) {
+                keyboard: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                onChanged: (_) => setState(() {
                   _heightDirty = true;
-                  if (_errorField == 'height') {
-                    setState(() => _clearFieldError('height'));
-                  }
-                },
+                  _heightEditUnit = _heightUnit;
+                  _clearFieldError('height');
+                }),
               );
               if (stackHeightFields) {
                 return Column(
@@ -1220,7 +1335,8 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(height: AppSpacing.xs),
           const _ProfileNoticeBox(
             key: Key('profile_weight_legacy_notice'),
-            message: 'Profile weight is separate from Weight management records and is not synchronized.',
+            message:
+                'Profile weight is separate from Weight management records and is not synchronized.',
           ),
           const SizedBox(height: AppSpacing.xs),
           _info(
@@ -1255,12 +1371,11 @@ class _ProfilePageState extends State<ProfilePage> {
               'Optional. Enter a value above 0 and up to 9,999,999.99 $weightUnitLabel.',
           errorText: _errorField == 'weight' ? _error : null,
           keyboard: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (_) {
+          onChanged: (_) => setState(() {
             _weightDirty = true;
-            if (_errorField == 'weight') {
-              setState(() => _clearFieldError('weight'));
-            }
-          },
+            _weightEditUnit = _weightUnit;
+            _clearFieldError('weight');
+          }),
         ),
         const SizedBox(height: AppSpacing.md),
         _select<WeightUnit>(
@@ -1277,7 +1392,8 @@ class _ProfilePageState extends State<ProfilePage> {
         const SizedBox(height: AppSpacing.md),
         const _ProfileNoticeBox(
           key: Key('profile_weight_legacy_notice'),
-          message: 'Edits to Profile weight do not update Weight management records or weight goals.',
+          message:
+              'Edits to Profile weight do not update Weight management records or weight goals.',
         ),
         const SizedBox(height: AppSpacing.md),
         _select<ActivityLevel>(
@@ -1345,12 +1461,14 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _changeHeightUnit(MeasurementSystem? unit) {
-    if (unit == null) return;
-    if (_heightDirty && !_captureHeight()) {
+    if (unit == null || unit == _heightUnit) return;
+    final editedInCurrentUnit = _heightDirty;
+    if (editedInCurrentUnit && !_captureHeight()) {
       setState(() {});
       return;
     }
     setState(() {
+      if (editedInCurrentUnit) _heightEditUnit = _heightUnit;
       _heightUnit = unit;
       _height.clear();
       _feet.clear();
@@ -1363,12 +1481,14 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _changeWeightUnit(WeightUnit? unit) {
-    if (unit == null) return;
-    if (_weightDirty && !_captureWeight()) {
+    if (unit == null || unit == _weightUnit) return;
+    final editedInCurrentUnit = _weightDirty;
+    if (editedInCurrentUnit && !_captureWeight()) {
       setState(() {});
       return;
     }
     setState(() {
+      if (editedInCurrentUnit) _weightEditUnit = _weightUnit;
       _weightUnit = unit;
       _weightDirty = false;
       _clearFieldError('weight_unit');
@@ -1449,6 +1569,14 @@ class _ProfilePageState extends State<ProfilePage> {
     await _load(preserveCurrent: true);
   }
 
+  Future<void> _openDestination(Widget page) async {
+    await Navigator.of(
+      context,
+    ).push<Object?>(MaterialPageRoute<Object?>(builder: (_) => page));
+    if (!mounted) return;
+    await _load(preserveCurrent: true);
+  }
+
   bool get _hasLoadedData =>
       _profile != null || _fitness != null || _email != null;
 
@@ -1461,7 +1589,9 @@ class _ProfilePageState extends State<ProfilePage> {
           children: [
             _ProfileErrorBanner(
               messageKey: const Key('profile_error'),
-              message: _error ?? 'We could not load your profile. Check your connection and retry.',
+              message:
+                  _error ??
+                  'We could not load your profile. Check your connection and retry.',
             ),
             const SizedBox(height: AppSpacing.md),
             AppActionButton(
@@ -1522,9 +1652,8 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         );
 
-        final editCallback = _loading || _saving || _loadFailed
-            ? null
-            : _beginEdit;
+        final editCallback =
+            _loading || _saving || _loadFailed ? null : _beginEdit;
         final showInlineEditLabel =
             constraints.maxWidth >= 560 ||
             (constraints.maxWidth >= 480 && scaledBody <= 22);
@@ -1823,15 +1952,14 @@ class _ProfilePageState extends State<ProfilePage> {
                           key: const Key('profile_open_nutrition_goals'),
                           icon: Icons.restaurant_outlined,
                           title: 'Daily nutrition goals',
-                          subtitle: 'Calorie and macro targets for daily nutrition progress',
+                          subtitle:
+                              'Calorie and macro targets for daily nutrition progress',
                           onTap: navigationLocked
                               ? null
-                              : () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => NutritionGoalsPage(
-                                      repository: FoodRepositoryScope.goalsOf(
-                                        context,
-                                      ),
+                              : () => _openDestination(
+                                  NutritionGoalsPage(
+                                    repository: FoodRepositoryScope.goalsOf(
+                                      context,
                                     ),
                                   ),
                                 ),
@@ -1841,17 +1969,14 @@ class _ProfilePageState extends State<ProfilePage> {
                           key: const Key('profile_open_weight_management'),
                           icon: Icons.monitor_weight_outlined,
                           title: 'Weight management',
-                          subtitle: 'Weight records and target, separate from Profile weight',
+                          subtitle:
+                              'Weight records and target, separate from Profile weight',
                           onTap: navigationLocked
                               ? null
-                              : () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => WeightManagementPage(
-                                      repositories:
-                                          WeightRepositoryScope.maybeOf(
-                                            context,
-                                          ),
-                                    ),
+                              : () => _openDestination(
+                                  WeightManagementPage(
+                                    repositories:
+                                        WeightRepositoryScope.maybeOf(context),
                                   ),
                                 ),
                         ),
@@ -1860,14 +1985,12 @@ class _ProfilePageState extends State<ProfilePage> {
                           key: const Key('open_fitness_goals'),
                           icon: Icons.flag_outlined,
                           title: 'Fitness goals and targets',
-                          subtitle: 'Fitness goal, weight, calorie, and macro targets',
+                          subtitle:
+                              'Fitness goal, weight, calorie, and macro targets',
                           onTap: navigationLocked
                               ? null
-                              : () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const FitnessGoalsPage(),
-                                  ),
-                                ),
+                              : () =>
+                                    _openDestination(const FitnessGoalsPage()),
                         ),
                       ],
                     ),
@@ -1885,7 +2008,8 @@ class _ProfilePageState extends State<ProfilePage> {
                     Semantics(
                       key: const Key('profile_account_name_note'),
                       container: true,
-                      label: 'Synchronized automatically from Personal information to Full name.',
+                      label:
+                          'Synchronized automatically from Personal information to Full name.',
                       child: ExcludeSemantics(
                         child: Text.rich(
                           TextSpan(
@@ -1894,7 +2018,8 @@ class _ProfilePageState extends State<ProfilePage> {
                             ),
                             children: [
                               const TextSpan(
-                                text: 'Synchronized automatically from Personal information ',
+                                text:
+                                    'Synchronized automatically from Personal information ',
                               ),
                               WidgetSpan(
                                 alignment: PlaceholderAlignment.middle,
@@ -2070,14 +2195,20 @@ class _ProfileNoticeBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.6),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.sm),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline, size: 16, color: colors.onSurfaceVariant),
+            Icon(
+              Icons.info_outline,
+              size: 16,
+              color: colors.onSurfaceVariant,
+            ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(

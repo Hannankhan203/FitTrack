@@ -10,6 +10,7 @@ import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/profile/domain/profile_data_result.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile.dart';
+import 'package:fittrack/features/profile/domain/fitness_profile_repository.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
 import 'package:fittrack/features/profile/domain/profile_repository.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
@@ -2386,6 +2387,419 @@ void main() {
       expect(find.text('Alex Updated'), findsWidgets);
     },
   );
+
+  testWidgets(
+    'returning from FitnessGoalsPage refreshes ProfilePage state and prevents stale updatedAt conflicts',
+    (tester) async {
+      final initialUpdatedAt = DateTime.utc(2026, 1, 1, 10);
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: FitnessProfile(
+          userId: fakeProfileUserId,
+          currentWeightKg: 75,
+          preferredWeightUnit: WeightUnit.kg,
+          activityLevel: ActivityLevel.moderatelyActive,
+          experienceLevel: FitnessExperience.beginner,
+          goalCategory: FitnessGoalCategory.maintainWeight,
+          createdAt: initialUpdatedAt,
+          updatedAt: initialUpdatedAt,
+        ),
+      );
+      final versionedFitness = _VersionedFitnessProfileRepository(data.fitness);
+      final bundle = ProfileDataRepositories(
+        profile: data.profile,
+        fitnessProfile: versionedFitness,
+        fitnessTargets: data.targets,
+      );
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        AuthRepositoryScope(
+          repository: auth,
+          sessionController: controller,
+          child: ProfileRepositoryScope(
+            repositories: bundle,
+            child: const MaterialApp(home: Scaffold(body: ProfilePage())),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('75 kg'), findsOneWidget);
+      expect(find.text('Maintain weight'), findsOneWidget);
+      expect(data.profile.loadCalls, 1);
+
+      await tester.ensureVisible(find.byKey(const Key('open_fitness_goals')));
+      await tester.tap(find.byKey(const Key('open_fitness_goals')));
+      await tester.pumpAndSettle();
+      expect(find.byType(FitnessGoalsPage), findsOneWidget);
+      expect(data.profile.loadCalls, 1);
+
+      await tester.ensureVisible(find.byKey(const Key('goals_edit')));
+      await tester.tap(find.byKey(const Key('goals_edit')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('goal_category')));
+      await tester.tap(find.byKey(const Key('goal_category')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gain muscle').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('current_weight')), '80');
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pumpAndSettle();
+      expect(find.text('Fitness goals and targets saved.'), findsOneWidget);
+      expect(data.profile.loadCalls, 1);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(data.profile.loadCalls, 2);
+      expect(find.text('80 kg'), findsOneWidget);
+      expect(find.text('Gain muscle'), findsOneWidget);
+
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_activity')));
+      await tester.tap(find.byKey(const Key('profile_activity')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Very active').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+      expect(find.text('Profile changes saved.'), findsOneWidget);
+      expect(find.text('Very active'), findsOneWidget);
+      expect(find.text('80 kg'), findsOneWidget);
+      expect(find.text('Gain muscle'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'returning from Daily nutrition goals and Weight management refreshes ProfilePage only after return',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(fullName: 'Alex Morgan'),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        AuthRepositoryScope(
+          repository: auth,
+          sessionController: controller,
+          child: ProfileRepositoryScope(
+            repositories: data.bundle,
+            child: WeightRepositoryScope(
+              repositories: WeightRepositories(
+                records: _TestWeightRecords(),
+                goals: _TestWeightGoals(),
+              ),
+              child: const MaterialApp(home: Scaffold(body: ProfilePage())),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(data.profile.loadCalls, 1);
+      expect(data.fitness.loadCalls, 1);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_open_nutrition_goals')),
+      );
+      await tester.tap(find.byKey(const Key('profile_open_nutrition_goals')));
+      await tester.pumpAndSettle();
+      expect(find.byType(NutritionGoalsPage), findsOneWidget);
+      expect(data.profile.loadCalls, 1);
+      expect(data.fitness.loadCalls, 1);
+
+      data.profile.existingProfile = existingPersonalProfile(
+        fullName: 'Jordan Nutrition',
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(data.profile.loadCalls, 2);
+      expect(data.fitness.loadCalls, 2);
+      expect(find.text('Jordan Nutrition'), findsWidgets);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_open_weight_management')),
+      );
+      await tester.tap(find.byKey(const Key('profile_open_weight_management')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeightManagementPage), findsOneWidget);
+      expect(data.profile.loadCalls, 2);
+      expect(data.fitness.loadCalls, 2);
+
+      data.profile.existingProfile = existingPersonalProfile(
+        fullName: 'Jordan Weight',
+      );
+      data.fitness.existingProfile = FitnessProfile(
+        userId: fakeProfileUserId,
+        currentWeightKg: 78,
+        preferredWeightUnit: WeightUnit.kg,
+        activityLevel: ActivityLevel.moderatelyActive,
+        experienceLevel: FitnessExperience.beginner,
+        goalCategory: FitnessGoalCategory.maintainWeight,
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(data.profile.loadCalls, 3);
+      expect(data.fitness.loadCalls, 3);
+      expect(find.text('Jordan Weight'), findsWidgets);
+      expect(find.text('78 kg'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'display name sync retries after Auth failure even after reloading ProfilePage and skips redundant Auth updates',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        accountProfile: const AuthAccountProfile(
+          email: 'alex@example.com',
+          fullName: 'Alex Morgan',
+        ),
+        profileUpdateResult: const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.connectionUnavailable),
+        ),
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(fullName: 'Alex Morgan'),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+
+      await _tapEdit(tester);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Jordan Lee',
+      );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(data.profile.saveCalls, 1);
+      expect(data.profile.existingProfile?.fullName, 'Jordan Lee');
+      expect(auth.profileUpdateCalls, 1);
+      expect(auth.accountProfile.fullName, 'Alex Morgan');
+      expect(
+        find.text(
+          'Profile details were saved, but account display name was not. Retry to finish updating it.',
+        ),
+        findsOneWidget,
+      );
+
+      // Immediate retry completes the Auth display-name update.
+      auth.profileUpdateResult = const AuthOperationSuccess();
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(auth.profileUpdateCalls, 2);
+      expect(auth.accountProfile.fullName, 'Jordan Lee');
+      expect(find.text('Display name saved.'), findsOneWidget);
+
+      // Reopening Profile when DB already matches desired name but Auth is stale
+      // still detects the mismatch and reconciles Auth cleanly.
+      data.profile.existingProfile = existingPersonalProfile(
+        fullName: 'Jordan Reconciled',
+      );
+      await _openProfile(tester, auth, data);
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(data.profile.saveCalls, 1);
+      expect(auth.profileUpdateCalls, 3);
+      expect(auth.accountProfile.fullName, 'Jordan Reconciled');
+      expect(find.text('Display name saved.'), findsOneWidget);
+
+      // Editing another field when DB and Auth names already match skips Auth update.
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_activity')));
+      await tester.tap(find.byKey(const Key('profile_activity')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Very active').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(auth.profileUpdateCalls, 3);
+      expect(find.text('Profile changes saved.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'height and weight unit round-trips preserve unsaved edits without false warnings',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        AuthRepositoryScope(
+          repository: auth,
+          sessionController: controller,
+          child: ProfileRepositoryScope(
+            repositories: data.bundle,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ProfilePage(),
+                        ),
+                      ),
+                      child: const Text('Go to Profile'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Go to Profile'));
+      await tester.pumpAndSettle();
+
+      // Harmless unit round-trips trigger no false discard dialog.
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_height_unit')));
+      await tester.tap(find.byKey(const Key('profile_height_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Feet and inches').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('profile_height_unit')));
+      await tester.tap(find.byKey(const Key('profile_height_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Centimeters (cm)').last);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('profile_weight_unit')));
+      await tester.tap(find.byKey(const Key('profile_weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pounds (lb)').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('profile_weight_unit')));
+      await tester.tap(find.byKey(const Key('profile_weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kilograms (kg)').last);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsNothing);
+      expect(find.byKey(const Key('profile_edit')), findsOneWidget);
+
+      // Re-entering equivalent rounded display values across units causes no false prompt.
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_height_unit')));
+      await tester.tap(find.byKey(const Key('profile_height_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Feet and inches').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('profile_height_inches')),
+        '10.9',
+      );
+      await tester.ensureVisible(find.byKey(const Key('profile_height_unit')));
+      await tester.tap(find.byKey(const Key('profile_height_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Centimeters (cm)').last);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('profile_weight_unit')));
+      await tester.tap(find.byKey(const Key('profile_weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pounds (lb)').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('profile_weight')), '165.35');
+      await tester.ensureVisible(find.byKey(const Key('profile_weight_unit')));
+      await tester.tap(find.byKey(const Key('profile_weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kilograms (kg)').last);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsNothing);
+
+      // Genuine edits followed by unit round-trips trigger both Cancel and Back prompts
+      // and persist canonical values when saved.
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_height')));
+      await tester.enterText(find.byKey(const Key('profile_height')), '182');
+      await tester.ensureVisible(find.byKey(const Key('profile_height_unit')));
+      await tester.tap(find.byKey(const Key('profile_height_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Feet and inches').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('profile_height_unit')));
+      await tester.tap(find.byKey(const Key('profile_height_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Centimeters (cm)').last);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('profile_weight')));
+      await tester.enterText(find.byKey(const Key('profile_weight')), '79');
+      await tester.ensureVisible(find.byKey(const Key('profile_weight_unit')));
+      await tester.tap(find.byKey(const Key('profile_weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pounds (lb)').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('profile_weight_unit')));
+      await tester.tap(find.byKey(const Key('profile_weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kilograms (kg)').last);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(data.profile.existingProfile?.heightCm, 182);
+      expect(data.fitness.existingProfile?.currentWeightKg, 79);
+      expect(find.text('182 cm'), findsOneWidget);
+      expect(find.text('79 kg'), findsOneWidget);
+    },
+  );
 }
 
 void _expectLiveRegion(WidgetTester tester, Finder finder) {
@@ -2489,6 +2903,48 @@ class _GatedProfileRepository implements ProfileRepository {
       return pendingSave!.future;
     }
     return _inner.saveProfile(profile);
+  }
+}
+
+class _VersionedFitnessProfileRepository implements FitnessProfileRepository {
+  _VersionedFitnessProfileRepository(this._inner);
+
+  final FakeFitnessProfileRepository _inner;
+  DateTime _clock = DateTime.utc(2026, 1, 1, 12);
+
+  @override
+  String? get currentUserId => _inner.currentUserId;
+
+  @override
+  Future<ProfileDataResult<FitnessProfile?>> loadCurrentFitnessProfile() =>
+      _inner.loadCurrentFitnessProfile();
+
+  @override
+  Future<ProfileDataResult<FitnessProfile>> saveFitnessProfile(
+    FitnessProfile profile,
+  ) {
+    final existing = _inner.existingProfile;
+    if (existing?.updatedAt != null &&
+        profile.updatedAt != existing!.updatedAt) {
+      return Future.value(
+        const ProfileDataFailure<FitnessProfile>(ProfileFailureKind.conflict),
+      );
+    }
+    _clock = _clock.add(const Duration(minutes: 1));
+    final saved = FitnessProfile(
+      userId: profile.userId,
+      currentWeightKg: profile.currentWeightKg,
+      preferredWeightUnit: profile.preferredWeightUnit,
+      activityLevel: profile.activityLevel,
+      experienceLevel: profile.experienceLevel,
+      goalCategory: profile.goalCategory,
+      createdAt: existing?.createdAt ?? _clock,
+      updatedAt: _clock,
+    );
+    _inner.saveCalls++;
+    _inner.savedProfiles.add(saved);
+    _inner.existingProfile = saved;
+    return Future.value(ProfileDataSuccess(saved));
   }
 }
 

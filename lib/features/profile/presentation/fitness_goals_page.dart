@@ -35,6 +35,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   bool _saving = false;
   bool _reloadRequired = false;
   bool _allowPop = false;
+  bool _hasLoadedData = false;
   bool _currentWeightDirty = false;
   bool _targetWeightDirty = false;
   FitnessProfile? _profile;
@@ -42,6 +43,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   FitnessProfile? _profileVersion;
   FitnessTargets? _targetsVersion;
   WeightUnit? _unit;
+  WeightUnit? _currentWeightEditUnit;
+  WeightUnit? _targetWeightEditUnit;
   FitnessGoalCategory? _goal;
   double? _currentKg;
   double? _targetKg;
@@ -107,11 +110,12 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
           'Your signed-in account changed while loading. Reopen Fitness goals to continue.',
         );
       }
+      final FitnessProfile? loadedProfile;
+      final FitnessTargets? loadedTargets;
       if (profileResult case ProfileDataSuccess<FitnessProfile?>(
         :final value,
       )) {
-        _profile = value;
-        _profileVersion = value;
+        loadedProfile = value;
       } else if (profileResult case ProfileDataFailure<FitnessProfile?>(
         :final kind,
       )) {
@@ -124,8 +128,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       if (targetsResult case ProfileDataSuccess<FitnessTargets?>(
         :final value,
       )) {
-        _targets = value;
-        _targetsVersion = value;
+        loadedTargets = value;
       } else if (targetsResult case ProfileDataFailure<FitnessTargets?>(
         :final kind,
       )) {
@@ -135,16 +138,22 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
           'We could not load your fitness targets. Retry to try again.',
         );
       }
-      if ((_profile != null && _profile!.userId != userId) ||
-          (_targets != null && _targets!.userId != userId)) {
+      if ((loadedProfile != null && loadedProfile.userId != userId) ||
+          (loadedTargets != null && loadedTargets.userId != userId)) {
         _profile = null;
         _targets = null;
         _profileVersion = null;
         _targetsVersion = null;
+        _hasLoadedData = false;
         throw const _GoalsFailure(
           'The loaded goals do not match the signed-in account.',
         );
       }
+      _profile = loadedProfile;
+      _profileVersion = loadedProfile;
+      _targets = loadedTargets;
+      _targetsVersion = loadedTargets;
+      _hasLoadedData = true;
       _fillForm();
       setState(() => _loading = false);
     } on _GoalsFailure catch (failure) {
@@ -205,6 +214,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     }
     _currentWeightDirty = false;
     _targetWeightDirty = false;
+    _currentWeightEditUnit = null;
+    _targetWeightEditUnit = null;
   }
 
   void _showWeight(TextEditingController controller, double? kilograms) {
@@ -249,13 +260,17 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   }
 
   void _changeUnit(WeightUnit? unit) {
-    if (unit == null) return;
-    if (_currentWeightDirty && !_captureWeight(_currentWeight, current: true) ||
-        _targetWeightDirty && !_captureWeight(_targetWeight, current: false)) {
+    if (unit == null || unit == _unit) return;
+    final editedCurrent = _currentWeightDirty;
+    final editedTarget = _targetWeightDirty;
+    if (editedCurrent && !_captureWeight(_currentWeight, current: true) ||
+        editedTarget && !_captureWeight(_targetWeight, current: false)) {
       setState(() {});
       return;
     }
     setState(() {
+      if (editedCurrent) _currentWeightEditUnit = _unit;
+      if (editedTarget) _targetWeightEditUnit = _unit;
       _unit = unit;
       _currentWeightDirty = false;
       _targetWeightDirty = false;
@@ -281,13 +296,93 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     return true;
   }
 
+  ({bool valid, double? value}) _peekWeightKg({
+    required bool dirty,
+    required TextEditingController controller,
+    required double? canonical,
+    required bool current,
+  }) {
+    if (!dirty) return (valid: true, value: canonical);
+    try {
+      final text = controller.text.trim();
+      if (text.isEmpty) return (valid: true, value: null);
+      if (_unit == null) return (valid: false, value: null);
+      final value = profilePositiveNumber(
+        double.parse(text),
+        current ? 'current_weight' : 'target_weight',
+      )!;
+      return (
+        valid: true,
+        value: _unit == WeightUnit.lb ? kilogramsFromPounds(value) : value,
+      );
+    } on ProfileValidationException {
+      return (valid: false, value: null);
+    } on FormatException {
+      return (valid: false, value: null);
+    } catch (_) {
+      return (valid: false, value: null);
+    }
+  }
+
+  bool _hasWeightChanged({
+    required bool dirty,
+    required TextEditingController controller,
+    required double? canonical,
+    required double? baseline,
+    required WeightUnit? editUnit,
+    required bool current,
+  }) {
+    if (!dirty && editUnit == null) return false;
+    final parsed = _peekWeightKg(
+      dirty: dirty,
+      controller: controller,
+      canonical: canonical,
+      current: current,
+    );
+    if (!parsed.valid) return true;
+    final value = parsed.value;
+    if (baseline == null || value == null) return value != baseline;
+    final effectiveEditUnit =
+        (dirty ? _unit : editUnit) ?? _profile?.preferredWeightUnit;
+    final baselineUnit = _profile?.preferredWeightUnit;
+    if (effectiveEditUnit == baselineUnit || effectiveEditUnit == null) {
+      return (value - baseline).abs() > 1e-6;
+    }
+    if (effectiveEditUnit == WeightUnit.lb) {
+      return formatProfileMeasurement(
+            poundsFromKilograms(value),
+            fractionDigits: 2,
+          ) !=
+          formatProfileMeasurement(
+            poundsFromKilograms(baseline),
+            fractionDigits: 2,
+          );
+    }
+    return formatProfileMeasurement(value, fractionDigits: 2) !=
+        formatProfileMeasurement(baseline, fractionDigits: 2);
+  }
+
   bool _hasChanges() {
     final current = _profile;
     final targets = _targets;
     return _goal != current?.goalCategory ||
         _unit != current?.preferredWeightUnit ||
-        _currentWeightDirty ||
-        _targetWeightDirty ||
+        _hasWeightChanged(
+          dirty: _currentWeightDirty,
+          controller: _currentWeight,
+          canonical: _currentKg,
+          baseline: _effectiveCurrentKg,
+          editUnit: _currentWeightEditUnit,
+          current: true,
+        ) ||
+        _hasWeightChanged(
+          dirty: _targetWeightDirty,
+          controller: _targetWeight,
+          canonical: _targetKg,
+          baseline: targets?.targetWeightKg,
+          editUnit: _targetWeightEditUnit,
+          current: false,
+        ) ||
         _calories.text.trim() !=
             (targets?.dailyCalorieTarget?.toString() ?? '') ||
         _protein.text.trim() !=
@@ -324,6 +419,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       _fillForm();
       _editing = false;
       _error = null;
+      _reloadRequired = false;
     });
   }
 
@@ -353,7 +449,9 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     }
     setState(() => _allowPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).maybePop();
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+      if (mounted) setState(() => _allowPop = false);
     });
   }
 
@@ -434,7 +532,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         _optionalInt(_carbs) != null ||
         _optionalInt(_fat) != null;
     final targetsChanged = oldTargets == null
-        ? targetHasUserValues || _currentWeightDirty
+        ? targetHasUserValues ||
+              nextTargets.currentWeightKg != _effectiveCurrentKg
         : oldTargets.currentWeightKg != nextTargets.currentWeightKg ||
               oldTargets.targetWeightKg != nextTargets.targetWeightKg ||
               oldTargets.dailyCalorieTarget != nextTargets.dailyCalorieTarget ||
@@ -589,6 +688,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   }) => TextFormField(
     key: keyName == null ? null : Key(keyName),
     controller: controller,
+    enabled: !_saving,
     keyboardType: decimal
         ? const TextInputType.numberWithOptions(decimal: true)
         : TextInputType.number,
@@ -616,7 +716,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       border: const OutlineInputBorder(),
     ),
     items: items,
-    onChanged: onChanged,
+    onChanged: _saving ? null : onChanged,
   );
 
   @override
@@ -630,8 +730,48 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       child: Scaffold(
         appBar: AppBar(title: const Text('Fitness goals & targets')),
         body: SafeArea(
-          child: _loading
+          child: _loading && !_hasLoadedData
               ? const Center(child: CircularProgressIndicator())
+              : _loadFailed && !_hasLoadedData
+              ? SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 600),
+                      child: AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Semantics(
+                              key: const Key('goals_error'),
+                              container: true,
+                              liveRegion: true,
+                              label:
+                                  _error ??
+                                  'We could not load your goals. Check your connection and retry.',
+                              child: ExcludeSemantics(
+                                child: Text(
+                                  _error ??
+                                      'We could not load your goals. Check your connection and retry.',
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.error,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            TextButton.icon(
+                              key: const Key('goals_retry_load'),
+                              onPressed: _loading ? null : _load,
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Retry loading goals'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                )
               : SingleChildScrollView(
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   child: Center(
@@ -727,8 +867,10 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     _currentWeight,
                                     keyName: 'current_weight',
                                     decimal: true,
-                                    onChanged: (_) =>
-                                        _currentWeightDirty = true,
+                                    onChanged: (_) => setState(() {
+                                      _currentWeightDirty = true;
+                                      _currentWeightEditUnit = _unit;
+                                    }),
                                   ),
                                   const SizedBox(height: AppSpacing.md),
                                   _field(
@@ -736,7 +878,10 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     _targetWeight,
                                     keyName: 'target_weight',
                                     decimal: true,
-                                    onChanged: (_) => _targetWeightDirty = true,
+                                    onChanged: (_) => setState(() {
+                                      _targetWeightDirty = true;
+                                      _targetWeightEditUnit = _unit;
+                                    }),
                                   ),
                                 ],
                               ],
@@ -763,17 +908,18 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     key: const Key(
                                       'fitness_targets_manage_home_nutrition_goals',
                                     ),
-                                    onPressed: () =>
-                                        Navigator.of(context).push<void>(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) => NutritionGoalsPage(
-                                              repository:
-                                                  FoodRepositoryScope.goalsOf(
-                                                    context,
-                                                  ),
+                                    onPressed: _editing || _saving
+                                        ? null
+                                        : () => Navigator.of(context).push<void>(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => NutritionGoalsPage(
+                                                repository:
+                                                    FoodRepositoryScope.goalsOf(
+                                                      context,
+                                                    ),
+                                              ),
                                             ),
                                           ),
-                                        ),
                                     icon: const Icon(Icons.restaurant_outlined),
                                     label: const Text(
                                       'Manage Home daily nutrition goals',
@@ -812,24 +958,28 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     'Daily calories (kcal, optional)',
                                     _calories,
                                     keyName: 'daily_calories',
+                                    onChanged: (_) => setState(() {}),
                                   ),
                                   const SizedBox(height: AppSpacing.md),
                                   _field(
                                     'Protein (grams, optional)',
                                     _protein,
                                     keyName: 'daily_protein',
+                                    onChanged: (_) => setState(() {}),
                                   ),
                                   const SizedBox(height: AppSpacing.md),
                                   _field(
                                     'Carbohydrates (grams, optional)',
                                     _carbs,
                                     keyName: 'daily_carbohydrates',
+                                    onChanged: (_) => setState(() {}),
                                   ),
                                   const SizedBox(height: AppSpacing.md),
                                   _field(
                                     'Fat (grams, optional)',
                                     _fat,
                                     keyName: 'daily_fat',
+                                    onChanged: (_) => setState(() {}),
                                   ),
                                 ],
                               ],
@@ -878,14 +1028,14 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                           if (_loadFailed)
                             TextButton.icon(
                               key: const Key('goals_retry_load'),
-                              onPressed: _load,
+                              onPressed: _loading ? null : _load,
                               icon: const Icon(Icons.refresh),
                               label: const Text('Retry loading goals'),
                             ),
                           if (_reloadRequired)
                             TextButton.icon(
                               key: const Key('goals_reload_latest'),
-                              onPressed: _reloadLatest,
+                              onPressed: _saving ? null : _reloadLatest,
                               icon: const Icon(Icons.sync),
                               label: const Text('Reload latest goals'),
                             ),
@@ -936,11 +1086,15 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                           else
                             FilledButton.icon(
                               key: const Key('goals_edit'),
-                              onPressed: () => setState(() {
-                                _fillForm();
-                                _editing = true;
-                                _success = null;
-                              }),
+                              onPressed: _loadFailed || _loading || _saving
+                                  ? null
+                                  : () => setState(() {
+                                      _fillForm();
+                                      _editing = true;
+                                      _error = null;
+                                      _reloadRequired = false;
+                                      _success = null;
+                                    }),
                               icon: const Icon(Icons.edit_outlined),
                               label: const Text('Edit goals and targets'),
                             ),
