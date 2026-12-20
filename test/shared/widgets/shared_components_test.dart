@@ -458,7 +458,7 @@ void main() {
       expect(find.byType(OutlinedButton), findsNWidgets(2));
       expect(find.byType(TextButton), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.bySemanticsLabel('Loading Saving'), findsOneWidget);
+      expect(find.bySemanticsLabel('Saving'), findsOneWidget);
       final buttons = find
           .byWidgetPredicate((widget) => widget is ButtonStyleButton)
           .evaluate();
@@ -473,6 +473,127 @@ void main() {
       await tester.tap(find.text('Unavailable'));
       expect(actions, 1);
     });
+
+    testWidgets(
+      'action button avoids duplicate busy labels and dims disabled destructive variant',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          for (final theme in [AppTheme.light, AppTheme.dark]) {
+            await tester.pumpWidget(
+              _app(
+                Column(
+                  children: [
+                    AppActionButton(
+                      key: const Key('save_idle'),
+                      label: 'Save changes',
+                      onPressed: () {},
+                    ),
+                    AppActionButton(
+                      key: const Key('save_busy'),
+                      label: 'Saving…',
+                      isLoading: true,
+                      onPressed: () {},
+                    ),
+                    AppActionButton(
+                      key: const Key('reload_busy'),
+                      label: 'Reloading…',
+                      variant: AppButtonVariant.text,
+                      isLoading: true,
+                      onPressed: () {},
+                    ),
+                    AppActionButton(
+                      key: const Key('destructive_enabled'),
+                      label: 'Sign out',
+                      variant: AppButtonVariant.destructive,
+                      onPressed: () {},
+                    ),
+                    const AppActionButton(
+                      key: Key('destructive_disabled'),
+                      label: 'Sign out',
+                      variant: AppButtonVariant.destructive,
+                      onPressed: null,
+                    ),
+                    AppActionButton(
+                      key: const Key('destructive_busy'),
+                      label: 'Signing out…',
+                      variant: AppButtonVariant.destructive,
+                      isLoading: true,
+                      onPressed: () {},
+                    ),
+                  ],
+                ),
+                theme: theme,
+              ),
+            );
+
+            expect(
+              tester
+                  .getSemantics(find.byKey(const Key('save_idle')))
+                  .getSemanticsData()
+                  .label,
+              'Save changes',
+            );
+            for (final entry in const [
+              (Key('save_busy'), 'Saving…'),
+              (Key('reload_busy'), 'Reloading…'),
+              (Key('destructive_busy'), 'Signing out…'),
+            ]) {
+              final data = tester
+                  .getSemantics(find.byKey(entry.$1))
+                  .getSemanticsData();
+              expect(data.label, entry.$2);
+              expect(data.label, isNot(startsWith('Loading ')));
+              expect(data.flagsCollection.isLiveRegion, isTrue);
+            }
+
+            final enabledButton = tester.widget<OutlinedButton>(
+              find.descendant(
+                of: find.byKey(const Key('destructive_enabled')),
+                matching: find.byType(OutlinedButton),
+              ),
+            );
+            expect(
+              enabledButton.style?.foregroundColor?.resolve(
+                const <WidgetState>{},
+              ),
+              theme.colorScheme.error,
+            );
+            expect(
+              enabledButton.style?.side?.resolve(const <WidgetState>{})?.color,
+              theme.colorScheme.error,
+            );
+
+            for (final key in const [
+              Key('destructive_disabled'),
+              Key('destructive_busy'),
+            ]) {
+              final disabledButton = tester.widget<OutlinedButton>(
+                find.descendant(
+                  of: find.byKey(key),
+                  matching: find.byType(OutlinedButton),
+                ),
+              );
+              expect(disabledButton.onPressed, isNull);
+              expect(
+                disabledButton.style?.foregroundColor?.resolve(
+                  const <WidgetState>{WidgetState.disabled},
+                ),
+                theme.colorScheme.onSurface.withValues(alpha: 0.38),
+              );
+              expect(
+                disabledButton.style?.side
+                    ?.resolve(const <WidgetState>{WidgetState.disabled})
+                    ?.color,
+                theme.colorScheme.onSurface.withValues(alpha: 0.12),
+              );
+            }
+          }
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
 
     testWidgets(
       'shared button, field, dialog and sheet themes render narrowly',

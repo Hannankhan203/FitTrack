@@ -33,12 +33,24 @@ class AppActionButton extends StatelessWidget {
       ),
     );
     final destructiveStyle = ButtonStyle(
-      foregroundColor: WidgetStatePropertyAll(theme.colorScheme.error),
-      side: WidgetStatePropertyAll(BorderSide(color: theme.colorScheme.error)),
+      foregroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return theme.colorScheme.onSurface.withValues(alpha: 0.38);
+        }
+        return theme.colorScheme.error;
+      }),
+      side: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return BorderSide(
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.12),
+          );
+        }
+        return BorderSide(color: theme.colorScheme.error);
+      }),
     );
     final child = Semantics(
       liveRegion: isLoading,
-      label: isLoading ? 'Loading $label' : null,
+      label: label,
       child: ExcludeSemantics(
         child: Row(
           mainAxisSize: MainAxisSize.min,
