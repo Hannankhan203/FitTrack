@@ -39,6 +39,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _started = false;
   int _loadRevision = 0;
   bool _loading = true;
+  bool _reloading = false;
   bool _loadFailed = false;
   bool _editing = false;
   bool _saving = false;
@@ -50,6 +51,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _handlingPop = false;
   String? _email;
   String? _error;
+  String? _errorField;
   String? _success;
   PersonalProfile? _profile;
   FitnessProfile? _fitness;
@@ -110,6 +112,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _loading = true;
       _loadFailed = false;
       _error = null;
+      _errorField = null;
       _reloadRequired = false;
       if (!keepCurrent) {
         _email = null;
@@ -304,10 +307,13 @@ class _ProfilePageState extends State<ProfilePage> {
       return true;
     } on ProfileValidationException catch (error) {
       _error = error.message;
+      _errorField = 'height';
     } on FormatException catch (error) {
       _error = error.message.isEmpty ? 'Enter a valid height.' : error.message;
+      _errorField = 'height';
     } catch (_) {
       _error = 'Enter a valid height.';
+      _errorField = 'height';
     }
     return false;
   }
@@ -328,10 +334,13 @@ class _ProfilePageState extends State<ProfilePage> {
       return true;
     } on ProfileValidationException catch (error) {
       _error = error.message;
+      _errorField = 'weight';
     } on FormatException catch (error) {
       _error = error.message.isEmpty ? 'Enter a valid weight.' : error.message;
+      _errorField = 'weight';
     } catch (_) {
       _error = 'Enter a valid weight.';
+      _errorField = 'weight';
     }
     return false;
   }
@@ -341,6 +350,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _fillForm();
       _editing = true;
       _error = null;
+      _errorField = null;
       _success = null;
       _reloadRequired = false;
     });
@@ -367,12 +377,20 @@ class _ProfilePageState extends State<ProfilePage> {
   void _resetEditState() {
     _editing = false;
     _error = null;
+    _errorField = null;
     _reloadRequired = false;
     _fillForm();
   }
 
+  void _clearFieldError(String field) {
+    if (_errorField == field) {
+      _error = null;
+      _errorField = null;
+    }
+  }
+
   Future<void> _cancelEdit() async {
-    if (_saving) return;
+    if (_saving || _reloading) return;
     if (_hasUnsavedChanges()) {
       final discard = await _confirmDiscardChanges();
       if (discard != true || !mounted) return;
@@ -399,6 +417,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _reloadLatest() async {
+    if (_saving || _loading || _reloading) return;
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -419,8 +438,89 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
     if (approved != true || !mounted) return;
-    setState(() => _editing = false);
-    await _load();
+    final repositories = ProfileRepositoryScope.maybeOf(context);
+    final auth = AuthRepositoryScope.controllerOf(context);
+    final previousErrorField = _errorField;
+    setState(() {
+      _reloading = true;
+      _error = null;
+    });
+    try {
+      final userId = repositories?.profile.currentUserId;
+      if (repositories == null ||
+          userId == null ||
+          repositories.fitnessProfile.currentUserId != userId) {
+        throw const _ProfileUiFailure(
+          'Your signed-in profile is unavailable. Sign in again and retry.',
+        );
+      }
+      final account = await auth.getAccountProfile();
+      final personal = await repositories.profile.loadCurrentProfile();
+      final fitness = await repositories.fitnessProfile
+          .loadCurrentFitnessProfile();
+      if (!mounted) return;
+      final currentUserId = repositories.profile.currentUserId;
+      if (currentUserId == null ||
+          repositories.fitnessProfile.currentUserId != currentUserId) {
+        throw const _ProfileUiFailure(
+          'Your signed-in account changed while reloading. Your unsaved edits are still here.',
+        );
+      }
+      if (account is AuthAccountFailed) {
+        throw _ProfileUiFailure(account.failure.userMessage);
+      }
+      if (personal is ProfileDataFailure<PersonalProfile?>) {
+        throw _ProfileUiFailure(_failureMessage(personal.kind, 'personal profile'));
+      }
+      if (fitness is ProfileDataFailure<FitnessProfile?>) {
+        throw _ProfileUiFailure(_failureMessage(fitness.kind, 'fitness profile'));
+      }
+      if (account is! AuthAccountLoaded ||
+          personal is! ProfileDataSuccess<PersonalProfile?> ||
+          fitness is! ProfileDataSuccess<FitnessProfile?>) {
+        throw const _ProfileUiFailure(
+          'We could not reload your profile. Your unsaved edits are still here.',
+        );
+      }
+      if ((personal.value != null && personal.value!.userId != currentUserId) ||
+          (fitness.value != null && fitness.value!.userId != currentUserId)) {
+        throw const _ProfileUiFailure(
+          'The reloaded profile does not match the signed-in account. Your unsaved edits are still here.',
+        );
+      }
+      setState(() {
+        _email = account.profile.email;
+        _originalAccountName = account.profile.fullName;
+        _profile = personal.value;
+        _profileVersion = personal.value;
+        _fitness = fitness.value;
+        _fitnessVersion = fitness.value;
+        _reloading = false;
+        _loadFailed = false;
+        _editing = false;
+        _reloadRequired = false;
+        _error = null;
+        _errorField = null;
+        _fillForm();
+      });
+    } on _ProfileUiFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          _reloading = false;
+          _error = failure.message;
+          _errorField = previousErrorField ?? 'general';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _reloading = false;
+          _error =
+              'We could not reload your profile. Your unsaved edits are still here.';
+          _errorField = previousErrorField ?? 'general';
+        });
+      }
+    }
   }
 
   bool _hasUnsavedChanges() =>
@@ -472,20 +572,26 @@ class _ProfilePageState extends State<ProfilePage> {
   };
 
   Future<void> _save() async {
-    if (_saving) return;
+    if (_saving || _loading || _reloading) return;
     if (_name.text.trim().isEmpty || _name.text.trim().length > 80) {
-      setState(() => _error = 'Enter a name between 1 and 80 characters.');
+      setState(() {
+        _error = 'Enter a name between 1 and 80 characters.';
+        _errorField = 'full_name';
+      });
       return;
     }
     if (_genderChoice == 'self_describe' && _gender.text.trim().isEmpty) {
-      setState(
-        () =>
-            _error = 'Enter your gender description or choose another option.',
-      );
+      setState(() {
+        _error = 'Enter your gender description or choose another option.';
+        _errorField = 'gender';
+      });
       return;
     }
     if (_heightUnit == null || _weightUnit == null) {
-      setState(() => _error = 'Choose a height and weight unit preference.');
+      setState(() {
+        _error = 'Choose a height and weight unit preference.';
+        _errorField = _heightUnit == null ? 'height_unit' : 'weight_unit';
+      });
       return;
     }
     if (_heightDirty && !_captureHeight() ||
@@ -499,10 +605,10 @@ class _ProfilePageState extends State<ProfilePage> {
     if (repositories == null ||
         userId == null ||
         repositories.fitnessProfile.currentUserId != userId) {
-      setState(
-        () =>
-            _error = 'Your signed-in session changed. Sign in again and retry.',
-      );
+      setState(() {
+        _error = 'Your signed-in session changed. Sign in again and retry.';
+        _errorField = 'general';
+      });
       return;
     }
     final currentProfile = _profile;
@@ -531,10 +637,18 @@ class _ProfilePageState extends State<ProfilePage> {
         updatedAt: _fitnessVersion?.updatedAt ?? currentFitness?.updatedAt,
       );
     } on ProfileValidationException catch (error) {
-      setState(
-        () => _error =
-            'Please check ${error.field.replaceAll('_', ' ')}: ${error.message}',
-      );
+      setState(() {
+        _error =
+            'Please check ${error.field.replaceAll('_', ' ')}: ${error.message}';
+        _errorField = switch (error.field) {
+          'full_name' => 'full_name',
+          'date_of_birth' => 'date_of_birth',
+          'gender' => 'gender',
+          'height_cm' => 'height',
+          'current_weight_kg' => 'weight',
+          _ => 'general',
+        };
+      });
       return;
     }
 
@@ -551,10 +665,13 @@ class _ProfilePageState extends State<ProfilePage> {
     setState(() {
       _saving = true;
       _error = null;
+      _errorField = null;
       _success = null;
     });
+    var activeSection = 'personal';
     try {
       if (personalChanged) {
+        activeSection = 'personal';
         final result = await repositories.profile.saveProfile(personal);
         if (result is ProfileDataFailure<PersonalProfile>) {
           throw _ProfileUiFailure(
@@ -571,6 +688,7 @@ class _ProfilePageState extends State<ProfilePage> {
         personalSavedDuringAttempt = true;
       }
       if (fitnessChanged) {
+        activeSection = 'fitness';
         final result = await repositories.fitnessProfile.saveFitnessProfile(
           fitness,
         );
@@ -590,6 +708,7 @@ class _ProfilePageState extends State<ProfilePage> {
         _fitnessVersion = result.value;
       }
       if (accountNameChanged) {
+        activeSection = 'account';
         if (repositories.profile.currentUserId != userId ||
             repositories.fitnessProfile.currentUserId != userId) {
           throw const _ProfileUiFailure(
@@ -612,6 +731,7 @@ class _ProfilePageState extends State<ProfilePage> {
         if (accountNameChanged) _originalAccountName = personal.fullName;
         _editing = false;
         _saving = false;
+        _errorField = null;
         _success = accountNameChanged
             ? 'Display name saved.'
             : 'Profile changes saved.';
@@ -630,6 +750,7 @@ class _ProfilePageState extends State<ProfilePage> {
         setState(() {
           _saving = false;
           _error = failure.message;
+          _errorField = activeSection;
           _reloadRequired = failure.reloadRequired;
         });
       }
@@ -640,6 +761,7 @@ class _ProfilePageState extends State<ProfilePage> {
           _error = personalSavedDuringAttempt
               ? 'Personal information was saved, but fitness details could not be saved. Check your connection and retry.'
               : 'We could not save your changes. Check your connection and retry.';
+          _errorField = activeSection;
         });
       }
     }
@@ -668,9 +790,74 @@ class _ProfilePageState extends State<ProfilePage> {
           FitnessGoalCategory.loseWeight => 'Lose weight',
           FitnessGoalCategory.gainMuscle => 'Gain muscle',
           FitnessGoalCategory.maintainWeight => 'Maintain weight',
-          FitnessGoalCategory.improveGeneralFitness => 'General fitness',
+          FitnessGoalCategory.improveGeneralFitness => 'Improve general fitness',
           _ => 'Not provided',
         };
+
+  String _goalLabel(FitnessGoalCategory? value) => value == null
+      ? 'Not set'
+      : _enumLabel(value);
+
+  String? _formattedBirthDate(BuildContext context, DateTime? value) {
+    if (value == null) return null;
+    return MaterialLocalizations.of(context).formatMediumDate(
+      DateTime(value.year, value.month, value.day),
+    );
+  }
+
+  bool get _hasPersonalError =>
+      !_loadFailed &&
+      _error != null &&
+      const {
+        'full_name',
+        'date_of_birth',
+        'gender',
+        'height_unit',
+        'height',
+        'personal',
+      }.contains(_errorField);
+
+  bool get _hasFitnessError =>
+      !_loadFailed &&
+      _error != null &&
+      const {'weight_unit', 'weight', 'fitness'}.contains(_errorField);
+
+  bool get _hasAccountError =>
+      !_loadFailed && _error != null && _errorField == 'account';
+
+  bool get _hasGeneralError =>
+      !_loadFailed &&
+      _error != null &&
+      !_hasPersonalError &&
+      !_hasFitnessError &&
+      !_hasAccountError;
+
+  Widget _sectionErrorBanner({bool includeReload = false}) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.md),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ProfileErrorBanner(
+          messageKey: const Key('profile_error'),
+          message: _error!,
+        ),
+        if (includeReload && _reloadRequired) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppActionButton(
+              key: const Key('profile_reload_latest'),
+              label: _reloading ? 'Reloading…' : 'Reload latest profile',
+              leadingIcon: Icons.sync,
+              variant: AppButtonVariant.text,
+              isLoading: _reloading,
+              onPressed: _saving || _reloading ? null : _reloadLatest,
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
 
   String? _genderLabel(String? value) => switch (value) {
     null || '' => null,
@@ -696,18 +883,38 @@ class _ProfilePageState extends State<ProfilePage> {
     String? keyName,
     TextInputType? keyboard,
     int? maxLength,
+    bool showCounter = false,
+    String? suffixText,
+    String? helperText,
     ValueChanged<String>? onChanged,
   }) => TextFormField(
     key: keyName == null ? null : Key(keyName),
     controller: controller,
+    enabled: !_saving && !_reloading,
     keyboardType: keyboard,
     maxLength: maxLength,
     buildCounter: maxLength == null
         ? null
+        : showCounter
+        ? (context, {required currentLength, required isFocused, maxLength}) =>
+              Text(
+                '$currentLength/$maxLength characters',
+                key: keyName == null ? null : Key('${keyName}_counter'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: maxLength != null && currentLength > maxLength
+                      ? Theme.of(context).colorScheme.error
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              )
         : (context, {required currentLength, required isFocused, maxLength}) =>
               null,
     onChanged: onChanged,
-    decoration: InputDecoration(labelText: label),
+    decoration: InputDecoration(
+      labelText: label,
+      suffixText: suffixText,
+      helperText: helperText,
+      helperMaxLines: 2,
+    ),
   );
 
   DropdownMenuItem<T> _item<T>(T value, String label) =>
@@ -718,13 +925,18 @@ class _ProfilePageState extends State<ProfilePage> {
     required List<DropdownMenuItem<T>> items,
     required ValueChanged<T?> onChanged,
     String? keyName,
+    String? helperText,
   }) => DropdownButtonFormField<T>(
     key: keyName == null ? null : Key(keyName),
     initialValue: value,
     isExpanded: true,
-    decoration: InputDecoration(labelText: label),
+    decoration: InputDecoration(
+      labelText: label,
+      helperText: helperText,
+      helperMaxLines: 2,
+    ),
     items: items,
-    onChanged: onChanged,
+    onChanged: _saving || _reloading ? null : onChanged,
   );
 
   Widget _personalContent() {
@@ -735,9 +947,7 @@ class _ProfilePageState extends State<ProfilePage> {
           _info('Full name', profile?.fullName),
           _info(
             'Date of birth',
-            profile?.dateOfBirth == null
-                ? null
-                : profileDateToJson(profile!.dateOfBirth),
+            _formattedBirthDate(context, profile?.dateOfBirth),
           ),
           _info('Gender', _genderLabel(profile?.gender)),
           _info('Height', _formattedHeight(profile)),
@@ -756,34 +966,60 @@ class _ProfilePageState extends State<ProfilePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _textField(
-          'Full name (80 characters maximum) *',
+          'Full name *',
           _name,
           keyName: 'profile_display_name',
           maxLength: 80,
-          onChanged: (_) => setState(() {}),
+          showCounter: true,
+          helperText: 'Required. 1 to 80 characters. Syncs with Account display name.',
+          onChanged: (_) => setState(() => _clearFieldError('full_name')),
         ),
         const SizedBox(height: AppSpacing.md),
         OutlinedButton.icon(
-          onPressed: () async {
-            final chosen = await showDatePicker(
-              context: context,
-              initialDate: _birthDate ?? DateTime(2000),
-              firstDate: DateTime(1900),
-              lastDate: DateTime.now(),
-            );
-            if (chosen != null) setState(() => _birthDate = chosen);
-          },
+          key: const Key('profile_birth_date'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(
+              AppSizes.minimumTapTarget,
+              AppSizes.buttonHeight,
+            ),
+          ),
+          onPressed: _saving || _reloading
+              ? null
+              : () async {
+                  final chosen = await showDatePicker(
+                    context: context,
+                    initialDate: _birthDate ?? DateTime(2000),
+                    firstDate: DateTime(1900),
+                    lastDate: DateTime.now(),
+                  );
+                  if (chosen != null && mounted) {
+                    setState(() {
+                      _birthDate = chosen;
+                      _clearFieldError('date_of_birth');
+                    });
+                  }
+                },
           icon: const Icon(Icons.calendar_today_outlined),
           label: Text(
             _birthDate == null
                 ? 'Date of birth (optional)'
-                : profileDateToJson(_birthDate)!,
+                : 'Date of birth: ${_formattedBirthDate(context, _birthDate)}',
           ),
         ),
         if (_birthDate != null)
-          TextButton(
-            onPressed: () => setState(() => _birthDate = null),
-            child: const Text('Clear date'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppActionButton(
+              key: const Key('profile_clear_birth_date'),
+              label: 'Clear date',
+              variant: AppButtonVariant.text,
+              onPressed: _saving || _reloading
+                  ? null
+                  : () => setState(() {
+                      _birthDate = null;
+                      _clearFieldError('date_of_birth');
+                    }),
+            ),
           ),
         const SizedBox(height: AppSpacing.md),
         _select<String>(
@@ -792,7 +1028,7 @@ class _ProfilePageState extends State<ProfilePage> {
           keyName: 'profile_gender',
           onChanged: (v) => setState(() {
             _genderChoice = v;
-            _error = null;
+            _clearFieldError('gender');
           }),
           items: [
             const DropdownMenuItem<String>(
@@ -811,7 +1047,9 @@ class _ProfilePageState extends State<ProfilePage> {
           _textField(
             'Describe gender',
             _gender,
-            onChanged: (_) => setState(() {}),
+            helperText: 'Optional unless Self-describe is selected (1 to 80 characters).',
+            maxLength: 80,
+            onChanged: (_) => setState(() => _clearFieldError('gender')),
           ),
         ],
         const SizedBox(height: AppSpacing.md),
@@ -828,22 +1066,37 @@ class _ProfilePageState extends State<ProfilePage> {
         const SizedBox(height: AppSpacing.md),
         if (_heightUnit == MeasurementSystem.metric)
           _textField(
-            'Height in cm (optional)',
+            'Height (optional)',
             _height,
             keyName: 'profile_height',
+            suffixText: 'cm',
+            helperText: 'Enter a value above 0 and up to 99,999.99 cm.',
             keyboard: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: (_) => _heightDirty = true,
+            onChanged: (_) {
+              _heightDirty = true;
+              if (_errorField == 'height') {
+                setState(() => _clearFieldError('height'));
+              }
+            },
           )
         else if (_heightUnit == MeasurementSystem.imperial)
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: _textField(
                   'Feet',
                   _feet,
                   keyName: 'profile_height_feet',
+                  suffixText: 'ft',
+                  helperText: '0 or more',
                   keyboard: TextInputType.number,
-                  onChanged: (_) => _heightDirty = true,
+                  onChanged: (_) {
+                    _heightDirty = true;
+                    if (_errorField == 'height') {
+                      setState(() => _clearFieldError('height'));
+                    }
+                  },
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
@@ -852,14 +1105,22 @@ class _ProfilePageState extends State<ProfilePage> {
                   'Inches',
                   _inches,
                   keyName: 'profile_height_inches',
+                  suffixText: 'in',
+                  helperText: '0 to less than 12',
                   keyboard: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  onChanged: (_) => _heightDirty = true,
+                  onChanged: (_) {
+                    _heightDirty = true;
+                    if (_errorField == 'height') {
+                      setState(() => _clearFieldError('height'));
+                    }
+                  },
                 ),
               ),
             ],
           ),
+        if (_hasPersonalError) _sectionErrorBanner(includeReload: true),
       ],
     );
   }
@@ -869,10 +1130,10 @@ class _ProfilePageState extends State<ProfilePage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Profile weight values are separate from Weight Management records and goals; they are not synchronized.',
-            style: Theme.of(context).textTheme.bodySmall,
-            key: const Key('profile_weight_legacy_notice'),
+          const _ProfileNoticeBox(
+            key: Key('profile_weight_legacy_notice'),
+            message:
+                'Legacy Profile weight is stored separately from Weight management records and goals and is not synchronized.',
           ),
           const SizedBox(height: AppSpacing.sm),
           _info('Current weight', _formattedWeight(_fitness)),
@@ -886,19 +1147,20 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           _info('Activity level', _enumLabel(_fitness?.activityLevel)),
           _info('Experience', _enumLabel(_fitness?.experienceLevel)),
-          _info('Fitness goal', _enumLabel(_fitness?.goalCategory)),
+          _info('Fitness goal', _goalLabel(_fitness?.goalCategory)),
         ],
       );
     }
+    final isPounds = _weightUnit == WeightUnit.lb;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'This edits the legacy Profile weight value only. Use Weight Management for measurements and weight goals.',
-          style: Theme.of(context).textTheme.bodySmall,
-          key: const Key('profile_weight_legacy_notice'),
+        const _ProfileNoticeBox(
+          key: Key('profile_weight_legacy_notice'),
+          message:
+              'This edits the legacy Profile weight value only. Use Weight management for tracked measurements and weight goals.',
         ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: AppSpacing.md),
         _select<WeightUnit>(
           label: 'Weight unit preference',
           value: _weightUnit,
@@ -914,8 +1176,17 @@ class _ProfilePageState extends State<ProfilePage> {
           'Profile current weight (optional)',
           _weight,
           keyName: 'profile_weight',
+          suffixText: isPounds ? 'lb' : 'kg',
+          helperText: isPounds
+              ? 'Optional. Enter a value above 0 lb (stored in kg).'
+              : 'Optional. Enter a value above 0 and up to 9,999,999.99 kg.',
           keyboard: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (_) => _weightDirty = true,
+          onChanged: (_) {
+            _weightDirty = true;
+            if (_errorField == 'weight') {
+              setState(() => _clearFieldError('weight'));
+            }
+          },
         ),
         const SizedBox(height: AppSpacing.md),
         _select<ActivityLevel>(
@@ -946,10 +1217,11 @@ class _ProfilePageState extends State<ProfilePage> {
           keyName: 'profile_goal',
           onChanged: (v) => setState(() => _goal = v),
           items: [
-            DropdownMenuItem(value: null, child: const Text('Not provided')),
-            for (final v in FitnessGoalCategory.values) _item(v, _enumLabel(v)),
+            const DropdownMenuItem(value: null, child: Text('Not set')),
+            for (final v in FitnessGoalCategory.values) _item(v, _goalLabel(v)),
           ],
         ),
+        if (_hasFitnessError) _sectionErrorBanner(includeReload: true),
       ],
     );
   }
@@ -984,6 +1256,8 @@ class _ProfilePageState extends State<ProfilePage> {
       _feet.clear();
       _inches.clear();
       _heightDirty = false;
+      _clearFieldError('height_unit');
+      _clearFieldError('height');
       _showHeight();
     });
   }
@@ -997,6 +1271,8 @@ class _ProfilePageState extends State<ProfilePage> {
     setState(() {
       _weightUnit = unit;
       _weightDirty = false;
+      _clearFieldError('weight_unit');
+      _clearFieldError('weight');
       _showWeight();
     });
   }
@@ -1027,11 +1303,19 @@ class _ProfilePageState extends State<ProfilePage> {
     try {
       final result = await AuthRepositoryScope.controllerOf(context).signOut();
       if (result case AuthOperationFailed(:final failure)) {
-        if (mounted) setState(() => _error = failure.userMessage);
+        if (mounted) {
+          setState(() {
+            _error = failure.userMessage;
+            _errorField = 'general';
+          });
+        }
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'We could not sign you out. Please retry.');
+        setState(() {
+          _error = 'We could not sign you out. Please retry.';
+          _errorField = 'general';
+        });
       }
     } finally {
       if (mounted) setState(() => _signingOut = false);
@@ -1094,16 +1378,14 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       ),
       const SizedBox(height: AppSpacing.md),
-      OutlinedButton.icon(
+      AppActionButton(
         key: const Key('profile_sign_out'),
+        label: _signingOut ? 'Signing out…' : 'Sign out',
+        leadingIcon: Icons.logout_rounded,
+        variant: AppButtonVariant.destructive,
+        isLoading: _signingOut,
+        expand: true,
         onPressed: _signingOut ? null : _confirmSignOut,
-        icon: _signingOut
-            ? const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.logout_rounded),
-        label: Text(_signingOut ? 'Signing out…' : 'Sign out'),
       ),
     ],
   );
@@ -1261,10 +1543,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Personal information',
-                      style: theme.textTheme.titleLarge,
-                    ),
+                    const SectionHeader(title: 'Personal information'),
                     const SizedBox(height: AppSpacing.sm),
                     _personalContent(),
                   ],
@@ -1275,10 +1554,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Fitness details',
-                      style: theme.textTheme.titleLarge,
-                    ),
+                    const SectionHeader(title: 'Fitness details'),
                     const SizedBox(height: AppSpacing.sm),
                     _fitnessContent(),
                   ],
@@ -1293,31 +1569,28 @@ class _ProfilePageState extends State<ProfilePage> {
                     liveRegion: true,
                     label: _success,
                     child: ExcludeSemantics(
-                      child: Text(
-                        _success!,
-                        style: TextStyle(color: theme.colorScheme.primary),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.check_circle_outline,
+                            size: 18,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              _success!,
+                              style: TextStyle(
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-              if (_error != null && !_loadFailed)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.md),
-                  child: _ProfileErrorBanner(
-                    messageKey: const Key('profile_error'),
-                    message: _error!,
-                  ),
-                ),
-              if (_reloadRequired)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: const Key('profile_reload_latest'),
-                    onPressed: _saving ? null : _reloadLatest,
-                    icon: const Icon(Icons.sync),
-                    label: const Text('Reload latest profile'),
-                  ),
-                ),
+              if (_hasGeneralError) _sectionErrorBanner(includeReload: true),
               if (_editing) ...[
                 const SizedBox(height: AppSpacing.md),
                 LayoutBuilder(
@@ -1325,19 +1598,20 @@ class _ProfilePageState extends State<ProfilePage> {
                     final vertical =
                         constraints.maxWidth < 380 ||
                         MediaQuery.textScalerOf(context).scale(14) > 18;
-                    final cancel = OutlinedButton(
-                      onPressed: _saving ? null : _cancelEdit,
-                      child: const Text('Cancel'),
+                    final cancel = AppActionButton(
+                      key: const Key('profile_cancel_edit'),
+                      label: 'Cancel',
+                      variant: AppButtonVariant.secondary,
+                      expand: vertical,
+                      onPressed: _saving || _reloading ? null : _cancelEdit,
                     );
-                    final save = FilledButton(
+                    final save = AppActionButton(
                       key: const Key('profile_save_name'),
-                      onPressed: _saving ? null : _save,
-                      child: _saving
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Save changes'),
+                      label: _saving ? 'Saving…' : 'Save changes',
+                      variant: AppButtonVariant.primary,
+                      isLoading: _saving,
+                      expand: vertical,
+                      onPressed: _saving || _reloading ? null : _save,
                     );
                     if (vertical) {
                       return Column(
@@ -1451,9 +1725,16 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Account', style: theme.textTheme.titleLarge),
+                    const SectionHeader(title: 'Account'),
                     const SizedBox(height: AppSpacing.sm),
                     _info('Account display name', _originalAccountName),
+                    Text(
+                      'Synchronized automatically from Personal information → Full name.',
+                      key: const Key('profile_account_name_note'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                     if ((_profile?.fullName.length ?? 0) > 80)
                       const Padding(
                         padding: EdgeInsets.only(top: AppSpacing.xs),
@@ -1461,22 +1742,21 @@ class _ProfilePageState extends State<ProfilePage> {
                           'This saved profile name is longer than the supported account display-name limit. Edit it to 80 characters or fewer to synchronize the account name.',
                         ),
                       ),
+                    if (_hasAccountError) _sectionErrorBanner(),
                   ],
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              OutlinedButton.icon(
+              AppActionButton(
                 key: const Key('profile_sign_out'),
+                label: _signingOut ? 'Signing out…' : 'Sign out',
+                leadingIcon: Icons.logout_rounded,
+                variant: AppButtonVariant.destructive,
+                isLoading: _signingOut,
+                expand: true,
                 onPressed: _signingOut || navigationLocked
                     ? null
                     : _confirmSignOut,
-                icon: _signingOut
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.logout_rounded),
-                label: Text(_signingOut ? 'Signing out…' : 'Sign out'),
               ),
             ],
           );
@@ -1607,6 +1887,49 @@ class _ProfileErrorBanner extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileNoticeBox extends StatelessWidget {
+  const _ProfileNoticeBox({required this.message, super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppRadii.control),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.info_outline,
+              size: 16,
+              color: colors.onSurfaceVariant,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

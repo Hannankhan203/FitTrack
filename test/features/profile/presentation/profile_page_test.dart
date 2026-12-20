@@ -7,6 +7,7 @@ import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/profile/domain/profile_data_result.dart';
+import 'package:fittrack/features/profile/domain/fitness_profile.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
 import 'package:fittrack/features/profile/domain/profile_repository.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
@@ -22,6 +23,7 @@ import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/weight/domain/weight_repository.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
+import 'package:fittrack/shared/widgets/app_action_button.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
@@ -839,7 +841,7 @@ void main() {
         expectNavEnabled(false);
         expect(
           tester
-              .widget<ButtonStyleButton>(
+              .widget<AppActionButton>(
                 find.byKey(const Key('profile_sign_out')),
               )
               .onPressed,
@@ -858,6 +860,36 @@ void main() {
       await tester.pump();
 
       expectAllLocked();
+      // Saving state shows Saving…, disables form controls, and guards duplicates.
+      final savingButton = tester.widget<AppActionButton>(
+        find.byKey(const Key('profile_save_name')),
+      );
+      expect(savingButton.label, 'Saving…');
+      expect(savingButton.isLoading, isTrue);
+      expect(savingButton.onPressed, isNull);
+      expect(
+        tester
+            .widget<AppActionButton>(
+              find.byKey(const Key('profile_cancel_edit')),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(const Key('profile_display_name')),
+                matching: find.byType(TextField),
+              ),
+            )
+            .enabled,
+        isFalse,
+      );
+      final saveCallsBefore = data.profile.saveCalls;
+      await tester.tap(find.byKey(const Key('profile_save_name')));
+      await tester.pump();
+      expect(data.profile.saveCalls, saveCallsBefore);
 
       pendingSave.complete(
         ProfileDataSuccess(existingPersonalProfile(fullName: 'Jordan Lee')),
@@ -866,7 +898,7 @@ void main() {
       expectNavEnabled(true);
       expect(
         tester
-            .widget<ButtonStyleButton>(
+            .widget<AppActionButton>(
               find.byKey(const Key('profile_sign_out')),
             )
             .onPressed,
@@ -1385,6 +1417,353 @@ void main() {
       await tester.tap(find.byKey(const Key('profile_open_settings')));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsPage), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'formats date of birth with MaterialLocalizations while keeping label visible',
+    (tester) async {
+      final birthDate = DateTime.utc(1994, 5, 14);
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: PersonalProfile(
+          userId: fakeProfileUserId,
+          fullName: 'Alex Morgan',
+          dateOfBirth: birthDate,
+          preferredMeasurementUnit: MeasurementSystem.metric,
+          heightCm: 180,
+        ),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+
+      final context = tester.element(find.byType(ProfilePage));
+      final formatted = MaterialLocalizations.of(context).formatMediumDate(
+        DateTime(1994, 5, 14),
+      );
+      expect(find.text('Date of birth'), findsOneWidget);
+      expect(find.text(formatted), findsOneWidget);
+      expect(find.text('1994-05-14'), findsNothing);
+
+      await _tapEdit(tester);
+      expect(find.text('Date of birth: $formatted'), findsOneWidget);
+      expect(find.byKey(const Key('profile_clear_birth_date')), findsOneWidget);
+      final birthSize = tester.getSize(find.byKey(const Key('profile_birth_date')));
+      expect(birthSize.height, greaterThanOrEqualTo(48));
+    },
+  );
+
+  testWidgets(
+    'numeric fields show unit suffixes, helper text, and Full name counter',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(fullName: 'Alex Morgan'),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+      await _tapEdit(tester);
+
+      // Full name character counter reflects 80-character limit.
+      expect(find.byKey(const Key('profile_display_name_counter')), findsOneWidget);
+      expect(find.text('11/80 characters'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Jordan Lee',
+      );
+      await tester.pump();
+      expect(find.text('10/80 characters'), findsOneWidget);
+
+      // Metric height shows cm suffix and valid range helper text.
+      final heightDec = tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('profile_height')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .decoration!;
+      expect(heightDec.suffixText, 'cm');
+      expect(heightDec.helperText, contains('99,999.99 cm'));
+
+      // Switch to imperial -> ft / in suffixes and helper text.
+      await tester.ensureVisible(find.byKey(const Key('profile_height_unit')));
+      await tester.tap(find.byKey(const Key('profile_height_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Feet and inches').last);
+      await tester.pumpAndSettle();
+      final feetDec = tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('profile_height_feet')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .decoration!;
+      final inchesDec = tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('profile_height_inches')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .decoration!;
+      expect(feetDec.suffixText, 'ft');
+      expect(feetDec.helperText, contains('0 or more'));
+      expect(inchesDec.suffixText, 'in');
+      expect(inchesDec.helperText, contains('less than 12'));
+
+      // Weight kg suffix and helper text, then lb suffix after switching units.
+      final kgDec = tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('profile_weight')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .decoration!;
+      expect(kgDec.suffixText, 'kg');
+      expect(kgDec.helperText, contains('9,999,999.99 kg'));
+
+      await tester.ensureVisible(find.byKey(const Key('profile_weight_unit')));
+      await tester.tap(find.byKey(const Key('profile_weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pounds (lb)').last);
+      await tester.pumpAndSettle();
+      final lbDec = tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('profile_weight')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .decoration!;
+      expect(lbDec.suffixText, 'lb');
+      expect(lbDec.helperText, contains('lb'));
+    },
+  );
+
+  testWidgets(
+    'validation errors render inside the relevant section with live region',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+      await _tapEdit(tester);
+
+      // Invalid Full name places error banner inside Personal information card.
+      await tester.enterText(find.byKey(const Key('profile_display_name')), '');
+      await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
+      await tester.tap(find.byKey(const Key('profile_save_name')));
+      await tester.pumpAndSettle();
+
+      final personalCard = find.ancestor(
+        of: find.text('Personal information'),
+        matching: find.byType(AppCard),
+      );
+      expect(
+        find.descendant(
+          of: personalCard,
+          matching: find.byKey(const Key('profile_error')),
+        ),
+        findsOneWidget,
+      );
+      _expectLiveRegion(tester, find.byKey(const Key('profile_error')));
+
+      // Typing a valid name clears the field error.
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Alex Morgan',
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+
+      // Invalid weight places error banner inside Fitness details card.
+      await tester.ensureVisible(find.byKey(const Key('profile_weight')));
+      await tester.enterText(find.byKey(const Key('profile_weight')), '-5');
+      await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
+      await tester.tap(find.byKey(const Key('profile_save_name')));
+      await tester.pumpAndSettle();
+
+      final fitnessCard = find.ancestor(
+        of: find.text('Fitness details'),
+        matching: find.byType(AppCard),
+      );
+      expect(
+        find.descendant(
+          of: fitnessCard,
+          matching: find.byKey(const Key('profile_error')),
+        ),
+        findsOneWidget,
+      );
+      _expectLiveRegion(tester, find.byKey(const Key('profile_error')));
+    },
+  );
+
+  testWidgets(
+    'failed reload after conflict keeps unsaved draft, successful reload updates values',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(fullName: 'Alex Morgan'),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      data.profile.saveResults.add(
+        const ProfileDataFailure(ProfileFailureKind.conflict),
+      );
+      await _openProfile(tester, auth, data);
+      await _tapEdit(tester);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'My Unsaved Draft',
+      );
+      await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
+      await tester.tap(find.byKey(const Key('profile_save_name')));
+      await tester.pumpAndSettle();
+
+      // Trigger reload while load fails -> draft must remain preserved.
+      data.profile.loadOverride = const ProfileDataFailure(
+        ProfileFailureKind.unavailable,
+      );
+      await tester.ensureVisible(find.byKey(const Key('profile_reload_latest')));
+      await tester.tap(find.byKey(const Key('profile_reload_latest')));
+      await tester.pumpAndSettle();
+      expect(find.text('Reload saved profile?'), findsOneWidget);
+      await tester.tap(find.text('Reload'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('profile_error')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('profile_display_name')))
+            .controller!
+            .text,
+        'My Unsaved Draft',
+      );
+      expect(find.byKey(const Key('profile_reload_latest')), findsOneWidget);
+
+      // Next reload succeeds -> replaces draft with latest saved profile.
+      data.profile.loadOverride = null;
+      data.profile.existingProfile = existingPersonalProfile(
+        fullName: 'Server Updated Name',
+      );
+      await tester.ensureVisible(find.byKey(const Key('profile_reload_latest')));
+      await tester.tap(find.byKey(const Key('profile_reload_latest')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reload'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('profile_display_name')), findsNothing);
+      expect(find.text('Server Updated Name'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'Account card explains display-name sync and fitness goal matches app terminology',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: FitnessProfile(
+          userId: fakeProfileUserId,
+          preferredWeightUnit: WeightUnit.kg,
+          goalCategory: FitnessGoalCategory.improveGeneralFitness,
+        ),
+      );
+      final refreshVersion = ValueNotifier(0);
+      addTearDown(refreshVersion.dispose);
+      await _openProfile(tester, auth, data, refreshVersion: refreshVersion);
+
+      expect(find.byKey(const Key('profile_account_name_note')), findsOneWidget);
+      expect(
+        find.textContaining('Personal information → Full name'),
+        findsOneWidget,
+      );
+      expect(find.text('Improve general fitness'), findsOneWidget);
+      expect(find.byKey(const Key('profile_weight_legacy_notice')), findsOneWidget);
+
+      // Null fitness goal displays 'Not set' in both view and edit modes.
+      data.fitness.existingProfile = FitnessProfile(
+        userId: fakeProfileUserId,
+        preferredWeightUnit: WeightUnit.kg,
+      );
+      refreshVersion.value++;
+      await tester.pumpAndSettle();
+      expect(find.text('Not set'), findsOneWidget);
+
+      await _tapEdit(tester);
+      expect(find.text('Not set'), findsWidgets);
+      expect(find.byKey(const Key('profile_weight_legacy_notice')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'section headings expose header semantics and action buttons meet 48x48 targets',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+
+      final semantics = tester.ensureSemantics();
+      try {
+        for (final title in const [
+          'Your profile',
+          'Personal information',
+          'Fitness details',
+          'Goals and settings',
+          'Account',
+        ]) {
+          final finder = find.text(title);
+          expect(finder, findsOneWidget);
+          expect(
+            tester
+                .getSemantics(finder)
+                .getSemanticsData()
+                .flagsCollection
+                .isHeader,
+            isTrue,
+            reason: 'Expected header semantics for "$title"',
+          );
+        }
+      } finally {
+        semantics.dispose();
+      }
+
+      final signOutSize = tester.getSize(
+        find.byKey(const Key('profile_sign_out')),
+      );
+      expect(signOutSize.width, greaterThanOrEqualTo(48));
+      expect(signOutSize.height, greaterThanOrEqualTo(48));
+
+      await _tapEdit(tester);
+      for (final key in const [
+        Key('profile_cancel_edit'),
+        Key('profile_save_name'),
+        Key('profile_sign_out'),
+      ]) {
+        await tester.ensureVisible(find.byKey(key));
+        final size = tester.getSize(find.byKey(key));
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+      }
     },
   );
 }
