@@ -3092,6 +3092,12 @@ void main() {
         date: workoutDate,
       );
       final workouts = _ActivityWorkouts([record]);
+      final workoutExercise = record.exercise;
+      final workoutSet = record.set;
+      final exerciseSets = <String, List<WorkoutSet>>{
+        if (workoutExercise != null && workoutSet != null)
+          workoutExercise.id: [workoutSet],
+      };
 
       await tester.pumpWidget(
         MaterialApp(
@@ -3104,7 +3110,7 @@ void main() {
                 repositories: WorkoutRepositories(
                   templates: _ActivityTemplates(),
                   sessions: workouts,
-                  sets: _ActivitySets({record.exercise.id: [record.set]}),
+                  sets: _ActivitySets(exerciseSets),
                 ),
                 child: ProgressPage(
                   repository: workouts,
@@ -3262,6 +3268,7 @@ class _ActivityWorkouts
     records
         .where((record) => record.session.id == id)
         .map((record) => record.exercise)
+        .whereType<WorkoutSessionExercise>()
         .toList(),
   );
 
