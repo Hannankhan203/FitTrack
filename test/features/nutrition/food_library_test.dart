@@ -138,14 +138,25 @@ void main() {
       await tester.tap(find.byKey(const Key('nutrition_section_foods')));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsOneWidget);
-      await tester.drag(
-        find.byType(ListView).hitTestable().first,
-        const Offset(0, -500),
-      );
+      final switcher = find.byKey(const Key('nutrition_section_switcher'));
+      final heading = find.byKey(const Key('nutrition_page_heading'));
+      final foodsList = find.byType(ListView).hitTestable().first;
+      final switcherRectBefore = tester.getRect(switcher);
+      final headingRectBefore = tester.getRect(heading);
+      final listViewRect = tester.getRect(foodsList);
+      await tester.drag(foodsList, const Offset(0, -500));
       await tester.pumpAndSettle();
+      final switcherRectAfter = tester.getRect(switcher);
       expect(find.text('FitTrack'), findsOneWidget);
-      expect(find.text('Nutrition'), findsOneWidget);
       expect(find.byType(AppBar), findsOneWidget);
+      expect(switcher, findsOneWidget);
+      expect(switcherRectAfter.top, closeTo(switcherRectBefore.top, 0.5));
+      expect(switcherRectAfter.bottom, closeTo(switcherRectBefore.bottom, 0.5));
+      if (heading.evaluate().isNotEmpty) {
+        final headingRectAfter = tester.getRect(heading);
+        expect(headingRectAfter.top, lessThan(headingRectBefore.top));
+        expect(headingRectAfter.bottom, lessThanOrEqualTo(listViewRect.top + 0.5));
+      }
       expect(tester.takeException(), isNull);
     },
   );

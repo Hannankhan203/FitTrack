@@ -25,6 +25,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
     required this.goalsRepository,
     required this.onViewMeals,
     this.refreshVersion = 0,
+    this.pageHeading,
     super.key,
   });
   final DateTime date;
@@ -33,6 +34,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
   final NutritionGoalsRepository? goalsRepository;
   final VoidCallback onViewMeals;
   final int refreshVersion;
+  final Widget? pageHeading;
 
   @override
   State<DailyNutritionDashboardPage> createState() =>
@@ -220,6 +222,10 @@ class _DailyNutritionDashboardPageState
           AppSpacing.lg,
         ),
         children: [
+          if (widget.pageHeading != null) ...[
+            _constrainDashboardWidth(widget.pageHeading!),
+            const SizedBox(height: AppSpacing.md),
+          ],
           _constrainDashboardWidth(
             _DailyNutritionDateCard(
               date: _date,

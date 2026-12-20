@@ -426,6 +426,131 @@ void main() {
   );
 
   testWidgets(
+    'SectionSwitcher stays pinned while Nutrition heading scrolls away and tabs keep independent scroll offsets',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              appBar: AppBar(title: const Text('FitTrack')),
+              body: NutritionPage(
+                repository: const BuiltInFoodRepository(),
+                mealRepository: _Meals(),
+                nutritionGoalsRepository: _Goals(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final switcher = find.byKey(const Key('nutrition_section_switcher'));
+        final heading = find.byKey(const Key('nutrition_page_heading'));
+        final pinnedSwitcherRect = tester.getRect(switcher);
+        final appBarRect = tester.getRect(find.byType(AppBar));
+        expect(
+          pinnedSwitcherRect.top,
+          greaterThanOrEqualTo(appBarRect.bottom),
+        );
+
+        Future<double> activeScrollOffset() async {
+          final scrollable = find
+              .descendant(
+                of: find.byType(ListView).hitTestable().first,
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          return tester.state<ScrollableState>(scrollable).position.pixels;
+        }
+
+        // Verify each tab shows aligned heading with headlineSmall + header semantics,
+        // keeps switcher pinned when scrolling, and scrolls heading away.
+        final tabExpectations = <({Key tabKey, Finder contentFinder})>[
+          (
+            tabKey: const Key('nutrition_section_overview'),
+            contentFinder: find.byKey(const Key('daily_nutrition_date_card')),
+          ),
+          (
+            tabKey: const Key('nutrition_section_foods'),
+            contentFinder: find.text('Food Library'),
+          ),
+          (
+            tabKey: const Key('nutrition_section_meals'),
+            contentFinder: find.byKey(const Key('daily_meals_date_card')),
+          ),
+        ];
+
+        final savedOffsets = <Key, double>{};
+        for (final tab in tabExpectations) {
+          await tester.tap(find.byKey(tab.tabKey));
+          await tester.pumpAndSettle();
+
+          expect(heading, findsOneWidget);
+          final headingWidget = tester.widget<Text>(heading);
+          final expectedHeadingSize = Theme.of(
+            tester.element(heading),
+          ).textTheme.headlineSmall?.fontSize;
+          expect(headingWidget.style?.fontSize, expectedHeadingSize);
+          expect(
+            tester.getSemantics(heading).flagsCollection.isHeader,
+            isTrue,
+          );
+
+          final switcherRect = tester.getRect(switcher);
+          final headingRect = tester.getRect(heading);
+          final contentRect = tester.getRect(tab.contentFinder);
+          expect(switcherRect.top, closeTo(pinnedSwitcherRect.top, 0.5));
+          expect(headingRect.left, closeTo(switcherRect.left, 0.5));
+          expect(headingRect.left, closeTo(contentRect.left, 0.5));
+          expect(headingRect.top, greaterThan(switcherRect.bottom));
+
+          final activeList = find.byType(ListView).hitTestable().first;
+          final listRect = tester.getRect(activeList);
+          await tester.drag(activeList, const Offset(0, -300));
+          await tester.pumpAndSettle();
+
+          final offset = await activeScrollOffset();
+          expect(offset, greaterThan(0));
+          savedOffsets[tab.tabKey] = offset;
+
+          final switcherAfter = tester.getRect(switcher);
+          expect(switcherAfter.top, closeTo(pinnedSwitcherRect.top, 0.5));
+          expect(switcherAfter.bottom, closeTo(pinnedSwitcherRect.bottom, 0.5));
+          if (heading.evaluate().isNotEmpty) {
+            expect(
+              tester.getRect(heading).bottom,
+              lessThanOrEqualTo(listRect.top + 0.5),
+            );
+          }
+        }
+
+        // Switching back preserves each tab's independent scroll position.
+        await tester.tap(find.byKey(const Key('nutrition_section_overview')));
+        await tester.pumpAndSettle();
+        expect(
+          await activeScrollOffset(),
+          closeTo(savedOffsets[const Key('nutrition_section_overview')]!, 0.5),
+        );
+
+        await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+        await tester.pumpAndSettle();
+        expect(
+          await activeScrollOffset(),
+          closeTo(savedOffsets[const Key('nutrition_section_foods')]!, 0.5),
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
     'date card avoids Manage daily goals loading flash, shows Today with date, keeps Choose date labeled, and spaces Overview sections',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);

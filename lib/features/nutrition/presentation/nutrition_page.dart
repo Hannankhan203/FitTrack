@@ -92,83 +92,87 @@ class _NutritionPageState extends State<NutritionPage> {
     setState(() => _childRefreshVersion++);
   }
 
+  Widget _buildNutritionHeading(BuildContext context) => Semantics(
+    container: true,
+    header: true,
+    label: 'Nutrition',
+    child: ExcludeSemantics(
+      child: Text(
+        'Nutrition',
+        key: const Key('nutrition_page_heading'),
+        style: Theme.of(context).textTheme.headlineSmall,
+      ),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => Material(
-    type: MaterialType.transparency,
-    child: Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.sm,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppSizes.pageContentWide,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SectionSwitcher(
+  Widget build(BuildContext context) {
+    final pageHeading = _buildNutritionHeading(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.sm,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentWide,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: SectionSwitcher(
                     key: const Key('nutrition_section_switcher'),
                     items: _sections,
                     selectedValue: _section,
                     onSelected: (value) => setState(() => _section = value),
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                  Semantics(
-                    container: true,
-                    header: true,
-                    label: 'Nutrition',
-                    child: ExcludeSemantics(
-                      child: Text(
-                        'Nutrition',
-                        key: const Key('nutrition_page_heading'),
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-        Expanded(
-          child: IndexedStack(
-            index: _section,
-            children: [
-              DailyNutritionDashboardPage(
-                refreshVersion: _childRefreshVersion,
-                date: _selectedDate,
-                onDateChanged: _selectDate,
-                mealRepository: _mealRepository,
-                goalsRepository: _goalsRepository,
-                onViewMeals: () => setState(() => _section = 2),
-              ),
-              _FoodLibraryView(
-                repository: _repository,
-                refreshVersion: widget.refreshVersion,
-                date: _selectedDate,
-                mealRepository: _mealRepository,
-                onMealLogged: _onMealLogged,
-              ),
-              DailyMealsPage(
-                refreshVersion: _childRefreshVersion,
-                date: _selectedDate,
-                onDateChanged: _selectDate,
-                repository: _mealRepository,
-                foodRepository: _repository,
-                onMealsChanged: () => setState(() => _childRefreshVersion++),
-              ),
-            ],
+          Expanded(
+            child: IndexedStack(
+              index: _section,
+              children: [
+                DailyNutritionDashboardPage(
+                  refreshVersion: _childRefreshVersion,
+                  date: _selectedDate,
+                  onDateChanged: _selectDate,
+                  mealRepository: _mealRepository,
+                  goalsRepository: _goalsRepository,
+                  onViewMeals: () => setState(() => _section = 2),
+                  pageHeading: pageHeading,
+                ),
+                _FoodLibraryView(
+                  repository: _repository,
+                  refreshVersion: widget.refreshVersion,
+                  date: _selectedDate,
+                  mealRepository: _mealRepository,
+                  onMealLogged: _onMealLogged,
+                  pageHeading: pageHeading,
+                ),
+                DailyMealsPage(
+                  refreshVersion: _childRefreshVersion,
+                  date: _selectedDate,
+                  onDateChanged: _selectDate,
+                  repository: _mealRepository,
+                  foodRepository: _repository,
+                  onMealsChanged: () => setState(() => _childRefreshVersion++),
+                  pageHeading: pageHeading,
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _FoodLibraryView extends StatefulWidget {
@@ -178,12 +182,14 @@ class _FoodLibraryView extends StatefulWidget {
     required this.mealRepository,
     this.onMealLogged,
     this.refreshVersion = 0,
+    this.pageHeading,
   });
   final FoodRepository repository;
   final DateTime date;
   final MealRepository? mealRepository;
   final ValueChanged<MealEntry>? onMealLogged;
   final int refreshVersion;
+  final Widget? pageHeading;
   @override
   State<_FoodLibraryView> createState() => _FoodLibraryViewState();
 }
@@ -431,6 +437,10 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.pageHeading != null) ...[
+                  widget.pageHeading!,
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 _FoodLibraryHeader(
                   onCreateCustomFood: _custom == null ? null : _create,
                 ),

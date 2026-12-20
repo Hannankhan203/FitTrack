@@ -25,6 +25,7 @@ class DailyMealsPage extends StatefulWidget {
     this.date,
     this.onDateChanged,
     this.onMealsChanged,
+    this.pageHeading,
   });
   final int refreshVersion;
   final MealRepository? repository;
@@ -32,6 +33,7 @@ class DailyMealsPage extends StatefulWidget {
   final DateTime? date;
   final ValueChanged<DateTime>? onDateChanged;
   final VoidCallback? onMealsChanged;
+  final Widget? pageHeading;
   @override
   State<DailyMealsPage> createState() => _DailyMealsPageState();
 }
@@ -226,6 +228,10 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.pageHeading != null) ...[
+                  widget.pageHeading!,
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 _MealsDateCard(
                   date: _date,
                   isToday: isToday,
