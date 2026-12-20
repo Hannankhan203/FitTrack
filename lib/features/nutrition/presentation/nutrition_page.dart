@@ -108,10 +108,7 @@ class _NutritionPageState extends State<NutritionPage> {
     ),
   );
 
-  bool _shouldPinSwitcher(
-    BuildContext context,
-    BoxConstraints constraints,
-  ) {
+  bool _shouldPinSwitcher(BuildContext context, BoxConstraints constraints) {
     final availableWidth = math.min(
       math.max(0.0, constraints.maxWidth - AppSpacing.lg * 2),
       AppSizes.pageContentWide,
@@ -196,9 +193,8 @@ class _NutritionPageState extends State<NutritionPage> {
   Widget build(BuildContext context) {
     final pageHeading = _buildNutritionHeading(context);
     final showDivider = _scrolledUnder[_section];
-    final dividerColor = Theme.of(
-      context,
-    ).colorScheme.outlineVariant.withValues(alpha: 0.7);
+    final dividerColor = Theme.of(context).colorScheme.outlineVariant
+        .withValues(alpha: 0.7);
     final switcher = SectionSwitcher(
       key: const Key('nutrition_section_switcher'),
       items: _sections,
@@ -268,8 +264,9 @@ class _NutritionPageState extends State<NutritionPage> {
                         mealRepository: _mealRepository,
                         goalsRepository: _goalsRepository,
                         onViewMeals: () => setState(() => _section = 2),
-                        sectionSwitcher:
-                            !pinSwitcher && _section == 0 ? switcher : null,
+                        sectionSwitcher: !pinSwitcher && _section == 0
+                            ? switcher
+                            : null,
                         pageHeading: pageHeading,
                       ),
                     ),
@@ -281,8 +278,9 @@ class _NutritionPageState extends State<NutritionPage> {
                         date: _selectedDate,
                         mealRepository: _mealRepository,
                         onMealLogged: _onMealLogged,
-                        sectionSwitcher:
-                            !pinSwitcher && _section == 1 ? switcher : null,
+                        sectionSwitcher: !pinSwitcher && _section == 1
+                            ? switcher
+                            : null,
                         pageHeading: pageHeading,
                       ),
                     ),
@@ -296,8 +294,9 @@ class _NutritionPageState extends State<NutritionPage> {
                         foodRepository: _repository,
                         onMealsChanged: () =>
                             setState(() => _childRefreshVersion++),
-                        sectionSwitcher:
-                            !pinSwitcher && _section == 2 ? switcher : null,
+                        sectionSwitcher: !pinSwitcher && _section == 2
+                            ? switcher
+                            : null,
                         pageHeading: pageHeading,
                       ),
                     ),

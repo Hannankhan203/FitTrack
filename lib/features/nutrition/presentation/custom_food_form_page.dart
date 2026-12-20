@@ -115,6 +115,7 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
     }
     return 'serving-$number';
   }
+
   static String _formatNumeric(double? value) {
     if (value == null || !value.isFinite) return '';
     if (value == 0) return '0';
@@ -278,7 +279,8 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
     if (repository == null) {
       setState(() {
         _showValidationError = false;
-        _error = 'Custom foods are unavailable right now. Return and try again.';
+        _error =
+            'Custom foods are unavailable right now. Return and try again.';
       });
       return;
     }
@@ -290,23 +292,17 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
       final parsedWeight = double.tryParse(grams);
       if (label.isEmpty || parsedWeight == null) {
         setState(
-          () => _error =
-              'Complete both the serving label and its weight, or remove the row.',
+          () => _error = 'Complete both the serving label and its weight, or remove the row.',
         );
         return;
       }
       try {
         servings.add(
-          FoodServing(
-            id: row.id,
-            label: label,
-            weightGrams: parsedWeight,
-          ),
+          FoodServing(id: row.id, label: label, weightGrams: parsedWeight),
         );
       } on Exception {
         setState(
-          () => _error =
-              'Serving weights must be greater than zero and no more than 20,000 g.',
+          () => _error = 'Serving weights must be greater than zero and no more than 20,000 g.',
         );
         return;
       }
@@ -507,449 +503,521 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
               AppSpacing.xl,
             ),
             children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppSizes.pageContentReading,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-          _formSection(
-            context,
-            title: 'Food details',
-            description:
-                'Name, category, and description. Your foods remain private to your account.',
-            children: [
-              Text(
-                '* Required',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final textScale = MediaQuery.textScalerOf(context).scale(1);
-                  final useTwoColumns =
-                      constraints.maxWidth >= AppSizes.pageContentCompact &&
-                      textScale <= 1.35;
-                  if (useTwoColumns) {
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(flex: 3, child: nameField),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(flex: 2, child: categoryField),
-                      ],
-                    );
-                  }
-                  return Column(
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppSizes.pageContentReading,
+                  ),
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      nameField,
-                      const SizedBox(height: AppSpacing.md),
-                      categoryField,
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _description,
-                maxLength: 600,
-                minLines: 2,
-                maxLines: 4,
-                textInputAction: TextInputAction.newline,
-                textCapitalization: TextCapitalization.sentences,
-                buildCounter: _buildOptionalCounter,
-                decoration: const InputDecoration(
-                  labelText: 'Description (optional)',
-                  hintText: 'e.g. Boiled red lentils with no added oil',
-                ),
-              ),
-            ],
-          ),
-            const SizedBox(height: AppSpacing.md),
-            _formSection(
-              context,
-              title: 'Nutrition · per 100 g',
-              description:
-                  'Enter values for 100 g of this food. Required nutrients need an explicit value; use 0 only when appropriate.',
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final theme = Theme.of(context);
-                    final textScale = MediaQuery.textScalerOf(context).scale(1);
-                    final useTwoColumns =
-                        constraints.maxWidth >= AppSizes.pageContentCompact &&
-                        textScale <= 1.35;
-                    final headingStyle = theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    );
-
-                    Widget nutrientField({
-                      Key? fieldKey,
-                      required TextEditingController controller,
-                      required String label,
-                      required String hint,
-                      required FormFieldValidator<String> validator,
-                      TextInputAction textInputAction = TextInputAction.next,
-                      String? helperText,
-                      ValueChanged<String>? onChanged,
-                    }) => TextFormField(
-                      key: fieldKey,
-                      controller: controller,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      textInputAction: textInputAction,
-                      inputFormatters: const [
-                        SingleDecimalTextInputFormatter(),
-                      ],
-                      decoration: InputDecoration(
-                        labelText: label,
-                        hintText: hint,
-                        helperText: helperText,
-                        helperMaxLines: helperText == null ? null : 2,
-                      ),
-                      validator: validator,
-                      onChanged: onChanged,
-                    );
-
-                    Widget buildGroup(List<Widget> fields) {
-                      if (!useTwoColumns) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (index, field) in fields.indexed) ...[
-                              if (index > 0)
-                                const SizedBox(height: AppSpacing.md),
-                              field,
-                            ],
-                          ],
-                        );
-                      }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      _formSection(
+                        context,
+                        title: 'Food details',
+                        description: 'Name, category, and description. Your foods remain private to your account.',
                         children: [
-                          for (var i = 0; i < fields.length; i += 2) ...[
-                            if (i > 0) const SizedBox(height: AppSpacing.md),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: fields[i]),
-                                const SizedBox(width: AppSpacing.md),
-                                Expanded(
-                                  child: i + 1 < fields.length
-                                      ? fields[i + 1]
-                                      : const SizedBox.shrink(),
+                          Text(
+                            '* Required',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
-                              ],
-                            ),
-                          ],
-                        ],
-                      );
-                    }
-
-                    final coreFields = <Widget>[
-                      nutrientField(
-                        controller: _calories,
-                        label: 'Calories (kcal) *',
-                        hint: 'e.g. 120',
-                        validator: _requiredNumber,
-                      ),
-                      nutrientField(
-                        controller: _protein,
-                        label: 'Protein (g) *',
-                        hint: 'e.g. 8',
-                        validator: _requiredNumber,
-                      ),
-                      nutrientField(
-                        controller: _carbs,
-                        label: 'Carbohydrates (g) *',
-                        hint: 'e.g. 15',
-                        validator: _requiredNumber,
-                        onChanged: (_) {
-                          _fiberFieldKey.currentState?.validate();
-                        },
-                      ),
-                      nutrientField(
-                        controller: _fat,
-                        label: 'Fat (g) *',
-                        hint: 'e.g. 4',
-                        validator: _requiredNumber,
-                        onChanged: (_) {
-                          _saturatedFieldKey.currentState?.validate();
-                        },
-                      ),
-                    ];
-
-                    final optionalFields = <Widget>[
-                      nutrientField(
-                        fieldKey: _fiberFieldKey,
-                        controller: _fiber,
-                        label: 'Fiber (g)',
-                        hint: 'e.g. 2',
-                        helperText: 'Cannot exceed carbohydrates.',
-                        validator: _validateFiber,
-                      ),
-                      nutrientField(
-                        controller: _sugar,
-                        label: 'Sugar (g)',
-                        hint: 'e.g. 1',
-                        validator: _optionalNumber,
-                      ),
-                      nutrientField(
-                        fieldKey: _saturatedFieldKey,
-                        controller: _saturated,
-                        label: 'Saturated fat (g)',
-                        hint: 'e.g. 1',
-                        helperText: 'Cannot exceed total fat.',
-                        textInputAction: _servings.isEmpty
-                            ? TextInputAction.done
-                            : TextInputAction.next,
-                        validator: _validateSaturatedFat,
-                      ),
-                    ];
-
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Core nutrients · * Required', style: headingStyle),
-                        const SizedBox(height: AppSpacing.sm),
-                        buildGroup(coreFields),
-                        const SizedBox(height: AppSpacing.lg),
-                        Text('Optional nutrients', style: headingStyle),
-                        const SizedBox(height: AppSpacing.sm),
-                        buildGroup(optionalFields),
-                      ],
-                    );
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            _formSection(
-              context,
-              title: 'Optional servings',
-              description:
-                  'Add portions like 1 bowl or 1 scoop. You can always log in grams.',
-              children: [
-                if (_servings.isNotEmpty)
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final textScale = MediaQuery.textScalerOf(context).scale(1);
-                      final useTwoColumns =
-                          constraints.maxWidth >= AppSizes.pageContentCompact &&
-                          textScale <= 1.35;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final (index, serving) in _servings.indexed) ...[
-                            if (index > 0) const Divider(height: AppSpacing.lg),
-                            Builder(
-                              builder: (context) {
-                                final labelField = TextFormField(
-                                  key: serving.labelFieldKey,
-                                  controller: serving.label,
-                                  maxLength: 80,
-                                  textInputAction: TextInputAction.next,
-                                  textCapitalization:
-                                      TextCapitalization.sentences,
-                                  buildCounter: _buildOptionalCounter,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Serving name',
-                                    hintText: 'e.g. 1 bowl',
-                                  ),
-                                  validator: (value) =>
-                                      _validateServingLabel(serving, value),
-                                  onChanged: (_) {
-                                    serving.gramsFieldKey.currentState
-                                        ?.validate();
-                                  },
-                                );
-                                final gramsField = TextFormField(
-                                  key: serving.gramsFieldKey,
-                                  controller: serving.grams,
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                        decimal: true,
-                                      ),
-                                  textInputAction: index < _servings.length - 1
-                                      ? TextInputAction.next
-                                      : TextInputAction.done,
-                                  inputFormatters: const [
-                                    SingleDecimalTextInputFormatter(),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final textScale = MediaQuery.textScalerOf(context)
+                                  .scale(1);
+                              final useTwoColumns =
+                                  constraints.maxWidth >=
+                                      AppSizes.pageContentCompact &&
+                                  textScale <= 1.35;
+                              if (useTwoColumns) {
+                                return Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(flex: 3, child: nameField),
+                                    const SizedBox(width: AppSpacing.md),
+                                    Expanded(flex: 2, child: categoryField),
                                   ],
-                                  decoration: const InputDecoration(
-                                    labelText: 'Weight (g)',
-                                    hintText: 'e.g. 50',
-                                  ),
-                                  validator: (value) =>
-                                      _validateServingWeight(serving, value),
-                                  onChanged: (_) {
-                                    serving.labelFieldKey.currentState
-                                        ?.validate();
-                                  },
                                 );
-                                final removeButton = IconButton(
-                                  tooltip: 'Remove serving ${index + 1}',
-                                  onPressed: () => _removeServing(serving),
-                                  icon: const Icon(Icons.delete_outline),
-                                );
-                                if (useTwoColumns) {
-                                  return Row(
-                                    key: ValueKey('serving_row_${serving.id}'),
+                              }
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  nameField,
+                                  const SizedBox(height: AppSpacing.md),
+                                  categoryField,
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          TextFormField(
+                            controller: _description,
+                            maxLength: 600,
+                            minLines: 2,
+                            maxLines: 4,
+                            textInputAction: TextInputAction.newline,
+                            textCapitalization: TextCapitalization.sentences,
+                            buildCounter: _buildOptionalCounter,
+                            decoration: const InputDecoration(
+                              labelText: 'Description (optional)',
+                              hintText:
+                                  'e.g. Boiled red lentils with no added oil',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      _formSection(
+                        context,
+                        title: 'Nutrition · per 100 g',
+                        description: 'Enter values for 100 g of this food. Required nutrients need an explicit value; use 0 only when appropriate.',
+                        children: [
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final theme = Theme.of(context);
+                              final textScale = MediaQuery.textScalerOf(context)
+                                  .scale(1);
+                              final useTwoColumns =
+                                  constraints.maxWidth >=
+                                      AppSizes.pageContentCompact &&
+                                  textScale <= 1.35;
+                              final headingStyle = theme.textTheme.labelMedium
+                                  ?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
+                                  );
+
+                              Widget nutrientField({
+                                Key? fieldKey,
+                                required TextEditingController controller,
+                                required String label,
+                                required String hint,
+                                required FormFieldValidator<String> validator,
+                                TextInputAction textInputAction =
+                                    TextInputAction.next,
+                                String? helperText,
+                                ValueChanged<String>? onChanged,
+                              }) => TextFormField(
+                                key: fieldKey,
+                                controller: controller,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                textInputAction: textInputAction,
+                                inputFormatters: const [
+                                  SingleDecimalTextInputFormatter(),
+                                ],
+                                decoration: InputDecoration(
+                                  labelText: label,
+                                  hintText: hint,
+                                  helperText: helperText,
+                                  helperMaxLines: helperText == null ? null : 2,
+                                ),
+                                validator: validator,
+                                onChanged: onChanged,
+                              );
+
+                              Widget buildGroup(List<Widget> fields) {
+                                if (!useTwoColumns) {
+                                  return Column(
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                        CrossAxisAlignment.stretch,
                                     children: [
-                                      Expanded(flex: 3, child: labelField),
-                                      const SizedBox(width: AppSpacing.md),
-                                      Expanded(flex: 2, child: gramsField),
-                                      const SizedBox(width: AppSpacing.sm),
-                                      removeButton,
+                                      for (final (index, field)
+                                          in fields.indexed) ...[
+                                        if (index > 0)
+                                          const SizedBox(height: AppSpacing.md),
+                                        field,
+                                      ],
                                     ],
                                   );
                                 }
                                 return Column(
-                                  key: ValueKey('serving_row_${serving.id}'),
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    labelField,
-                                    const SizedBox(height: AppSpacing.md),
-                                    Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Expanded(child: gramsField),
-                                        const SizedBox(width: AppSpacing.sm),
-                                        removeButton,
-                                      ],
-                                    ),
+                                    for (
+                                      var i = 0;
+                                      i < fields.length;
+                                      i += 2
+                                    ) ...[
+                                      if (i > 0)
+                                        const SizedBox(height: AppSpacing.md),
+                                      Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Expanded(child: fields[i]),
+                                          const SizedBox(width: AppSpacing.md),
+                                          Expanded(
+                                            child: i + 1 < fields.length
+                                                ? fields[i + 1]
+                                                : const SizedBox.shrink(),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                );
+                              }
+
+                              final coreFields = <Widget>[
+                                nutrientField(
+                                  controller: _calories,
+                                  label: 'Calories (kcal) *',
+                                  hint: 'e.g. 120',
+                                  validator: _requiredNumber,
+                                ),
+                                nutrientField(
+                                  controller: _protein,
+                                  label: 'Protein (g) *',
+                                  hint: 'e.g. 8',
+                                  validator: _requiredNumber,
+                                ),
+                                nutrientField(
+                                  controller: _carbs,
+                                  label: 'Carbohydrates (g) *',
+                                  hint: 'e.g. 15',
+                                  validator: _requiredNumber,
+                                  onChanged: (_) {
+                                    _fiberFieldKey.currentState?.validate();
+                                  },
+                                ),
+                                nutrientField(
+                                  controller: _fat,
+                                  label: 'Fat (g) *',
+                                  hint: 'e.g. 4',
+                                  validator: _requiredNumber,
+                                  onChanged: (_) {
+                                    _saturatedFieldKey.currentState?.validate();
+                                  },
+                                ),
+                              ];
+
+                              final optionalFields = <Widget>[
+                                nutrientField(
+                                  fieldKey: _fiberFieldKey,
+                                  controller: _fiber,
+                                  label: 'Fiber (g)',
+                                  hint: 'e.g. 2',
+                                  helperText: 'Cannot exceed carbohydrates.',
+                                  validator: _validateFiber,
+                                ),
+                                nutrientField(
+                                  controller: _sugar,
+                                  label: 'Sugar (g)',
+                                  hint: 'e.g. 1',
+                                  validator: _optionalNumber,
+                                ),
+                                nutrientField(
+                                  fieldKey: _saturatedFieldKey,
+                                  controller: _saturated,
+                                  label: 'Saturated fat (g)',
+                                  hint: 'e.g. 1',
+                                  helperText: 'Cannot exceed total fat.',
+                                  textInputAction: _servings.isEmpty
+                                      ? TextInputAction.done
+                                      : TextInputAction.next,
+                                  validator: _validateSaturatedFat,
+                                ),
+                              ];
+
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Core nutrients · * Required',
+                                    style: headingStyle,
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  buildGroup(coreFields),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  Text(
+                                    'Optional nutrients',
+                                    style: headingStyle,
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  buildGroup(optionalFields),
+                                ],
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      _formSection(
+                        context,
+                        title: 'Optional servings',
+                        description: 'Add portions like 1 bowl or 1 scoop. You can always log in grams.',
+                        children: [
+                          if (_servings.isNotEmpty)
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final textScale = MediaQuery.textScalerOf(
+                                  context,
+                                ).scale(1);
+                                final useTwoColumns =
+                                    constraints.maxWidth >=
+                                        AppSizes.pageContentCompact &&
+                                    textScale <= 1.35;
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final (index, serving)
+                                        in _servings.indexed) ...[
+                                      if (index > 0)
+                                        const Divider(height: AppSpacing.lg),
+                                      Builder(
+                                        builder: (context) {
+                                          final labelField = TextFormField(
+                                            key: serving.labelFieldKey,
+                                            controller: serving.label,
+                                            maxLength: 80,
+                                            textInputAction:
+                                                TextInputAction.next,
+                                            textCapitalization:
+                                                TextCapitalization.sentences,
+                                            buildCounter: _buildOptionalCounter,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Serving name',
+                                              hintText: 'e.g. 1 bowl',
+                                            ),
+                                            validator: (value) =>
+                                                _validateServingLabel(
+                                                  serving,
+                                                  value,
+                                                ),
+                                            onChanged: (_) {
+                                              serving.gramsFieldKey.currentState
+                                                  ?.validate();
+                                            },
+                                          );
+                                          final gramsField = TextFormField(
+                                            key: serving.gramsFieldKey,
+                                            controller: serving.grams,
+                                            keyboardType:
+                                                const TextInputType.numberWithOptions(
+                                                  decimal: true,
+                                                ),
+                                            textInputAction:
+                                                index < _servings.length - 1
+                                                ? TextInputAction.next
+                                                : TextInputAction.done,
+                                            inputFormatters: const [
+                                              SingleDecimalTextInputFormatter(),
+                                            ],
+                                            decoration: const InputDecoration(
+                                              labelText: 'Weight (g)',
+                                              hintText: 'e.g. 50',
+                                            ),
+                                            validator: (value) =>
+                                                _validateServingWeight(
+                                                  serving,
+                                                  value,
+                                                ),
+                                            onChanged: (_) {
+                                              serving.labelFieldKey.currentState
+                                                  ?.validate();
+                                            },
+                                          );
+                                          final removeButton = IconButton(
+                                            tooltip:
+                                                'Remove serving ${index + 1}',
+                                            onPressed: () =>
+                                                _removeServing(serving),
+                                            icon: const Icon(
+                                              Icons.delete_outline,
+                                            ),
+                                          );
+                                          if (useTwoColumns) {
+                                            return Row(
+                                              key: ValueKey(
+                                                'serving_row_${serving.id}',
+                                              ),
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Expanded(
+                                                  flex: 3,
+                                                  child: labelField,
+                                                ),
+                                                const SizedBox(
+                                                  width: AppSpacing.md,
+                                                ),
+                                                Expanded(
+                                                  flex: 2,
+                                                  child: gramsField,
+                                                ),
+                                                const SizedBox(
+                                                  width: AppSpacing.sm,
+                                                ),
+                                                removeButton,
+                                              ],
+                                            );
+                                          }
+                                          return Column(
+                                            key: ValueKey(
+                                              'serving_row_${serving.id}',
+                                            ),
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              labelField,
+                                              const SizedBox(
+                                                height: AppSpacing.md,
+                                              ),
+                                              Row(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Expanded(child: gramsField),
+                                                  const SizedBox(
+                                                    width: AppSpacing.sm,
+                                                  ),
+                                                  removeButton,
+                                                ],
+                                              ),
+                                            ],
+                                          );
+                                        },
+                                      ),
+                                    ],
                                   ],
                                 );
                               },
                             ),
-                          ],
-                        ],
-                      );
-                    },
-                  ),
-                if (_servings.isNotEmpty) const SizedBox(height: AppSpacing.md),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton.icon(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(
-                        AppSizes.minimumTapTarget,
-                        AppSizes.minimumTapTarget,
-                      ),
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                    ),
-                    onPressed: () => setState(
-                      () => _servings.add(
-                        _ServingFields(id: _nextServingId()),
-                      ),
-                    ),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add serving'),
-                  ),
-                ),
-              ],
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              Semantics(
-                container: true,
-                liveRegion: true,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.errorContainer,
-                    borderRadius: BorderRadius.circular(AppRadii.control),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.error_outline,
-                          size: AppIconSizes.standard,
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onErrorContainer,
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            _error!,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onErrorContainer,
+                          if (_servings.isNotEmpty)
+                            const SizedBox(height: AppSpacing.md),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton.icon(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(
+                                  AppSizes.minimumTapTarget,
+                                  AppSizes.minimumTapTarget,
                                 ),
+                                tapTargetSize: MaterialTapTargetSize.padded,
+                              ),
+                              onPressed: () => setState(
+                                () => _servings.add(
+                                  _ServingFields(id: _nextServingId()),
+                                ),
+                              ),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Add serving'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Semantics(
+                          container: true,
+                          liveRegion: true,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .errorContainer,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.control,
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.error_outline,
+                                    size: AppIconSizes.standard,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onErrorContainer,
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      _error!,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onErrorContainer,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ],
-                    ),
+                      if (_error == null && _showValidationError)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.md),
+                          child: Semantics(
+                            container: true,
+                            liveRegion: true,
+                            child: Text(
+                              'Review the highlighted fields above.',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: AppSpacing.lg),
+                      FilledButton(
+                        onPressed: _saving ? null : _save,
+                        child: _saving
+                            ? Semantics(
+                                container: true,
+                                liveRegion: true,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    const Flexible(
+                                      child: Text(
+                                        'Saving…',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : Text(
+                                widget.existing == null
+                                    ? 'Save food'
+                                    : 'Save changes',
+                              ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ],
-            if (_error == null && _showValidationError)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.md),
-                child: Semantics(
-                  container: true,
-                  liveRegion: true,
-                  child: Text(
-                    'Review the highlighted fields above.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
-                  ),
-                ),
-              ),
-            const SizedBox(height: AppSpacing.lg),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? Semantics(
-                      container: true,
-                      liveRegion: true,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          const Flexible(
-                            child: Text(
-                              'Saving…',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : Text(widget.existing == null ? 'Save food' : 'Save changes'),
-            ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
         ),
       ),
     );

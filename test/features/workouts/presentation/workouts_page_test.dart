@@ -1463,10 +1463,7 @@ void main() {
       expect(sessions.saveCalls, 1);
       final draft = sessions.savedDraft!;
       expect(draft.exercise.isCustom, isTrue);
-      expect(
-        draft.exercise.exerciseId,
-        '223e4567-e89b-42d3-a456-426614174011',
-      );
+      expect(draft.exercise.exerciseId, '223e4567-e89b-42d3-a456-426614174011');
       expect(draft.exercise.ownerUserId, cardioTestOwner);
       expect(draft.exerciseName, 'Barbell Bench Press');
       final savedSet = draft.sets.single;
@@ -1529,7 +1526,8 @@ void main() {
         of: find.byType(ListView),
         matching: find.byWidgetPredicate(
           (widget) =>
-              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
         ),
       );
       expect(menuScrollable, findsOneWidget);
@@ -1559,7 +1557,8 @@ void main() {
         of: find.byType(ListView),
         matching: find.byWidgetPredicate(
           (widget) =>
-              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
         ),
       );
       expect(cardioMenuScrollable, findsOneWidget);
@@ -1668,7 +1667,10 @@ void main() {
       expect(customSaved.exerciseNameSnapshot, 'Ski Erg Intervals');
 
       // 3. Quick-log Other fallback stays available without a linked library exercise.
-      await _selectUnifiedCardioActivity(tester, CardioActivityType.other.label);
+      await _selectUnifiedCardioActivity(
+        tester,
+        CardioActivityType.other.label,
+      );
       expect(
         find.text(
           'Quick-log fallback for unlisted or one-off cardio activities.',
@@ -1774,7 +1776,8 @@ void main() {
         of: find.byType(ListView),
         matching: find.byWidgetPredicate(
           (widget) =>
-              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
         ),
       );
       expect(bodyPartMenu, findsOneWidget);
@@ -1799,7 +1802,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await _scrollLoggingAndTap(tester, find.byKey(const Key('manual_exercise')));
+      await _scrollLoggingAndTap(
+        tester,
+        find.byKey(const Key('manual_exercise')),
+      );
       expect(
         find.descendant(
           of: find.byType(ListView),
@@ -1875,7 +1881,8 @@ void main() {
         of: find.byType(ListView),
         matching: find.byWidgetPredicate(
           (widget) =>
-              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
         ),
       );
       expect(menuScrollable, findsOneWidget);
@@ -2039,27 +2046,24 @@ void main() {
       expect(savedTreadmill.exerciseReference, isNull);
       expect(savedTreadmill.exerciseNameSnapshot, isNull);
 
-      const canonicalCases = <({
-        CardioActivityType type,
-        String exerciseId,
-        String snapshot,
-      })>[
-        (
-          type: CardioActivityType.stationaryCycling,
-          exerciseId: 'stationary_bike',
-          snapshot: 'Stationary Bike',
-        ),
-        (
-          type: CardioActivityType.rowing,
-          exerciseId: 'rowing_machine',
-          snapshot: 'Rowing Machine',
-        ),
-        (
-          type: CardioActivityType.jumpRope,
-          exerciseId: 'jump_rope',
-          snapshot: 'Jump Rope',
-        ),
-      ];
+      const canonicalCases =
+          <({CardioActivityType type, String exerciseId, String snapshot})>[
+            (
+              type: CardioActivityType.stationaryCycling,
+              exerciseId: 'stationary_bike',
+              snapshot: 'Stationary Bike',
+            ),
+            (
+              type: CardioActivityType.rowing,
+              exerciseId: 'rowing_machine',
+              snapshot: 'Rowing Machine',
+            ),
+            (
+              type: CardioActivityType.jumpRope,
+              exerciseId: 'jump_rope',
+              snapshot: 'Jump Rope',
+            ),
+          ];
 
       for (final item in canonicalCases) {
         await _selectUnifiedCardioActivity(tester, item.type.label);
@@ -2100,7 +2104,8 @@ void main() {
         of: find.byType(ListView),
         matching: find.byWidgetPredicate(
           (widget) =>
-              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
         ),
       );
       final otherOption = find.descendant(
@@ -2283,18 +2288,12 @@ void main() {
         200,
         scrollable: formScrollable,
       );
-      await Scrollable.ensureVisible(
-        tester.element(formSave),
-        alignment: 0.5,
-      );
+      await Scrollable.ensureVisible(tester.element(formSave), alignment: 0.5);
       await tester.pumpAndSettle();
 
       final formViewportRect = tester.getRect(formScrollView);
       final saveRect = tester.getRect(formSave);
-      expect(
-        saveRect.top,
-        greaterThanOrEqualTo(formViewportRect.top - 0.01),
-      );
+      expect(saveRect.top, greaterThanOrEqualTo(formViewportRect.top - 0.01));
       expect(
         saveRect.bottom,
         lessThanOrEqualTo(formViewportRect.bottom + 0.01),
@@ -2314,7 +2313,8 @@ void main() {
         of: find.byKey(const Key('exercise_library_scroll')),
         matching: find.byWidgetPredicate(
           (widget) =>
-              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
         ),
       );
       expect(libraryScrollable, findsOneWidget);
@@ -2690,9 +2690,18 @@ void main() {
         expect(filtersRect.left, closeTo(headingRect.left, 0.01));
         expect(resultCountRect.left, closeTo(headingRect.left, 0.01));
         expect(firstCardRect.left, closeTo(headingRect.left, 0.01));
-        expect(headingRect.width, lessThanOrEqualTo(AppSizes.pageContentWide + 0.01));
-        expect(filtersRect.width, lessThanOrEqualTo(AppSizes.pageContentWide + 0.01));
-        expect(resultCountRect.width, lessThanOrEqualTo(AppSizes.pageContentWide + 0.01));
+        expect(
+          headingRect.width,
+          lessThanOrEqualTo(AppSizes.pageContentWide + 0.01),
+        );
+        expect(
+          filtersRect.width,
+          lessThanOrEqualTo(AppSizes.pageContentWide + 0.01),
+        );
+        expect(
+          resultCountRect.width,
+          lessThanOrEqualTo(AppSizes.pageContentWide + 0.01),
+        );
         expect(tester.takeException(), isNull);
       }
     },
@@ -3058,7 +3067,10 @@ void main() {
           findsOneWidget,
         );
         expect(switcher, findsOneWidget);
-        expect(find.byKey(const Key('templates_back_to_library')), findsNothing);
+        expect(
+          find.byKey(const Key('templates_back_to_library')),
+          findsNothing,
+        );
         expect(find.byKey(const Key('templates_open_logging')), findsNothing);
         _expectSwitcherSegmentSemantics(
           tester,
@@ -3467,7 +3479,10 @@ void main() {
 
         final cardRect = tester.getRect(benchRow);
         expect(cardRect.left, closeTo(countRect.left, 0.01));
-        expect(cardRect.width, lessThanOrEqualTo(AppSizes.pageContentWide + 0.01));
+        expect(
+          cardRect.width,
+          lessThanOrEqualTo(AppSizes.pageContentWide + 0.01),
+        );
         expect(cardRect.height, greaterThanOrEqualTo(48));
         expect(
           find.descendant(of: benchRow, matching: find.text('Targets Chest')),
@@ -3695,7 +3710,10 @@ void main() {
         expect(heading, findsOneWidget);
 
         // Redundant lower navigation controls are removed.
-        expect(find.byKey(const Key('templates_back_to_library')), findsNothing);
+        expect(
+          find.byKey(const Key('templates_back_to_library')),
+          findsNothing,
+        );
         expect(find.byKey(const Key('templates_open_logging')), findsNothing);
         expect(find.widgetWithText(TextButton, 'Library'), findsNothing);
         expect(find.widgetWithText(TextButton, 'Log Workout'), findsNothing);
@@ -4699,10 +4717,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(
-          of: otherLog,
-          matching: find.textContaining('Custom'),
-        ),
+        find.descendant(of: otherLog, matching: find.textContaining('Custom')),
         findsNothing,
       );
       expect(
@@ -4736,7 +4751,8 @@ void main() {
               exercises: [
                 WorkoutTemplateExercise(
                   id: '123e4567-e89b-42d3-a456-4266141742${i.toString().padLeft(2, '0')}',
-                  templateId: '123e4567-e89b-42d3-a456-4266141741${i.toString().padLeft(2, '0')}',
+                  templateId:
+                      '123e4567-e89b-42d3-a456-4266141741${i.toString().padLeft(2, '0')}',
                   exercise: WorkoutExerciseReference(
                     exerciseId: 'barbell_bench_press',
                     isCustom: false,
@@ -4770,10 +4786,18 @@ void main() {
         final switcher = find.byKey(const Key('workout_section_switcher'));
         expect(find.byType(SectionSwitcher), findsOneWidget);
         final initialSwitcherRect = tester.getRect(switcher);
-        final libraryHeading = find.byKey(const Key('exercise_library_heading'));
+        final libraryHeading = find.byKey(
+          const Key('exercise_library_heading'),
+        );
         final libraryHeadingRect = tester.getRect(libraryHeading);
-        expect(libraryHeadingRect.left, closeTo(initialSwitcherRect.left, 0.01));
-        expect(libraryHeadingRect.width, closeTo(AppSizes.pageContentWide, 0.01));
+        expect(
+          libraryHeadingRect.left,
+          closeTo(initialSwitcherRect.left, 0.01),
+        );
+        expect(
+          libraryHeadingRect.width,
+          closeTo(AppSizes.pageContentWide, 0.01),
+        );
         expect(
           libraryHeadingRect.top - initialSwitcherRect.bottom,
           closeTo(AppSpacing.md, 0.01),
@@ -4792,14 +4816,23 @@ void main() {
           const Offset(0, -400),
         );
         await tester.pumpAndSettle();
-        expect(tester.getRect(switcher).top, closeTo(initialSwitcherRect.top, 0.01));
+        expect(
+          tester.getRect(switcher).top,
+          closeTo(initialSwitcherRect.top, 0.01),
+        );
         expect(libraryHeading, findsNothing);
 
         await _openManualStrengthLogger(tester);
         final loggingHeading = find.byKey(const Key('manual_workout_heading'));
         final loggingHeadingRect = tester.getRect(loggingHeading);
-        expect(loggingHeadingRect.left, closeTo(initialSwitcherRect.left, 0.01));
-        expect(loggingHeadingRect.width, closeTo(AppSizes.pageContentWide, 0.01));
+        expect(
+          loggingHeadingRect.left,
+          closeTo(initialSwitcherRect.left, 0.01),
+        );
+        expect(
+          loggingHeadingRect.width,
+          closeTo(AppSizes.pageContentWide, 0.01),
+        );
         expect(
           loggingHeadingRect.top - initialSwitcherRect.bottom,
           closeTo(AppSpacing.md, 0.01),
@@ -4809,17 +4842,31 @@ void main() {
           const Offset(0, -400),
         );
         await tester.pumpAndSettle();
-        expect(tester.getRect(switcher).top, closeTo(initialSwitcherRect.top, 0.01));
-        expect(tester.getRect(loggingHeading).top, lessThan(loggingHeadingRect.top - 100));
+        expect(
+          tester.getRect(switcher).top,
+          closeTo(initialSwitcherRect.top, 0.01),
+        );
+        expect(
+          tester.getRect(loggingHeading).top,
+          lessThan(loggingHeadingRect.top - 100),
+        );
 
         await tester.tap(
           find.descendant(of: switcher, matching: find.text('Templates')),
         );
         await tester.pumpAndSettle();
-        final templatesHeading = find.byKey(const Key('workout_templates_heading'));
+        final templatesHeading = find.byKey(
+          const Key('workout_templates_heading'),
+        );
         final templatesHeadingRect = tester.getRect(templatesHeading);
-        expect(templatesHeadingRect.left, closeTo(initialSwitcherRect.left, 0.01));
-        expect(templatesHeadingRect.width, closeTo(AppSizes.pageContentWide, 0.01));
+        expect(
+          templatesHeadingRect.left,
+          closeTo(initialSwitcherRect.left, 0.01),
+        );
+        expect(
+          templatesHeadingRect.width,
+          closeTo(AppSizes.pageContentWide, 0.01),
+        );
         expect(
           templatesHeadingRect.top - initialSwitcherRect.bottom,
           closeTo(AppSpacing.md, 0.01),
@@ -4837,7 +4884,10 @@ void main() {
           const Offset(0, -400),
         );
         await tester.pumpAndSettle();
-        expect(tester.getRect(switcher).top, closeTo(initialSwitcherRect.top, 0.01));
+        expect(
+          tester.getRect(switcher).top,
+          closeTo(initialSwitcherRect.top, 0.01),
+        );
         expect(templatesHeading, findsNothing);
         expect(tester.takeException(), isNull);
       } finally {
@@ -4850,7 +4900,9 @@ void main() {
     'Workouts lazily mounts visited sections and refreshes only the active or revisited stale tab',
     (tester) async {
       final gateway = _ConfigurableLibraryGateway();
-      final exerciseRepository = LocalExerciseRepository(customGateway: gateway);
+      final exerciseRepository = LocalExerciseRepository(
+        customGateway: gateway,
+      );
       final sessions = _UnifiedWorkoutLogRepository();
       final templates = _CountingTemplateRepository(const []);
       final refreshVersion = ValueNotifier<int>(0);
@@ -5072,10 +5124,7 @@ void main() {
 
       // Return to Log Workout: unsaved form input is preserved.
       await _openManualStrengthLogger(tester);
-      expect(
-        tester.widget<TextFormField>(repsField).controller?.text,
-        '12',
-      );
+      expect(tester.widget<TextFormField>(repsField).controller?.text, '12');
 
       // Return to Library: search query and category filter are preserved.
       await tester.tap(
@@ -5208,7 +5257,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(divider, findsOneWidget);
-      tester.state<ScrollableState>(_loggingScrollable().first).position.jumpTo(0);
+      tester
+          .state<ScrollableState>(_loggingScrollable().first)
+          .position
+          .jumpTo(0);
       await tester.pumpAndSettle();
       expect(divider, findsNothing);
 
@@ -5284,9 +5336,8 @@ void main() {
               child: MaterialApp(
                 theme: AppTheme.light,
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: TextScaler.linear(scale),
-                  ),
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
                   child: child!,
                 ),
                 home: const Scaffold(body: WorkoutsPage()),
@@ -5393,10 +5444,7 @@ void main() {
       );
 
       await _openManualStrengthLogger(tester);
-      expect(
-        tester.widget<TextFormField>(repsField).controller?.text,
-        '15',
-      );
+      expect(tester.widget<TextFormField>(repsField).controller?.text, '15');
 
       await tester.tap(
         find.descendant(of: switcher, matching: find.text('Templates')),
@@ -5556,10 +5604,7 @@ void main() {
       await tester.ensureVisible(switcher);
       await tester.pumpAndSettle();
       await _openManualStrengthLogger(tester);
-      expect(
-        tester.widget<TextFormField>(repsField).controller?.text,
-        '11',
-      );
+      expect(tester.widget<TextFormField>(repsField).controller?.text, '11');
       expect(tester.takeException(), isNull);
     },
   );
@@ -5597,7 +5642,10 @@ void main() {
         isNull,
       );
       await tester.enterText(find.byKey(const Key('manual_set_reps_0')), '10');
-      await tester.enterText(find.byKey(const Key('manual_set_weight_0')), '15');
+      await tester.enterText(
+        find.byKey(const Key('manual_set_weight_0')),
+        '15',
+      );
       final saveButton = find.byKey(const Key('save_manual_workout'));
       await tester.ensureVisible(saveButton);
       await tester.pumpAndSettle();
@@ -5632,7 +5680,10 @@ void main() {
       await tester.tap(find.text('lb').last);
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byKey(const Key('manual_set_weight_0')), '25');
+      await tester.enterText(
+        find.byKey(const Key('manual_set_weight_0')),
+        '25',
+      );
       await tester.pump();
       expect(
         find.text('Canonical total external mass: 22.68 kg'),
@@ -5878,10 +5929,7 @@ Finder _loggingScrollable() {
   );
 }
 
-Future<void> _scrollLoggingAndTap(
-  WidgetTester tester,
-  Finder target,
-) async {
+Future<void> _scrollLoggingAndTap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
   final scrollable = _loggingScrollable();
   expect(scrollable, findsOneWidget);
@@ -5890,10 +5938,7 @@ Future<void> _scrollLoggingAndTap(
     await tester.pumpAndSettle();
   }
   expect(target, findsOneWidget);
-  await Scrollable.ensureVisible(
-    tester.element(target),
-    alignment: 0.5,
-  );
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
   await tester.pumpAndSettle();
   await tester.tap(target);
   await tester.pumpAndSettle();
@@ -5930,11 +5975,7 @@ Future<void> _selectUnifiedCardioActivity(
     await tester.pumpAndSettle();
   }
   if (option.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(
-      option,
-      200,
-      scrollable: menuScrollable,
-    );
+    await tester.scrollUntilVisible(option, 200, scrollable: menuScrollable);
     await tester.pumpAndSettle();
   }
   expect(option, findsOneWidget);
@@ -6163,10 +6204,7 @@ ExerciseDataRow _customExerciseRow({
 };
 
 class _ConfigurableLibraryGateway implements CustomExerciseGateway {
-  _ConfigurableLibraryGateway({
-    this.rows = const [],
-    this.failReads = false,
-  });
+  _ConfigurableLibraryGateway({this.rows = const [], this.failReads = false});
 
   final List<ExerciseDataRow> rows;
   bool failReads;

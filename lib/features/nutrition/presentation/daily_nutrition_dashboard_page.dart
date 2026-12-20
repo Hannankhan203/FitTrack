@@ -460,9 +460,8 @@ class _DailyNutritionDateCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
-    final formattedDate = MaterialLocalizations.of(
-      context,
-    ).formatMediumDate(date);
+    final formattedDate = MaterialLocalizations.of(context)
+        .formatMediumDate(date);
     final primaryLabel = isToday ? 'Today' : formattedDate;
     final subtitleLabel = isToday ? formattedDate : 'Selected date';
     final titleStyle =
@@ -563,7 +562,12 @@ class _DailyNutritionDateCard extends StatelessWidget {
       AppSizes.minimumTapTarget,
     );
     final estimatedChooseButtonWidth = math.max(
-      _measureWidth('Choose date', buttonLabelStyle, textDirection, textScaler) +
+      _measureWidth(
+            'Choose date',
+            buttonLabelStyle,
+            textDirection,
+            textScaler,
+          ) +
           18 +
           AppSpacing.sm +
           AppSpacing.sm * 2 +
@@ -623,9 +627,7 @@ class _DailyNutritionDateCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadii.control),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xs,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final minInlineWidth =
@@ -823,7 +825,11 @@ class _CaloriesProgressCard extends StatelessWidget {
         ? 'Calories consumed $amount kilocalories. Daily goal unavailable.'
         : target == null
         ? 'Calories consumed $amount kilocalories. No daily goal set.'
-        : 'Calories consumed $amount of $targetAmount kilocalories, $percentageText percent${isOverTarget ? ', over goal' : isGoalReached ? ', daily goal reached' : ''}.';
+        : 'Calories consumed $amount of $targetAmount kilocalories, $percentageText percent${isOverTarget
+              ? ', over goal'
+              : isGoalReached
+              ? ', daily goal reached'
+              : ''}.';
     final theme = Theme.of(context);
     final semantic = _semanticColorsOf(theme);
     final textScale = MediaQuery.textScalerOf(context).scale(1);
@@ -1105,7 +1111,11 @@ class _MacroTile extends StatelessWidget {
     final progressSemanticsLabel = !value.targetAvailable
         ? '${value.title} consumed $consumed grams. Target unavailable.'
         : hasTarget
-        ? '${value.title} $consumed of $target grams, $percentageText percent${isOverTarget ? ', over target' : isTargetReached ? ', target reached' : ''}.'
+        ? '${value.title} $consumed of $target grams, $percentageText percent${isOverTarget
+              ? ', over target'
+              : isTargetReached
+              ? ', target reached'
+              : ''}.'
         : '${value.title} consumed $consumed grams. Target not set.';
     final barColor = isOverTarget
         ? semantic.warning
@@ -1371,9 +1381,8 @@ class _NutritionBadge extends StatelessWidget {
           child: Text(
             label,
             softWrap: true,
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: foreground),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: foreground),
           ),
         ),
       ],

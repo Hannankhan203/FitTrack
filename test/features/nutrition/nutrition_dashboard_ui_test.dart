@@ -453,10 +453,7 @@ void main() {
         final heading = find.byKey(const Key('nutrition_page_heading'));
         final pinnedSwitcherRect = tester.getRect(switcher);
         final appBarRect = tester.getRect(find.byType(AppBar));
-        expect(
-          pinnedSwitcherRect.top,
-          greaterThanOrEqualTo(appBarRect.bottom),
-        );
+        expect(pinnedSwitcherRect.top, greaterThanOrEqualTo(appBarRect.bottom));
 
         Future<double> activeScrollOffset() async {
           final scrollable = find
@@ -492,14 +489,12 @@ void main() {
 
           expect(heading, findsOneWidget);
           final headingWidget = tester.widget<Text>(heading);
-          final expectedHeadingSize = Theme.of(
-            tester.element(heading),
-          ).textTheme.headlineSmall?.fontSize;
+          final expectedHeadingSize = Theme.of(tester.element(heading))
+              .textTheme
+              .headlineSmall
+              ?.fontSize;
           expect(headingWidget.style?.fontSize, expectedHeadingSize);
-          expect(
-            tester.getSemantics(heading).flagsCollection.isHeader,
-            isTrue,
-          );
+          expect(tester.getSemantics(heading).flagsCollection.isHeader, isTrue);
 
           final switcherRect = tester.getRect(switcher);
           final headingRect = tester.getRect(heading);
@@ -574,7 +569,9 @@ void main() {
       await tester.pumpAndSettle();
 
       final switcher = find.byKey(const Key('nutrition_section_switcher'));
-      final divider = find.byKey(const Key('nutrition_section_switcher_divider'));
+      final divider = find.byKey(
+        const Key('nutrition_section_switcher_divider'),
+      );
       final initialSwitcherRect = tester.getRect(switcher);
       expect(divider, findsNothing);
 
@@ -595,7 +592,10 @@ void main() {
         of: find.byType(DailyNutritionDashboardPage, skipOffstage: false),
         matching: find.byType(Scrollable, skipOffstage: false),
       );
-      tester.state<ScrollableState>(overviewScrollable.first).position.jumpTo(0);
+      tester
+          .state<ScrollableState>(overviewScrollable.first)
+          .position
+          .jumpTo(0);
       await tester.pumpAndSettle();
       expect(divider, findsNothing);
 
@@ -637,9 +637,8 @@ void main() {
           builder: (context, scale, _) => MaterialApp(
             theme: AppTheme.light,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.linear(scale),
-              ),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
               child: child!,
             ),
             home: Scaffold(
@@ -657,7 +656,9 @@ void main() {
 
       final switcher = find.byKey(const Key('nutrition_section_switcher'));
       final heading = find.byKey(const Key('nutrition_page_heading'));
-      final divider = find.byKey(const Key('nutrition_section_switcher_divider'));
+      final divider = find.byKey(
+        const Key('nutrition_section_switcher_divider'),
+      );
 
       await tester.tap(find.byKey(const Key('nutrition_section_foods')));
       await tester.pumpAndSettle();
@@ -706,7 +707,10 @@ void main() {
       await tester.drag(shortList, const Offset(0, -180));
       await tester.pumpAndSettle();
       if (switcher.evaluate().isNotEmpty) {
-        expect(tester.getRect(switcher).bottom, lessThanOrEqualTo(shortListTop + 0.5));
+        expect(
+          tester.getRect(switcher).bottom,
+          lessThanOrEqualTo(shortListTop + 0.5),
+        );
       }
 
       // Resizing back to normal pinned dimensions restores pinned bar + divider + tab state.
@@ -748,7 +752,9 @@ void main() {
       await tester.pumpAndSettle();
 
       final switcher = find.byKey(const Key('nutrition_section_switcher'));
-      final divider = find.byKey(const Key('nutrition_section_switcher_divider'));
+      final divider = find.byKey(
+        const Key('nutrition_section_switcher_divider'),
+      );
 
       // Short bounded body (332px < 333px) uses normal-scrolling fallback.
       expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);

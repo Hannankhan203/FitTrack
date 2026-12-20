@@ -355,7 +355,9 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                                   ),
                                   const SizedBox(height: AppSpacing.xs),
                                   TextButton.icon(
-                                    key: const Key('clear_cardio_exercise_link'),
+                                    key: const Key(
+                                      'clear_cardio_exercise_link',
+                                    ),
                                     onPressed: _saving
                                         ? null
                                         : () => setState(() {

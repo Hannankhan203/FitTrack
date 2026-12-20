@@ -85,9 +85,11 @@ class WeightProgressSummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           if (loading) ...[
-            const LinearProgressIndicator(
-              key: Key('progress_weight_loading'),
-              semanticsLabel: 'Loading weight progress',
+            Semantics(
+              key: const Key('progress_weight_loading'),
+              container: true,
+              label: 'Loading weight progress',
+              child: const ExcludeSemantics(child: LinearProgressIndicator()),
             ),
             const SizedBox(height: AppSpacing.md),
             const _WeightLoadingPlaceholder(),
@@ -439,9 +441,8 @@ class WeightProgressSummaryCard extends StatelessWidget {
               'These period metrics are partial. More saved measurements exist beyond the current history safety limit.',
               key: const Key('progress_weight_partial'),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme
-                        .extension<AppSemanticColors>()
-                        ?.onWarningContainer ??
+                color:
+                    theme.extension<AppSemanticColors>()?.onWarningContainer ??
                     colors.onTertiaryContainer,
               ),
             ),
@@ -469,7 +470,8 @@ class _SectionDivider extends StatelessWidget {
     child: Divider(
       height: 1,
       thickness: 1,
-      color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.55),
+      color: Theme.of(context).colorScheme.outlineVariant
+          .withValues(alpha: 0.55),
     ),
   );
 }
@@ -555,9 +557,10 @@ class _ResponsiveColumns extends StatelessWidget {
           .scale(1)
           .clamp(1.0, 2.0);
       final effectiveMin = minColumnWidth * (textScale >= 1.4 ? 1.35 : 1.0);
-      final columns = (constraints.maxWidth / effectiveMin)
-          .floor()
-          .clamp(1, math.min(maxColumns, children.length));
+      final columns = (constraints.maxWidth / effectiveMin).floor().clamp(
+        1,
+        math.min(maxColumns, children.length),
+      );
       final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
       return Wrap(
         spacing: gap,
@@ -627,8 +630,9 @@ class _WeightLoadingPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final surfaces = Theme.of(context).extension<AppSurfaceColors>();
-    final blockColor = (surfaces?.raised ?? colors.surfaceContainer)
-        .withValues(alpha: 0.75);
+    final blockColor = (surfaces?.raised ?? colors.surfaceContainer).withValues(
+      alpha: 0.75,
+    );
     return ExcludeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -677,9 +681,8 @@ class _MessagePanel extends StatelessWidget {
         Expanded(
           child: Text(
             message,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: foreground,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: foreground),
           ),
         ),
       ],

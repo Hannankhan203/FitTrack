@@ -622,7 +622,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('76.00 kg'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(WeightProgressSummaryCard),
+          matching: find.textContaining('76.00 kg'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('progress_weight_latest')), findsOneWidget);
       expect(
         find.byKey(const Key('progress_weight_latest_outside_range')),
         findsOneWidget,
@@ -854,10 +861,12 @@ void main() {
                         latestMeasuredOn: _today,
                         latestOutsideRange: false,
                         latestUnavailable: false,
-                        goal: _goal(70, date: _today.subtract(const Duration(days: 5))),
+                        goal: _goal(
+                          70,
+                          date: _today.subtract(const Duration(days: 5)),
+                        ),
                         goalContextStatus: WeightGoalContextStatus.toward,
-                        goalContextLabel:
-                            'Saved measurements since this goal began are moving toward your weight-loss target.',
+                        goalContextLabel: 'Saved measurements since this goal began are moving toward your weight-loss target.',
                         loading: false,
                         goalUnavailable: false,
                         error: null,
@@ -877,10 +886,12 @@ void main() {
             find.byKey(const Key('progress_weight_change')),
           );
           final rangeRect = tester.getRect(
-            find.ancestor(
-              of: find.text('Range'),
-              matching: find.byType(DecoratedBox),
-            ).first,
+            find
+                .ancestor(
+                  of: find.text('Range'),
+                  matching: find.byType(DecoratedBox),
+                )
+                .first,
           );
           // Single-column equal full-width layout at 320 px + enlarged text.
           expect(changeRect.width, closeTo(rangeRect.width, 1.0));
@@ -929,8 +940,7 @@ void main() {
                     latestUnavailable: false,
                     goal: null,
                     goalContextStatus: WeightGoalContextStatus.neutral,
-                    goalContextLabel:
-                        'Weight movement is shown neutrally because no target is set.',
+                    goalContextLabel: 'Weight movement is shown neutrally because no target is set.',
                     loading: true,
                     goalUnavailable: false,
                     error: null,
@@ -966,8 +976,7 @@ void main() {
                     latestUnavailable: false,
                     goal: null,
                     goalContextStatus: WeightGoalContextStatus.away,
-                    goalContextLabel:
-                        'Saved measurements since this goal began are moving away from your configured target.',
+                    goalContextLabel: 'Saved measurements since this goal began are moving away from your configured target.',
                     loading: false,
                     goalUnavailable: false,
                     error: null,
@@ -986,13 +995,18 @@ void main() {
             matching: find.byType(OutlinedButton),
           );
           expect(setTargetButton, findsOneWidget);
-          expect(tester.getSize(setTargetButton).height, greaterThanOrEqualTo(48));
+          expect(
+            tester.getSize(setTargetButton).height,
+            greaterThanOrEqualTo(48),
+          );
 
           final contextBox = tester.widget<Container>(
             find.byKey(const Key('progress_weight_goal_context')),
           );
           final plainTheme = Theme.of(
-            tester.element(find.byKey(const Key('progress_weight_goal_context'))),
+            tester.element(
+              find.byKey(const Key('progress_weight_goal_context')),
+            ),
           );
           expect(
             (contextBox.decoration! as BoxDecoration).color,

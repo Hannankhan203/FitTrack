@@ -87,9 +87,7 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete cardio activity?'),
-        content: Text(
-          'This will remove “${_activity!.displayTitle}”.',
-        ),
+        content: Text('This will remove “${_activity!.displayTitle}”.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

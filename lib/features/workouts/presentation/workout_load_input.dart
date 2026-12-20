@@ -164,8 +164,7 @@ class WorkoutLoadFields extends StatelessWidget {
             decoration: InputDecoration(
               labelText: valueLabel ?? 'Plates',
               suffixText: 'plates',
-              helperText:
-                  'Stored as plate count only (not converted to kg).',
+              helperText: 'Stored as plate count only (not converted to kg).',
               errorText: errorText,
             ),
           ),

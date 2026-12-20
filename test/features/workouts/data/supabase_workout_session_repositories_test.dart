@@ -1418,96 +1418,88 @@ void main() {
     },
   );
 
-  test(
-    'manual log and set repository forward canonical load metadata and duration provenance to gateway',
-    () async {
-      final manualResult = await sessions.logManualExercise(
-        WorkoutManualExerciseDraft(
-          exercise: WorkoutExerciseReference(
-            exerciseId: 'incline_dumbbell_chest_press',
-            isCustom: false,
-          ),
-          exerciseName: 'Incline Dumbbell Chest Press',
-          recordedDurationSeconds: 180,
-          durationSource: WorkoutDurationSource.estimated,
-          sets: [
-            WorkoutSetDraft.mass(
-              repetitions: 10,
-              value: 12.5,
-              unit: WorkoutLoadUnit.kg,
-              basis: WorkoutLoadBasis.perHand,
-              isCompleted: true,
-            ),
-            WorkoutSetDraft.bodyweight(repetitions: 12, isCompleted: true),
-          ],
+  test('manual log and set repository forward canonical load metadata and duration provenance to gateway', () async {
+    final manualResult = await sessions.logManualExercise(
+      WorkoutManualExerciseDraft(
+        exercise: WorkoutExerciseReference(
+          exerciseId: 'incline_dumbbell_chest_press',
+          isCustom: false,
         ),
-      );
-      expect(manualResult, isA<WorkoutSuccess<WorkoutSession>>());
-      final manualSession =
-          (manualResult as WorkoutSuccess<WorkoutSession>).value;
-      expect(manualSession.durationSource, WorkoutDurationSource.estimated);
-      expect(gateway.lastLogManualValues?['duration_source'], 'estimated');
-      expect(gateway.lastLogManualSets[0]['weight_kg'], 25.0);
-      expect(gateway.lastLogManualSets[0]['load_basis'], 'per_hand');
-      expect(gateway.lastLogManualSets[1]['weight_kg'], isNull);
-      expect(gateway.lastLogManualSets[1]['load_type'], 'bodyweight');
-
-      final active =
-          (await sessions.startSession() as WorkoutSuccess<WorkoutSession>)
-              .value;
-      final added = (await sessions.addExercise(
-        active.id,
-        WorkoutSessionExerciseDraft(
-          exercise: WorkoutExerciseReference(
-            exerciseId: 'butterfly',
-            isCustom: false,
-          ),
-          targetLoadType: WorkoutLoadType.plateCount,
-          targetLoadValue: 5,
-          targetLoadUnit: WorkoutLoadUnit.plate,
-          targetLoadBasis: WorkoutLoadBasis.notApplicable,
-        ),
-      ) as WorkoutSuccess<WorkoutSessionExercise>).value;
-      expect(added.targetWeightKg, isNull);
-      expect(added.targetLoadType, WorkoutLoadType.plateCount);
-
-      final savedSet = (await setRepo.saveSet(
-        added.id,
-        WorkoutSetDraft.plateCount(
-          repetitions: 12,
-          plates: 5,
-          isCompleted: true,
-        ),
-      ) as WorkoutSuccess<WorkoutSet>).value;
-      expect(savedSet.weightKg, isNull);
-      expect(savedSet.loadType, WorkoutLoadType.plateCount);
-      expect(gateway.lastSavedSetValues?['load_unit'], 'plate');
-
-      final invalidFinish = await sessions.completeSession(
-        active.id,
-        recordedDurationSeconds: 120,
+        exerciseName: 'Incline Dumbbell Chest Press',
+        recordedDurationSeconds: 180,
         durationSource: WorkoutDurationSource.estimated,
-      );
-      expect(invalidFinish, isA<WorkoutFailure<WorkoutSession>>());
-      expect(
-        (invalidFinish as WorkoutFailure<WorkoutSession>).kind,
-        WorkoutFailureKind.invalidData,
-      );
+        sets: [
+          WorkoutSetDraft.mass(
+            repetitions: 10,
+            value: 12.5,
+            unit: WorkoutLoadUnit.kg,
+            basis: WorkoutLoadBasis.perHand,
+            isCompleted: true,
+          ),
+          WorkoutSetDraft.bodyweight(repetitions: 12, isCompleted: true),
+        ],
+      ),
+    );
+    expect(manualResult, isA<WorkoutSuccess<WorkoutSession>>());
+    final manualSession =
+        (manualResult as WorkoutSuccess<WorkoutSession>).value;
+    expect(manualSession.durationSource, WorkoutDurationSource.estimated);
+    expect(gateway.lastLogManualValues?['duration_source'], 'estimated');
+    expect(gateway.lastLogManualSets[0]['weight_kg'], 25.0);
+    expect(gateway.lastLogManualSets[0]['load_basis'], 'per_hand');
+    expect(gateway.lastLogManualSets[1]['weight_kg'], isNull);
+    expect(gateway.lastLogManualSets[1]['load_type'], 'bodyweight');
 
-      final validFinish = await sessions.completeSession(
-        active.id,
-        recordedDurationSeconds: 1500,
-        durationSource: WorkoutDurationSource.activeTimer,
-      );
-      expect(validFinish, isA<WorkoutSuccess<WorkoutSession>>());
-      expect(
-        (validFinish as WorkoutSuccess<WorkoutSession>).value.durationSource,
-        WorkoutDurationSource.activeTimer,
-      );
-      expect(gateway.lastFinishDurationSource, 'active_timer');
-      expect(gateway.lastFinishDurationSeconds, 1500);
-    },
-  );
+    final active =
+        (await sessions.startSession() as WorkoutSuccess<WorkoutSession>).value;
+    final added = (await sessions.addExercise(
+      active.id,
+      WorkoutSessionExerciseDraft(
+        exercise: WorkoutExerciseReference(
+          exerciseId: 'butterfly',
+          isCustom: false,
+        ),
+        targetLoadType: WorkoutLoadType.plateCount,
+        targetLoadValue: 5,
+        targetLoadUnit: WorkoutLoadUnit.plate,
+        targetLoadBasis: WorkoutLoadBasis.notApplicable,
+      ),
+    ) as WorkoutSuccess<WorkoutSessionExercise>).value;
+    expect(added.targetWeightKg, isNull);
+    expect(added.targetLoadType, WorkoutLoadType.plateCount);
+
+    final savedSet = (await setRepo.saveSet(
+      added.id,
+      WorkoutSetDraft.plateCount(repetitions: 12, plates: 5, isCompleted: true),
+    ) as WorkoutSuccess<WorkoutSet>).value;
+    expect(savedSet.weightKg, isNull);
+    expect(savedSet.loadType, WorkoutLoadType.plateCount);
+    expect(gateway.lastSavedSetValues?['load_unit'], 'plate');
+
+    final invalidFinish = await sessions.completeSession(
+      active.id,
+      recordedDurationSeconds: 120,
+      durationSource: WorkoutDurationSource.estimated,
+    );
+    expect(invalidFinish, isA<WorkoutFailure<WorkoutSession>>());
+    expect(
+      (invalidFinish as WorkoutFailure<WorkoutSession>).kind,
+      WorkoutFailureKind.invalidData,
+    );
+
+    final validFinish = await sessions.completeSession(
+      active.id,
+      recordedDurationSeconds: 1500,
+      durationSource: WorkoutDurationSource.activeTimer,
+    );
+    expect(validFinish, isA<WorkoutSuccess<WorkoutSession>>());
+    expect(
+      (validFinish as WorkoutSuccess<WorkoutSession>).value.durationSource,
+      WorkoutDurationSource.activeTimer,
+    );
+    expect(gateway.lastFinishDurationSource, 'active_timer');
+    expect(gateway.lastFinishDurationSeconds, 1500);
+  });
 }
 
 extension _ResultValue<T> on WorkoutResult<T> {

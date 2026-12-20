@@ -262,9 +262,7 @@ void main() {
   test(
     'meal draft calculates a quantity-specific immutable nutrient snapshot',
     () {
-      final food = builtInFoodCatalog.firstWhere(
-        (item) => item.id == 'banana',
-      );
+      final food = builtInFoodCatalog.firstWhere((item) => item.id == 'banana');
       final draft = MealEntryDraft(
         food: food,
         mealType: MealType.lunch,

@@ -481,8 +481,7 @@ class _ExerciseDetailsContent extends StatelessWidget {
                               key: Key('exercise_instruction_${index + 1}'),
                               number: index + 1,
                               text: exercise.instructions[index],
-                              isLast:
-                                  index == exercise.instructions.length - 1,
+                              isLast: index == exercise.instructions.length - 1,
                             ),
                         ],
                       ),
@@ -584,9 +583,8 @@ class _CategoryTag extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: colors.onSecondaryContainer,
-          ),
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(color: colors.onSecondaryContainer),
         ),
       ),
     );
@@ -604,9 +602,7 @@ class _CustomSourceBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.tertiaryContainer,
         borderRadius: BorderRadius.circular(AppRadii.compact),
-        border: Border.all(
-          color: colors.tertiary.withValues(alpha: 0.25),
-        ),
+        border: Border.all(color: colors.tertiary.withValues(alpha: 0.25)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(

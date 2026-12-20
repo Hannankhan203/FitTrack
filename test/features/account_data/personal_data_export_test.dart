@@ -115,8 +115,8 @@ void main() {
           (_readJson(archive, 'workout_sessions.json') as List).single as Map;
       expect(session['source_template_id'], 'template-1');
       expect(session['started_at'], '2026-12-10T12:34:56Z');
-      final cardioRows =
-          (_readJson(archive, 'cardio_activities.json') as List).cast<Map>();
+      final cardioRows = (_readJson(archive, 'cardio_activities.json') as List)
+          .cast<Map>();
       expect(cardioRows, hasLength(3));
       final cardio = cardioRows.first;
       expect(cardio['activity_at'], '2026-12-10T12:34:56Z');

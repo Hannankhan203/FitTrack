@@ -167,7 +167,8 @@ class WorkoutAnalyticsCalculator {
 
     for (final session in sessionList) {
       final seconds = session.recordedDurationSeconds;
-      if (seconds == null || session.durationSource == WorkoutDurationSource.none) {
+      if (seconds == null ||
+          session.durationSource == WorkoutDurationSource.none) {
         unrecordedDurationRecords++;
         continue;
       }

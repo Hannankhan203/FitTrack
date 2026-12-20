@@ -1,4 +1,4 @@
-﻿enum FoodSourceView {
+enum FoodSourceView {
   allFoods('All Foods'),
   fruits('Fruits'),
   customFoods('Custom Foods');

@@ -5,7 +5,9 @@ library;
 const double maxWorkoutLoadValue = 999999.999;
 const double maxWorkoutMassKg = 999999.999;
 final BigInt _maxMilliValue = BigInt.from(999999999);
-final BigInt _lbToKgFactorNumerator = BigInt.from(45359237); // 0.45359237 * 10^8
+final BigInt _lbToKgFactorNumerator = BigInt.from(
+  45359237,
+); // 0.45359237 * 10^8
 final BigInt _lbToKgDivisor = BigInt.from(100000000); // 10^8
 final BigInt _two = BigInt.from(2);
 
@@ -134,13 +136,15 @@ abstract final class WorkoutLoadNormalizer {
     }
     if (basis == WorkoutLoadBasis.legacyUnspecified) {
       if (unit != WorkoutLoadUnit.kg) return false;
-      if (loadValue > maxWorkoutMassKg || persistedWeightKg > maxWorkoutMassKg) {
+      if (loadValue > maxWorkoutMassKg ||
+          persistedWeightKg > maxWorkoutMassKg) {
         return false;
       }
       return (persistedWeightKg - loadValue).abs() <= 1e-9;
     }
     if ((unit != WorkoutLoadUnit.kg && unit != WorkoutLoadUnit.lb) ||
-        (basis != WorkoutLoadBasis.total && basis != WorkoutLoadBasis.perHand)) {
+        (basis != WorkoutLoadBasis.total &&
+            basis != WorkoutLoadBasis.perHand)) {
       return false;
     }
     try {

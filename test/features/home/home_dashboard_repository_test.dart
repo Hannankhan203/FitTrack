@@ -132,72 +132,68 @@ void main() {
     },
   );
 
-  test(
-    'Home excludes estimated and legacyUnspecified strength durations while including activeTimer',
-    () async {
-      final now = DateTime.now();
-      final date = DateTime(now.year, now.month, now.day);
-      final started = DateTime(now.year, now.month, now.day, 10).toUtc();
-      final estimated = WorkoutSession(
-        id: '11111111-1111-4111-8111-111111111111',
-        ownerId: _ownerA,
-        name: 'Estimated manual workout',
-        startedAt: started,
-        completedAt: started,
-        recordedDurationSeconds: 900,
-        durationSource: WorkoutDurationSource.estimated,
-        isManualLog: true,
-        status: WorkoutSessionStatus.completed,
-      );
-      final legacyDuration = WorkoutSession(
-        id: '22222222-2222-4222-8222-222222222222',
-        ownerId: _ownerA,
-        name: 'Legacy duration workout',
-        startedAt: started.add(const Duration(hours: 1)),
-        completedAt: started.add(const Duration(hours: 2)),
-        recordedDurationSeconds: 1800,
-        durationSource: WorkoutDurationSource.legacyUnspecified,
-        status: WorkoutSessionStatus.completed,
-      );
-      final measured = WorkoutSession(
-        id: '33333333-3333-4333-8333-333333333333',
-        ownerId: _ownerA,
-        name: 'Active timer workout',
-        startedAt: started.add(const Duration(hours: 3)),
-        completedAt: started.add(const Duration(hours: 3, minutes: 20)),
-        recordedDurationSeconds: 1200,
-        durationSource: WorkoutDurationSource.activeTimer,
-        status: WorkoutSessionStatus.completed,
-      );
-      final repository = HomeDashboardRepository(
-        currentUserId: () => _ownerA,
-        workouts: _WorkoutHistory([estimated, legacyDuration, measured]),
-        cardio: FakeCardioActivityRepository(ownerId: _ownerA),
-      );
+  test('Home excludes estimated and legacyUnspecified strength durations while including activeTimer', () async {
+    final now = DateTime.now();
+    final date = DateTime(now.year, now.month, now.day);
+    final started = DateTime(now.year, now.month, now.day, 10).toUtc();
+    final estimated = WorkoutSession(
+      id: '11111111-1111-4111-8111-111111111111',
+      ownerId: _ownerA,
+      name: 'Estimated manual workout',
+      startedAt: started,
+      completedAt: started,
+      recordedDurationSeconds: 900,
+      durationSource: WorkoutDurationSource.estimated,
+      isManualLog: true,
+      status: WorkoutSessionStatus.completed,
+    );
+    final legacyDuration = WorkoutSession(
+      id: '22222222-2222-4222-8222-222222222222',
+      ownerId: _ownerA,
+      name: 'Legacy duration workout',
+      startedAt: started.add(const Duration(hours: 1)),
+      completedAt: started.add(const Duration(hours: 2)),
+      recordedDurationSeconds: 1800,
+      durationSource: WorkoutDurationSource.legacyUnspecified,
+      status: WorkoutSessionStatus.completed,
+    );
+    final measured = WorkoutSession(
+      id: '33333333-3333-4333-8333-333333333333',
+      ownerId: _ownerA,
+      name: 'Active timer workout',
+      startedAt: started.add(const Duration(hours: 3)),
+      completedAt: started.add(const Duration(hours: 3, minutes: 20)),
+      recordedDurationSeconds: 1200,
+      durationSource: WorkoutDurationSource.activeTimer,
+      status: WorkoutSessionStatus.completed,
+    );
+    final repository = HomeDashboardRepository(
+      currentUserId: () => _ownerA,
+      workouts: _WorkoutHistory([estimated, legacyDuration, measured]),
+      cardio: FakeCardioActivityRepository(ownerId: _ownerA),
+    );
 
-      final daily = (await repository.loadDaily(date) as HomeDashboardLoaded)
-          .summary;
-      final workoutSummary =
-          (daily.workouts
-                  as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
-              .value;
-      expect(
-        (workoutSummary.completedStrengthDurationSeconds
-                as HomeDashboardAvailable<int?>)
-            .value,
-        1200,
-      );
+    final daily =
+        (await repository.loadDaily(date) as HomeDashboardLoaded).summary;
+    final workoutSummary =
+        (daily.workouts as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+            .value;
+    expect(
+      (workoutSummary.completedStrengthDurationSeconds
+              as HomeDashboardAvailable<int?>)
+          .value,
+      1200,
+    );
 
-      final weekly =
-          (await repository.loadWeekly(date) as HomeDashboardWeeklyLoaded)
-              .summary;
-      final day = weekly.days.singleWhere(
-        (item) => item.date == DateTime.utc(date.year, date.month, date.day),
-      );
-      expect(day.completedStrengthWorkouts, 3);
-      expect(day.strengthDurationSeconds, 1200);
-    },
-  );
+    final weekly = (await repository.loadWeekly(
+      date,
+    ) as HomeDashboardWeeklyLoaded).summary;
+    final day = weekly.days.singleWhere(
+      (item) => item.date == DateTime.utc(date.year, date.month, date.day),
+    );
+    expect(day.completedStrengthWorkouts, 3);
+    expect(day.strengthDurationSeconds, 1200);
+  });
 
   test(
     'daily aggregation preserves zero, empty meals, and unset goals',

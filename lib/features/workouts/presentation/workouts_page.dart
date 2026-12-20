@@ -265,10 +265,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     }
   }
 
-  bool _shouldPinSwitcher(
-    BuildContext context,
-    BoxConstraints constraints,
-  ) {
+  bool _shouldPinSwitcher(BuildContext context, BoxConstraints constraints) {
     final availableWidth = math.min(
       math.max(0.0, constraints.maxWidth - AppSpacing.lg * 2),
       AppSizes.pageContentWide,
@@ -447,8 +444,8 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                               ),
                               sectionSwitcher:
                                   !pinSwitcher && _selectedSection == 1
-                                      ? switcher
-                                      : null,
+                                  ? switcher
+                                  : null,
                               onLibraryPressed: () => _selectSection(0),
                               onTemplatesPressed: () => _selectSection(2),
                             )
@@ -461,8 +458,8 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                               refreshVersion: _templatesRefreshVersion,
                               sectionSwitcher:
                                   !pinSwitcher && _selectedSection == 2
-                                      ? switcher
-                                      : null,
+                                  ? switcher
+                                  : null,
                               onLibraryPressed: () => _selectSection(0),
                               onLogPressed: () => _selectSection(1),
                               onLogTemplate: (template) =>
@@ -512,8 +509,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                     _ExerciseLibraryHeader(
                       key: const Key('exercise_library_heading'),
                       title: 'Exercise Library',
-                      subtitle:
-                          'Browse movements by category or find one by name, muscle, or equipment.',
+                      subtitle: 'Browse movements by category or find one by name, muscle, or equipment.',
                       metadata:
                           '${_exercises.length} built-in exercises available offline · ${_customExercises.length} custom',
                       actionLabel: 'Add exercise',
@@ -827,10 +823,7 @@ class _ExerciseListRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                Icon(
-                  Icons.chevron_right,
-                  color: colors.onSurfaceVariant,
-                ),
+                Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
               ],
             ),
           ),
@@ -853,9 +846,7 @@ class _CustomSourceBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.tertiaryContainer,
         borderRadius: BorderRadius.circular(AppRadii.compact),
-        border: Border.all(
-          color: colors.tertiary.withValues(alpha: 0.25),
-        ),
+        border: Border.all(color: colors.tertiary.withValues(alpha: 0.25)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -999,11 +990,7 @@ class _ExerciseLibraryHeader extends StatelessWidget {
   final String actionLabel;
   final VoidCallback onActionPressed;
 
-  bool _canFitInline(
-    BuildContext context,
-    ThemeData theme,
-    double maxWidth,
-  ) {
+  bool _canFitInline(BuildContext context, ThemeData theme, double maxWidth) {
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
     final titleStyle =
@@ -1045,10 +1032,7 @@ class _ExerciseLibraryHeader extends StatelessWidget {
       header: true,
       label: title,
       child: ExcludeSemantics(
-        child: Text(
-          title,
-          style: theme.textTheme.headlineSmall,
-        ),
+        child: Text(title, style: theme.textTheme.headlineSmall),
       ),
     );
     final actionButton = FilledButton.icon(
@@ -1228,10 +1212,7 @@ class _CategoryFilterBarState extends State<_CategoryFilterBar> {
           SingleChildScrollView(
             controller: _scrollController,
             scrollDirection: Axis.horizontal,
-            child: Row(
-              spacing: AppSpacing.sm,
-              children: chips,
-            ),
+            child: Row(spacing: AppSpacing.sm, children: chips),
           ),
           if (_canScrollStart)
             PositionedDirectional(

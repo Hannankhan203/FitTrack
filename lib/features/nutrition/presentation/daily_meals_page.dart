@@ -195,8 +195,9 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
       _refresh();
       widget.onMealsChanged?.call();
       if (Scaffold.maybeOf(context) != null) {
-        ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(const SnackBar(content: Text('Meal entry deleted.')));
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('Meal entry deleted.')));
       }
     } else if (Scaffold.maybeOf(context) != null) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -264,8 +265,7 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                             is MealRepositoryFailure<List<MealEntry>>) {
                       return _MealsUnavailableCard(
                         title: 'Meals are unavailable',
-                        message:
-                            'Your saved entries are unchanged. Check your connection and retry.',
+                        message: 'Your saved entries are unchanged. Check your connection and retry.',
                         action: FilledButton.tonalIcon(
                           onPressed: _refresh,
                           icon: const Icon(Icons.refresh),
@@ -603,9 +603,8 @@ class _MealEntryTile extends StatelessWidget {
               Text('${entry.quantityGrams.toStringAsFixed(0)} g consumed'),
               Text(
                 _formatKcal(entry.nutrition.caloriesKcal!),
-                style: AppTypography.metricSmall(
-                  theme.brightness,
-                ).copyWith(color: colors.primary),
+                style: AppTypography.metricSmall(theme.brightness)
+                    .copyWith(color: colors.primary),
               ),
             ],
           ),
@@ -655,7 +654,10 @@ class _MealEntryTile extends StatelessWidget {
                 label: Semantics(
                   label: 'Delete ${entry.foodName}',
                   child: ExcludeSemantics(
-                    child: Text('Delete', style: TextStyle(color: colors.error)),
+                    child: Text(
+                      'Delete',
+                      style: TextStyle(color: colors.error),
+                    ),
                   ),
                 ),
               ),
@@ -733,9 +735,8 @@ class _MealsDateCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
-    final formattedDate = MaterialLocalizations.of(
-      context,
-    ).formatMediumDate(date);
+    final formattedDate = MaterialLocalizations.of(context)
+        .formatMediumDate(date);
     final primaryLabel = isToday ? 'Today' : formattedDate;
     final subtitleLabel = isToday ? formattedDate : 'Selected date';
     final titleStyle =
@@ -799,7 +800,12 @@ class _MealsDateCard extends StatelessWidget {
       _measureWidth(subtitleLabel, subtitleStyle, textDirection, textScaler),
     );
     final estimatedChooseButtonWidth = math.max(
-      _measureWidth('Choose date', buttonLabelStyle, textDirection, textScaler) +
+      _measureWidth(
+            'Choose date',
+            buttonLabelStyle,
+            textDirection,
+            textScaler,
+          ) +
           AppIconSizes.standard +
           AppSpacing.sm +
           AppSpacing.md * 2 +
@@ -986,7 +992,11 @@ class _MealQuickAddSection extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (var index = 0; index < MealType.values.length; index++) ...[
+                for (
+                  var index = 0;
+                  index < MealType.values.length;
+                  index++
+                ) ...[
                   if (index > 0) const SizedBox(width: AppSpacing.sm),
                   Expanded(child: buildButton(MealType.values[index])),
                 ],
@@ -1158,9 +1168,8 @@ class _PopulatedDaySummaryCard extends StatelessWidget {
     final countStyle =
         theme.textTheme.titleMedium ??
         const TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
-    final caloriesStyle = AppTypography.metricSmall(
-      theme.brightness,
-    ).copyWith(color: colors.primary);
+    final caloriesStyle = AppTypography.metricSmall(theme.brightness)
+        .copyWith(color: colors.primary);
     final countText = Text(entryLabel, style: countStyle);
     final caloriesText = Text(caloriesLabel, style: caloriesStyle);
 

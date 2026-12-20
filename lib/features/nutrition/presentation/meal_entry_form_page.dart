@@ -53,7 +53,8 @@ String _formatInitialGrams(double value) {
 class _MealEntryFormPageState extends State<MealEntryFormPage> {
   late final TextEditingController _search = TextEditingController();
   late final TextEditingController _grams = TextEditingController(
-    text: widget.existing?.quantityGrams.toStringAsFixed(0) ??
+    text:
+        widget.existing?.quantityGrams.toStringAsFixed(0) ??
         (widget.initialQuantityGrams != null &&
                 widget.initialQuantityGrams!.isFinite &&
                 widget.initialQuantityGrams! > 0
@@ -355,391 +356,416 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
     final hasVisibleServings =
         _selected?.servings.isNotEmpty == true && !_preservingOriginal;
     return Scaffold(
-    appBar: AppBar(
-      title: Text(widget.existing == null ? 'Log food' : 'Edit meal entry'),
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.sm,
-          AppSpacing.lg,
-          AppSpacing.xl,
-        ),
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppSizes.pageContentReading,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _MealContextCard(
-                    date: stepsCalendarDate(widget.date),
-                    mealType: _mealType,
-                  ),
-        if (widget.existing != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text('Editing ${widget.existing!.foodName}'),
-          if (_originalLoading) const LinearProgressIndicator(),
-          if (_originalUnavailable)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  'The original food “${widget.existing!.foodName}” is no longer available in the catalog. Its saved meal snapshot is preserved. Choose another food only if you want to replace it.',
-                ),
-              ),
-            ),
-          if (_originalLookupFailed)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'The original catalog item could not be checked. Its saved meal snapshot is preserved; you can retry or intentionally choose a replacement.',
-                    ),
-                    TextButton(
-                      onPressed: _originalLoading
-                          ? null
-                          : () {
-                              setState(() => _originalLoading = true);
-                              unawaited(_resolveOriginalFood());
-                            },
-                      child: const Text('Retry original food lookup'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-        const SizedBox(height: AppSpacing.lg),
-        const SectionHeader(
-          title: 'Choose a food',
-          subtitle:
-              'Select a built-in fruit or custom food to add to this meal.',
-        ),
-        const SizedBox(height: AppSpacing.md),
-        TextField(
-          controller: _search,
-          onChanged: _onSearchChanged,
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            labelText: 'Search foods',
-            hintText: 'Try “banana”, “mango”, or “kela”',
-            helperText: 'Matches food names, local names, and aliases.',
-            helperMaxLines: 2,
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: _search.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'Clear search',
-                    onPressed: () {
-                      _search.clear();
-                      _onSearchChanged('');
-                    },
-                    icon: const Icon(Icons.clear),
-                  ),
+      appBar: AppBar(
+        title: Text(widget.existing == null ? 'Log food' : 'Edit meal entry'),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            AppSpacing.xl,
           ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Semantics(
-          container: true,
-          header: true,
-          label: 'Food source',
-          child: ExcludeSemantics(
-            child: Text(
-              'Food source',
-              style: theme.textTheme.titleSmall,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.xs,
           children: [
-            for (final view in FoodSourceView.values)
-              ChoiceChip(
-                label: Text(view.label),
-                selected: _sourceView == view,
-                onSelected: (_) {
-                  if (_sourceView == view) return;
-                  setState(() {
-                    _sourceView = view;
-                  });
-                  unawaited(_loadFoods());
-                },
-              ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-        if (_searchBusy || (_loadingFoods && _foods.isNotEmpty))
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Semantics(
-              container: true,
-              liveRegion: true,
-              label: 'Searching foods',
-              child: const LinearProgressIndicator(),
-            ),
-          ),
-        if (_loadingFoods && _foods.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
-            child: Center(
-              child: AppLoadingIndicator(
-                message: 'Loading foods…',
-                presentation: LoadingPresentation.section,
-              ),
-            ),
-          )
-        else if (_foodError != null && _foods.isEmpty)
-          _foodState(
-            context,
-            'Foods could not be loaded',
-            _foodError!,
-            icon: Icons.cloud_off_outlined,
-            iconRole: AppIconRole.error,
-            action: FilledButton.tonal(
-              onPressed: () => unawaited(_loadFoods()),
-              child: const Text('Retry'),
-            ),
-          )
-        else if (_foods.isEmpty)
-          _foodState(
-            context,
-            'No foods found',
-            'Try another search or view.',
-            icon: _search.text.trim().isNotEmpty
-                ? Icons.search_off
-                : _sourceView == FoodSourceView.customFoods
-                ? Icons.restaurant_menu_outlined
-                : Icons.eco_outlined,
-            iconRole: _sourceView == FoodSourceView.customFoods
-                ? AppIconRole.nutrition
-                : AppIconRole.muted,
-          )
-        else ...[
-          for (final (index, item) in _foods.indexed) ...[
-            if (index > 0) const SizedBox(height: AppSpacing.sm),
-            _FoodSelectionCard(
-              item: item,
-              selected: _selected?.id == item.id,
-              enabled: !resultsBusy,
-              onTap: () => setState(() {
-                _selected = item;
-                _selectionRevision++;
-                _error = null;
-              }),
-            ),
-          ],
-          if (_loadMoreError != null)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.md),
-              child: _foodState(
-                context,
-                'More foods unavailable',
-                _loadMoreError!,
-                icon: Icons.cloud_off_outlined,
-                iconRole: AppIconRole.error,
-                action: TextButton(
-                  onPressed: (_loadingMore || resultsBusy)
-                      ? null
-                      : () => unawaited(_loadMore()),
-                  child: const Text('Retry'),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentReading,
                 ),
-              ),
-            ),
-          if (_foods.length < _foodCount) ...[
-            const SizedBox(height: AppSpacing.md),
-            OutlinedButton.icon(
-              onPressed: (_loadingMore || resultsBusy) ? null : _loadMore,
-              icon: _loadingMore
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.expand_more),
-              label: Text(_loadingMore ? 'Loading…' : 'Load more foods'),
-            ),
-          ],
-        ],
-        const SizedBox(height: AppSpacing.lg),
-        const SectionHeader(
-          title: 'Meal details',
-          subtitle: 'Choose the meal category and enter the consumed amount.',
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        if (_selected != null || widget.existing != null) ...[
-          _SelectedFoodSummaryCard(
-            name: _selected?.englishName ?? widget.existing!.foodName,
-            subtitle: _preservingOriginal
-                ? 'Existing entry keeps its saved nutrition snapshot'
-                : _selected?.nutrition == null
-                ? 'Nutrition unavailable'
-                : 'Selected food · ${_fmt(_selected!.nutrition!.caloriesKcal)} kcal per 100 g',
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        DropdownButtonFormField<MealType>(
-          initialValue: _mealType,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Meal'),
-          items: [
-            for (final meal in MealType.values)
-              DropdownMenuItem(
-                value: meal,
-                child: Text(
-                  meal.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          selectedItemBuilder: (context) => [
-            for (final meal in MealType.values)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  meal.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: (value) =>
-              value == null ? null : setState(() => _mealType = value),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        TextField(
-          controller: _grams,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: const [SingleDecimalTextInputFormatter()],
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            labelText: 'Consumed quantity (g)',
-            helperText: hasVisibleServings
-                ? 'Enter grams or choose a defined serving below.'
-                : 'Enter the consumed amount in grams.',
-            helperMaxLines: 2,
-          ),
-        ),
-        if (hasVisibleServings) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: [
-              for (final serving in _selected!.servings)
-                ActionChip(
-                  label: Text(serving.label),
-                  onPressed: () => setState(
-                    () => _grams.text = _formatInitialGrams(
-                      serving.weightGrams,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-        if (_preview != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          _NutritionPreviewCard(
-            title: _preservingOriginal
-                ? 'Saved snapshot · ${_formatInitialGrams(_weight!)} g'
-                : 'Nutrition preview · ${_formatInitialGrams(_weight!)} g',
-            nutrition: _preview!,
-          ),
-        ],
-        if (_selected?.nutrition == null && _selected != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Semantics(
-            container: true,
-            liveRegion: true,
-            label:
-                'This food is missing required nutrition values and cannot be logged.',
-            child: ExcludeSemantics(
-              child: AppCard(
-                color:
-                    theme.extension<AppSemanticColors>()?.warningContainer ??
-                    colors.errorContainer,
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      Icons.warning_amber_outlined,
-                      size: AppIconSizes.standard,
-                      color:
-                          theme
-                              .extension<AppSemanticColors>()
-                              ?.onWarningContainer ??
-                          colors.onErrorContainer,
+                    _MealContextCard(
+                      date: stepsCalendarDate(widget.date),
+                      mealType: _mealType,
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        'This food is missing required nutrition values and cannot be logged.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color:
-                              theme
-                                  .extension<AppSemanticColors>()
-                                  ?.onWarningContainer ??
-                              colors.onErrorContainer,
+                    if (widget.existing != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Text('Editing ${widget.existing!.foodName}'),
+                      if (_originalLoading) const LinearProgressIndicator(),
+                      if (_originalUnavailable)
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              'The original food “${widget.existing!.foodName}” is no longer available in the catalog. Its saved meal snapshot is preserved. Choose another food only if you want to replace it.',
+                            ),
+                          ),
+                        ),
+                      if (_originalLookupFailed)
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'The original catalog item could not be checked. Its saved meal snapshot is preserved; you can retry or intentionally choose a replacement.',
+                                ),
+                                TextButton(
+                                  onPressed: _originalLoading
+                                      ? null
+                                      : () {
+                                          setState(
+                                            () => _originalLoading = true,
+                                          );
+                                          unawaited(_resolveOriginalFood());
+                                        },
+                                  child: const Text(
+                                    'Retry original food lookup',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                    const SizedBox(height: AppSpacing.lg),
+                    const SectionHeader(
+                      title: 'Choose a food',
+                      subtitle: 'Select a built-in fruit or custom food to add to this meal.',
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: _search,
+                      onChanged: _onSearchChanged,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        labelText: 'Search foods',
+                        hintText: 'Try “banana”, “mango”, or “kela”',
+                        helperText:
+                            'Matches food names, local names, and aliases.',
+                        helperMaxLines: 2,
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _search.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                onPressed: () {
+                                  _search.clear();
+                                  _onSearchChanged('');
+                                },
+                                icon: const Icon(Icons.clear),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Semantics(
+                      container: true,
+                      header: true,
+                      label: 'Food source',
+                      child: ExcludeSemantics(
+                        child: Text(
+                          'Food source',
+                          style: theme.textTheme.titleSmall,
                         ),
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        for (final view in FoodSourceView.values)
+                          ChoiceChip(
+                            label: Text(view.label),
+                            selected: _sourceView == view,
+                            onSelected: (_) {
+                              if (_sourceView == view) return;
+                              setState(() {
+                                _sourceView = view;
+                              });
+                              unawaited(_loadFoods());
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (_searchBusy || (_loadingFoods && _foods.isNotEmpty))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: Semantics(
+                          container: true,
+                          liveRegion: true,
+                          label: 'Searching foods',
+                          child: const LinearProgressIndicator(),
+                        ),
+                      ),
+                    if (_loadingFoods && _foods.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                        child: Center(
+                          child: AppLoadingIndicator(
+                            message: 'Loading foods…',
+                            presentation: LoadingPresentation.section,
+                          ),
+                        ),
+                      )
+                    else if (_foodError != null && _foods.isEmpty)
+                      _foodState(
+                        context,
+                        'Foods could not be loaded',
+                        _foodError!,
+                        icon: Icons.cloud_off_outlined,
+                        iconRole: AppIconRole.error,
+                        action: FilledButton.tonal(
+                          onPressed: () => unawaited(_loadFoods()),
+                          child: const Text('Retry'),
+                        ),
+                      )
+                    else if (_foods.isEmpty)
+                      _foodState(
+                        context,
+                        'No foods found',
+                        'Try another search or view.',
+                        icon: _search.text.trim().isNotEmpty
+                            ? Icons.search_off
+                            : _sourceView == FoodSourceView.customFoods
+                            ? Icons.restaurant_menu_outlined
+                            : Icons.eco_outlined,
+                        iconRole: _sourceView == FoodSourceView.customFoods
+                            ? AppIconRole.nutrition
+                            : AppIconRole.muted,
+                      )
+                    else ...[
+                      for (final (index, item) in _foods.indexed) ...[
+                        if (index > 0) const SizedBox(height: AppSpacing.sm),
+                        _FoodSelectionCard(
+                          item: item,
+                          selected: _selected?.id == item.id,
+                          enabled: !resultsBusy,
+                          onTap: () => setState(() {
+                            _selected = item;
+                            _selectionRevision++;
+                            _error = null;
+                          }),
+                        ),
+                      ],
+                      if (_loadMoreError != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.md),
+                          child: _foodState(
+                            context,
+                            'More foods unavailable',
+                            _loadMoreError!,
+                            icon: Icons.cloud_off_outlined,
+                            iconRole: AppIconRole.error,
+                            action: TextButton(
+                              onPressed: (_loadingMore || resultsBusy)
+                                  ? null
+                                  : () => unawaited(_loadMore()),
+                              child: const Text('Retry'),
+                            ),
+                          ),
+                        ),
+                      if (_foods.length < _foodCount) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        OutlinedButton.icon(
+                          onPressed: (_loadingMore || resultsBusy)
+                              ? null
+                              : _loadMore,
+                          icon: _loadingMore
+                              ? const SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.expand_more),
+                          label: Text(
+                            _loadingMore ? 'Loading…' : 'Load more foods',
+                          ),
+                        ),
+                      ],
+                    ],
+                    const SizedBox(height: AppSpacing.lg),
+                    const SectionHeader(
+                      title: 'Meal details',
+                      subtitle: 'Choose the meal category and enter the consumed amount.',
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    if (_selected != null || widget.existing != null) ...[
+                      _SelectedFoodSummaryCard(
+                        name:
+                            _selected?.englishName ?? widget.existing!.foodName,
+                        subtitle: _preservingOriginal
+                            ? 'Existing entry keeps its saved nutrition snapshot'
+                            : _selected?.nutrition == null
+                            ? 'Nutrition unavailable'
+                            : 'Selected food · ${_fmt(_selected!.nutrition!.caloriesKcal)} kcal per 100 g',
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    DropdownButtonFormField<MealType>(
+                      initialValue: _mealType,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Meal'),
+                      items: [
+                        for (final meal in MealType.values)
+                          DropdownMenuItem(
+                            value: meal,
+                            child: Text(
+                              meal.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      selectedItemBuilder: (context) => [
+                        for (final meal in MealType.values)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              meal.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) => value == null
+                          ? null
+                          : setState(() => _mealType = value),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: _grams,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: const [
+                        SingleDecimalTextInputFormatter(),
+                      ],
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Consumed quantity (g)',
+                        helperText: hasVisibleServings
+                            ? 'Enter grams or choose a defined serving below.'
+                            : 'Enter the consumed amount in grams.',
+                        helperMaxLines: 2,
+                      ),
+                    ),
+                    if (hasVisibleServings) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          for (final serving in _selected!.servings)
+                            ActionChip(
+                              label: Text(serving.label),
+                              onPressed: () => setState(
+                                () => _grams.text = _formatInitialGrams(
+                                  serving.weightGrams,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                    if (_preview != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _NutritionPreviewCard(
+                        title: _preservingOriginal
+                            ? 'Saved snapshot · ${_formatInitialGrams(_weight!)} g'
+                            : 'Nutrition preview · ${_formatInitialGrams(_weight!)} g',
+                        nutrition: _preview!,
+                      ),
+                    ],
+                    if (_selected?.nutrition == null && _selected != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Semantics(
+                        container: true,
+                        liveRegion: true,
+                        label: 'This food is missing required nutrition values and cannot be logged.',
+                        child: ExcludeSemantics(
+                          child: AppCard(
+                            color:
+                                theme
+                                    .extension<AppSemanticColors>()
+                                    ?.warningContainer ??
+                                colors.errorContainer,
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.warning_amber_outlined,
+                                  size: AppIconSizes.standard,
+                                  color:
+                                      theme
+                                          .extension<AppSemanticColors>()
+                                          ?.onWarningContainer ??
+                                      colors.onErrorContainer,
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    'This food is missing required nutrition values and cannot be logged.',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color:
+                                          theme
+                                              .extension<AppSemanticColors>()
+                                              ?.onWarningContainer ??
+                                          colors.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (_error != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Semantics(
+                        container: true,
+                        liveRegion: true,
+                        child: Text(
+                          _error!,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(
+                          AppSizes.buttonHeight,
+                        ),
+                      ),
+                      onPressed: _saving || _originalLoading ? null : _save,
+                      child: _saving
+                          ? Semantics(
+                              container: true,
+                              liveRegion: true,
+                              label: widget.existing == null
+                                  ? 'Saving meal'
+                                  : 'Saving changes',
+                              child: const SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          : Text(
+                              widget.existing == null
+                                  ? 'Save meal'
+                                  : 'Save changes',
+                            ),
+                    ),
                   ],
                 ),
               ),
             ),
-          ),
-        ],
-        if (_error != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Semantics(
-            container: true,
-            liveRegion: true,
-            child: Text(
-              _error!,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.error,
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.md),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(AppSizes.buttonHeight),
-          ),
-          onPressed: _saving || _originalLoading ? null : _save,
-          child: _saving
-              ? Semantics(
-                  container: true,
-                  liveRegion: true,
-                  label: widget.existing == null
-                      ? 'Saving meal'
-                      : 'Saving changes',
-                  child: const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                )
-              : Text(widget.existing == null ? 'Save meal' : 'Save changes'),
+          ],
         ),
-                ],
-              ),
-            ),
-          ),
-        ],
       ),
-    ),
-  );
+    );
   }
 }
 
@@ -751,10 +777,7 @@ IconData _mealContextIcon(MealType meal) => switch (meal) {
 };
 
 class _MealContextCard extends StatelessWidget {
-  const _MealContextCard({
-    required this.date,
-    required this.mealType,
-  });
+  const _MealContextCard({required this.date, required this.mealType});
 
   final DateTime date;
   final MealType mealType;
@@ -1016,16 +1039,8 @@ Widget _foodState(
       borderRadius: BorderRadius.circular(AppRadii.control),
     ),
     child: hasExtensions
-        ? FitTrackIcon(
-            icon: icon,
-            role: iconRole,
-            size: AppIconSizes.standard,
-          )
-        : Icon(
-            icon,
-            color: accent,
-            size: AppIconSizes.standard,
-          ),
+        ? FitTrackIcon(icon: icon, role: iconRole, size: AppIconSizes.standard)
+        : Icon(icon, color: accent, size: AppIconSizes.standard),
   );
 
   final details = Column(
@@ -1110,10 +1125,7 @@ String _mealError(MealRepositoryFailureKind kind) => switch (kind) {
 };
 
 class _SelectedFoodSummaryCard extends StatelessWidget {
-  const _SelectedFoodSummaryCard({
-    required this.name,
-    required this.subtitle,
-  });
+  const _SelectedFoodSummaryCard({required this.name, required this.subtitle});
 
   final String name;
   final String subtitle;
@@ -1208,10 +1220,7 @@ class _SelectedFoodSummaryCard extends StatelessWidget {
 }
 
 class _NutritionPreviewCard extends StatelessWidget {
-  const _NutritionPreviewCard({
-    required this.title,
-    required this.nutrition,
-  });
+  const _NutritionPreviewCard({required this.title, required this.nutrition});
 
   final String title;
   final FoodNutrition nutrition;
@@ -1286,9 +1295,8 @@ class _NutritionPreviewCard extends StatelessWidget {
                     ),
                     Text(
                       caloriesText,
-                      style: AppTypography.metricCompact(
-                        theme.brightness,
-                      ).copyWith(color: colors.onPrimaryContainer),
+                      style: AppTypography.metricCompact(theme.brightness)
+                          .copyWith(color: colors.onPrimaryContainer),
                     ),
                   ],
                 ),

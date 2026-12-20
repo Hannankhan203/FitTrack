@@ -422,123 +422,132 @@ void main() {
       );
     });
 
-    test('supports non-mass set drafts and rejects legacyUnspecified drafts', () {
-      final perHand = WorkoutSetDraft.mass(
-        repetitions: 10,
-        value: 12.5,
-        unit: WorkoutLoadUnit.lb,
-        basis: WorkoutLoadBasis.perHand,
-        isCompleted: true,
-      );
-      expect(perHand.weightKg, 11.34);
-      expect(perHand.loadUnit, WorkoutLoadUnit.lb);
-      expect(perHand.loadBasis, WorkoutLoadBasis.perHand);
-      expect(perHand.toLoadRpcFields()['weight_kg'], 11.34);
+    test(
+      'supports non-mass set drafts and rejects legacyUnspecified drafts',
+      () {
+        final perHand = WorkoutSetDraft.mass(
+          repetitions: 10,
+          value: 12.5,
+          unit: WorkoutLoadUnit.lb,
+          basis: WorkoutLoadBasis.perHand,
+          isCompleted: true,
+        );
+        expect(perHand.weightKg, 11.34);
+        expect(perHand.loadUnit, WorkoutLoadUnit.lb);
+        expect(perHand.loadBasis, WorkoutLoadBasis.perHand);
+        expect(perHand.toLoadRpcFields()['weight_kg'], 11.34);
 
-      final plates = WorkoutSetDraft.plateCount(
-        repetitions: 12,
-        plates: 6,
-        isCompleted: true,
-      );
-      expect(plates.weightKg, isNull);
-      expect(plates.loadType, WorkoutLoadType.plateCount);
-      expect(plates.loadValue, 6);
-      expect(plates.loadUnit, WorkoutLoadUnit.plate);
-      expect(plates.loadBasis, WorkoutLoadBasis.notApplicable);
+        final plates = WorkoutSetDraft.plateCount(
+          repetitions: 12,
+          plates: 6,
+          isCompleted: true,
+        );
+        expect(plates.weightKg, isNull);
+        expect(plates.loadType, WorkoutLoadType.plateCount);
+        expect(plates.loadValue, 6);
+        expect(plates.loadUnit, WorkoutLoadUnit.plate);
+        expect(plates.loadBasis, WorkoutLoadBasis.notApplicable);
 
-      final level = WorkoutSetDraft.resistanceLevel(
-        repetitions: 15,
-        level: 8,
-        isCompleted: true,
-      );
-      expect(level.weightKg, isNull);
-      expect(level.loadType, WorkoutLoadType.resistanceLevel);
-      expect(level.loadUnit, WorkoutLoadUnit.level);
+        final level = WorkoutSetDraft.resistanceLevel(
+          repetitions: 15,
+          level: 8,
+          isCompleted: true,
+        );
+        expect(level.weightKg, isNull);
+        expect(level.loadType, WorkoutLoadType.resistanceLevel);
+        expect(level.loadUnit, WorkoutLoadUnit.level);
 
-      final bw = WorkoutSetDraft.bodyweight(repetitions: 20, isCompleted: true);
-      expect(bw.weightKg, isNull);
-      expect(bw.loadType, WorkoutLoadType.bodyweight);
-      expect(bw.loadValue, 0);
-      expect(bw.loadUnit, WorkoutLoadUnit.none);
+        final bw = WorkoutSetDraft.bodyweight(
+          repetitions: 20,
+          isCompleted: true,
+        );
+        expect(bw.weightKg, isNull);
+        expect(bw.loadType, WorkoutLoadType.bodyweight);
+        expect(bw.loadValue, 0);
+        expect(bw.loadUnit, WorkoutLoadUnit.none);
 
-      expect(
-        () => WorkoutSetDraft(
-          repetitions: 8,
-          loadType: WorkoutLoadType.mass,
-          loadValue: 20,
-          loadUnit: WorkoutLoadUnit.kg,
-          loadBasis: WorkoutLoadBasis.legacyUnspecified,
-        ),
-        throwsA(isA<WorkoutValidationException>()),
-      );
-      expect(
-        () => WorkoutSetDraft(
-          repetitions: 8,
-          weightKg: 20,
-          loadType: WorkoutLoadType.plateCount,
-          loadValue: 4,
-          loadUnit: WorkoutLoadUnit.plate,
-          loadBasis: WorkoutLoadBasis.notApplicable,
-        ),
-        throwsA(isA<WorkoutValidationException>()),
-      );
-    });
+        expect(
+          () => WorkoutSetDraft(
+            repetitions: 8,
+            loadType: WorkoutLoadType.mass,
+            loadValue: 20,
+            loadUnit: WorkoutLoadUnit.kg,
+            loadBasis: WorkoutLoadBasis.legacyUnspecified,
+          ),
+          throwsA(isA<WorkoutValidationException>()),
+        );
+        expect(
+          () => WorkoutSetDraft(
+            repetitions: 8,
+            weightKg: 20,
+            loadType: WorkoutLoadType.plateCount,
+            loadValue: 4,
+            loadUnit: WorkoutLoadUnit.plate,
+            loadBasis: WorkoutLoadBasis.notApplicable,
+          ),
+          throwsA(isA<WorkoutValidationException>()),
+        );
+      },
+    );
 
-    test('parses pre-022 legacy JSON without doubling and validates post-022 rows', () {
-      final legacySet = WorkoutSet.fromJson({
-        'id': owner,
-        'owner_user_id': owner,
-        'session_exercise_id': id2,
-        'set_number': 1,
-        'repetitions': 10,
-        'weight_kg': 22.5,
-        'is_completed': true,
-        'created_at': time.toIso8601String(),
-        'updated_at': time.toIso8601String(),
-      });
-      expect(legacySet.weightKg, 22.5);
-      expect(legacySet.loadType, WorkoutLoadType.mass);
-      expect(legacySet.loadUnit, WorkoutLoadUnit.kg);
-      expect(legacySet.loadBasis, WorkoutLoadBasis.legacyUnspecified);
-
-      final plateSet = WorkoutSet.fromJson({
-        'id': owner,
-        'owner_user_id': owner,
-        'session_exercise_id': id2,
-        'set_number': 1,
-        'repetitions': 12,
-        'weight_kg': null,
-        'load_type': 'plate_count',
-        'load_value': 5,
-        'load_unit': 'plate',
-        'load_basis': 'not_applicable',
-        'is_completed': true,
-        'created_at': time.toIso8601String(),
-        'updated_at': time.toIso8601String(),
-      });
-      expect(plateSet.weightKg, isNull);
-      expect(plateSet.loadType, WorkoutLoadType.plateCount);
-      expect(WorkoutSet.fromJson(plateSet.toJson()).loadValue, 5);
-
-      expect(
-        () => WorkoutSet.fromJson({
+    test(
+      'parses pre-022 legacy JSON without doubling and validates post-022 rows',
+      () {
+        final legacySet = WorkoutSet.fromJson({
           'id': owner,
           'owner_user_id': owner,
           'session_exercise_id': id2,
           'set_number': 1,
           'repetitions': 10,
-          'weight_kg': 99.0,
-          'load_type': 'mass',
-          'load_value': 12.5,
-          'load_unit': 'kg',
-          'load_basis': 'per_hand',
+          'weight_kg': 22.5,
           'is_completed': true,
           'created_at': time.toIso8601String(),
           'updated_at': time.toIso8601String(),
-        }),
-        throwsA(isA<WorkoutValidationException>()),
-      );
-    });
+        });
+        expect(legacySet.weightKg, 22.5);
+        expect(legacySet.loadType, WorkoutLoadType.mass);
+        expect(legacySet.loadUnit, WorkoutLoadUnit.kg);
+        expect(legacySet.loadBasis, WorkoutLoadBasis.legacyUnspecified);
+
+        final plateSet = WorkoutSet.fromJson({
+          'id': owner,
+          'owner_user_id': owner,
+          'session_exercise_id': id2,
+          'set_number': 1,
+          'repetitions': 12,
+          'weight_kg': null,
+          'load_type': 'plate_count',
+          'load_value': 5,
+          'load_unit': 'plate',
+          'load_basis': 'not_applicable',
+          'is_completed': true,
+          'created_at': time.toIso8601String(),
+          'updated_at': time.toIso8601String(),
+        });
+        expect(plateSet.weightKg, isNull);
+        expect(plateSet.loadType, WorkoutLoadType.plateCount);
+        expect(WorkoutSet.fromJson(plateSet.toJson()).loadValue, 5);
+
+        expect(
+          () => WorkoutSet.fromJson({
+            'id': owner,
+            'owner_user_id': owner,
+            'session_exercise_id': id2,
+            'set_number': 1,
+            'repetitions': 10,
+            'weight_kg': 99.0,
+            'load_type': 'mass',
+            'load_value': 12.5,
+            'load_unit': 'kg',
+            'load_basis': 'per_hand',
+            'is_completed': true,
+            'created_at': time.toIso8601String(),
+            'updated_at': time.toIso8601String(),
+          }),
+          throwsA(isA<WorkoutValidationException>()),
+        );
+      },
+    );
   });
 
   group('WorkoutSession & manual draft duration provenance', () {
@@ -595,7 +604,9 @@ void main() {
             isCustom: false,
           ),
           exerciseName: 'Squat',
-          sets: [WorkoutSetDraft.bodyweight(repetitions: 10, isCompleted: true)],
+          sets: [
+            WorkoutSetDraft.bodyweight(repetitions: 10, isCompleted: true),
+          ],
           recordedDurationSeconds: 120,
           durationSource: WorkoutDurationSource.activeTimer,
         ),

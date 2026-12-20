@@ -440,83 +440,86 @@ void main() {
     expect(activity.exerciseNameSnapshot, isNull);
   });
 
-  test('creates, retrieves, replaces, and clears built-in and custom references', () async {
-    final builtInRef = WorkoutExerciseReference(
-      exerciseId: 'stationary_bike',
-      isCustom: false,
-    );
-    final customRef = WorkoutExerciseReference(
-      exerciseId: customExerciseId,
-      isCustom: true,
-      ownerUserId: ownerId,
-    );
+  test(
+    'creates, retrieves, replaces, and clears built-in and custom references',
+    () async {
+      final builtInRef = WorkoutExerciseReference(
+        exerciseId: 'stationary_bike',
+        isCustom: false,
+      );
+      final customRef = WorkoutExerciseReference(
+        exerciseId: customExerciseId,
+        isCustom: true,
+        ownerUserId: ownerId,
+      );
 
-    final createdBuiltIn = await repository.create(
-      _draft(
-        type: CardioActivityType.stationaryCycling,
-        exerciseReference: builtInRef,
-        exerciseNameSnapshot: 'Stationary Bike',
-      ),
-    );
-    final builtInActivity =
-        (createdBuiltIn as CardioSuccess<CardioActivity>).value;
-    expect(builtInActivity.exerciseReference?.exerciseId, 'stationary_bike');
-    expect(builtInActivity.exerciseReference?.isCustom, isFalse);
-    expect(builtInActivity.exerciseNameSnapshot, 'Stationary Bike');
-    expect(gateway.rows[activityId]?['exercise_source'], 'built_in');
-    expect(gateway.rows[activityId]?['exercise_owner_id'], isNull);
+      final createdBuiltIn = await repository.create(
+        _draft(
+          type: CardioActivityType.stationaryCycling,
+          exerciseReference: builtInRef,
+          exerciseNameSnapshot: 'Stationary Bike',
+        ),
+      );
+      final builtInActivity =
+          (createdBuiltIn as CardioSuccess<CardioActivity>).value;
+      expect(builtInActivity.exerciseReference?.exerciseId, 'stationary_bike');
+      expect(builtInActivity.exerciseReference?.isCustom, isFalse);
+      expect(builtInActivity.exerciseNameSnapshot, 'Stationary Bike');
+      expect(gateway.rows[activityId]?['exercise_source'], 'built_in');
+      expect(gateway.rows[activityId]?['exercise_owner_id'], isNull);
 
-    final updatedCustom = await repository.update(
-      builtInActivity.id,
-      _draft(
-        type: CardioActivityType.other,
-        exerciseReference: customRef,
-        exerciseNameSnapshot: 'Assault Bike Sprint',
-      ),
-    );
-    final customActivity =
-        (updatedCustom as CardioSuccess<CardioActivity>).value;
-    expect(customActivity.activityType, CardioActivityType.other);
-    expect(customActivity.exerciseReference?.exerciseId, customExerciseId);
-    expect(customActivity.exerciseReference?.isCustom, isTrue);
-    expect(customActivity.exerciseReference?.ownerUserId, ownerId);
-    expect(customActivity.exerciseNameSnapshot, 'Assault Bike Sprint');
+      final updatedCustom = await repository.update(
+        builtInActivity.id,
+        _draft(
+          type: CardioActivityType.other,
+          exerciseReference: customRef,
+          exerciseNameSnapshot: 'Assault Bike Sprint',
+        ),
+      );
+      final customActivity =
+          (updatedCustom as CardioSuccess<CardioActivity>).value;
+      expect(customActivity.activityType, CardioActivityType.other);
+      expect(customActivity.exerciseReference?.exerciseId, customExerciseId);
+      expect(customActivity.exerciseReference?.isCustom, isTrue);
+      expect(customActivity.exerciseReference?.ownerUserId, ownerId);
+      expect(customActivity.exerciseNameSnapshot, 'Assault Bike Sprint');
 
-    // Historical custom-linked rows stay readable without querying custom_exercises.
-    final loadedCustom =
-        (await repository.get(customActivity.id) as CardioSuccess<CardioActivity?>)
-            .value!;
-    expect(loadedCustom.exerciseReference?.exerciseId, customExerciseId);
-    expect(loadedCustom.exerciseNameSnapshot, 'Assault Bike Sprint');
+      // Historical custom-linked rows stay readable without querying custom_exercises.
+      final loadedCustom = (await repository.get(
+        customActivity.id,
+      ) as CardioSuccess<CardioActivity?>).value!;
+      expect(loadedCustom.exerciseReference?.exerciseId, customExerciseId);
+      expect(loadedCustom.exerciseNameSnapshot, 'Assault Bike Sprint');
 
-    final preservedCustom = await repository.update(
-      customActivity.id,
-      _draft(
-        type: CardioActivityType.other,
-        title: 'Edited title',
-        exerciseReference: customRef,
-        exerciseNameSnapshot: 'Assault Bike Sprint',
-      ),
-    );
-    expect(
-      (preservedCustom as CardioSuccess<CardioActivity>)
-          .value
-          .exerciseNameSnapshot,
-      'Assault Bike Sprint',
-    );
+      final preservedCustom = await repository.update(
+        customActivity.id,
+        _draft(
+          type: CardioActivityType.other,
+          title: 'Edited title',
+          exerciseReference: customRef,
+          exerciseNameSnapshot: 'Assault Bike Sprint',
+        ),
+      );
+      expect(
+        (preservedCustom as CardioSuccess<CardioActivity>)
+            .value
+            .exerciseNameSnapshot,
+        'Assault Bike Sprint',
+      );
 
-    final cleared = await repository.update(
-      customActivity.id,
-      _draft(type: CardioActivityType.other),
-    );
-    final clearedActivity = (cleared as CardioSuccess<CardioActivity>).value;
-    expect(clearedActivity.exerciseReference, isNull);
-    expect(clearedActivity.exerciseNameSnapshot, isNull);
-    expect(gateway.rows[activityId]?['exercise_id'], isNull);
-    expect(gateway.rows[activityId]?['exercise_source'], isNull);
-    expect(gateway.rows[activityId]?['exercise_owner_id'], isNull);
-    expect(gateway.rows[activityId]?['exercise_name_snapshot'], isNull);
-  });
+      final cleared = await repository.update(
+        customActivity.id,
+        _draft(type: CardioActivityType.other),
+      );
+      final clearedActivity = (cleared as CardioSuccess<CardioActivity>).value;
+      expect(clearedActivity.exerciseReference, isNull);
+      expect(clearedActivity.exerciseNameSnapshot, isNull);
+      expect(gateway.rows[activityId]?['exercise_id'], isNull);
+      expect(gateway.rows[activityId]?['exercise_source'], isNull);
+      expect(gateway.rows[activityId]?['exercise_owner_id'], isNull);
+      expect(gateway.rows[activityId]?['exercise_name_snapshot'], isNull);
+    },
+  );
 
   test('rejects foreign custom ownership before gateway writes', () async {
     final foreignRef = WorkoutExerciseReference(
@@ -557,56 +560,57 @@ void main() {
     expect(gateway.ownerArguments, isEmpty);
   });
 
-  test('rejects unknown and non-cardio built-in references on write and read', () async {
-    final unknownBuiltIn = WorkoutExerciseReference(
-      exerciseId: 'unknown_cardio_move',
-      isCustom: false,
-    );
-    final strengthBuiltIn = WorkoutExerciseReference(
-      exerciseId: 'barbell_bench_press',
-      isCustom: false,
-    );
+  test(
+    'rejects unknown and non-cardio built-in references on write and read',
+    () async {
+      final unknownBuiltIn = WorkoutExerciseReference(
+        exerciseId: 'unknown_cardio_move',
+        isCustom: false,
+      );
+      final strengthBuiltIn = WorkoutExerciseReference(
+        exerciseId: 'barbell_bench_press',
+        isCustom: false,
+      );
 
-    expect(
-      (await repository.create(
-                _draft(
-                  type: CardioActivityType.other,
-                  exerciseReference: unknownBuiltIn,
-                  exerciseNameSnapshot: 'Unknown',
-                ),
-              ) as CardioFailure)
-          .kind,
-      CardioFailureKind.invalidData,
-    );
-    expect(
-      (await repository.create(
-                _draft(
-                  type: CardioActivityType.other,
-                  exerciseReference: strengthBuiltIn,
-                  exerciseNameSnapshot: 'Barbell Bench Press',
-                ),
-              ) as CardioFailure)
-          .kind,
-      CardioFailureKind.invalidData,
-    );
-    expect(gateway.ownerArguments, isEmpty);
+      expect(
+        (await repository.create(
+          _draft(
+            type: CardioActivityType.other,
+            exerciseReference: unknownBuiltIn,
+            exerciseNameSnapshot: 'Unknown',
+          ),
+        ) as CardioFailure).kind,
+        CardioFailureKind.invalidData,
+      );
+      expect(
+        (await repository.create(
+          _draft(
+            type: CardioActivityType.other,
+            exerciseReference: strengthBuiltIn,
+            exerciseNameSnapshot: 'Barbell Bench Press',
+          ),
+        ) as CardioFailure).kind,
+        CardioFailureKind.invalidData,
+      );
+      expect(gateway.ownerArguments, isEmpty);
 
-    gateway.rows[activityId] = {
-      ..._draft(
-        type: CardioActivityType.other,
-        exerciseReference: strengthBuiltIn,
-        exerciseNameSnapshot: 'Barbell Bench Press',
-      ).toDatabaseJson(),
-      'id': activityId,
-      'owner_user_id': ownerId,
-      'created_at': now.toIso8601String(),
-      'updated_at': now.toIso8601String(),
-    };
-    expect(
-      (await repository.get(activityId) as CardioFailure).kind,
-      CardioFailureKind.invalidData,
-    );
-  });
+      gateway.rows[activityId] = {
+        ..._draft(
+          type: CardioActivityType.other,
+          exerciseReference: strengthBuiltIn,
+          exerciseNameSnapshot: 'Barbell Bench Press',
+        ).toDatabaseJson(),
+        'id': activityId,
+        'owner_user_id': ownerId,
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+      };
+      expect(
+        (await repository.get(activityId) as CardioFailure).kind,
+        CardioFailureKind.invalidData,
+      );
+    },
+  );
 
   test('maps database rejection of invalid custom reference cleanly', () async {
     final customRef = WorkoutExerciseReference(
@@ -619,13 +623,12 @@ void main() {
     );
     expect(
       (await repository.create(
-                _draft(
-                  type: CardioActivityType.other,
-                  exerciseReference: customRef,
-                  exerciseNameSnapshot: 'Non-cardio Custom',
-                ),
-              ) as CardioFailure)
-          .kind,
+        _draft(
+          type: CardioActivityType.other,
+          exerciseReference: customRef,
+          exerciseNameSnapshot: 'Non-cardio Custom',
+        ),
+      ) as CardioFailure).kind,
       CardioFailureKind.invalidData,
     );
   });

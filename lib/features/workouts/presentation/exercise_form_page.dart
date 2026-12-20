@@ -112,9 +112,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     _typeManuallySelected = exercise != null;
     _type =
         exercise?.type ??
-        (_categoryId == 'cardio'
-            ? ExerciseType.cardio
-            : ExerciseType.strength);
+        (_categoryId == 'cardio' ? ExerciseType.cardio : ExerciseType.strength);
     _equipment = exercise?.equipment.toSet() ?? <Equipment>{Equipment.none};
   }
 
@@ -278,10 +276,9 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
       final target = isPrimary ? _primaryMuscles : _secondaryMuscles;
       target.removeWhere((item) => item == muscle);
       if (isPrimary) {
-        _primaryMuscleError =
-            !isCardio && _primaryMuscles.isEmpty && _submitted
-                ? 'Select or add at least 1 primary muscle.'
-                : null;
+        _primaryMuscleError = !isCardio && _primaryMuscles.isEmpty && _submitted
+            ? 'Select or add at least 1 primary muscle.'
+            : null;
       } else {
         _secondaryMuscleError = null;
       }
@@ -1502,7 +1499,9 @@ class _InstructionStepField extends StatelessWidget {
             textCapitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.newline,
             decoration: InputDecoration(
-              labelText: isCardio ? 'Instruction $stepNumber' : 'Step $stepNumber *',
+              labelText: isCardio
+                  ? 'Instruction $stepNumber'
+                  : 'Step $stepNumber *',
               hintText: isCardio
                   ? (stepNumber == 1
                         ? 'Optional: describe setup, target pace, or warm-up.'

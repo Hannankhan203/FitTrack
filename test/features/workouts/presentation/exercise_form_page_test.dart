@@ -1005,13 +1005,12 @@ void main() {
       expect(find.text('Primary muscles *'), findsNothing);
       expect(find.text('Optional · none selected'), findsNWidgets(2));
       expect(
-        find.text('Optional. Select any equipment used, or leave none selected.'),
+        find.text(
+          'Optional. Select any equipment used, or leave none selected.',
+        ),
         findsOneWidget,
       );
-      expect(
-        find.text('Optional. Add up to 20 instructions.'),
-        findsOneWidget,
-      );
+      expect(find.text('Optional. Add up to 20 instructions.'), findsOneWidget);
       expect(find.text('2 / 20 instructions'), findsOneWidget);
       expect(find.text('Instruction 1'), findsOneWidget);
       expect(find.text('Instruction 2'), findsOneWidget);
@@ -1047,7 +1046,10 @@ void main() {
         findsOneWidget,
       );
 
-      await _scrollToControl(tester, find.byKey(const Key('custom_exercise_name')));
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_name')),
+      );
       await tester.enterText(
         find.byKey(const Key('custom_exercise_name')),
         'Tempo Trail Jog',
@@ -1083,13 +1085,12 @@ void main() {
     'cardio category keeps optional fields editable and saves 1 instruction cleanly',
     (tester) async {
       final repo = _FakeFormExerciseRepository();
-      await _open(
-        tester,
-        repository: repo,
-        initialCategoryId: 'cardio',
-      );
+      await _open(tester, repository: repo, initialCategoryId: 'cardio');
 
-      await _scrollToControl(tester, find.byKey(const Key('custom_exercise_name')));
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_name')),
+      );
       await tester.enterText(
         find.byKey(const Key('custom_exercise_name')),
         'Air Bike Cruise',
@@ -1144,10 +1145,9 @@ void main() {
       expect(repo.lastCreatedDraft?.primaryMuscles, ['Quadriceps']);
       expect(repo.lastCreatedDraft?.secondaryMuscles, ['Calves']);
       expect(repo.lastCreatedDraft?.equipment, [Equipment.stationaryBike]);
-      expect(
-        repo.lastCreatedDraft?.instructions,
-        ['Keep cadence between 60 and 70 RPM.'],
-      );
+      expect(repo.lastCreatedDraft?.instructions, [
+        'Keep cadence between 60 and 70 RPM.',
+      ]);
     },
   );
 
@@ -1157,7 +1157,10 @@ void main() {
       final repo = _FakeFormExerciseRepository();
       await _open(tester, repository: repo);
 
-      await _scrollToControl(tester, find.byKey(const Key('custom_exercise_name')));
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_name')),
+      );
       await tester.enterText(
         find.byKey(const Key('custom_exercise_name')),
         'Sled Conditioning',
@@ -1180,7 +1183,10 @@ void main() {
         find.byKey(const Key('custom_exercise_primary_muscles')),
         'Quadriceps',
       );
-      await _scrollToControl(tester, find.byKey(const Key('add_primary_muscle')));
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('add_primary_muscle')),
+      );
       await tester.tap(find.byKey(const Key('add_primary_muscle')));
       await tester.pumpAndSettle();
 
@@ -1341,10 +1347,9 @@ void main() {
       expect(repo.lastUpdatedExercise?.primaryMuscles, isEmpty);
       expect(repo.lastUpdatedExercise?.secondaryMuscles, isEmpty);
       expect(repo.lastUpdatedExercise?.equipment, isEmpty);
-      expect(
-        repo.lastUpdatedExercise?.instructions,
-        ['Walk smoothly for 25 minutes.'],
-      );
+      expect(repo.lastUpdatedExercise?.instructions, [
+        'Walk smoothly for 25 minutes.',
+      ]);
       expect(routeResult, isTrue);
     },
   );
@@ -1432,20 +1437,13 @@ Future<void> _selectDropdownOption(
   );
   expect(menuScrollable, findsOneWidget);
 
-  final option = find.descendant(
-    of: menuListView,
-    matching: find.text(label),
-  );
+  final option = find.descendant(of: menuListView, matching: find.text(label));
   if (option.evaluate().isEmpty) {
     await tester.drag(menuScrollable, const Offset(0, 2000));
     await tester.pumpAndSettle();
   }
   if (option.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(
-      option,
-      200,
-      scrollable: menuScrollable,
-    );
+    await tester.scrollUntilVisible(option, 200, scrollable: menuScrollable);
     await tester.pumpAndSettle();
   }
   expect(option, findsOneWidget);
