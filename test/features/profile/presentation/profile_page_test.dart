@@ -2186,6 +2186,7 @@ void main() {
     (tester) async {
       final auth = FakeAuthRepository(
         initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: fakeProfileUserId,
         accountProfile: const AuthAccountProfile(
           email:
               'alexandria.morgan.bennett.very.long.email@fitness-tracker.example.com',
@@ -2418,6 +2419,8 @@ Future<void> _openProfile(
   addTearDown(tester.view.resetDevicePixelRatio);
   final controller = AuthSessionController(auth);
   await controller.start();
+  addTearDown(controller.dispose);
+  final pageKey = UniqueKey();
   await tester.pumpWidget(
     MaterialApp(
       theme: theme ?? AppTheme.light,
@@ -2433,11 +2436,13 @@ Future<void> _openProfile(
           repositories: data.bundle,
           child: Scaffold(
             body: refreshVersion == null
-                ? const ProfilePage()
+                ? ProfilePage(key: pageKey)
                 : ValueListenableBuilder<int>(
                     valueListenable: refreshVersion,
-                    builder: (context, version, _) =>
-                        ProfilePage(refreshVersion: version),
+                    builder: (context, version, _) => ProfilePage(
+                      key: pageKey,
+                      refreshVersion: version,
+                    ),
                   ),
           ),
         ),

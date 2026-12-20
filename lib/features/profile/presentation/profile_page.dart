@@ -471,10 +471,14 @@ class _ProfilePageState extends State<ProfilePage> {
         throw _ProfileUiFailure(account.failure.userMessage);
       }
       if (personal is ProfileDataFailure<PersonalProfile?>) {
-        throw _ProfileUiFailure(_failureMessage(personal.kind, 'personal profile'));
+        throw _ProfileUiFailure(
+          _failureMessage(personal.kind, 'personal profile'),
+        );
       }
       if (fitness is ProfileDataFailure<FitnessProfile?>) {
-        throw _ProfileUiFailure(_failureMessage(fitness.kind, 'fitness profile'));
+        throw _ProfileUiFailure(
+          _failureMessage(fitness.kind, 'fitness profile'),
+        );
       }
       if (account is! AuthAccountLoaded ||
           personal is! ProfileDataSuccess<PersonalProfile?> ||
@@ -516,8 +520,7 @@ class _ProfilePageState extends State<ProfilePage> {
       if (mounted) {
         setState(() {
           _reloading = false;
-          _error =
-              'We could not reload your profile. Your unsaved edits are still here.';
+          _error = 'We could not reload your profile. Your unsaved edits are still here.';
           _errorField = previousErrorField ?? 'general';
         });
       }
@@ -791,19 +794,18 @@ class _ProfilePageState extends State<ProfilePage> {
           FitnessGoalCategory.loseWeight => 'Lose weight',
           FitnessGoalCategory.gainMuscle => 'Gain muscle',
           FitnessGoalCategory.maintainWeight => 'Maintain weight',
-          FitnessGoalCategory.improveGeneralFitness => 'Improve general fitness',
+          FitnessGoalCategory.improveGeneralFitness =>
+            'Improve general fitness',
           _ => 'Not set',
         };
 
-  String _goalLabel(FitnessGoalCategory? value) => value == null
-      ? 'Not set'
-      : _enumLabel(value);
+  String _goalLabel(FitnessGoalCategory? value) =>
+      value == null ? 'Not set' : _enumLabel(value);
 
   String? _formattedBirthDate(BuildContext context, DateTime? value) {
     if (value == null) return null;
-    return MaterialLocalizations.of(context).formatMediumDate(
-      DateTime(value.year, value.month, value.day),
-    );
+    return MaterialLocalizations.of(context)
+        .formatMediumDate(DateTime(value.year, value.month, value.day));
   }
 
   bool get _hasPersonalError =>
@@ -1005,7 +1007,8 @@ class _ProfilePageState extends State<ProfilePage> {
           keyName: 'profile_display_name',
           maxLength: 80,
           showCounter: true,
-          helperText: 'Required. 1 to 80 characters. Syncs with Account display name.',
+          helperText:
+              'Required. 1 to 80 characters. Syncs with Account display name.',
           onChanged: (_) => setState(() => _clearFieldError('full_name')),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -1052,13 +1055,13 @@ class _ProfilePageState extends State<ProfilePage> {
                       ? const SizedBox(height: 24)
                       : Text(
                           _formattedBirthDate(context, _birthDate)!,
-                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            color: _saving || _reloading
-                                ? Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface.withValues(alpha: 0.38)
-                                : null,
-                          ),
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
+                                color: _saving || _reloading
+                                    ? Theme.of(context).colorScheme.onSurface
+                                          .withValues(alpha: 0.38)
+                                    : null,
+                              ),
                         ),
                 ),
               ),
@@ -1164,9 +1167,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 keyName: 'profile_height_inches',
                 suffixText: 'in',
                 helperText: '0 to less than 12',
-                keyboard: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
+                keyboard: const TextInputType.numberWithOptions(decimal: true),
                 onChanged: (_) {
                   _heightDirty = true;
                   if (_errorField == 'height') {
@@ -1219,8 +1220,7 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(height: AppSpacing.xs),
           const _ProfileNoticeBox(
             key: Key('profile_weight_legacy_notice'),
-            message:
-                'Profile weight is separate from Weight management records and is not synchronized.',
+            message: 'Profile weight is separate from Weight management records and is not synchronized.',
           ),
           const SizedBox(height: AppSpacing.xs),
           _info(
@@ -1277,8 +1277,7 @@ class _ProfilePageState extends State<ProfilePage> {
         const SizedBox(height: AppSpacing.md),
         const _ProfileNoticeBox(
           key: Key('profile_weight_legacy_notice'),
-          message:
-              'Edits to Profile weight do not update Weight management records or weight goals.',
+          message: 'Edits to Profile weight do not update Weight management records or weight goals.',
         ),
         const SizedBox(height: AppSpacing.md),
         _select<ActivityLevel>(
@@ -1462,9 +1461,7 @@ class _ProfilePageState extends State<ProfilePage> {
           children: [
             _ProfileErrorBanner(
               messageKey: const Key('profile_error'),
-              message:
-                  _error ??
-                  'We could not load your profile. Check your connection and retry.',
+              message: _error ?? 'We could not load your profile. Check your connection and retry.',
             ),
             const SizedBox(height: AppSpacing.md),
             AppActionButton(
@@ -1525,8 +1522,9 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         );
 
-        final editCallback =
-            _loading || _saving || _loadFailed ? null : _beginEdit;
+        final editCallback = _loading || _saving || _loadFailed
+            ? null
+            : _beginEdit;
         final showInlineEditLabel =
             constraints.maxWidth >= 560 ||
             (constraints.maxWidth >= 480 && scaledBody <= 22);
@@ -1825,8 +1823,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           key: const Key('profile_open_nutrition_goals'),
                           icon: Icons.restaurant_outlined,
                           title: 'Daily nutrition goals',
-                          subtitle:
-                              'Calorie and macro targets for daily nutrition progress',
+                          subtitle: 'Calorie and macro targets for daily nutrition progress',
                           onTap: navigationLocked
                               ? null
                               : () => Navigator.of(context).push<void>(
@@ -1844,8 +1841,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           key: const Key('profile_open_weight_management'),
                           icon: Icons.monitor_weight_outlined,
                           title: 'Weight management',
-                          subtitle:
-                              'Weight records and target, separate from Profile weight',
+                          subtitle: 'Weight records and target, separate from Profile weight',
                           onTap: navigationLocked
                               ? null
                               : () => Navigator.of(context).push<void>(
@@ -1864,8 +1860,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           key: const Key('open_fitness_goals'),
                           icon: Icons.flag_outlined,
                           title: 'Fitness goals and targets',
-                          subtitle:
-                              'Fitness goal, weight, calorie, and macro targets',
+                          subtitle: 'Fitness goal, weight, calorie, and macro targets',
                           onTap: navigationLocked
                               ? null
                               : () => Navigator.of(context).push<void>(
@@ -1890,8 +1885,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     Semantics(
                       key: const Key('profile_account_name_note'),
                       container: true,
-                      label:
-                          'Synchronized automatically from Personal information to Full name.',
+                      label: 'Synchronized automatically from Personal information to Full name.',
                       child: ExcludeSemantics(
                         child: Text.rich(
                           TextSpan(
@@ -1900,8 +1894,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             ),
                             children: [
                               const TextSpan(
-                                text:
-                                    'Synchronized automatically from Personal information ',
+                                text: 'Synchronized automatically from Personal information ',
                               ),
                               WidgetSpan(
                                 alignment: PlaceholderAlignment.middle,
@@ -2077,20 +2070,14 @@ class _ProfileNoticeBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.6),
-        ),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.sm),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.info_outline,
-              size: 16,
-              color: colors.onSurfaceVariant,
-            ),
+            Icon(Icons.info_outline, size: 16, color: colors.onSurfaceVariant),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(

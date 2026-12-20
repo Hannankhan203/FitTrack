@@ -47,9 +47,8 @@ Widget _themedApp(
   darkTheme: AppTheme.dark,
   themeMode: mode,
   builder: (context, inner) => MediaQuery(
-    data: MediaQuery.of(
-      context,
-    ).copyWith(textScaler: TextScaler.linear(textScale)),
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: TextScaler.linear(textScale)),
     child: inner!,
   ),
   home: child,
@@ -357,7 +356,8 @@ void main() {
             of: find.byKey(const Key('daily_steps_error')),
             matching: find.byWidgetPredicate(
               (widget) =>
-                  widget is Semantics && (widget.properties.liveRegion ?? false),
+                  widget is Semantics &&
+                  (widget.properties.liveRegion ?? false),
             ),
           );
           expect(errorSemantics, findsWidgets);
@@ -697,10 +697,7 @@ void main() {
           MaterialApp(home: StepGoalFormPage(repository: repository)),
         );
         await tester.pumpAndSettle();
-        expect(
-          find.textContaining('Enter 1–100,000 steps.'),
-          findsOneWidget,
-        );
+        expect(find.textContaining('Enter 1–100,000 steps.'), findsOneWidget);
         for (final input in [
           '0',
           '-1',
@@ -746,7 +743,9 @@ void main() {
           );
           expect(
             tester
-                .widget<AppActionButton>(find.byKey(const Key('save_step_goal')))
+                .widget<AppActionButton>(
+                  find.byKey(const Key('save_step_goal')),
+                )
                 .onPressed,
             isNull,
           );
@@ -754,7 +753,8 @@ void main() {
             of: find.byKey(const Key('step_goal_error')),
             matching: find.byWidgetPredicate(
               (widget) =>
-                  widget is Semantics && (widget.properties.liveRegion ?? false),
+                  widget is Semantics &&
+                  (widget.properties.liveRegion ?? false),
             ),
           );
           expect(errorSemantics, findsWidgets);
@@ -793,7 +793,9 @@ void main() {
           );
           expect(
             tester
-                .widget<AppActionButton>(find.byKey(const Key('save_step_goal')))
+                .widget<AppActionButton>(
+                  find.byKey(const Key('save_step_goal')),
+                )
                 .onPressed,
             isNotNull,
           );
@@ -847,7 +849,8 @@ void main() {
             of: find.byKey(const Key('step_goal_error')),
             matching: find.byWidgetPredicate(
               (widget) =>
-                  widget is Semantics && (widget.properties.liveRegion ?? false),
+                  widget is Semantics &&
+                  (widget.properties.liveRegion ?? false),
             ),
           );
           expect(errorSemantics, findsWidgets);
@@ -893,10 +896,7 @@ void main() {
         expect(editable.textInputAction, TextInputAction.done);
 
         await tester.showKeyboard(find.byKey(const Key('step_goal_field')));
-        await tester.enterText(
-          find.byKey(const Key('step_goal_field')),
-          '0',
-        );
+        await tester.enterText(find.byKey(const Key('step_goal_field')), '0');
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pumpAndSettle();
         expect(repository.saveGoalCalls, 0);
@@ -1033,16 +1033,12 @@ void main() {
             find.byKey(const Key('step_goal_field')),
             '10000',
           );
-          await tester.ensureVisible(
-            find.byKey(const Key('save_step_goal')),
-          );
+          await tester.ensureVisible(find.byKey(const Key('save_step_goal')));
           await tester.pumpAndSettle();
           await tester.tap(find.byKey(const Key('save_step_goal')));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          await tester.ensureVisible(
-            find.byKey(const Key('step_goal_error')),
-          );
+          await tester.ensureVisible(find.byKey(const Key('step_goal_error')));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(
