@@ -204,6 +204,19 @@ void main() {
   ) async {
     final harness = await _openSettings(tester);
     addTearDown(harness.dispose);
+    final profileLoadsBeforeEdit = harness.profiles.profile.loadCalls;
+    final fitnessLoadsBeforeEdit = harness.profiles.fitness.loadCalls;
+    harness.profiles.profile.existingProfile = existingPersonalProfile(
+      fullName: 'Alex Updated',
+    );
+    harness.profiles.fitness.existingProfile = FitnessProfile(
+      userId: fakeProfileUserId,
+      currentWeightKg: 80,
+      preferredWeightUnit: WeightUnit.kg,
+      activityLevel: ActivityLevel.veryActive,
+      experienceLevel: FitnessExperience.beginner,
+      goalCategory: FitnessGoalCategory.maintainWeight,
+    );
 
     await tester.ensureVisible(find.byKey(const Key('settings_edit_profile')));
     await tester.tap(find.byKey(const Key('settings_edit_profile')));
@@ -214,6 +227,22 @@ void main() {
     expect(find.byKey(const Key('profile_save_name')), findsOneWidget);
     expect(find.byKey(const Key('profile_display_name')), findsOneWidget);
     expect(find.byKey(const Key('profile_activity')), findsOneWidget);
+    expect(harness.profiles.profile.loadCalls, profileLoadsBeforeEdit + 1);
+    expect(harness.profiles.fitness.loadCalls, fitnessLoadsBeforeEdit + 1);
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('profile_display_name')))
+          .controller
+          ?.text,
+      'Alex Updated',
+    );
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('profile_weight')))
+          .controller
+          ?.text,
+      '80',
+    );
   });
 
   testWidgets('goal, nutrition target, and weight routes reuse their screens', (

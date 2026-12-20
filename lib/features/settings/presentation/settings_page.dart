@@ -86,16 +86,22 @@ class SettingsPage extends StatelessWidget {
                       title: 'Privacy information and controls',
                       subtitle:
                           'Data use, storage, export, and account controls',
-                      onTap: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (_) => PrivacyInformationPage(
-                            onEditProfile: () {
-                              Navigator.of(context).pop();
-                              onEditProfile();
-                            },
+                      onTap: () {
+                        final navigator = Navigator.of(context);
+                        var returned = false;
+                        navigator.push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PrivacyInformationPage(
+                              onEditProfile: () {
+                                if (returned || !navigator.mounted) return;
+                                returned = true;
+                                navigator.pop();
+                                onEditProfile();
+                              },
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(height: AppSpacing.lg),

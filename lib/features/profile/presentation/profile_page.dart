@@ -1575,7 +1575,14 @@ class _ProfilePageState extends State<ProfilePage> {
         currentOwner == ownerAtOpen &&
         currentRepositories?.fitnessProfile.currentUserId == ownerAtOpen;
     if (editRequested == true && ownerStillMatches) {
-      _beginEdit();
+      await _load(preserveCurrent: true);
+      if (!mounted || _loading || _loadFailed) return;
+      final refreshedRepositories = ProfileRepositoryScope.maybeOf(context);
+      final refreshedOwner = refreshedRepositories?.profile.currentUserId;
+      if (refreshedOwner == ownerAtOpen &&
+          refreshedRepositories?.fitnessProfile.currentUserId == ownerAtOpen) {
+        _beginEdit();
+      }
       return;
     }
 
