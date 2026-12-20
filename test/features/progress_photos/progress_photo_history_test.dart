@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_comparison.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
@@ -69,25 +70,39 @@ void main() {
   testWidgets('Progress photo entry opens full history without another tab', (
     tester,
   ) async {
-    final repositories = _repositories(_Metadata([]));
+    final emptyRepos = _repositories(_Metadata([]));
     await tester.pumpWidget(
-      _app(Scaffold(body: ProgressPhotoSection(repositories: repositories))),
+      _app(Scaffold(body: ProgressPhotoSection(repositories: emptyRepos))),
     );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('progress_photo_compare')), findsNothing);
     await tester.tap(find.byKey(const Key('progress_photo_view_all')));
     await tester.pumpAndSettle();
     expect(find.text('Progress photo history'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('progress_photo_view_all')), findsOneWidget);
+
+    final populatedRepos = _repositories(
+      _Metadata([
+        _photo(_id1, DateTime.utc(2026, 12, 1)),
+        _photo(_id2, DateTime.utc(2026, 12, 2)),
+      ]),
+    );
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: ProgressPhotoSection(
+            key: const ValueKey('populated_section'),
+            repositories: populatedRepos,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('progress_photo_compare')));
     await tester.pumpAndSettle();
     expect(find.text('Compare progress photos'), findsOneWidget);
-    expect(
-      find.text(
-        'At least two photos with different capture dates are required to compare progress.',
-      ),
-      findsOneWidget,
-    );
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('progress_photo_view_all')), findsOneWidget);
@@ -998,6 +1013,374 @@ void main() {
       await tester.pumpAndSettle();
       expect(notifications, 1);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'compact section distinguishes loading, empty, error, and populated states',
+    (tester) async {
+      final gate = Completer<ProgressPhotoResult<ProgressPhotoPage>>();
+      final metadata = _Metadata([])..firstPageGate = gate;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ProgressPhotoSection(
+                repositories: _repositories(metadata),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const Key('progress_photo_section_loading')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('progress_photo_compare')), findsNothing);
+
+      gate.complete(
+        const ProgressPhotoSuccess(
+          ProgressPhotoPage(
+            photos: [],
+            hasMore: false,
+            nextDate: null,
+            nextId: null,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('progress_photo_section_empty')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('progress_photo_section_error')), findsNothing);
+      expect(find.byKey(const Key('progress_photo_compare')), findsNothing);
+
+      // Unavailable state is distinct from empty and supports >=48x48 Retry.
+      metadata.failure = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ProgressPhotoSection(
+                key: const ValueKey('error_section'),
+                repositories: _repositories(metadata),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('progress_photo_section_error')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('progress_photo_section_empty')), findsNothing);
+      final retryFinder = find.byKey(const Key('progress_photo_section_retry'));
+      expect(retryFinder, findsOneWidget);
+      expect(tester.getSize(retryFinder).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(retryFinder).width, greaterThanOrEqualTo(48));
+
+      // Populated with 2 photos on same date keeps Compare hidden.
+      metadata
+        ..failure = false
+        ..photos.addAll([
+          _photo(_id1, DateTime.utc(2026, 12, 1)),
+          _photo(_id2, DateTime.utc(2026, 12, 1)),
+        ]);
+      await tester.tap(retryFinder);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('progress_photo_section_thumbnails')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('2 photos · Latest '), findsOneWidget);
+      expect(find.byKey(const Key('progress_photo_compare')), findsNothing);
+
+      // Adding a distinct capture date shows Compare and meets 48x48 target.
+      metadata.photos.add(_photo(_id3, DateTime.utc(2026, 12, 3)));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ProgressPhotoSection(
+                key: const ValueKey('populated_compare_section'),
+                repositories: _repositories(metadata),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final compareFinder = find.byKey(const Key('progress_photo_compare'));
+      expect(compareFinder, findsOneWidget);
+      expect(tester.getSize(compareFinder).height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSize(find.byKey(const Key('progress_photo_add'))).height,
+        greaterThanOrEqualTo(48),
+      );
+      expect(
+        tester.getSize(find.byKey(const Key('progress_photo_view_all'))).height,
+        greaterThanOrEqualTo(48),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'section thumbnails and gallery tiles use bounded ResizeImagePolicy.fit decoding',
+    (tester) async {
+      final storage = _Storage()..nextUrl = 'https://private.invalid/decode';
+      final repositories = ProgressPhotoRepositories(
+        metadata: _Metadata([
+          _photo(_id1, DateTime.utc(2026, 12, 1)),
+          _photo(_id2, DateTime.utc(2026, 12, 2)),
+        ]),
+        storage: storage,
+        authenticatedUserId: () => _owner,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: ProgressPhotoSection(repositories: repositories),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      final sectionImages = tester.widgetList<Image>(find.byType(Image));
+      expect(sectionImages, isNotEmpty);
+      for (final img in sectionImages) {
+        final provider = img.image;
+        expect(provider, isA<ResizeImage>());
+        final resized = provider as ResizeImage;
+        expect(resized.policy, ResizeImagePolicy.fit);
+        expect(resized.width, isNotNull);
+        expect(resized.height, isNotNull);
+        expect(resized.width!, lessThanOrEqualTo(512));
+        expect(resized.height!, lessThanOrEqualTo(512));
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: ProgressPhotoHistoryPage(repositories: repositories),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      final galleryImages = tester.widgetList<Image>(find.byType(Image));
+      expect(galleryImages, isNotEmpty);
+      for (final img in galleryImages) {
+        final provider = img.image;
+        expect(provider, isA<ResizeImage>());
+        final resized = provider as ResizeImage;
+        expect(resized.policy, ResizeImagePolicy.fit);
+        expect(resized.width, isNotNull);
+        expect(resized.height, isNotNull);
+        expect(resized.width!, lessThanOrEqualTo(1024));
+        expect(resized.height!, lessThanOrEqualTo(1024));
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'gallery adapts AppBar and grid across 320px, 360px, and 840px in light/dark themes and text scales',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      final metadata = _Metadata([
+        _photo(_id1, DateTime.utc(2026, 12, 1)),
+        _photo(_id2, DateTime.utc(2026, 12, 2)),
+      ]);
+      final repositories = ProgressPhotoRepositories(
+        metadata: metadata,
+        storage: _Storage()
+          ..urlResponse = const ProgressPhotoStorageFailure(
+            ProgressPhotoFailureKind.storageFailure,
+          ),
+        authenticatedUserId: () => _owner,
+      );
+
+      for (final width in [320.0, 360.0, 840.0]) {
+        tester.view.physicalSize = Size(width, 900);
+        for (final scale in [1.0, 1.5, 2.0]) {
+          for (final theme in [AppTheme.light, AppTheme.dark]) {
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: theme,
+                home: MediaQuery(
+                  data: MediaQueryData(
+                    size: Size(width, 900),
+                    textScaler: TextScaler.linear(scale),
+                  ),
+                  child: ProgressPhotoHistoryPage(repositories: repositories),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            if (width < 520) {
+              expect(
+                find.byKey(const Key('progress_photo_history_more')),
+                findsOneWidget,
+              );
+              expect(
+                find.byKey(const Key('progress_photo_history_add')),
+                findsOneWidget,
+              );
+            } else {
+              expect(
+                find.byKey(const Key('progress_photo_history_more')),
+                findsNothing,
+              );
+              expect(
+                find.byKey(const Key('progress_photo_history_compare')),
+                findsOneWidget,
+              );
+            }
+            expect(
+              find.byKey(const Key('progress_photo_history_add_fab')),
+              findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+          }
+        }
+      }
+
+      // Empty gallery renders accessible Add action.
+      tester.view.physicalSize = const Size(320, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: ProgressPhotoHistoryPage(
+            repositories: _repositories(_Metadata([])),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final emptyAdd = find.byKey(const Key('progress_photo_history_empty_add'));
+      expect(emptyAdd, findsOneWidget);
+      expect(tester.getSize(emptyAdd).height, greaterThanOrEqualTo(48));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'comparison and detail stay readable at 320px with 2.0x text scaling, light/dark themes, and exposed selected semantics',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1;
+      final photos = [
+        _photo(_id1, DateTime.utc(2026, 12, 1), note: 'first note'),
+        _photo(_id2, DateTime.utc(2026, 12, 4), note: 'second note'),
+      ];
+      final repositories = ProgressPhotoRepositories(
+        metadata: _Metadata(photos),
+        storage: _Storage()
+          ..urlResponse = const ProgressPhotoStorageFailure(
+            ProgressPhotoFailureKind.storageFailure,
+          ),
+        authenticatedUserId: () => _owner,
+      );
+
+      for (final scale in [1.0, 1.5, 2.0]) {
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: const Size(320, 900),
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: ProgressPhotoComparisonPage(
+                  repositories: repositories,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      }
+
+      await _chooseComparisonPhoto(tester, _id1, 'Use as earlier');
+      await _chooseComparisonPhoto(tester, _id2, 'Use as later');
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.selected == true,
+        ),
+        findsWidgets,
+      );
+      expect(find.text('Retry image'), findsNWidgets(2));
+      expect(
+        tester
+            .getSize(
+              find
+                  .ancestor(
+                    of: find.text('Retry image').first,
+                    matching: find.byWidgetPredicate(
+                      (widget) => widget is TextButton,
+                    ),
+                  )
+                  .first,
+            )
+            .height,
+        greaterThanOrEqualTo(48),
+      );
+      expect(tester.takeException(), isNull);
+
+      for (final scale in [1.0, 1.5, 2.0]) {
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: const Size(320, 900),
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: ProgressPhotoDetailPage(
+                  photoId: _id2,
+                  repositories: repositories,
+                  urlCache: ProgressPhotoUrlCache(
+                    storage: repositories.storage,
+                    currentOwnerId: () => _owner,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Retry'), findsOneWidget);
+          expect(
+            tester
+                .getSize(
+                  find
+                      .ancestor(
+                        of: find.text('Retry'),
+                        matching: find.byWidgetPredicate(
+                          (widget) => widget is TextButton,
+                        ),
+                      )
+                      .first,
+                )
+                .height,
+            greaterThanOrEqualTo(48),
+          );
+          expect(tester.takeException(), isNull);
+        }
+      }
     },
   );
 }

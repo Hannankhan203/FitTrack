@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_picker.dart';
@@ -385,6 +386,57 @@ void main() {
     expect(repository.pageCalls, greaterThan(initialReads));
     expect(find.textContaining('needs recovery'), findsNothing);
   });
+
+  testWidgets(
+    'upload page handles narrow widths, light/dark themes, text scales, and 48x48 targets',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      final repositories = ProgressPhotoRepositories(
+        metadata: _Repository(),
+        storage: _Storage(),
+        authenticatedUserId: () => _owner,
+      );
+
+      for (final scale in [1.0, 1.5, 2.0]) {
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: const Size(320, 800),
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: ProgressPhotoUploadPage(
+                  repositories: repositories,
+                  picker: const _Picker(ProgressPhotoPickCancelled()),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await _showAction(tester, 'progress_photo_choose');
+          expect(
+            tester
+                .getSize(find.byKey(const Key('progress_photo_choose')))
+                .height,
+            greaterThanOrEqualTo(48),
+          );
+          await _showAction(tester, 'progress_photo_upload');
+          expect(
+            tester
+                .getSize(find.byKey(const Key('progress_photo_upload')))
+                .height,
+            greaterThanOrEqualTo(48),
+          );
+          expect(tester.takeException(), isNull);
+        }
+      }
+    },
+  );
 }
 
 Future<void> _showAction(WidgetTester tester, String key) async {

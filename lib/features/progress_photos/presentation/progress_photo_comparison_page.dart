@@ -683,20 +683,44 @@ class _SelectedPhotoChip extends StatelessWidget {
   final VoidCallback onClear;
 
   @override
-  Widget build(BuildContext context) => InputChip(
-    key: Key('comparison_selected_${label.toLowerCase()}'),
-    avatar: Icon(
-      label == 'Earlier' ? Icons.first_page : Icons.last_page,
-      size: 18,
-    ),
-    label: Text(
-      photo == null
-          ? '$label photo: Not selected'
-          : '$label · ${formatDate(photo!.captureDate)}',
-    ),
-    onDeleted: photo == null ? null : onClear,
-    deleteButtonTooltipMessage: 'Remove $label photo',
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final selected = photo != null;
+    final displayText = selected
+        ? '$label · ${formatDate(photo!.captureDate)}'
+        : '$label photo: Not selected';
+    return Semantics(
+      selected: selected,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppSizes.minimumTapTarget),
+        child: InputChip(
+          key: Key('comparison_selected_${label.toLowerCase()}'),
+          selected: selected,
+          selectedColor: colors.primaryContainer,
+          checkmarkColor: colors.onPrimaryContainer,
+          avatar: ExcludeSemantics(
+            child: Icon(
+              label == 'Earlier' ? Icons.first_page : Icons.last_page,
+              size: 18,
+              color: selected
+                  ? colors.onPrimaryContainer
+                  : colors.onSurfaceVariant,
+            ),
+          ),
+          label: Text(
+            displayText,
+            softWrap: true,
+            style: TextStyle(
+              color: selected ? colors.onPrimaryContainer : colors.onSurface,
+            ),
+          ),
+          onDeleted: selected ? onClear : null,
+          deleteButtonTooltipMessage: 'Remove $label photo',
+        ),
+      ),
+    );
+  }
 }
 
 class _TimelinePhotoRow extends StatelessWidget {
@@ -718,60 +742,167 @@ class _TimelinePhotoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final localizations = MaterialLocalizations.of(context);
+    final selected = earlierSelected || laterSelected;
     final selectedLabel = earlierSelected
         ? 'Earlier photo selected'
         : laterSelected
         ? 'Later photo selected'
         : null;
+    final formattedDate = localizations.formatMediumDate(photo.captureDate);
+    final spokenDate = localizations.formatFullDate(photo.captureDate);
+    final subtitleText = selectedLabel ?? photo.note ?? 'Progress photo';
+
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.xs,
+      children: [
+        if (selecting)
+          const SizedBox(
+            width: AppSizes.minimumTapTarget,
+            height: AppSizes.minimumTapTarget,
+            child: Center(
+              child: SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          )
+        else
+          ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: AppSizes.minimumTapTarget,
+              minHeight: AppSizes.minimumTapTarget,
+            ),
+            child: PopupMenuButton<_ComparisonSlot>(
+              tooltip: 'Select photo for comparison',
+              onSelected: onChoose,
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: _ComparisonSlot.earlier,
+                  child: Text(
+                    earlierSelected ? 'Earlier selected' : 'Use as earlier',
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _ComparisonSlot.later,
+                  child: Text(
+                    laterSelected ? 'Later selected' : 'Use as later',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        IconButton(
+          tooltip: 'View photo details',
+          onPressed: onOpenDetails,
+          style: IconButton.styleFrom(
+            minimumSize: const Size(
+              AppSizes.minimumTapTarget,
+              AppSizes.minimumTapTarget,
+            ),
+          ),
+          icon: const Icon(Icons.info_outline),
+        ),
+      ],
+    );
+
+    final leading = ExcludeSemantics(
+      child: CircleAvatar(
+        backgroundColor: selected
+            ? colors.primaryContainer
+            : colors.surfaceContainerHighest,
+        foregroundColor: selected
+            ? colors.onPrimaryContainer
+            : colors.onSurfaceVariant,
+        child: Text('${photo.captureDate.day}'),
+      ),
+    );
+
+    final metadata = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          label: selectedLabel == null
+              ? spokenDate
+              : '$spokenDate, $selectedLabel',
+          child: ExcludeSemantics(
+            child: Text(formattedDate, style: theme.textTheme.titleMedium),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          subtitleText,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: selected ? colors.primary : colors.onSurfaceVariant,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+          ),
+        ),
+      ],
+    );
+
     return Card(
+      key: Key('comparison_timeline_${photo.id}'),
       margin: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.xs,
       ),
-      child: ListTile(
-        key: Key('comparison_timeline_${photo.id}'),
-        leading: CircleAvatar(child: Text('${photo.captureDate.day}')),
-        title: Text(localizations.formatMediumDate(photo.captureDate)),
-        subtitle: Text(selectedLabel ?? photo.note ?? 'Progress photo'),
-        trailing: Wrap(
-          children: [
-            if (selecting)
-              const SizedBox(
-                width: 40,
-                height: 40,
-                child: Center(
-                  child: SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
-              )
-            else
-              PopupMenuButton<_ComparisonSlot>(
-                tooltip: 'Select photo for comparison',
-                onSelected: onChoose,
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: _ComparisonSlot.earlier,
-                    child: Text(
-                      earlierSelected ? 'Earlier selected' : 'Use as earlier',
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        side: BorderSide(
+          color: selected
+              ? colors.primary
+              : colors.outlineVariant.withValues(alpha: 0.6),
+          width: selected ? 1.5 : 1,
+        ),
+      ),
+      child: Semantics(
+        selected: selected,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final largeText = MediaQuery.textScalerOf(context).scale(16) > 21;
+              if (constraints.maxWidth < 400 || largeText) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        leading,
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: metadata),
+                      ],
                     ),
-                  ),
-                  PopupMenuItem(
-                    value: _ComparisonSlot.later,
-                    child: Text(
-                      laterSelected ? 'Later selected' : 'Use as later',
+                    const SizedBox(height: AppSpacing.xs),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: actions,
                     ),
-                  ),
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  leading,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: metadata),
+                  const SizedBox(width: AppSpacing.sm),
+                  actions,
                 ],
-              ),
-            IconButton(
-              tooltip: 'View photo details',
-              onPressed: onOpenDetails,
-              icon: const Icon(Icons.info_outline),
-            ),
-          ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -875,6 +1006,7 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
   String? _url;
   bool _loading = true;
   bool _refreshTried = false;
+  bool _refreshScheduled = false;
   int _urlRequest = 0;
 
   @override
@@ -894,6 +1026,7 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
       _url = null;
       _loading = true;
       _refreshTried = false;
+      _refreshScheduled = false;
       _resolve();
     }
   }
@@ -920,6 +1053,7 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
     setState(() {
       _url = url;
       _loading = false;
+      _refreshScheduled = false;
     });
   }
 
@@ -947,6 +1081,7 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
 
   Future<void> _retryImage() async {
     _refreshTried = false;
+    _refreshScheduled = false;
     final currentUrl = _url;
     if (currentUrl == null) {
       if (mounted) setState(() => _loading = true);
@@ -977,6 +1112,10 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
     final photo = widget.photo;
     final localizations = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final mediumDate = localizations.formatMediumDate(photo.captureDate);
+    final spokenDate = localizations.formatFullDate(photo.captureDate);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -984,43 +1123,92 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
         children: [
           Padding(
             padding: const EdgeInsets.all(AppSpacing.sm),
-            child: Text(
-              '${widget.label} · ${localizations.formatMediumDate(photo.captureDate)}',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleSmall,
+            child: Semantics(
+              label: '${widget.label}, $spokenDate',
+              child: ExcludeSemantics(
+                child: Text(
+                  '${widget.label} · $mediumDate',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
             ),
           ),
           AspectRatio(
             aspectRatio: 4 / 3,
             child: ColoredBox(
-              color: theme.colorScheme.surfaceContainerHighest,
+              color: colors.surfaceContainerHighest,
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _url == null
-                  ? _ComparisonImageUnavailable(onRetry: _retryImage)
-                  : Semantics(
-                      image: true,
-                      label:
-                          '${widget.label}, captured ${localizations.formatMediumDate(photo.captureDate)}',
-                      child: Image.network(
-                        _url!,
-                        fit: BoxFit.contain,
-                        loadingBuilder: (context, child, progress) =>
-                            progress == null
-                            ? child
-                            : const Center(child: CircularProgressIndicator()),
-                        errorBuilder: (_, _, _) {
-                          final failedUrl = _url;
-                          if (failedUrl != null) {
-                            WidgetsBinding.instance.addPostFrameCallback(
-                              (_) => _refresh(failedUrl),
-                            );
-                          }
-                          return _ComparisonImageUnavailable(
-                            onRetry: _retryImage,
-                          );
-                        },
+                  ? Center(
+                      child: Semantics(
+                        label: 'Loading ${widget.label.toLowerCase()}',
+                        child: const CircularProgressIndicator(),
                       ),
+                    )
+                  : _url == null
+                  ? _ComparisonImageUnavailable(
+                      label: widget.label,
+                      onRetry: _retryImage,
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final cacheWidth = constraints.maxWidth.isFinite &&
+                                constraints.maxWidth > 0
+                            ? (constraints.maxWidth * dpr)
+                                  .round()
+                                  .clamp(1, 1440)
+                            : 720;
+                        final cacheHeight = constraints.maxHeight.isFinite &&
+                                constraints.maxHeight > 0
+                            ? (constraints.maxHeight * dpr)
+                                  .round()
+                                  .clamp(1, 1440)
+                            : 540;
+                        return Image(
+                          image: ResizeImage(
+                            NetworkImage(_url!),
+                            width: cacheWidth,
+                            height: cacheHeight,
+                            policy: ResizeImagePolicy.fit,
+                          ),
+                          fit: BoxFit.contain,
+                          frameBuilder: (context, child, frame, sync) {
+                            if (sync || frame != null) {
+                              return Semantics(
+                                image: true,
+                                label: '${widget.label}, captured $spokenDate',
+                                child: child,
+                              );
+                            }
+                            return child;
+                          },
+                          loadingBuilder: (context, child, progress) =>
+                              progress == null
+                              ? child
+                              : Center(
+                                  child: Semantics(
+                                    label:
+                                        'Loading ${widget.label.toLowerCase()}',
+                                    child: const CircularProgressIndicator(),
+                                  ),
+                                ),
+                          errorBuilder: (_, _, _) {
+                            final failedUrl = _url;
+                            if (failedUrl != null &&
+                                !_refreshTried &&
+                                !_refreshScheduled) {
+                              _refreshScheduled = true;
+                              WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _refresh(failedUrl),
+                              );
+                            }
+                            return _ComparisonImageUnavailable(
+                              label: widget.label,
+                              onRetry: _retryImage,
+                            );
+                          },
+                        );
+                      },
                     ),
             ),
           ),
@@ -1031,35 +1219,88 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
 }
 
 class _ComparisonImageUnavailable extends StatelessWidget {
-  const _ComparisonImageUnavailable({this.onRetry});
+  const _ComparisonImageUnavailable({this.label, this.onRetry});
+  final String? label;
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.broken_image_outlined),
-        const Text('Image unavailable'),
-        if (onRetry != null)
-          TextButton(onPressed: onRetry, child: const Text('Retry image')),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.broken_image_outlined,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Semantics(
+              label: label == null
+                  ? 'Image unavailable'
+                  : '$label image unavailable',
+              child: ExcludeSemantics(
+                child: Text(
+                  'Image unavailable',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.onSurfaceVariant),
+                ),
+              ),
+            ),
+            if (onRetry != null)
+              TextButton.icon(
+                onPressed: onRetry,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    AppSizes.minimumTapTarget,
+                    AppSizes.buttonHeight,
+                  ),
+                ),
+                icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+                label: const Text('Retry image'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _ComparisonEmpty extends StatelessWidget {
   const _ComparisonEmpty();
   @override
-  Widget build(BuildContext context) => const Center(
-    child: Padding(
-      padding: EdgeInsets.all(AppSpacing.xl),
-      child: Text(
-        'At least two photos with different capture dates are required to compare progress.',
-        textAlign: TextAlign.center,
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.compare_outlined,
+                size: 48,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'At least two photos with different capture dates are required to compare progress.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _ComparisonError extends StatelessWidget {
@@ -1067,14 +1308,34 @@ class _ComparisonError extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(AppSpacing.md),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(message, textAlign: TextAlign.center),
-        TextButton(onPressed: onRetry, child: const Text('Retry')),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Semantics(
+        liveRegion: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: Icon(Icons.cloud_off_outlined, color: colors.error),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(message, textAlign: TextAlign.center),
+            TextButton.icon(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(
+                  AppSizes.minimumTapTarget,
+                  AppSizes.buttonHeight,
+                ),
+              ),
+              icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

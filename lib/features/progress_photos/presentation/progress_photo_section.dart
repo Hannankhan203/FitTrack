@@ -1,14 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
+import '../domain/progress_photo.dart';
 import '../domain/progress_photo_repository.dart';
-import 'progress_photo_history_page.dart';
+import '../domain/progress_photo_values.dart';
 import 'progress_photo_comparison_page.dart';
+import 'progress_photo_detail_page.dart';
+import 'progress_photo_history_page.dart';
 import 'progress_photo_picker.dart';
 import 'progress_photo_upload_page.dart';
+import 'progress_photo_url_cache.dart';
+
+const int _compactPreviewLimit = 4;
+const int _visibleThumbnailCount = 3;
 
 /// Compact entry point in Progress; chronological browsing lives on its page.
-class ProgressPhotoSection extends StatelessWidget {
+class ProgressPhotoSection extends StatefulWidget {
   const ProgressPhotoSection({
     required this.repositories,
     this.refreshVersion = 0,
@@ -22,96 +34,684 @@ class ProgressPhotoSection extends StatelessWidget {
   final ProgressPhotoPicker? picker;
   final VoidCallback? onPhotosChanged;
 
-  Future<void> _openGallery(BuildContext context) async {
-    final repo = repositories;
+  @override
+  State<ProgressPhotoSection> createState() => _ProgressPhotoSectionState();
+}
+
+class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
+  late ProgressPhotoUrlCache _urls = _createUrlCache();
+  StreamSubscription<String?>? _ownerSubscription;
+  List<ProgressPhoto> _photos = const [];
+  String? _owner;
+  String? _error;
+  bool _loading = true;
+  bool _hasMore = false;
+  int _request = 0;
+  int _imageGeneration = 0;
+
+  ProgressPhotoUrlCache _createUrlCache() => ProgressPhotoUrlCache(
+    storage: widget.repositories.storage,
+    currentOwnerId: () => widget.repositories.currentUserId,
+  );
+
+  bool get _canCompare =>
+      _photos.map((photo) => photo.captureDate).toSet().length >= 2;
+
+  @override
+  void initState() {
+    super.initState();
+    _owner = widget.repositories.currentUserId;
+    _urls.bindOwner(_owner);
+    _ownerSubscription = widget.repositories.authenticatedUserChanges?.listen(
+      (_) => _handleOwnerChange(),
+    );
+    _loadPreview();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProgressPhotoSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repositories != widget.repositories) {
+      _request++;
+      _imageGeneration++;
+      unawaited(_ownerSubscription?.cancel());
+      _urls.clear();
+      _urls = _createUrlCache();
+      _owner = widget.repositories.currentUserId;
+      _urls.bindOwner(_owner);
+      _ownerSubscription = widget.repositories.authenticatedUserChanges?.listen(
+        (_) => _handleOwnerChange(),
+      );
+      _loadPreview();
+    } else if (oldWidget.refreshVersion != widget.refreshVersion) {
+      _urls.clear();
+      _imageGeneration++;
+      _loadPreview();
+    }
+  }
+
+  @override
+  void dispose() {
+    _request++;
+    unawaited(_ownerSubscription?.cancel());
+    _urls.clear();
+    super.dispose();
+  }
+
+  void _handleOwnerChange() {
+    if (!mounted) return;
+    final owner = widget.repositories.currentUserId;
+    if (owner == _owner) return;
+    _request++;
+    _imageGeneration++;
+    _owner = owner;
+    _urls.bindOwner(owner);
+    setState(() {
+      _photos = const [];
+      _hasMore = false;
+      _error = owner == null ? 'Sign in to view progress photos.' : null;
+      _loading = owner != null;
+    });
+    if (owner != null) {
+      _loadPreview();
+    }
+  }
+
+  Future<void> _loadPreview() async {
+    final request = ++_request;
+    final repositories = widget.repositories;
+    final owner = repositories.currentUserId;
+    _owner = owner;
+    _urls.bindOwner(owner);
+    if (owner == null) {
+      setState(() {
+        _photos = const [];
+        _hasMore = false;
+        _loading = false;
+        _error = 'Sign in to view progress photos.';
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final result = await repositories.metadata.page(
+      const ProgressPhotoFilter(limit: _compactPreviewLimit),
+    );
+    if (!mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
+    if (repositories.currentUserId != owner) {
+      _handleOwnerChange();
+      return;
+    }
+    if (result case ProgressPhotoFailure<ProgressPhotoPage>(:final kind)) {
+      setState(() {
+        _photos = const [];
+        _hasMore = false;
+        _loading = false;
+        _error = _failureMessage(kind);
+      });
+      return;
+    }
+    final page = (result as ProgressPhotoSuccess<ProgressPhotoPage>).value;
+    if (page.photos.any((photo) => photo.ownerUserId != owner)) {
+      setState(() {
+        _photos = const [];
+        _hasMore = false;
+        _loading = false;
+        _error = 'Progress photos are unavailable for this account.';
+      });
+      return;
+    }
+    final seen = <String>{};
+    final unique = List<ProgressPhoto>.unmodifiable(
+      page.photos.where((photo) => seen.add(photo.id)),
+    );
+    setState(() {
+      _photos = unique;
+      _hasMore = page.hasMore;
+      _loading = false;
+      _error = null;
+    });
+  }
+
+  String _failureMessage(ProgressPhotoFailureKind kind) => switch (kind) {
+    ProgressPhotoFailureKind.unauthenticated =>
+      'Sign in to view progress photos.',
+    ProgressPhotoFailureKind.ownershipMismatch ||
+    ProgressPhotoFailureKind.permissionDenied =>
+      'Progress photos are unavailable for this account.',
+    ProgressPhotoFailureKind.invalidData =>
+      'Some saved photo details could not be read.',
+    ProgressPhotoFailureKind.notFound =>
+      'Progress photos are no longer available.',
+    ProgressPhotoFailureKind.conflict =>
+      'Progress photos changed. Retry to refresh.',
+    ProgressPhotoFailureKind.unavailable ||
+    ProgressPhotoFailureKind.unexpected ||
+    ProgressPhotoFailureKind.storageFailure ||
+    ProgressPhotoFailureKind.partialFailure =>
+      'Progress photos are temporarily unavailable. Please retry.',
+  };
+
+  Future<void> _openGallery() async {
+    final repo = widget.repositories;
     final owner = repo.currentUserId;
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => ProgressPhotoHistoryPage(
           repositories: repo,
-          picker: picker,
-          refreshVersion: refreshVersion,
+          picker: widget.picker,
+          refreshVersion: widget.refreshVersion,
         ),
       ),
     );
-    if (context.mounted && changed == true && owner == repo.currentUserId) {
-      onPhotosChanged?.call();
+    if (!mounted || !identical(repo, widget.repositories)) return;
+    if (changed == true && owner == repo.currentUserId) {
+      _urls.clear();
+      _imageGeneration++;
+      widget.onPhotosChanged?.call();
+      await _loadPreview();
     }
   }
 
-  Future<void> _addPhoto(BuildContext context) async {
-    final repo = repositories;
+  Future<void> _addPhoto() async {
+    final repo = widget.repositories;
     final owner = repo.currentUserId;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) =>
-            ProgressPhotoUploadPage(repositories: repo, picker: picker),
+            ProgressPhotoUploadPage(repositories: repo, picker: widget.picker),
       ),
     );
-    if (context.mounted && saved == true && owner == repo.currentUserId) {
-      onPhotosChanged?.call();
-      await _openGallery(context);
+    if (!mounted || !identical(repo, widget.repositories)) return;
+    if (saved == true && owner == repo.currentUserId) {
+      _urls.clear();
+      _imageGeneration++;
+      widget.onPhotosChanged?.call();
+      await _loadPreview();
+      if (mounted) await _openGallery();
     }
   }
 
-  Future<void> _comparePhotos(BuildContext context) async {
-    final repo = repositories;
+  Future<void> _comparePhotos() async {
+    final repo = widget.repositories;
     final owner = repo.currentUserId;
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => ProgressPhotoComparisonPage(
           repositories: repo,
+          urlCache: _urls,
           fromDate: null,
           throughDate: null,
         ),
       ),
     );
-    if (context.mounted && changed == true && owner == repo.currentUserId) {
-      onPhotosChanged?.call();
+    if (!mounted || !identical(repo, widget.repositories)) return;
+    if (changed == true && owner == repo.currentUserId) {
+      _urls.clear();
+      _imageGeneration++;
+      widget.onPhotosChanged?.call();
+      await _loadPreview();
     }
   }
 
+  Future<void> _openDetail(ProgressPhoto photo) async {
+    final repo = widget.repositories;
+    final owner = repo.currentUserId;
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => ProgressPhotoDetailPage(
+          photoId: photo.id,
+          repositories: repo,
+          urlCache: _urls,
+        ),
+      ),
+    );
+    if (!mounted || !identical(repo, widget.repositories)) return;
+    if (changed == true && owner == repo.currentUserId) {
+      _urls.clear();
+      _imageGeneration++;
+      widget.onPhotosChanged?.call();
+      await _loadPreview();
+    }
+  }
+
+  String _statusMetadata(BuildContext context) {
+    if (_loading) return 'Loading recent photos…';
+    if (_error != null) return 'Status unavailable';
+    if (_photos.isEmpty) return 'No photos yet';
+    final countText = _hasMore
+        ? '${_photos.length}+ recent photos'
+        : _photos.length == 1
+        ? '1 photo'
+        : '${_photos.length} photos';
+    final latestDate = MaterialLocalizations.of(context)
+        .formatMediumDate(_photos.first.captureDate);
+    return '$countText · Latest $latestDate';
+  }
+
   @override
-  Widget build(BuildContext context) => Card(
-    key: const Key('progress_photo_section'),
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final previewPhotos = _photos.take(_visibleThumbnailCount).toList();
+    final canCompare = !_loading && _error == null && _canCompare;
+
+    return AppCard(
+      key: const Key('progress_photo_section'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Progress photos',
-            style: Theme.of(context).textTheme.titleLarge,
+          SectionHeader(
+            title: 'Progress photos',
+            subtitle: 'Your private chronological photo history.',
+            metadata: _statusMetadata(context),
+            semanticHeader: true,
           ),
-          const SizedBox(height: AppSpacing.xs),
-          const Text('Your private chronological photo history.'),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.md),
+          if (_loading)
+            Semantics(
+              label: 'Loading progress photos',
+              child: const Column(
+                key: Key('progress_photo_section_loading'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LinearProgressIndicator(),
+                  SizedBox(height: AppSpacing.sm),
+                  Text('Checking your recent photos…'),
+                ],
+              ),
+            )
+          else if (_error != null)
+            Semantics(
+              key: const Key('progress_photo_section_error'),
+              liveRegion: true,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: semantic?.warningContainer ??
+                      colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.cloud_off_outlined,
+                            color: semantic?.onWarningContainer ??
+                                colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            _error!,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: semantic?.onWarningContainer ??
+                                  colors.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextButton.icon(
+                      key: const Key('progress_photo_section_retry'),
+                      onPressed: _loadPreview,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(
+                          AppSizes.minimumTapTarget,
+                          AppSizes.buttonHeight,
+                        ),
+                      ),
+                      icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (_photos.isEmpty)
+            Semantics(
+              key: const Key('progress_photo_section_empty'),
+              label: 'No progress photos yet. Add your first photo to start tracking visual progress.',
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                  border: Border.all(
+                    color: colors.outlineVariant.withValues(alpha: 0.7),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.photo_library_outlined,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          'No progress photos yet. Add your first private photo to begin tracking visual changes over time.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final maxThumbWidth =
+                    ((constraints.maxWidth -
+                                AppSpacing.sm * (previewPhotos.length - 1)) /
+                            previewPhotos.length)
+                        .clamp(72.0, 128.0);
+                final thumbWidth = constraints.maxWidth < 260
+                    ? constraints.maxWidth
+                    : maxThumbWidth;
+                return Wrap(
+                  key: const Key('progress_photo_section_thumbnails'),
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final photo in previewPhotos)
+                      _SectionThumbnail(
+                        key: ValueKey('section_thumb_${photo.id}'),
+                        photo: photo,
+                        urls: _urls,
+                        owner: _owner,
+                        imageGeneration: _imageGeneration,
+                        width: thumbWidth,
+                        onTap: () => _openDetail(photo),
+                      ),
+                  ],
+                );
+              },
+            ),
+          const SizedBox(height: AppSpacing.md),
           Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: [
-              FilledButton.icon(
-                key: const Key('progress_photo_view_all'),
-                onPressed: () => _openGallery(context),
-                icon: const Icon(Icons.photo_library_outlined),
-                label: const Text('View all photos'),
-              ),
-              OutlinedButton.icon(
-                key: const Key('progress_photo_add'),
-                onPressed: () => _addPhoto(context),
-                icon: const Icon(Icons.add_photo_alternate_outlined),
-                label: const Text('Add progress photo'),
-              ),
-              OutlinedButton.icon(
-                key: const Key('progress_photo_compare'),
-                onPressed: () => _comparePhotos(context),
-                icon: const Icon(Icons.compare_outlined),
-                label: const Text('Compare photos'),
-              ),
+              if (_photos.isEmpty && !_loading && _error == null) ...[
+                FilledButton.icon(
+                  key: const Key('progress_photo_add'),
+                  onPressed: _addPhoto,
+                  icon: const ExcludeSemantics(
+                    child: Icon(Icons.add_photo_alternate_outlined),
+                  ),
+                  label: const Text('Add progress photo'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('progress_photo_view_all'),
+                  onPressed: _openGallery,
+                  icon: const ExcludeSemantics(
+                    child: Icon(Icons.photo_library_outlined),
+                  ),
+                  label: const Text('View all photos'),
+                ),
+              ] else ...[
+                FilledButton.icon(
+                  key: const Key('progress_photo_view_all'),
+                  onPressed: _openGallery,
+                  icon: const ExcludeSemantics(
+                    child: Icon(Icons.photo_library_outlined),
+                  ),
+                  label: const Text('View all photos'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('progress_photo_add'),
+                  onPressed: _addPhoto,
+                  icon: const ExcludeSemantics(
+                    child: Icon(Icons.add_photo_alternate_outlined),
+                  ),
+                  label: const Text('Add progress photo'),
+                ),
+              ],
+              if (canCompare)
+                OutlinedButton.icon(
+                  key: const Key('progress_photo_compare'),
+                  onPressed: _comparePhotos,
+                  icon: const ExcludeSemantics(
+                    child: Icon(Icons.compare_outlined),
+                  ),
+                  label: const Text('Compare photos'),
+                ),
             ],
           ),
         ],
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _SectionThumbnail extends StatefulWidget {
+  const _SectionThumbnail({
+    required this.photo,
+    required this.urls,
+    required this.owner,
+    required this.imageGeneration,
+    required this.width,
+    required this.onTap,
+    super.key,
+  });
+
+  final ProgressPhoto photo;
+  final ProgressPhotoUrlCache urls;
+  final String? owner;
+  final int imageGeneration;
+  final double width;
+  final VoidCallback onTap;
+
+  @override
+  State<_SectionThumbnail> createState() => _SectionThumbnailState();
+}
+
+class _SectionThumbnailState extends State<_SectionThumbnail> {
+  String? _url;
+  bool _loading = true;
+  bool _refreshTried = false;
+  bool _refreshScheduled = false;
+  int _urlRequest = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SectionThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.photo.id != widget.photo.id ||
+        oldWidget.owner != widget.owner ||
+        oldWidget.imageGeneration != widget.imageGeneration ||
+        oldWidget.urls != widget.urls) {
+      _urlRequest++;
+      _url = null;
+      _loading = true;
+      _refreshTried = false;
+      _refreshScheduled = false;
+      _resolve();
+    }
+  }
+
+  @override
+  void dispose() {
+    _urlRequest++;
+    super.dispose();
+  }
+
+  Future<void> _resolve() async {
+    final request = ++_urlRequest;
+    final photo = widget.photo;
+    final urls = widget.urls;
+    final owner = widget.owner;
+    final url = await urls.urlFor(photo);
+    if (!mounted ||
+        request != _urlRequest ||
+        !identical(urls, widget.urls) ||
+        photo.id != widget.photo.id ||
+        owner != widget.owner) {
+      return;
+    }
+    setState(() {
+      _url = url;
+      _loading = false;
+      _refreshScheduled = false;
+    });
+  }
+
+  Future<void> _refreshImage(String failedUrl) async {
+    if (_refreshTried || !mounted || failedUrl != _url) return;
+    _refreshTried = true;
+    final request = ++_urlRequest;
+    final photo = widget.photo;
+    final urls = widget.urls;
+    final owner = widget.owner;
+    setState(() => _loading = true);
+    final refreshed = await urls.refreshAfterLoadFailure(photo, failedUrl);
+    if (!mounted ||
+        request != _urlRequest ||
+        !identical(urls, widget.urls) ||
+        photo.id != widget.photo.id ||
+        owner != widget.owner) {
+      return;
+    }
+    setState(() {
+      _url = refreshed;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final localizations = MaterialLocalizations.of(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final thumbHeight = (widget.width * 0.95).clamp(72.0, 112.0);
+    final cacheWidth = (widget.width * dpr).round().clamp(1, 512);
+    final cacheHeight = (thumbHeight * dpr).round().clamp(1, 512);
+    final shortDate = progressPhotoDateString(widget.photo.captureDate);
+    final announcedDate = localizations.formatFullDate(widget.photo.captureDate);
+
+    return SizedBox(
+      width: widget.width,
+      child: Semantics(
+        button: true,
+        label: 'Progress photo captured $announcedDate',
+        child: Material(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(AppRadii.control),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: widget.onTap,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: thumbHeight,
+                  child: _loading
+                      ? const Center(
+                          child: SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      : _url == null
+                      ? ExcludeSemantics(
+                          child: Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        )
+                      : ExcludeSemantics(
+                          child: Image(
+                            image: ResizeImage(
+                              NetworkImage(_url!),
+                              width: cacheWidth,
+                              height: cacheHeight,
+                              policy: ResizeImagePolicy.fit,
+                            ),
+                            fit: BoxFit.contain,
+                            loadingBuilder: (context, child, progress) =>
+                                progress == null
+                                ? child
+                                : const Center(
+                                    child: SizedBox.square(
+                                      dimension: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  ),
+                            errorBuilder: (_, _, _) {
+                              final failedUrl = _url;
+                              if (failedUrl != null &&
+                                  !_refreshTried &&
+                                  !_refreshScheduled) {
+                                _refreshScheduled = true;
+                                WidgetsBinding.instance.addPostFrameCallback(
+                                  (_) => _refreshImage(failedUrl),
+                                );
+                              }
+                              return Center(
+                                child: Icon(
+                                  Icons.broken_image_outlined,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                ),
+                Container(
+                  color: colors.surfaceContainerLow,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                    vertical: AppSpacing.xs,
+                  ),
+                  child: ExcludeSemantics(
+                    child: Text(
+                      shortDate,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

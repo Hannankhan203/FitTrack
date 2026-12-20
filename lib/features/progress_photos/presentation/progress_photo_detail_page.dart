@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_card.dart';
 import '../domain/progress_photo.dart';
 import '../domain/progress_photo_repository.dart';
 import '../domain/progress_photo_values.dart';
@@ -32,6 +33,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
   String? _error;
   bool _loading = true;
   bool _imageRefreshTried = false;
+  bool _imageRefreshScheduled = false;
   bool _busy = false;
   bool _changed = false;
   bool _canRetry = false;
@@ -61,6 +63,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       _url = null;
       _error = null;
       _imageRefreshTried = false;
+      _imageRefreshScheduled = false;
       _busy = false;
       _changed = false;
       _canRetry = false;
@@ -89,6 +92,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       _busy = false;
       _canRetry = false;
       _changed = false;
+      _imageRefreshScheduled = false;
       _error = 'This photo is unavailable for the current account.';
     });
   }
@@ -114,6 +118,8 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       _loading = true;
       _error = null;
       _canRetry = false;
+      _imageRefreshTried = false;
+      _imageRefreshScheduled = false;
     });
     final result = await repositories.metadata.get(widget.photoId);
     if (!mounted ||
@@ -296,22 +302,39 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
     final request = _request;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete progress photo?'),
-        content: const Text(
-          'This permanently removes the photo and its details.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+      builder: (context) {
+        final colors = Theme.of(context).colorScheme;
+        return AlertDialog(
+          title: const Text('Delete progress photo?'),
+          content: const Text(
+            'This permanently removes the photo and its details.',
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(
+                  AppSizes.minimumTapTarget,
+                  AppSizes.buttonHeight,
+                ),
+              ),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+                minimumSize: const Size(
+                  AppSizes.minimumTapTarget,
+                  AppSizes.buttonHeight,
+                ),
+              ),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
     );
     if (confirmed != true ||
         !mounted ||
@@ -357,6 +380,12 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
   Widget build(BuildContext context) {
     final photo = _photo;
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final localizations = MaterialLocalizations.of(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final spokenCaptureDate = photo == null
+        ? ''
+        : localizations.formatFullDate(photo.captureDate);
     return PopScope<bool>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -364,23 +393,68 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Photo details'),
+          title: const Text(
+            'Photo details',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           actions: [
             if (photo != null)
-              PopupMenuButton<String>(
-                tooltip: 'Photo actions',
-                enabled: !_busy,
-                onSelected: (value) => value == 'edit' ? _edit() : _delete(),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Edit details')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete photo')),
-                ],
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: AppSizes.minimumTapTarget,
+                  minHeight: AppSizes.minimumTapTarget,
+                ),
+                child: PopupMenuButton<String>(
+                  tooltip: 'Photo actions',
+                  enabled: !_busy,
+                  onSelected: (value) => value == 'edit' ? _edit() : _delete(),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'edit',
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ExcludeSemantics(child: Icon(Icons.edit_outlined)),
+                          SizedBox(width: AppSpacing.sm),
+                          Flexible(child: Text('Edit details')),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ExcludeSemantics(
+                            child: Icon(
+                              Icons.delete_outline,
+                              color: colors.error,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Flexible(
+                            child: Text(
+                              'Delete photo',
+                              style: TextStyle(color: colors.error),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
           ],
         ),
         body: SafeArea(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(
+                  child: Semantics(
+                    label: 'Loading photo details',
+                    child: CircularProgressIndicator(),
+                  ),
+                )
               : photo == null
               ? _UnavailableDetails(
                   message: _error ?? 'Photo details are unavailable.',
@@ -389,81 +463,151 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
               : ListView(
                   padding: const EdgeInsets.all(AppSpacing.md),
                   children: [
-                    AspectRatio(
-                      aspectRatio: 4 / 3,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadii.card),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerHighest,
+                          color: colors.surfaceContainerHighest,
                         ),
                         child: _url == null
-                            ? _UnavailableDetails(
+                            ? _InlineImageUnavailable(
                                 message:
                                     'The saved photo image is unavailable.',
                                 onRetry: _load,
                               )
-                            : Semantics(
-                                label:
-                                    'Progress photo captured ${progressPhotoDateString(photo.captureDate)}',
-                                child: InteractiveViewer(
-                                  minScale: 1,
-                                  maxScale: 4,
-                                  child: Image.network(
-                                    _url!,
-                                    fit: BoxFit.contain,
-                                    loadingBuilder:
-                                        (context, child, progress) =>
-                                            progress == null
-                                            ? child
-                                            : const Center(
-                                                child:
-                                                    CircularProgressIndicator(),
-                                              ),
-                                    errorBuilder: (_, _, _) {
-                                      final failedUrl = _url;
-                                      if (failedUrl != null) {
-                                        WidgetsBinding.instance
-                                            .addPostFrameCallback(
-                                              (_) => _refreshImage(failedUrl),
-                                            );
-                                      }
-                                      return _UnavailableDetails(
-                                        message: 'The saved photo image is unavailable.',
-                                        onRetry: _load,
-                                      );
-                                    },
-                                  ),
+                            : AspectRatio(
+                                aspectRatio: 4 / 3,
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final cacheWidth =
+                                        constraints.maxWidth.isFinite &&
+                                            constraints.maxWidth > 0
+                                        ? (constraints.maxWidth * dpr * 2)
+                                              .round()
+                                              .clamp(1, 2048)
+                                        : 1280;
+                                    final cacheHeight =
+                                        constraints.maxHeight.isFinite &&
+                                            constraints.maxHeight > 0
+                                        ? (constraints.maxHeight * dpr * 2)
+                                              .round()
+                                              .clamp(1, 2048)
+                                        : 1280;
+                                    return InteractiveViewer(
+                                      minScale: 1,
+                                      maxScale: 4,
+                                      child: Image(
+                                        image: ResizeImage(
+                                          NetworkImage(_url!),
+                                          width: cacheWidth,
+                                          height: cacheHeight,
+                                          policy: ResizeImagePolicy.fit,
+                                        ),
+                                        fit: BoxFit.contain,
+                                        frameBuilder:
+                                            (context, child, frame, sync) {
+                                              if (sync || frame != null) {
+                                                return Semantics(
+                                                  image: true,
+                                                  label:
+                                                      'Progress photo captured $spokenCaptureDate',
+                                                  child: child,
+                                                );
+                                              }
+                                              return child;
+                                            },
+                                        loadingBuilder:
+                                            (context, child, progress) =>
+                                                progress == null
+                                                ? child
+                                                : const Center(
+                                                    child: Semantics(
+                                                      label:
+                                                          'Loading progress photo image',
+                                                      child:
+                                                          CircularProgressIndicator(),
+                                                    ),
+                                                  ),
+                                        errorBuilder: (_, _, _) {
+                                          final failedUrl = _url;
+                                          if (failedUrl != null &&
+                                              !_imageRefreshTried &&
+                                              !_imageRefreshScheduled) {
+                                            _imageRefreshScheduled = true;
+                                            WidgetsBinding.instance
+                                                .addPostFrameCallback(
+                                                  (_) => _refreshImage(
+                                                    failedUrl,
+                                                  ),
+                                                );
+                                          }
+                                          return _InlineImageUnavailable(
+                                            message:
+                                                'The saved photo image is unavailable.',
+                                            onRetry: _load,
+                                          );
+                                        },
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    _MetadataRow(
-                      label: 'Capture date',
-                      value: progressPhotoDateString(photo.captureDate),
-                    ),
-                    _MetadataRow(
-                      label: 'Note',
-                      value: photo.note?.isNotEmpty == true
-                          ? photo.note!
-                          : 'No note',
-                    ),
-                    _MetadataRow(
-                      label: 'Added',
-                      value: MaterialLocalizations.of(context)
-                          .formatMediumDate(photo.createdAt.toLocal()),
-                    ),
-                    if (photo.imageWidth != null && photo.imageHeight != null)
-                      _MetadataRow(
-                        label: 'Image size',
-                        value: '${photo.imageWidth} × ${photo.imageHeight} px',
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.xs,
                       ),
-                    _MetadataRow(
-                      label: 'File size',
-                      value: _sizeLabel(photo.fileSizeBytes),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _MetadataRow(
+                            label: 'Capture date',
+                            value: progressPhotoDateString(photo.captureDate),
+                            semanticValue: spokenCaptureDate,
+                          ),
+                          const Divider(height: 1),
+                          _MetadataRow(
+                            label: 'Note',
+                            value: photo.note?.isNotEmpty == true
+                                ? photo.note!
+                                : 'No note',
+                          ),
+                          const Divider(height: 1),
+                          _MetadataRow(
+                            label: 'Added',
+                            value: localizations.formatMediumDate(
+                              photo.createdAt.toLocal(),
+                            ),
+                            semanticValue: localizations.formatFullDate(
+                              photo.createdAt.toLocal(),
+                            ),
+                          ),
+                          if (photo.imageWidth != null &&
+                              photo.imageHeight != null) ...[
+                            const Divider(height: 1),
+                            _MetadataRow(
+                              label: 'Image size',
+                              value:
+                                  '${photo.imageWidth} × ${photo.imageHeight} px',
+                            ),
+                          ],
+                          const Divider(height: 1),
+                          _MetadataRow(
+                            label: 'File size',
+                            value: _sizeLabel(photo.fileSizeBytes),
+                          ),
+                        ],
+                      ),
                     ),
                     if (_busy)
-                      const LinearProgressIndicator(
-                        semanticsLabel: 'Saving photo changes',
+                      const Padding(
+                        padding: EdgeInsets.only(top: AppSpacing.md),
+                        child: LinearProgressIndicator(
+                          semanticsLabel: 'Saving photo changes',
+                        ),
                       ),
                     if (_error != null)
                       Padding(
@@ -472,7 +616,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
                           liveRegion: true,
                           child: Text(
                             _error!,
-                            style: TextStyle(color: theme.colorScheme.error),
+                            style: TextStyle(color: colors.error),
                           ),
                         ),
                       ),
@@ -486,23 +630,64 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
 }
 
 class _MetadataRow extends StatelessWidget {
-  const _MetadataRow({required this.label, required this.value});
+  const _MetadataRow({
+    required this.label,
+    required this.value,
+    this.semanticValue,
+  });
   final String label;
   final String value;
+  final String? semanticValue;
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 116,
-          child: Text(label, style: Theme.of(context).textTheme.titleSmall),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      label: '$label: ${semanticValue ?? value}',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final largeText = MediaQuery.textScalerOf(context).scale(16) > 22;
+              if (constraints.maxWidth < 320 || largeText) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(value, style: theme.textTheme.bodyMedium),
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 116,
+                    child: Text(
+                      label,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Text(value, style: theme.textTheme.bodyMedium)),
+                ],
+              );
+            },
+          ),
         ),
-        Expanded(child: Text(value)),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _EditPhotoDialog extends StatefulWidget {
@@ -580,28 +765,104 @@ class _EditPhotoDialogState extends State<_EditPhotoDialog> {
   );
 }
 
+class _InlineImageUnavailable extends StatelessWidget {
+  const _InlineImageUnavailable({required this.message, this.onRetry});
+  final String message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 180),
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.image_not_supported_outlined,
+                  size: 36,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+              if (onRetry != null) ...[
+                const SizedBox(height: AppSpacing.xs),
+                TextButton.icon(
+                  onPressed: onRetry,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      AppSizes.minimumTapTarget,
+                      AppSizes.buttonHeight,
+                    ),
+                  ),
+                  icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+                  label: const Text('Retry'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _UnavailableDetails extends StatelessWidget {
   const _UnavailableDetails({required this.message, this.onRetry});
   final String message;
   final VoidCallback? onRetry;
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.image_not_supported_outlined, size: 40),
-          const SizedBox(height: AppSpacing.sm),
-          Text(message, textAlign: TextAlign.center),
-          if (onRetry != null)
-            TextButton(onPressed: onRetry, child: const Text('Retry')),
-          TextButton(
-            onPressed: Navigator.of(context).maybePop,
-            child: const Text('Back to history'),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.image_not_supported_outlined,
+                size: 40,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(message, textAlign: TextAlign.center),
+            if (onRetry != null)
+              TextButton.icon(
+                onPressed: onRetry,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    AppSizes.minimumTapTarget,
+                    AppSizes.buttonHeight,
+                  ),
+                ),
+                icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+                label: const Text('Retry'),
+              ),
+            TextButton(
+              onPressed: Navigator.of(context).maybePop,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(
+                  AppSizes.minimumTapTarget,
+                  AppSizes.buttonHeight,
+                ),
+              ),
+              child: const Text('Back to history'),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

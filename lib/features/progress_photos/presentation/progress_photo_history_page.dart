@@ -432,15 +432,23 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final compactGallery = screenWidth < 400;
+    final compactAppBar = screenWidth < 520;
     final availableGalleryWidth = screenWidth - AppSpacing.md * 2;
     final galleryColumns =
-        ((availableGalleryWidth + AppSpacing.sm) / (180 + AppSpacing.sm))
+        ((availableGalleryWidth + AppSpacing.sm) / (170 + AppSpacing.sm))
             .floor()
             .clamp(1, 6)
             .toInt();
+    final tileWidth =
+        (availableGalleryWidth - AppSpacing.sm * (galleryColumns - 1)) /
+        galleryColumns;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final footerHeight = textScaler.scale(18) + AppSpacing.sm * 2 + 8;
+    final imageHeight = (tileWidth * 1.05).clamp(160.0, 260.0);
+    final hasFilter = _fromDate != null || _throughDate != null;
     return PopScope<bool>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -448,40 +456,89 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Progress photo history'),
+          title: const Text(
+            'Progress photo history',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           actions: [
+            if (!compactAppBar) ...[
+              IconButton(
+                key: const Key('progress_photo_history_compare'),
+                tooltip: 'Compare photos',
+                onPressed: _loading ? null : _openComparison,
+                icon: const Icon(Icons.compare_outlined),
+              ),
+              IconButton(
+                key: const Key('progress_photo_history_filter'),
+                tooltip: 'Filter photos by date',
+                onPressed: _loading ? null : _selectDateRange,
+                icon: const Icon(Icons.date_range_outlined),
+              ),
+              if (hasFilter)
+                IconButton(
+                  key: const Key('progress_photo_history_clear_filter'),
+                  tooltip: 'Clear date filter',
+                  onPressed: _loading ? null : _clearDateRange,
+                  icon: const Icon(Icons.filter_alt_off_outlined),
+                ),
+              IconButton(
+                tooltip: 'Refresh photo history',
+                onPressed: _loading ? null : _loadFirstPage,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
             IconButton(
-              key: const Key('progress_photo_history_compare'),
-            tooltip: 'Compare photos',
-            onPressed: _loading ? null : _openComparison,
-            icon: const Icon(Icons.compare_outlined),
-          ),
-          IconButton(
-            key: const Key('progress_photo_history_filter'),
-            tooltip: 'Filter photos by date',
-            onPressed: _loading ? null : _selectDateRange,
-            icon: const Icon(Icons.date_range_outlined),
-          ),
-          if (_fromDate != null || _throughDate != null)
-            IconButton(
-              key: const Key('progress_photo_history_clear_filter'),
-              tooltip: 'Clear date filter',
-              onPressed: _loading ? null : _clearDateRange,
-              icon: const Icon(Icons.filter_alt_off_outlined),
+              key: const Key('progress_photo_history_add'),
+              tooltip: 'Add progress photo',
+              onPressed: _addPhoto,
+              icon: const Icon(Icons.add_a_photo_outlined),
             ),
-          IconButton(
-            tooltip: 'Refresh photo history',
-            onPressed: _loading ? null : _loadFirstPage,
-            icon: const Icon(Icons.refresh),
-          ),
-          IconButton(
-            key: const Key('progress_photo_history_add'),
-            tooltip: 'Add progress photo',
-            onPressed: _addPhoto,
-            icon: const Icon(Icons.add_a_photo_outlined),
-          ),
-        ],
-      ),
+            if (compactAppBar)
+              PopupMenuButton<String>(
+                key: const Key('progress_photo_history_more'),
+                tooltip: 'More photo actions',
+                onSelected: (value) {
+                  switch (value) {
+                    case 'compare':
+                      if (!_loading) _openComparison();
+                    case 'filter':
+                      if (!_loading) _selectDateRange();
+                    case 'clear_filter':
+                      if (!_loading) _clearDateRange();
+                    case 'refresh':
+                      if (!_loading) _loadFirstPage();
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    key: const Key('progress_photo_history_compare'),
+                    value: 'compare',
+                    enabled: !_loading,
+                    child: const Text('Compare photos'),
+                  ),
+                  PopupMenuItem(
+                    key: const Key('progress_photo_history_filter'),
+                    value: 'filter',
+                    enabled: !_loading,
+                    child: const Text('Filter photos by date'),
+                  ),
+                  if (hasFilter)
+                    PopupMenuItem(
+                      key: const Key('progress_photo_history_clear_filter'),
+                      value: 'clear_filter',
+                      enabled: !_loading,
+                      child: const Text('Clear date filter'),
+                    ),
+                  PopupMenuItem(
+                    value: 'refresh',
+                    enabled: !_loading,
+                    child: const Text('Refresh photo history'),
+                  ),
+                ],
+              ),
+          ],
+        ),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadFirstPage,
@@ -514,7 +571,12 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
               if (_loading && _photos.isEmpty)
                 const SliverFillRemaining(
                   hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(
+                    child: Semantics(
+                      label: 'Loading progress photo history',
+                      child: CircularProgressIndicator(),
+                    ),
+                  ),
                 )
               else if (_error != null && _photos.isEmpty)
                 SliverFillRemaining(
@@ -528,7 +590,9 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: _HistoryEmpty(
-                    filtered: _fromDate != null || _throughDate != null,
+                    filtered: hasFilter,
+                    onAdd: _addPhoto,
+                    onClearFilter: hasFilter ? _clearDateRange : null,
                   ),
                 )
               else ...[
@@ -553,7 +617,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
                     ),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: galleryColumns,
-                      mainAxisExtent: compactGallery ? 280 : 250,
+                      mainAxisExtent: imageHeight + footerHeight,
                       crossAxisSpacing: AppSpacing.sm,
                       mainAxisSpacing: AppSpacing.sm,
                     ),
@@ -606,34 +670,87 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
 }
 
 class _HistoryEmpty extends StatelessWidget {
-  const _HistoryEmpty({this.filtered = false});
+  const _HistoryEmpty({
+    this.filtered = false,
+    this.onAdd,
+    this.onClearFilter,
+  });
+
   final bool filtered;
+  final VoidCallback? onAdd;
+  final VoidCallback? onClearFilter;
+
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.photo_library_outlined, size: 48),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            filtered
-                ? 'No photos in this date range'
-                : 'No progress photos yet',
-            style: Theme.of(context).textTheme.titleLarge,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.photo_library_outlined,
+                  size: 48,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Semantics(
+                header: true,
+                child: Text(
+                  filtered
+                      ? 'No photos in this date range'
+                      : 'No progress photos yet',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                filtered
+                    ? 'Try another date range or clear the filter to view all photos.'
+                    : 'Add a private photo to begin your chronological history.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                alignment: WrapAlignment.center,
+                children: [
+                  if (filtered && onClearFilter != null)
+                    OutlinedButton.icon(
+                      onPressed: onClearFilter,
+                      icon: const ExcludeSemantics(
+                        child: Icon(Icons.filter_alt_off_outlined),
+                      ),
+                      label: const Text('Clear date filter'),
+                    ),
+                  if (onAdd != null)
+                    FilledButton.icon(
+                      key: const Key('progress_photo_history_empty_add'),
+                      onPressed: onAdd,
+                      icon: const ExcludeSemantics(
+                        child: Icon(Icons.add_a_photo_outlined),
+                      ),
+                      label: const Text('Add progress photo'),
+                    ),
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            filtered
-                ? 'Try another date range or clear the filter to view all photos.'
-                : 'Add a private photo to begin your chronological history.',
-            textAlign: TextAlign.center,
-          ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _HistoryError extends StatelessWidget {
@@ -641,20 +758,43 @@ class _HistoryError extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.cloud_off_outlined),
-          const SizedBox(height: AppSpacing.sm),
-          Text(message, textAlign: TextAlign.center),
-          TextButton(onPressed: onRetry, child: const Text('Retry')),
-        ],
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Semantics(
+          liveRegion: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Icon(Icons.cloud_off_outlined, color: colors.error),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colors.onSurface),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextButton.icon(
+                onPressed: onRetry,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    AppSizes.minimumTapTarget,
+                    AppSizes.buttonHeight,
+                  ),
+                ),
+                icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _PhotoGalleryTile extends StatefulWidget {
@@ -679,6 +819,7 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
   String? _url;
   bool _loading = true;
   bool _refreshTried = false;
+  bool _refreshScheduled = false;
   int _urlRequest = 0;
 
   @override
@@ -698,6 +839,7 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
       _url = null;
       _loading = true;
       _refreshTried = false;
+      _refreshScheduled = false;
       _resolve();
     }
   }
@@ -724,6 +866,7 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
     setState(() {
       _url = url;
       _loading = false;
+      _refreshScheduled = false;
     });
   }
 
@@ -751,9 +894,14 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final date = progressPhotoDateString(widget.photo.captureDate);
+    final spokenDate = MaterialLocalizations.of(context)
+        .formatFullDate(widget.photo.captureDate);
     final description =
-        'Progress photo captured $date${widget.photo.note == null ? '' : ', ${widget.photo.note}'}';
+        'Progress photo captured $spokenDate${widget.photo.note == null ? '' : ', ${widget.photo.note}'}';
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Semantics(
@@ -767,42 +915,79 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
               Expanded(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest,
+                    color: colors.surfaceContainerHighest,
                   ),
                   child: _loading
-                      ? const Center(child: CircularProgressIndicator())
+                      ? const Center(
+                          child: Semantics(
+                            label: 'Loading photo',
+                            child: CircularProgressIndicator(),
+                          ),
+                        )
                       : _url == null
                       ? const _UnavailablePhoto()
-                      : Image.network(
-                          _url!,
-                          fit: BoxFit.contain,
-                          loadingBuilder: (context, child, progress) =>
-                              progress == null
-                              ? child
-                              : const Center(
-                                  child: CircularProgressIndicator(),
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            final cacheWidth = constraints.maxWidth.isFinite &&
+                                    constraints.maxWidth > 0
+                                ? (constraints.maxWidth * dpr)
+                                      .round()
+                                      .clamp(1, 1024)
+                                : 360;
+                            final cacheHeight =
+                                constraints.maxHeight.isFinite &&
+                                    constraints.maxHeight > 0
+                                ? (constraints.maxHeight * dpr)
+                                      .round()
+                                      .clamp(1, 1024)
+                                : 420;
+                            return ExcludeSemantics(
+                              child: Image(
+                                image: ResizeImage(
+                                  NetworkImage(_url!),
+                                  width: cacheWidth,
+                                  height: cacheHeight,
+                                  policy: ResizeImagePolicy.fit,
                                 ),
-                          errorBuilder: (_, _, _) {
-                            final failedUrl = _url;
-                            if (failedUrl != null) {
-                              WidgetsBinding.instance.addPostFrameCallback(
-                                (_) => _imageFailed(failedUrl),
-                              );
-                            }
-                            return const _UnavailablePhoto();
+                                fit: BoxFit.contain,
+                                loadingBuilder: (context, child, progress) =>
+                                    progress == null
+                                    ? child
+                                    : const Center(
+                                        child: CircularProgressIndicator(),
+                                      ),
+                                errorBuilder: (_, _, _) {
+                                  final failedUrl = _url;
+                                  if (failedUrl != null &&
+                                      !_refreshTried &&
+                                      !_refreshScheduled) {
+                                    _refreshScheduled = true;
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback(
+                                          (_) => _imageFailed(failedUrl),
+                                        );
+                                  }
+                                  return const _UnavailablePhoto();
+                                },
+                              ),
+                            );
                           },
                         ),
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.sm),
-                child: Text(
-                  date,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
+                child: ExcludeSemantics(
+                  child: Text(
+                    date,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -816,10 +1001,31 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
 class _UnavailablePhoto extends StatelessWidget {
   const _UnavailablePhoto();
   @override
-  Widget build(BuildContext context) => const Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [Icon(Icons.broken_image_outlined), Text('Image unavailable')],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xs),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.broken_image_outlined,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Image unavailable',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

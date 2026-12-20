@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../domain/progress_photo.dart';
 import '../domain/progress_photo_repository.dart';
 import '../domain/progress_photo_values.dart';
@@ -193,11 +194,28 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final localizations = MaterialLocalizations.of(context);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final horizontalPadding = screenWidth < 360 ? AppSpacing.md : AppSpacing.lg;
+    final spokenDate = localizations.formatFullDate(_captureDate);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Add progress photo')),
+      appBar: AppBar(
+        title: const Text(
+          'Add progress photo',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPadding,
+            vertical: AppSpacing.md,
+          ),
           children: [
             Text(
               'Keep a private record of your progress.',
@@ -206,27 +224,86 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
             const SizedBox(height: AppSpacing.xs),
             Text(
               'New uploads have embedded image metadata removed before they are stored. Existing photos are not changed.',
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
-            Semantics(
-              label: _image == null
-                  ? 'No photo selected'
-                  : 'Selected photo preview',
-              child: AspectRatio(
-                aspectRatio: 4 / 3,
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
+            AspectRatio(
+              aspectRatio: 4 / 3,
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: ColoredBox(
+                  color: colors.surfaceContainerHighest,
                   child: _image == null
-                      ? const Center(child: Text('No image selected'))
-                      : Image.file(
-                          File(_image!.path),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const Center(
-                            child: Text(
-                              'Preview unavailable. The original may have moved.',
+                      ? Semantics(
+                          label: 'No photo selected',
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.add_photo_alternate_outlined,
+                                    size: 40,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                const ExcludeSemantics(
+                                  child: Text('No image selected'),
+                                ),
+                              ],
                             ),
                           ),
+                        )
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            final cacheWidth = constraints.maxWidth.isFinite &&
+                                    constraints.maxWidth > 0
+                                ? (constraints.maxWidth * dpr)
+                                      .round()
+                                      .clamp(1, 1440)
+                                : 720;
+                            final cacheHeight =
+                                constraints.maxHeight.isFinite &&
+                                    constraints.maxHeight > 0
+                                ? (constraints.maxHeight * dpr)
+                                      .round()
+                                      .clamp(1, 1440)
+                                : 540;
+                            return Image(
+                              image: ResizeImage(
+                                FileImage(File(_image!.path)),
+                                width: cacheWidth,
+                                height: cacheHeight,
+                                policy: ResizeImagePolicy.fit,
+                              ),
+                              fit: BoxFit.cover,
+                              frameBuilder: (context, child, frame, sync) {
+                                if (sync || frame != null) {
+                                  return Semantics(
+                                    image: true,
+                                    label: 'Selected photo preview',
+                                    child: child,
+                                  );
+                                }
+                                return child;
+                              },
+                              errorBuilder: (_, _, _) => Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(AppSpacing.md),
+                                  child: Text(
+                                    'Preview unavailable. The original may have moved.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                 ),
               ),
@@ -235,16 +312,38 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
             OutlinedButton.icon(
               key: const Key('progress_photo_choose'),
               onPressed: _busy ? null : _chooseImage,
-              icon: const Icon(Icons.photo_library_outlined),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(
+                  AppSizes.minimumTapTarget,
+                  AppSizes.buttonHeight,
+                ),
+              ),
+              icon: const ExcludeSemantics(
+                child: Icon(Icons.photo_library_outlined),
+              ),
               label: Text(
                 _image == null ? 'Choose from gallery' : 'Choose another image',
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _chooseDate,
-              icon: const Icon(Icons.calendar_today_outlined),
-              label: Text('Capture date · ${_dateText(_captureDate)}'),
+            Semantics(
+              button: true,
+              label: 'Capture date, $spokenDate. Tap to change.',
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : _chooseDate,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(
+                    AppSizes.minimumTapTarget,
+                    AppSizes.buttonHeight,
+                  ),
+                ),
+                icon: const ExcludeSemantics(
+                  child: Icon(Icons.calendar_today_outlined),
+                ),
+                label: ExcludeSemantics(
+                  child: Text('Capture date · ${_dateText(_captureDate)}'),
+                ),
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             TextField(
@@ -257,31 +356,82 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
               ),
             ),
             if (_busy) ...[
+              const SizedBox(height: AppSpacing.sm),
               const LinearProgressIndicator(
                 semanticsLabel: 'Uploading progress photo',
               ),
               const SizedBox(height: AppSpacing.sm),
               const Text('Uploading securely…'),
             ],
-            if (_complete)
+            if (_complete) ...[
+              const SizedBox(height: AppSpacing.sm),
               Semantics(
                 liveRegion: true,
-                child: ListTile(
-                  leading: Icon(Icons.check_circle_outline),
-                  title: Text('Photo uploaded successfully'),
-                ),
-              ),
-            if (_error != null)
-              Semantics(
-                liveRegion: true,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(color: theme.colorScheme.error),
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: semantic?.successContainer ??
+                        colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: Row(
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.check_circle_outline,
+                          color: semantic?.onSuccessContainer ??
+                              colors.onPrimaryContainer,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          'Photo uploaded successfully',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: semantic?.onSuccessContainer ??
+                                colors.onPrimaryContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Semantics(
+                liveRegion: true,
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.error_outline,
+                          color: colors.onErrorContainer,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          _error!,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
             FilledButton(
               key: const Key('progress_photo_upload'),
@@ -289,18 +439,32 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                   _busy || _complete || _requiresRecovery || _image == null
                   ? null
                   : _upload,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(
+                  AppSizes.minimumTapTarget,
+                  AppSizes.buttonHeight,
+                ),
+              ),
               child: const Text('Upload photo'),
             ),
-            if (_complete || _requiresRecovery)
+            if (_complete || _requiresRecovery) ...[
+              const SizedBox(height: AppSpacing.xs),
               TextButton(
                 key: const Key('progress_photo_recovery_return'),
                 onPressed: () => Navigator.of(context).pop(true),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    AppSizes.minimumTapTarget,
+                    AppSizes.buttonHeight,
+                  ),
+                ),
                 child: Text(
                   _complete
                       ? 'Return to Progress'
                       : 'Return to Progress and refresh',
                 ),
               ),
+            ],
           ],
         ),
       ),
