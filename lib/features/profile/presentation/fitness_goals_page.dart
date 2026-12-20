@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../../nutrition/presentation/food_repository_scope.dart';
 import '../../nutrition/presentation/nutrition_goals_page.dart';
 import '../domain/fitness_profile.dart';
@@ -49,7 +53,18 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   double? _currentKg;
   double? _targetKg;
   String? _error;
+  String? _errorField;
   String? _success;
+  final _topFeedbackKey = GlobalKey();
+  final _scrollTargets = <String, GlobalKey>{
+    'weight_unit': GlobalKey(),
+    'current_weight': GlobalKey(),
+    'target_weight': GlobalKey(),
+    'daily_calories': GlobalKey(),
+    'daily_protein': GlobalKey(),
+    'daily_carbohydrates': GlobalKey(),
+    'daily_fat': GlobalKey(),
+  };
 
   @override
   void didChangeDependencies() {
@@ -78,6 +93,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       _loading = true;
       _loadFailed = false;
       _error = null;
+      _errorField = null;
       _reloadRequired = false;
     });
     final userId = repositories?.fitnessProfile.currentUserId;
@@ -162,6 +178,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
           _loading = false;
           _loadFailed = true;
           _error = failure.message;
+          _errorField = 'general';
         });
       }
     } catch (_) {
@@ -171,6 +188,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
           _loadFailed = true;
           _error =
               'We could not load your goals. Check your connection and retry.';
+          _errorField = 'general';
         });
       }
     }
@@ -230,13 +248,14 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     TextEditingController controller, {
     required bool current,
   }) {
+    final field = current ? 'current_weight' : 'target_weight';
     try {
       final text = controller.text.trim();
       final value = text.isEmpty
           ? null
           : profilePositiveNumber(
               double.parse(text),
-              current ? 'current_weight' : 'target_weight',
+              field,
             );
       final canonical = value == null
           ? null
@@ -250,11 +269,15 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       }
       return true;
     } on ProfileValidationException catch (error) {
-      _error = error.message;
+      final label = current ? 'Current weight' : 'Target weight';
+      _error = '$label ${error.message}';
+      _errorField = field;
     } on FormatException catch (error) {
       _error = error.message.isEmpty ? 'Enter a valid weight.' : error.message;
+      _errorField = field;
     } catch (_) {
       _error = 'Enter a valid weight.';
+      _errorField = field;
     }
     return false;
   }
@@ -266,6 +289,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     if (editedCurrent && !_captureWeight(_currentWeight, current: true) ||
         editedTarget && !_captureWeight(_targetWeight, current: false)) {
       setState(() {});
+      _revealScrollTarget(_errorField);
       return;
     }
     setState(() {
@@ -276,7 +300,35 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       _targetWeightDirty = false;
       _showWeight(_currentWeight, _currentKg);
       _showWeight(_targetWeight, _targetKg);
+      _clearFieldError('weight_unit', section: 'profile');
+      if (_errorField == 'current_weight' || _errorField == 'target_weight') {
+        _error = null;
+        _errorField = null;
+      }
+    });
+  }
+
+  void _clearFieldError(String field, {String? section}) {
+    if (_errorField == field ||
+        (!_reloadRequired && section != null && _errorField == section)) {
       _error = null;
+      _errorField = null;
+    }
+  }
+
+  void _revealScrollTarget(String? targetKey) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final context = targetKey == null
+          ? _topFeedbackKey.currentContext
+          : _scrollTargets[targetKey]?.currentContext;
+      if (context != null) {
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.25,
+          duration: Duration.zero,
+        );
+      }
     });
   }
 
@@ -284,6 +336,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     TextEditingController controller,
     String label, {
     required bool allowZero,
+    required String field,
   }) {
     if (controller.text.trim().isEmpty) return true;
     final value = int.tryParse(controller.text.trim());
@@ -291,6 +344,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       _error = allowZero
           ? '$label must be a whole number of zero or more, or left blank.'
           : '$label must be a positive whole number, or left blank.';
+      _errorField = field;
       return false;
     }
     return true;
@@ -419,6 +473,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       _fillForm();
       _editing = false;
       _error = null;
+      _errorField = null;
       _reloadRequired = false;
     });
   }
@@ -458,19 +513,40 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   Future<void> _save() async {
     if (_saving) return;
     if (_unit == null) {
-      setState(() => _error = 'Choose a preferred weight unit before saving.');
+      setState(() {
+        _error = 'Choose a preferred weight unit before saving.';
+        _errorField = 'weight_unit';
+      });
+      _revealScrollTarget('weight_unit');
       return;
     }
     if (_currentWeightDirty && !_captureWeight(_currentWeight, current: true) ||
         _targetWeightDirty && !_captureWeight(_targetWeight, current: false)) {
       setState(() {});
+      _revealScrollTarget(_errorField);
       return;
     }
-    if (!_readInteger(_calories, 'Daily calories', allowZero: false) ||
-        !_readInteger(_protein, 'Protein', allowZero: true) ||
-        !_readInteger(_carbs, 'Carbohydrates', allowZero: true) ||
-        !_readInteger(_fat, 'Fat', allowZero: true)) {
+    if (!_readInteger(
+          _calories,
+          'Daily calories',
+          allowZero: false,
+          field: 'daily_calories',
+        ) ||
+        !_readInteger(
+          _protein,
+          'Protein',
+          allowZero: true,
+          field: 'daily_protein',
+        ) ||
+        !_readInteger(
+          _carbs,
+          'Carbohydrates',
+          allowZero: true,
+          field: 'daily_carbohydrates',
+        ) ||
+        !_readInteger(_fat, 'Fat', allowZero: true, field: 'daily_fat')) {
       setState(() {});
+      _revealScrollTarget(_errorField);
       return;
     }
     final repositories = ProfileRepositoryScope.maybeOf(context);
@@ -479,10 +555,11 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         userId == null ||
         repositories.profile.currentUserId != userId ||
         repositories.fitnessTargets.currentUserId != userId) {
-      setState(
-        () =>
-            _error = 'Your signed-in session changed. Sign in again and retry.',
-      );
+      setState(() {
+        _error = 'Your signed-in session changed. Sign in again and retry.';
+        _errorField = 'general';
+      });
+      _revealScrollTarget(null);
       return;
     }
 
@@ -513,10 +590,20 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         updatedAt: _targetsVersion?.updatedAt ?? oldTargets?.updatedAt,
       );
     } on ProfileValidationException catch (error) {
-      setState(
-        () => _error =
-            'Please check ${error.field.replaceAll('_', ' ')}: ${error.message}',
-      );
+      setState(() {
+        _error =
+            'Please check ${error.field.replaceAll('_', ' ')}: ${error.message}';
+        _errorField = switch (error.field) {
+          'current_weight_kg' => 'current_weight',
+          'target_weight_kg' => 'target_weight',
+          'daily_calorie_target' => 'daily_calories',
+          'daily_protein_target_grams' => 'daily_protein',
+          'daily_carbohydrate_target_grams' => 'daily_carbohydrates',
+          'daily_fat_target_grams' => 'daily_fat',
+          _ => 'general',
+        };
+      });
+      _revealScrollTarget(_errorField == 'general' ? null : _errorField);
       return;
     }
 
@@ -547,6 +634,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     setState(() {
       _saving = true;
       _error = null;
+      _errorField = null;
       _success = null;
     });
     try {
@@ -558,11 +646,13 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
           throw _GoalsFailure(
             _failureMessage(kind, 'fitness profile'),
             reloadRequired: kind == ProfileFailureKind.conflict,
+            field: 'profile',
           );
         }
         if (result is! ProfileDataSuccess<FitnessProfile>) {
           throw const _GoalsFailure(
             'Your fitness goal could not be saved. Please retry.',
+            field: 'profile',
           );
         }
         _profileVersion = result.value;
@@ -574,6 +664,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
             repositories.fitnessTargets.currentUserId != userId) {
           throw const _GoalsFailure(
             'Your signed-in session changed while saving. Sign in again and retry.',
+            field: 'general',
           );
         }
         final result = await repositories.fitnessTargets.saveFitnessTargets(
@@ -585,11 +676,13 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                 ? 'Your fitness goal was saved, but targets were not: ${_failureMessage(kind, 'targets')}'
                 : _failureMessage(kind, 'targets'),
             reloadRequired: kind == ProfileFailureKind.conflict,
+            field: 'targets',
           );
         }
         if (result is! ProfileDataSuccess<FitnessTargets>) {
           throw const _GoalsFailure(
             'Your fitness goal may be saved, but targets were not. Retry to finish saving.',
+            field: 'targets',
           );
         }
         _targetsVersion = result.value;
@@ -600,6 +693,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         if (targetsChanged) _targets = nextTargets;
         _editing = false;
         _saving = false;
+        _errorField = null;
         _success = 'Fitness goals and targets saved.';
       });
       await _load();
@@ -608,12 +702,14 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
           _editing = false;
           _success = 'Fitness goals and targets saved.';
         });
+        _revealScrollTarget(null);
       }
     } on _GoalsFailure catch (failure) {
       if (mounted) {
         setState(() {
           _saving = false;
           _error = failure.message;
+          _errorField = failure.field;
           _reloadRequired = failure.reloadRequired;
         });
       }
@@ -624,6 +720,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
           _error = profileSaved
               ? 'Your fitness goal was saved, but targets could not be saved. Check your connection and retry.'
               : 'We could not save your goals. Check your connection and retry.';
+          _errorField = profileSaved ? 'targets' : 'profile';
         });
       }
     }
@@ -672,32 +769,123 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     return '${formatProfileMeasurement(value, fractionDigits: 2)} ${pounds ? 'lb' : 'kg'}';
   }
 
-  Widget _value(String title, String value) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    dense: true,
-    title: Text(title),
-    subtitle: Text(value.isEmpty ? 'Not set' : value),
+  bool get _hasWeightError =>
+      !_loadFailed &&
+      _error != null &&
+      const {
+        'weight_unit',
+        'current_weight',
+        'target_weight',
+      }.contains(_errorField);
+
+  bool get _hasNutritionError =>
+      !_loadFailed &&
+      _error != null &&
+      const {
+        'daily_calories',
+        'daily_protein',
+        'daily_carbohydrates',
+        'daily_fat',
+        'targets',
+      }.contains(_errorField);
+
+  bool get _hasGeneralError =>
+      !_loadFailed &&
+      _error != null &&
+      !_hasWeightError &&
+      !_hasNutritionError;
+
+  Widget _sectionErrorBanner({bool includeReload = false}) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.md),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _GoalsErrorBanner(
+          messageKey: const Key('goals_error'),
+          message: _error!,
+        ),
+        if (includeReload && _reloadRequired) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppActionButton(
+              key: const Key('goals_reload_latest'),
+              label: 'Reload latest goals',
+              leadingIcon: Icons.sync,
+              variant: AppButtonVariant.text,
+              onPressed: _saving ? null : _reloadLatest,
+            ),
+          ),
+        ],
+      ],
+    ),
   );
+
+  Widget _value(String title, String? value) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final trimmed = value?.trim();
+    final isEmpty =
+        trimmed == null || trimmed.isEmpty || trimmed == 'Not set';
+    return SizedBox(
+      width: double.infinity,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs + 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              isEmpty ? 'Not set' : trimmed,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: isEmpty ? colors.onSurfaceVariant : colors.onSurface,
+                fontStyle: isEmpty ? FontStyle.italic : null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _field(
     String label,
     TextEditingController controller, {
     String? keyName,
     bool decimal = false,
+    String? suffixText,
+    String? helperText,
+    String? errorText,
     ValueChanged<String>? onChanged,
-  }) => TextFormField(
-    key: keyName == null ? null : Key(keyName),
-    controller: controller,
-    enabled: !_saving,
-    keyboardType: decimal
-        ? const TextInputType.numberWithOptions(decimal: true)
-        : TextInputType.number,
-    onChanged: onChanged,
-    decoration: InputDecoration(
-      labelText: label,
-      border: const OutlineInputBorder(),
-    ),
-  );
+  }) {
+    final input = TextFormField(
+      key: keyName == null ? null : Key(keyName),
+      controller: controller,
+      enabled: !_saving,
+      keyboardType: decimal
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : TextInputType.number,
+      onChanged: onChanged,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixText: suffixText,
+        helperText: helperText,
+        helperMaxLines: 4,
+        errorText: errorText,
+        errorMaxLines: 3,
+      ),
+    );
+    final targetKey = keyName == null ? null : _scrollTargets[keyName];
+    return targetKey == null
+        ? input
+        : KeyedSubtree(key: targetKey, child: input);
+  }
 
   DropdownMenuItem<T> _item<T>(T value, String label) =>
       DropdownMenuItem(value: value, child: Text(label));
@@ -707,21 +895,43 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     required List<DropdownMenuItem<T>> items,
     required ValueChanged<T?> onChanged,
     String? keyName,
-  }) => DropdownButtonFormField<T>(
-    key: keyName == null ? null : Key(keyName),
-    initialValue: value,
-    isExpanded: true,
-    decoration: InputDecoration(
-      labelText: label,
-      border: const OutlineInputBorder(),
-    ),
-    items: items,
-    onChanged: _saving ? null : onChanged,
-  );
+    String? helperText,
+    String? errorText,
+  }) {
+    final dropdown = DropdownButtonFormField<T>(
+      key: keyName == null ? null : Key(keyName),
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: helperText,
+        helperMaxLines: 4,
+        errorText: errorText,
+        errorMaxLines: 3,
+      ),
+      items: items,
+      onChanged: _saving ? null : onChanged,
+    );
+    final targetKey = keyName == null ? null : _scrollTargets[keyName];
+    return targetKey == null
+        ? dropdown
+        : KeyedSubtree(key: targetKey, child: dropdown);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final successColor =
+        theme.extension<AppSemanticColors>()?.success ?? colors.primary;
     final goalLabel = _goalLabel(_profile?.goalCategory);
+    final weightUnitLabel = _unit == WeightUnit.lb
+        ? 'lb'
+        : _unit == WeightUnit.kg
+        ? 'kg'
+        : null;
+    final weightUnitDescription = weightUnitLabel ?? 'kg or lb';
+
     return PopScope(
       canPop: _allowPop || (!_saving && (!_editing || !_hasChanges())),
       onPopInvokedWithResult: (didPop, result) {
@@ -731,40 +941,42 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         appBar: AppBar(title: const Text('Fitness goals & targets')),
         body: SafeArea(
           child: _loading && !_hasLoadedData
-              ? const Center(child: CircularProgressIndicator())
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+                  child: Center(
+                    child: AppLoadingIndicator(
+                      key: Key('goals_loading'),
+                      presentation: LoadingPresentation.page,
+                      message: 'Loading fitness goals…',
+                    ),
+                  ),
+                )
               : _loadFailed && !_hasLoadedData
               ? SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 600),
+                      constraints: const BoxConstraints(
+                        maxWidth: AppSizes.pageContentReading,
+                      ),
                       child: AppCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Semantics(
-                              key: const Key('goals_error'),
-                              container: true,
-                              liveRegion: true,
-                              label:
+                            _GoalsErrorBanner(
+                              messageKey: const Key('goals_error'),
+                              message:
                                   _error ??
                                   'We could not load your goals. Check your connection and retry.',
-                              child: ExcludeSemantics(
-                                child: Text(
-                                  _error ??
-                                      'We could not load your goals. Check your connection and retry.',
-                                  style: TextStyle(
-                                    color: Theme.of(context).colorScheme.error,
-                                  ),
-                                ),
-                              ),
                             ),
                             const SizedBox(height: AppSpacing.md),
-                            TextButton.icon(
+                            AppActionButton(
                               key: const Key('goals_retry_load'),
+                              label: 'Retry loading goals',
+                              leadingIcon: Icons.refresh,
+                              variant: AppButtonVariant.secondary,
+                              expand: true,
                               onPressed: _loading ? null : _load,
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('Retry loading goals'),
                             ),
                           ],
                         ),
@@ -773,26 +985,88 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                   ),
                 )
               : SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 600),
+                      constraints: const BoxConstraints(
+                        maxWidth: AppSizes.pageContentReading,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
                             'Set goals that are right for you. Targets are optional and entered by you.',
-                            style: Theme.of(context).textTheme.bodyLarge,
+                            style: theme.textTheme.bodyLarge,
                           ),
-                          const SizedBox(height: AppSpacing.lg),
+                          KeyedSubtree(
+                            key: _topFeedbackKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (_success != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: AppSpacing.md,
+                                    ),
+                                    child: Semantics(
+                                      key: const Key('goals_status_success'),
+                                      container: true,
+                                      liveRegion: true,
+                                      label: _success,
+                                      child: ExcludeSemantics(
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.check_circle_outline,
+                                              size: 18,
+                                              color: successColor,
+                                            ),
+                                            const SizedBox(
+                                              width: AppSpacing.xs,
+                                            ),
+                                            Expanded(
+                                              child: Text(
+                                                _success!,
+                                                style: TextStyle(
+                                                  color: successColor,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (_loadFailed && _error != null) ...[
+                                  const SizedBox(height: AppSpacing.md),
+                                  _GoalsErrorBanner(
+                                    messageKey: const Key('goals_error'),
+                                    message: _error!,
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: AppActionButton(
+                                      key: const Key('goals_retry_load'),
+                                      label: 'Retry loading goals',
+                                      leadingIcon: Icons.refresh,
+                                      variant: AppButtonVariant.text,
+                                      onPressed: _loading ? null : _load,
+                                    ),
+                                  ),
+                                ] else if (_hasGeneralError)
+                                  _sectionErrorBanner(includeReload: true),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
                           AppCard(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(
-                                  'Fitness goal',
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
+                                const SectionHeader(title: 'Fitness goal'),
                                 const SizedBox(height: AppSpacing.sm),
                                 if (!_editing)
                                   _value('Selected goal', goalLabel)
@@ -801,8 +1075,14 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     label: 'Goal category (optional)',
                                     value: _goal,
                                     keyName: 'goal_category',
-                                    onChanged: (value) =>
-                                        setState(() => _goal = value),
+                                    onChanged: (value) => setState(() {
+                                      _goal = value;
+                                      if (!_reloadRequired &&
+                                          _errorField == 'profile') {
+                                        _error = null;
+                                        _errorField = null;
+                                      }
+                                    }),
                                     items: [
                                       const DropdownMenuItem<
                                         FitnessGoalCategory
@@ -820,17 +1100,14 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(
-                                  'Weight targets',
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
+                                const SectionHeader(title: 'Weight targets'),
                                 const SizedBox(height: AppSpacing.xs),
-                                Text(
-                                  'Profile weight values are separate from Weight Management records and goals; they are not synchronized.',
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                _GoalsNoticeBox(
                                   key: const Key(
                                     'profile_weight_legacy_notice',
                                   ),
+                                  message:
+                                      'Profile weight values are separate from Weight Management records and goals; they are not synchronized.',
                                 ),
                                 const SizedBox(height: AppSpacing.sm),
                                 if (!_editing) ...[
@@ -855,6 +1132,9 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     label: 'Preferred weight unit',
                                     value: _unit,
                                     keyName: 'weight_unit',
+                                    errorText: _errorField == 'weight_unit'
+                                        ? _error
+                                        : null,
                                     onChanged: _changeUnit,
                                     items: [
                                       _item(WeightUnit.kg, 'Kilograms (kg)'),
@@ -867,9 +1147,19 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     _currentWeight,
                                     keyName: 'current_weight',
                                     decimal: true,
+                                    suffixText: weightUnitLabel,
+                                    helperText:
+                                        'Optional. Enter a value above 0 and up to 9,999,999.99 $weightUnitDescription.',
+                                    errorText: _errorField == 'current_weight'
+                                        ? _error
+                                        : null,
                                     onChanged: (_) => setState(() {
                                       _currentWeightDirty = true;
                                       _currentWeightEditUnit = _unit;
+                                      _clearFieldError(
+                                        'current_weight',
+                                        section: 'profile',
+                                      );
                                     }),
                                   ),
                                   const SizedBox(height: AppSpacing.md),
@@ -878,11 +1168,23 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     _targetWeight,
                                     keyName: 'target_weight',
                                     decimal: true,
+                                    suffixText: weightUnitLabel,
+                                    helperText:
+                                        'Optional. Enter a value above 0 and up to 9,999,999.99 $weightUnitDescription.',
+                                    errorText: _errorField == 'target_weight'
+                                        ? _error
+                                        : null,
                                     onChanged: (_) => setState(() {
                                       _targetWeightDirty = true;
                                       _targetWeightEditUnit = _unit;
+                                      _clearFieldError(
+                                        'target_weight',
+                                        section: 'targets',
+                                      );
                                     }),
                                   ),
+                                  if (_hasWeightError)
+                                    _sectionErrorBanner(includeReload: true),
                                 ],
                               ],
                             ),
@@ -892,14 +1194,15 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(
-                                  'Profile nutrition targets',
-                                  style: Theme.of(context).textTheme.titleLarge,
+                                const SectionHeader(
+                                  title: 'Profile nutrition targets',
                                 ),
                                 const SizedBox(height: AppSpacing.sm),
                                 Text(
-                                  'These optional profile targets are stored with Fitness Targets. Home daily nutrition progress uses separate Daily Nutrition Goals, managed in Settings. Changes here do not update Home progress.',
-                                  style: Theme.of(context).textTheme.bodyMedium,
+                                  'These optional profile targets are stored with Fitness Targets and do not update Home progress. Home daily nutrition progress uses separate Daily Nutrition Goals, accessible from Profile → Goals & Settings → Daily nutrition goals and Settings → Personal settings → Daily nutrition goals.',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
                                 ),
                                 const SizedBox(height: AppSpacing.sm),
                                 Align(
@@ -958,87 +1261,80 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     'Daily calories (kcal, optional)',
                                     _calories,
                                     keyName: 'daily_calories',
-                                    onChanged: (_) => setState(() {}),
+                                    suffixText: 'kcal',
+                                    helperText:
+                                        'Optional. Enter a whole number of 1 or more.',
+                                    errorText: _errorField == 'daily_calories'
+                                        ? _error
+                                        : null,
+                                    onChanged: (_) => setState(
+                                      () => _clearFieldError(
+                                        'daily_calories',
+                                        section: 'targets',
+                                      ),
+                                    ),
                                   ),
                                   const SizedBox(height: AppSpacing.md),
                                   _field(
                                     'Protein (grams, optional)',
                                     _protein,
                                     keyName: 'daily_protein',
-                                    onChanged: (_) => setState(() {}),
+                                    suffixText: 'g',
+                                    helperText:
+                                        'Optional. Enter a whole number of 0 or more.',
+                                    errorText: _errorField == 'daily_protein'
+                                        ? _error
+                                        : null,
+                                    onChanged: (_) => setState(
+                                      () => _clearFieldError(
+                                        'daily_protein',
+                                        section: 'targets',
+                                      ),
+                                    ),
                                   ),
                                   const SizedBox(height: AppSpacing.md),
                                   _field(
                                     'Carbohydrates (grams, optional)',
                                     _carbs,
                                     keyName: 'daily_carbohydrates',
-                                    onChanged: (_) => setState(() {}),
+                                    suffixText: 'g',
+                                    helperText:
+                                        'Optional. Enter a whole number of 0 or more.',
+                                    errorText:
+                                        _errorField == 'daily_carbohydrates'
+                                        ? _error
+                                        : null,
+                                    onChanged: (_) => setState(
+                                      () => _clearFieldError(
+                                        'daily_carbohydrates',
+                                        section: 'targets',
+                                      ),
+                                    ),
                                   ),
                                   const SizedBox(height: AppSpacing.md),
                                   _field(
                                     'Fat (grams, optional)',
                                     _fat,
                                     keyName: 'daily_fat',
-                                    onChanged: (_) => setState(() {}),
+                                    suffixText: 'g',
+                                    helperText:
+                                        'Optional. Enter a whole number of 0 or more.',
+                                    errorText: _errorField == 'daily_fat'
+                                        ? _error
+                                        : null,
+                                    onChanged: (_) => setState(
+                                      () => _clearFieldError(
+                                        'daily_fat',
+                                        section: 'targets',
+                                      ),
+                                    ),
                                   ),
                                 ],
+                                if (_hasNutritionError)
+                                  _sectionErrorBanner(includeReload: true),
                               ],
                             ),
                           ),
-                          if (_success != null)
-                            Padding(
-                              padding: const EdgeInsets.all(AppSpacing.sm),
-                              child: Semantics(
-                                key: const Key('goals_status_success'),
-                                container: true,
-                                liveRegion: true,
-                                label: _success,
-                                child: ExcludeSemantics(
-                                  child: Text(
-                                    _success!,
-                                    style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .primary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          if (_error != null)
-                            Padding(
-                              padding: const EdgeInsets.all(AppSpacing.sm),
-                              child: Semantics(
-                                key: const Key('goals_error'),
-                                container: true,
-                                liveRegion: true,
-                                label: _error,
-                                child: ExcludeSemantics(
-                                  child: Text(
-                                    _error!,
-                                    style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .error,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          if (_loadFailed)
-                            TextButton.icon(
-                              key: const Key('goals_retry_load'),
-                              onPressed: _loading ? null : _load,
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('Retry loading goals'),
-                            ),
-                          if (_reloadRequired)
-                            TextButton.icon(
-                              key: const Key('goals_reload_latest'),
-                              onPressed: _saving ? null : _reloadLatest,
-                              icon: const Icon(Icons.sync),
-                              label: const Text('Reload latest goals'),
-                            ),
                           const SizedBox(height: AppSpacing.md),
                           if (_editing)
                             LayoutBuilder(
@@ -1047,21 +1343,20 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     constraints.maxWidth < 380 ||
                                     MediaQuery.textScalerOf(context).scale(14) >
                                         18;
-                                final cancel = OutlinedButton(
+                                final cancel = AppActionButton(
+                                  key: const Key('goals_cancel'),
+                                  label: 'Cancel',
+                                  variant: AppButtonVariant.secondary,
+                                  expand: vertical,
                                   onPressed: _saving ? null : _cancel,
-                                  child: const Text('Cancel'),
                                 );
-                                final save = FilledButton(
+                                final save = AppActionButton(
                                   key: const Key('goals_save'),
+                                  label: _saving ? 'Saving…' : 'Save changes',
+                                  variant: AppButtonVariant.primary,
+                                  isLoading: _saving,
+                                  expand: vertical,
                                   onPressed: _saving ? null : _save,
-                                  child: _saving
-                                      ? const SizedBox.square(
-                                          dimension: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Text('Save changes'),
                                 );
                                 if (vertical) {
                                   return Column(
@@ -1084,19 +1379,22 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                               },
                             )
                           else
-                            FilledButton.icon(
+                            AppActionButton(
                               key: const Key('goals_edit'),
+                              label: 'Edit goals and targets',
+                              leadingIcon: Icons.edit_outlined,
+                              variant: AppButtonVariant.primary,
+                              expand: true,
                               onPressed: _loadFailed || _loading || _saving
                                   ? null
                                   : () => setState(() {
                                       _fillForm();
                                       _editing = true;
                                       _error = null;
+                                      _errorField = null;
                                       _reloadRequired = false;
                                       _success = null;
                                     }),
-                              icon: const Icon(Icons.edit_outlined),
-                              label: const Text('Edit goals and targets'),
                             ),
                         ],
                       ),
@@ -1109,8 +1407,101 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   }
 }
 
+class _GoalsErrorBanner extends StatelessWidget {
+  const _GoalsErrorBanner({required this.message, this.messageKey});
+
+  final String message;
+  final Key? messageKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      key: messageKey,
+      container: true,
+      liveRegion: true,
+      label: message,
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.errorContainer,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.error_outline, color: colors.onErrorContainer),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GoalsNoticeBox extends StatelessWidget {
+  const _GoalsNoticeBox({required this.message, super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppRadii.control),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.info_outline,
+              size: 16,
+              color: colors.onSurfaceVariant,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _GoalsFailure implements Exception {
-  const _GoalsFailure(this.message, {this.reloadRequired = false});
+  const _GoalsFailure(
+    this.message, {
+    this.reloadRequired = false,
+    this.field = 'general',
+  });
   final String message;
   final bool reloadRequired;
+  final String field;
 }

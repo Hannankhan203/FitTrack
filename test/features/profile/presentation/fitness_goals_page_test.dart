@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_semantic_colors.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile_repository.dart';
 import 'package:fittrack/features/profile/domain/fitness_targets.dart';
@@ -11,6 +14,10 @@ import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
+import 'package:fittrack/shared/widgets/app_action_button.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
+import 'package:fittrack/shared/widgets/app_loading_indicator.dart';
+import 'package:fittrack/shared/widgets/section_header.dart';
 
 import '../../../fakes/fake_profile_repositories.dart';
 
@@ -39,7 +46,7 @@ void main() {
     expect(find.text('Profile nutrition targets'), findsOneWidget);
     expect(
       find.textContaining(
-        'Home daily nutrition progress uses separate Daily Nutrition Goals',
+        'Home daily nutrition progress uses separate Daily Nutrition Goals, accessible from Profile → Goals & Settings → Daily nutrition goals and Settings → Personal settings → Daily nutrition goals.',
       ),
       findsOneWidget,
     );
@@ -617,10 +624,28 @@ void main() {
       );
       expect(
         tester
-            .widget<FilledButton>(find.byKey(const Key('goals_save')))
+            .widget<FilledButton>(
+              find.descendant(
+                of: find.byKey(const Key('goals_save')),
+                matching: find.byType(FilledButton),
+              ),
+            )
             .onPressed,
         isNull,
       );
+      _expectLiveRegion(tester, find.byKey(const Key('goals_save')));
+      final semantics = tester.ensureSemantics();
+      try {
+        expect(
+          tester
+              .getSemantics(find.byKey(const Key('goals_save')))
+              .getSemanticsData()
+              .label,
+          'Saving…',
+        );
+      } finally {
+        semantics.dispose();
+      }
 
       final updated = FitnessProfile(
         userId: fakeProfileUserId,
@@ -680,6 +705,300 @@ void main() {
     expect(find.byKey(const Key('goals_error')), findsNothing);
     expect(find.byKey(const Key('goals_edit')), findsOneWidget);
   });
+
+  testWidgets(
+    'uses shared loading, section headers, action buttons, layout width, and semantic success color',
+    (tester) async {
+      final pendingLoad = Completer<ProfileDataResult<FitnessProfile?>>();
+      final data = FakeProfileRepositories(
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final gatedFitness = _GatedFitnessProfileRepository(
+        data.fitness,
+        pendingLoad: pendingLoad,
+      );
+      final bundle = ProfileDataRepositories(
+        profile: data.profile,
+        fitnessProfile: gatedFitness,
+        fitnessTargets: data.targets,
+      );
+
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: ProfileRepositoryScope(
+            repositories: bundle,
+            child: const FitnessGoalsPage(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is AppLoadingIndicator &&
+              widget.key == const Key('goals_loading') &&
+              widget.presentation == LoadingPresentation.page,
+        ),
+        findsOneWidget,
+      );
+
+      pendingLoad.complete(ProfileDataSuccess(existingFitnessProfile()));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.ancestor(
+          of: find.byType(AppCard).first,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is ConstrainedBox &&
+                widget.constraints.maxWidth == AppSizes.pageContentReading,
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      final semantics = tester.ensureSemantics();
+      try {
+        for (final title in const [
+          'Fitness goal',
+          'Weight targets',
+          'Profile nutrition targets',
+        ]) {
+          expect(
+            find.byWidgetPredicate(
+              (widget) => widget is SectionHeader && widget.title == title,
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester
+                .getSemantics(find.text(title))
+                .getSemanticsData()
+                .flagsCollection
+                .isHeader,
+            isTrue,
+            reason: '$title should expose semantic header flag',
+          );
+        }
+      } finally {
+        semantics.dispose();
+      }
+
+      expect(
+        tester.widget<AppActionButton>(find.byKey(const Key('goals_edit'))),
+        isA<AppActionButton>(),
+      );
+      final editSize = tester.getSize(find.byKey(const Key('goals_edit')));
+      expect(editSize.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+      expect(editSize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+
+      await _tapEdit(tester);
+      expect(
+        tester.widget<AppActionButton>(find.byKey(const Key('goals_cancel'))),
+        isA<AppActionButton>(),
+      );
+      expect(
+        tester.widget<AppActionButton>(find.byKey(const Key('goals_save'))),
+        isA<AppActionButton>(),
+      );
+
+      await tester.enterText(find.byKey(const Key('daily_calories')), '2200');
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pumpAndSettle();
+
+      final expectedSuccess =
+          AppTheme.light.extension<AppSemanticColors>()!.success;
+      final successIcon = tester.widget<Icon>(
+        find.descendant(
+          of: find.byKey(const Key('goals_status_success')),
+          matching: find.byIcon(Icons.check_circle_outline),
+        ),
+      );
+      final successText = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const Key('goals_status_success')),
+          matching: find.text('Fitness goals and targets saved.'),
+        ),
+      );
+      expect(successIcon.color, expectedSuccess);
+      expect(successText.style?.color, expectedSuccess);
+      _expectLiveRegion(tester, find.byKey(const Key('goals_status_success')));
+    },
+  );
+
+  testWidgets('retry and reload action buttons meet minimum tap target sizes', (
+    tester,
+  ) async {
+    final data = FakeProfileRepositories(
+      existingFitnessProfile: existingFitnessProfile(),
+      existingTargets: FitnessTargets(
+        userId: fakeProfileUserId,
+        dailyCalorieTarget: 2000,
+      ),
+    );
+    data.targets.loadOverride = const ProfileDataFailure(
+      ProfileFailureKind.unavailable,
+    );
+    await _open(tester, data, theme: AppTheme.light);
+
+    expect(
+      tester.widget<AppActionButton>(find.byKey(const Key('goals_retry_load'))),
+      isA<AppActionButton>(),
+    );
+    final retrySize = tester.getSize(
+      find.byKey(const Key('goals_retry_load')),
+    );
+    expect(retrySize.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+    expect(retrySize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+
+    data.targets.loadOverride = null;
+    await tester.tap(find.byKey(const Key('goals_retry_load')));
+    await tester.pumpAndSettle();
+
+    data.targets.saveResults.add(
+      const ProfileDataFailure(ProfileFailureKind.conflict),
+    );
+    await _tapEdit(tester);
+    await tester.enterText(find.byKey(const Key('daily_calories')), '2100');
+    await tester.ensureVisible(find.byKey(const Key('goals_save')));
+    await tester.tap(find.byKey(const Key('goals_save')));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<AppActionButton>(
+        find.byKey(const Key('goals_reload_latest')),
+      ),
+      isA<AppActionButton>(),
+    );
+    final reloadSize = tester.getSize(
+      find.byKey(const Key('goals_reload_latest')),
+    );
+    expect(reloadSize.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+    expect(reloadSize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+  });
+
+  testWidgets(
+    'shows validation errors near fields, scrolls invalid field into view, and clears on correction',
+    (tester) async {
+      final data = FakeProfileRepositories(
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _open(
+        tester,
+        data,
+        size: const Size(360, 640),
+        theme: AppTheme.light,
+      );
+      await _tapEdit(tester);
+
+      await tester.enterText(find.byKey(const Key('current_weight')), '0');
+      await tester.enterText(find.byKey(const Key('daily_calories')), '0');
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pumpAndSettle();
+
+      final weightCard = find.ancestor(
+        of: find.byKey(const Key('current_weight')),
+        matching: find.byType(AppCard),
+      );
+      expect(
+        find.descendant(
+          of: weightCard,
+          matching: find.byKey(const Key('goals_error')),
+        ),
+        findsOneWidget,
+      );
+      _expectLiveRegion(tester, find.byKey(const Key('goals_error')));
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(const Key('current_weight')),
+                matching: find.byType(TextField),
+              ),
+            )
+            .decoration
+            ?.errorText,
+        contains('Current weight'),
+      );
+      final weightFieldTop = tester
+          .getTopLeft(find.byKey(const Key('current_weight')))
+          .dy;
+      expect(weightFieldTop, greaterThanOrEqualTo(0));
+      expect(weightFieldTop, lessThan(640));
+
+      // Correcting current_weight clears its inline and section errors immediately.
+      await tester.enterText(find.byKey(const Key('current_weight')), '74');
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(const Key('current_weight')),
+                matching: find.byType(TextField),
+              ),
+            )
+            .decoration
+            ?.errorText,
+        isNull,
+      );
+      expect(find.byKey(const Key('goals_error')), findsNothing);
+
+      // Re-submitting now catches daily_calories inline and inside nutrition card.
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pumpAndSettle();
+
+      final nutritionCard = find.ancestor(
+        of: find.byKey(const Key('daily_calories')),
+        matching: find.byType(AppCard),
+      );
+      expect(
+        find.descendant(
+          of: nutritionCard,
+          matching: find.byKey(const Key('goals_error')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(const Key('daily_calories')),
+                matching: find.byType(TextField),
+              ),
+            )
+            .decoration
+            ?.errorText,
+        contains('Daily calories must be a positive whole number'),
+      );
+
+      // Correcting daily_calories clears its inline and section errors immediately.
+      await tester.enterText(find.byKey(const Key('daily_calories')), '2100');
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(const Key('daily_calories')),
+                matching: find.byType(TextField),
+              ),
+            )
+            .decoration
+            ?.errorText,
+        isNull,
+      );
+      expect(find.byKey(const Key('goals_error')), findsNothing);
+    },
+  );
 }
 
 void _expectLiveRegion(WidgetTester tester, Finder finder) {
@@ -702,6 +1021,7 @@ Future<void> _open(
   WidgetTester tester,
   FakeProfileRepositories data, {
   Size size = const Size(420, 900),
+  ThemeData? theme,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -709,6 +1029,7 @@ Future<void> _open(
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     MaterialApp(
+      theme: theme,
       home: ProfileRepositoryScope(
         repositories: data.bundle,
         child: const FitnessGoalsPage(),
@@ -725,17 +1046,26 @@ Future<void> _tapEdit(WidgetTester tester) async {
 }
 
 class _GatedFitnessProfileRepository implements FitnessProfileRepository {
-  _GatedFitnessProfileRepository(this._inner, {this.pendingSave});
+  _GatedFitnessProfileRepository(
+    this._inner, {
+    this.pendingLoad,
+    this.pendingSave,
+  });
 
   final FakeFitnessProfileRepository _inner;
+  final Completer<ProfileDataResult<FitnessProfile?>>? pendingLoad;
   final Completer<ProfileDataResult<FitnessProfile>>? pendingSave;
 
   @override
   String? get currentUserId => _inner.currentUserId;
 
   @override
-  Future<ProfileDataResult<FitnessProfile?>> loadCurrentFitnessProfile() =>
-      _inner.loadCurrentFitnessProfile();
+  Future<ProfileDataResult<FitnessProfile?>> loadCurrentFitnessProfile() {
+    if (pendingLoad != null && !pendingLoad!.isCompleted) {
+      return pendingLoad!.future;
+    }
+    return _inner.loadCurrentFitnessProfile();
+  }
 
   @override
   Future<ProfileDataResult<FitnessProfile>> saveFitnessProfile(
