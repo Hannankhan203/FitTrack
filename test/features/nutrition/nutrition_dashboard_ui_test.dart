@@ -283,7 +283,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('nutrition_goals_unconfigured')), findsOneWidget);
+      expect(
+        find.byKey(const Key('nutrition_goals_unconfigured')),
+        findsOneWidget,
+      );
       expect(find.textContaining('(optional)'), findsNothing);
       expect(find.textContaining('Greater than 0'), findsNothing);
       expect(find.textContaining('Limits: 100,000'), findsNothing);
@@ -329,7 +332,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('nutrition_goals_unconfigured')), findsNothing);
+      expect(
+        find.byKey(const Key('nutrition_goals_unconfigured')),
+        findsNothing,
+      );
       expect(
         tester
             .widget<TextField>(find.widgetWithText(TextField, 'Daily calories'))
@@ -378,7 +384,10 @@ void main() {
       goals.failLoad = true;
       goals.blockLoad!.complete();
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('nutrition_goals_status_card')), findsOneWidget);
+      expect(
+        find.byKey(const Key('nutrition_goals_status_card')),
+        findsOneWidget,
+      );
       expect(find.text('Saved goals could not be loaded.'), findsOneWidget);
       expect(find.byKey(const Key('nutrition_goals_retry')), findsOneWidget);
 
@@ -443,9 +452,8 @@ void main() {
             darkTheme: AppTheme.dark,
             themeMode: dark ? ThemeMode.dark : ThemeMode.light,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
             home: KeyedSubtree(
@@ -455,9 +463,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final saveButton = find.byKey(
-          const Key('nutrition_goals_save_button'),
-        );
+        final saveButton = find.byKey(const Key('nutrition_goals_save_button'));
         await tester.ensureVisible(saveButton);
         await tester.pumpAndSettle();
         expect(
@@ -493,9 +499,7 @@ void main() {
       final proteinField = find.byKey(
         const Key('nutrition_goals_protein_field'),
       );
-      final carbsField = find.byKey(
-        const Key('nutrition_goals_carbs_field'),
-      );
+      final carbsField = find.byKey(const Key('nutrition_goals_carbs_field'));
       final fatField = find.byKey(const Key('nutrition_goals_fat_field'));
       final saveButton = find.byKey(const Key('nutrition_goals_save_button'));
 
@@ -666,23 +670,32 @@ void main() {
       final proteinField = find.byKey(
         const Key('nutrition_goals_protein_field'),
       );
-      final carbsField = find.byKey(
-        const Key('nutrition_goals_carbs_field'),
-      );
+      final carbsField = find.byKey(const Key('nutrition_goals_carbs_field'));
       final fatField = find.byKey(const Key('nutrition_goals_fat_field'));
 
       TextField innerTextField(Finder finder) => tester.widget<TextField>(
         find.descendant(of: finder, matching: find.byType(TextField)),
       );
 
-      for (final finder in [caloriesField, proteinField, carbsField, fatField]) {
+      for (final finder in [
+        caloriesField,
+        proteinField,
+        carbsField,
+        fatField,
+      ]) {
         expect(
           innerTextField(finder).keyboardType,
           const TextInputType.numberWithOptions(decimal: true, signed: false),
         );
       }
-      expect(innerTextField(caloriesField).textInputAction, TextInputAction.next);
-      expect(innerTextField(proteinField).textInputAction, TextInputAction.next);
+      expect(
+        innerTextField(caloriesField).textInputAction,
+        TextInputAction.next,
+      );
+      expect(
+        innerTextField(proteinField).textInputAction,
+        TextInputAction.next,
+      );
       expect(innerTextField(carbsField).textInputAction, TextInputAction.next);
       expect(innerTextField(fatField).textInputAction, TextInputAction.done);
 
@@ -707,7 +720,12 @@ void main() {
 
       expect(goals.saveCalls, 1);
       expect(find.text('Saving…'), findsOneWidget);
-      for (final finder in [caloriesField, proteinField, carbsField, fatField]) {
+      for (final finder in [
+        caloriesField,
+        proteinField,
+        carbsField,
+        fatField,
+      ]) {
         expect(innerTextField(finder).enabled, isFalse);
       }
       // Duplicate keyboard submit and save button taps during save are ignored.
@@ -731,107 +749,110 @@ void main() {
   testWidgets(
     'NutritionGoalsPage keeps accessible field and live-region validation at 320 px and 2.0x text scale',
     (tester) async {
-      final semanticsHandle = tester.ensureSemantics();
-      addTearDown(semanticsHandle.dispose);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       tester.view.devicePixelRatio = 1;
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        for (final dark in [false, true]) {
+          tester.view.physicalSize = const Size(320, 780);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              darkTheme: AppTheme.dark,
+              themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
+                child: child!,
+              ),
+              home: KeyedSubtree(
+                key: ValueKey('validation-a11y-$dark'),
+                child: NutritionGoalsPage(repository: _Goals()),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
 
-      for (final dark in [false, true]) {
-        tester.view.physicalSize = const Size(320, 780);
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            darkTheme: AppTheme.dark,
-            themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(2.0)),
-              child: child!,
-            ),
-            home: KeyedSubtree(
-              key: ValueKey('validation-a11y-$dark'),
-              child: NutritionGoalsPage(repository: _Goals()),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          final caloriesField = find.byKey(
+            const Key('nutrition_goals_calories_field'),
+          );
+          final proteinField = find.byKey(
+            const Key('nutrition_goals_protein_field'),
+          );
+          final saveButton = find.byKey(
+            const Key('nutrition_goals_save_button'),
+          );
 
-        final caloriesField = find.byKey(
-          const Key('nutrition_goals_calories_field'),
-        );
-        final proteinField = find.byKey(
-          const Key('nutrition_goals_protein_field'),
-        );
-        final saveButton = find.byKey(const Key('nutrition_goals_save_button'));
+          await tester.enterText(caloriesField, '100001');
+          await tester.enterText(proteinField, '0');
+          await tester.ensureVisible(saveButton);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSize(saveButton).height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          await tester.tap(saveButton);
+          await tester.pumpAndSettle();
 
-        await tester.enterText(caloriesField, '100001');
-        await tester.enterText(proteinField, '0');
-        await tester.ensureVisible(saveButton);
-        await tester.pumpAndSettle();
-        expect(
-          tester.getSize(saveButton).height,
-          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
-        );
-        await tester.tap(saveButton);
-        await tester.pumpAndSettle();
-
-        expect(
-          find.descendant(
-            of: caloriesField,
-            matching: find.text(
-              'Daily calories must be greater than 0 and at most 100,000 kcal.',
+          expect(
+            find.descendant(
+              of: caloriesField,
+              matching: find.text(
+                'Daily calories must be greater than 0 and at most 100,000 kcal.',
+              ),
             ),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: proteinField,
-            matching: find.text(
-              'Protein must be greater than 0 and at most 10,000 g.',
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: proteinField,
+              matching: find.text(
+                'Protein must be greater than 0 and at most 10,000 g.',
+              ),
             ),
-          ),
-          findsOneWidget,
-        );
-        final bannerSemantics = tester.getSemantics(
-          find.byKey(const Key('nutrition_goals_error_banner')),
-        );
-        expect(bannerSemantics.flagsCollection.isLiveRegion, isTrue);
-        expect(
-          find.descendant(
-            of: caloriesField,
-            matching: find.bySemanticsLabel(RegExp('Daily calories')),
-          ),
-          findsAtLeastNWidgets(1),
-        );
-        expect(
-          find.descendant(
-            of: caloriesField,
-            matching: find.bySemanticsLabel(
-              RegExp('Daily calories must be greater than 0'),
+            findsOneWidget,
+          );
+          final bannerSemantics = tester.getSemantics(
+            find.byKey(const Key('nutrition_goals_error_banner')),
+          );
+          expect(bannerSemantics.flagsCollection.isLiveRegion, isTrue);
+          expect(
+            find.descendant(
+              of: caloriesField,
+              matching: find.bySemanticsLabel(RegExp('Daily calories')),
             ),
-          ),
-          findsAtLeastNWidgets(1),
-        );
-        expect(
-          find.descendant(
-            of: proteinField,
-            matching: find.bySemanticsLabel(RegExp('Protein')),
-          ),
-          findsAtLeastNWidgets(1),
-        );
-        expect(
-          find.descendant(
-            of: proteinField,
-            matching: find.bySemanticsLabel(
-              RegExp('Protein must be greater than 0'),
+            findsAtLeastNWidgets(1),
+          );
+          expect(
+            find.descendant(
+              of: caloriesField,
+              matching: find.bySemanticsLabel(
+                RegExp('Daily calories must be greater than 0'),
+              ),
             ),
-          ),
-          findsAtLeastNWidgets(1),
-        );
-        expect(tester.takeException(), isNull, reason: 'dark=$dark');
+            findsAtLeastNWidgets(1),
+          );
+          expect(
+            find.descendant(
+              of: proteinField,
+              matching: find.bySemanticsLabel(RegExp('Protein')),
+            ),
+            findsAtLeastNWidgets(1),
+          );
+          expect(
+            find.descendant(
+              of: proteinField,
+              matching: find.bySemanticsLabel(
+                RegExp('Protein must be greater than 0'),
+              ),
+            ),
+            findsAtLeastNWidgets(1),
+          );
+          expect(tester.takeException(), isNull, reason: 'dark=$dark');
+        }
+      } finally {
+        semanticsHandle.dispose();
       }
     },
   );

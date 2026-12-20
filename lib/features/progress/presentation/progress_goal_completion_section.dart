@@ -456,9 +456,8 @@ class _DailyGoalRow extends StatelessWidget {
         ? completedColor
         : colors.onSurfaceVariant;
     final primaryValueStyle = ratio != null
-        ? AppTypography.metricSmall(theme.brightness).copyWith(
-            color: colors.onSurface,
-          )
+        ? AppTypography.metricSmall(theme.brightness)
+              .copyWith(color: colors.onSurface)
         : targetUnavailable || target == null
         ? theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)
         : AppTypography.metricSmall(theme.brightness).copyWith(
@@ -513,7 +512,9 @@ class _DailyGoalRow extends StatelessWidget {
               ],
             ),
           ),
-          if (ratio != null && latestPercent != null && semanticPercent != null) ...[
+          if (ratio != null &&
+              latestPercent != null &&
+              semanticPercent != null) ...[
             const SizedBox(height: AppSpacing.xs),
             ClipRRect(
               borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -642,7 +643,8 @@ class _WeightGoalGroup extends StatelessWidget {
             _GoalNotice(
               icon: Icons.cloud_off_outlined,
               iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
-              text: 'Weight history is unavailable; progress cannot be verified.',
+              text:
+                  'Weight history is unavailable; progress cannot be verified.',
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
@@ -666,9 +668,8 @@ class _WeightGoalGroup extends StatelessWidget {
                 padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
                 child: Text(
                   'Latest: ${latestRecordedKg.toStringAsFixed(2)} kg',
-                  style: AppTypography.metricSmall(theme.brightness).copyWith(
-                    color: colors.onSurface,
-                  ),
+                  style: AppTypography.metricSmall(theme.brightness)
+                      .copyWith(color: colors.onSurface),
                 ),
               )
             else if (!snapshot.historyUnavailable)
@@ -684,11 +685,11 @@ class _WeightGoalGroup extends StatelessWidget {
           ] else if (snapshot.goalUnavailable && latestRecordedKg != null) ...[
             Text(
               'Latest: ${latestRecordedKg.toStringAsFixed(2)} kg',
-              style: AppTypography.metricSmall(theme.brightness).copyWith(
-                color: colors.onSurface,
-              ),
+              style: AppTypography.metricSmall(theme.brightness)
+                  .copyWith(color: colors.onSurface),
             ),
-          ] else if (snapshot.goalUnavailable && !snapshot.historyUnavailable) ...[
+          ] else if (snapshot.goalUnavailable &&
+              !snapshot.historyUnavailable) ...[
             Text(
               'No weight measurements recorded.',
               style: theme.textTheme.bodySmall?.copyWith(
@@ -703,9 +704,8 @@ class _WeightGoalGroup extends StatelessWidget {
                     : snapshot.historyUnavailable
                     ? 'Goal: ${targetKg.toStringAsFixed(2)} kg'
                     : 'Goal: ${targetKg.toStringAsFixed(2)} kg · No measurements',
-                style: AppTypography.metricSmall(theme.brightness).copyWith(
-                  color: colors.onSurface,
-                ),
+                style: AppTypography.metricSmall(theme.brightness)
+                    .copyWith(color: colors.onSurface),
               ),
             if (!snapshot.historyUnavailable) ...[
               if (progress.isPartial) ...[
@@ -714,8 +714,7 @@ class _WeightGoalGroup extends StatelessWidget {
                   key: const Key('goal_completion_weight_partial'),
                   icon: Icons.incomplete_circle,
                   iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
-                  text:
-                      'Weight history is partial; start weight and direction may be unavailable.',
+                  text: 'Weight history is partial; start weight and direction may be unavailable.',
                 ),
               ],
               if (progress.baselineUnavailable) ...[
@@ -724,8 +723,7 @@ class _WeightGoalGroup extends StatelessWidget {
                   key: const Key('goal_completion_weight_baseline_unavailable'),
                   icon: Icons.info_outline,
                   iconColor: semanticColors?.info ?? colors.onSurfaceVariant,
-                  text:
-                      'Starting weight unavailable in loaded history; completion cannot be verified.',
+                  text: 'Starting weight unavailable in loaded history; completion cannot be verified.',
                 ),
               ],
               if (distinctLatestSinceGoalKg != null)
@@ -822,7 +820,8 @@ class _WeightGoalGroup extends StatelessWidget {
                     minHeight: 6,
                     value: progressFraction,
                     backgroundColor: colors.surfaceContainerHighest,
-                    color: !progress.baselineUnavailable && progress.targetReached
+                    color:
+                        !progress.baselineUnavailable && progress.targetReached
                         ? completedColor
                         : null,
                     semanticsLabel: 'Long-term weight goal progress',
@@ -834,11 +833,13 @@ class _WeightGoalGroup extends StatelessWidget {
                   child: Text(
                     _weightProgressLabel(progressFraction, progress.direction),
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: !progress.baselineUnavailable &&
+                      color:
+                          !progress.baselineUnavailable &&
                               progress.targetReached
                           ? completedColor
                           : colors.onSurfaceVariant,
-                      fontWeight: !progress.baselineUnavailable &&
+                      fontWeight:
+                          !progress.baselineUnavailable &&
                               progress.targetReached
                           ? FontWeight.w600
                           : null,
@@ -907,7 +908,10 @@ class _GroupHeader extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.xs,
-          children: [_GroupHeading(title: title), if (action != null) action!],
+          children: [
+            _GroupHeading(title: title),
+            ?action,
+          ],
         ),
         if (subtitle != null) ...[
           const SizedBox(height: AppSpacing.xs / 2),

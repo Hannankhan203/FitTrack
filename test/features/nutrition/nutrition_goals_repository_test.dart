@@ -40,7 +40,17 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save goals'));
+    final saveButton = find.text('Save goals');
+    await tester.scrollUntilVisible(
+      saveButton,
+      200,
+      scrollable: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(saveButton);
     await tester.pumpAndSettle();
     expect(
       find.text('Set at least one valid goal and check the target values.'),
@@ -50,6 +60,7 @@ void main() {
       find.text('At least one nutrition target is required.'),
       findsNothing,
     );
+    expect(find.text('Set at least one nutrition goal.'), findsNothing);
   });
 
   test(

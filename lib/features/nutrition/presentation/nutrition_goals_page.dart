@@ -367,8 +367,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                     colors.primaryContainer,
                                 foregroundColor: colors.onPrimaryContainer,
                                 iconColor: colors.onPrimaryContainer,
-                                text:
-                                    'No targets saved yet. Enter at least one goal below.',
+                                text: 'No targets saved yet. Enter at least one goal below.',
                               ),
                             ],
                             const SizedBox(height: AppSpacing.md),
@@ -473,7 +472,9 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                     ),
                                   ),
                                   child: Padding(
-                                    padding: const EdgeInsets.all(AppSpacing.md),
+                                    padding: const EdgeInsets.all(
+                                      AppSpacing.md,
+                                    ),
                                     child: Row(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,

@@ -86,10 +86,8 @@ class _ProgressAuthRepository implements AuthRepository {
   @override
   Stream<AuthSession> get authStateChanges => events;
   @override
-  Future<AuthSession> restoreSession() async => AuthSession(
-    AuthSessionStatus.authenticated,
-    userId: initialUserId,
-  );
+  Future<AuthSession> restoreSession() async =>
+      AuthSession(AuthSessionStatus.authenticated, userId: initialUserId);
   @override
   Future<RegistrationResult> register(RegistrationRequest request) async =>
       const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired);
@@ -3119,10 +3117,7 @@ void main() {
                   sessions: workouts,
                   sets: _ActivitySets(exerciseSets),
                 ),
-                child: ProgressPage(
-                  repository: workouts,
-                  exercises: exercises,
-                ),
+                child: ProgressPage(repository: workouts, exercises: exercises),
               ),
             ),
           ),
@@ -3231,7 +3226,12 @@ void main() {
       final now = DateTime.now();
       final today = DateTime.utc(now.year, now.month, now.day);
       final startDay = today.subtract(const Duration(days: 60));
-      final audit = DateTime.utc(startDay.year, startDay.month, startDay.day, 9);
+      final audit = DateTime.utc(
+        startDay.year,
+        startDay.month,
+        startDay.day,
+        9,
+      );
       final goal = WeightGoal(
         id: '123e4567-e89b-42d3-a456-426614174900',
         ownerUserId: owner,
@@ -3304,7 +3304,12 @@ void main() {
       final now = DateTime.now();
       final today = DateTime.utc(now.year, now.month, now.day);
       final startDay = today.subtract(const Duration(days: 7));
-      final audit = DateTime.utc(startDay.year, startDay.month, startDay.day, 9);
+      final audit = DateTime.utc(
+        startDay.year,
+        startDay.month,
+        startDay.day,
+        9,
+      );
       final weightRepositories = WeightRepositories(
         records: _GoalTestWeightRecords(
           records: [
@@ -3362,10 +3367,7 @@ void main() {
 
       expect(find.text('Goal: 70.00 kg · Latest: 75.00 kg'), findsNothing);
       expect(find.text('Start: 80.00 kg · Remaining: 5.00 kg'), findsNothing);
-      expect(
-        find.text('Weight target is unavailable.'),
-        findsOneWidget,
-      );
+      expect(find.text('Weight target is unavailable.'), findsOneWidget);
       expect(
         find.text(
           'Weight history is unavailable; progress cannot be verified.',
@@ -3761,26 +3763,26 @@ class _GoalTestWeightRecords implements WeightRecordRepository {
     if (isRanged && failRangedHistory) {
       return const WeightFailure(WeightFailureKind.unavailable);
     }
-    final filtered = records.where((record) {
-      if (from != null && record.measuredOn.isBefore(from)) return false;
-      if (through != null && record.measuredOn.isAfter(through)) {
-        return false;
-      }
-      if (beforeDate != null) {
-        final dateComparison = record.measuredOn.compareTo(beforeDate);
-        if (dateComparison > 0) return false;
-        if (dateComparison == 0 &&
-            beforeId != null &&
-            record.id.compareTo(beforeId) >= 0) {
-          return false;
-        }
-      }
-      return true;
-    }).toList()
-      ..sort((a, b) {
-        final date = b.measuredOn.compareTo(a.measuredOn);
-        return date != 0 ? date : b.id.compareTo(a.id);
-      });
+    final filtered =
+        records.where((record) {
+          if (from != null && record.measuredOn.isBefore(from)) return false;
+          if (through != null && record.measuredOn.isAfter(through)) {
+            return false;
+          }
+          if (beforeDate != null) {
+            final dateComparison = record.measuredOn.compareTo(beforeDate);
+            if (dateComparison > 0) return false;
+            if (dateComparison == 0 &&
+                beforeId != null &&
+                record.id.compareTo(beforeId) >= 0) {
+              return false;
+            }
+          }
+          return true;
+        }).toList()..sort((a, b) {
+          final date = b.measuredOn.compareTo(a.measuredOn);
+          return date != 0 ? date : b.id.compareTo(a.id);
+        });
     return WeightSuccess(filtered.take(limit).toList());
   }
 
