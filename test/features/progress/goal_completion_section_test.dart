@@ -45,15 +45,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('current configured targets'), findsOneWidget);
       expect(
-        find.textContaining('1 of 2 eligible recorded days'),
+        find.text('30 days vs current targets · Weight goal since target date'),
         findsOneWidget,
       );
       expect(
-        find.textContaining('Latest recorded: 2,200 kcal'),
+        find.text('1/2 days at or above target · 50%'),
         findsOneWidget,
       );
+      expect(find.text('2,200 / 2,000 kcal · 110%'), findsOneWidget);
       expect(find.text('Not configured'), findsWidgets);
       expect(
         find.byKey(const Key('goal_completion_calories_indicator')),
@@ -82,18 +82,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('At least 1 of 1 eligible recorded days'),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('rate and streak are unavailable'),
+      find.text('At least 1/1 day on target · partial history'),
       findsOneWidget,
     );
     expect(
       find.byKey(const Key('goal_completion_steps_indicator')),
       findsOneWidget,
     );
-    expect(find.textContaining('Current streak:'), findsNothing);
+    expect(find.textContaining('Streak:'), findsNothing);
+    expect(find.textContaining('Best streak:'), findsNothing);
   });
 
   testWidgets('unavailable and unset goals do not use completion colors', (
@@ -110,10 +107,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('History is unavailable'), findsOneWidget);
-    expect(
-      find.textContaining('goal is not configured'),
-      findsAtLeastNWidgets(1),
-    );
+    expect(find.text('Hydration: not configured.'), findsOneWidget);
     expect(
       find.byKey(const Key('goal_completion_hydration_indicator')),
       findsNothing,
@@ -156,12 +150,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Direction from recorded baseline: loss'), findsOneWidget);
-    expect(find.textContaining('5.00 kg remaining'), findsOneWidget);
-    expect(
-      find.textContaining('Starting recorded weight: 80.00 kg'),
-      findsOneWidget,
-    );
+    expect(find.text('Goal: 70.00 kg · Latest: 75.00 kg'), findsOneWidget);
+    expect(find.text('Start: 80.00 kg · Remaining: 5.00 kg'), findsOneWidget);
+    expect(find.text('Moved toward target: +5.00 kg'), findsOneWidget);
+    expect(find.text('50% · Loss goal'), findsOneWidget);
+    expect(find.textContaining('Latest since target date:'), findsNothing);
     expect(
       find.byKey(const Key('goal_completion_weight_indicator')),
       findsOneWidget,
@@ -258,68 +251,60 @@ void main() {
         findsNothing,
       );
       expect(find.textContaining('0.00 kg remaining'), findsNothing);
-      expect(find.text('Latest recorded weight: 70.00 kg'), findsOneWidget);
-      expect(
-        find.textContaining('independent of the 30 days range'),
-        findsOneWidget,
-      );
+      expect(find.text('Goal: 70.00 kg · Latest: 70.00 kg'), findsOneWidget);
+      expect(find.textContaining('all loaded history'), findsOneWidget);
     },
   );
 
-  testWidgets(
-    'daily bar distinguishes latest recorded day from range summary',
-    (tester) async {
-      final today = DateTime.now();
-      final date = DateTime.utc(today.year, today.month, today.day);
-      await tester.pumpWidget(
-        _app(
-          nutrition: _nutrition(
-            targets: const {
-              DailyProgressGoalMetric.calories: null,
-              DailyProgressGoalMetric.protein: 100,
-              DailyProgressGoalMetric.carbohydrates: null,
-              DailyProgressGoalMetric.fat: null,
-            },
-            days: {
-              DailyProgressGoalMetric.protein: [
-                DailyGoalObservation(date: date, actual: 100),
-                DailyGoalObservation(
-                  date: date.subtract(const Duration(days: 1)),
-                  actual: 20,
-                ),
-                DailyGoalObservation(
-                  date: date.subtract(const Duration(days: 2)),
-                  actual: 20,
-                ),
-                DailyGoalObservation(
-                  date: date.subtract(const Duration(days: 3)),
-                  actual: 20,
-                ),
-              ],
-            },
-          ),
+  testWidgets('daily bar distinguishes latest recorded day from range summary', (
+    tester,
+  ) async {
+    final today = DateTime.now();
+    final date = DateTime.utc(today.year, today.month, today.day);
+    await tester.pumpWidget(
+      _app(
+        nutrition: _nutrition(
+          targets: const {
+            DailyProgressGoalMetric.calories: null,
+            DailyProgressGoalMetric.protein: 100,
+            DailyProgressGoalMetric.carbohydrates: null,
+            DailyProgressGoalMetric.fat: null,
+          },
+          days: {
+            DailyProgressGoalMetric.protein: [
+              DailyGoalObservation(date: date, actual: 100),
+              DailyGoalObservation(
+                date: date.subtract(const Duration(days: 1)),
+                actual: 20,
+              ),
+              DailyGoalObservation(
+                date: date.subtract(const Duration(days: 2)),
+                actual: 20,
+              ),
+              DailyGoalObservation(
+                date: date.subtract(const Duration(days: 3)),
+                actual: 20,
+              ),
+            ],
+          },
         ),
-      );
-      await tester.pumpAndSettle();
-      final barLabel = tester.widget<Text>(
-        find.byKey(const Key('goal_completion_protein_bar_label')),
-      );
-      expect(barLabel.data, contains('Latest recorded day'));
-      expect(barLabel.data, contains('100%'));
-      expect(
-        find.text(
-          'Range summary (30 days): 1 of 4 eligible recorded days met the current target (25%).',
-        ),
-        findsOneWidget,
-      );
-      final indicator = tester.widget<LinearProgressIndicator>(
-        find.byKey(const Key('goal_completion_protein_indicator')),
-      );
-      expect(indicator.value, 1.0);
-      expect(indicator.semanticsLabel, 'Protein latest recorded day progress');
-      expect(indicator.semanticsValue, '100%');
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    final barLabel = tester.widget<Text>(
+      find.byKey(const Key('goal_completion_protein_bar_label')),
+    );
+    expect(barLabel.data, '100 / 100 g · 100%');
+    expect(find.textContaining('Target met'), findsOneWidget);
+    expect(find.text('1/4 days on target · 25%'), findsOneWidget);
+    expect(find.text('Streak: 1 day · Best: 1 day'), findsOneWidget);
+    final indicator = tester.widget<LinearProgressIndicator>(
+      find.byKey(const Key('goal_completion_protein_indicator')),
+    );
+    expect(indicator.value, 1.0);
+    expect(indicator.semanticsLabel, 'Protein latest recorded day progress');
+    expect(indicator.semanticsValue, '100%');
+  });
 
   testWidgets(
     'calorie over-target clarifies threshold comparison without celebratory color',
@@ -349,24 +334,20 @@ void main() {
         final barLabel = tester.widget<Text>(
           find.byKey(const Key('goal_completion_calories_bar_label')),
         );
-        expect(barLabel.data, contains('125%'));
-        expect(barLabel.data, contains('Above target'));
+        expect(barLabel.data, '2,500 / 2,000 kcal · 125%');
+        expect(find.textContaining('Above target'), findsOneWidget);
         expect(
-          find.textContaining('were at or above the current target'),
+          find.text('1/1 day at or above target · 100%'),
           findsOneWidget,
         );
         expect(
-          find.text(
-            'Threshold comparison only: exceeding this target does not confirm an upper limit.',
-          ),
+          find.text('Targets are comparisons, not upper limits.'),
           findsOneWidget,
         );
         final indicatorFinder = find.byKey(
           const Key('goal_completion_calories_indicator'),
         );
-        final indicator = tester.widget<LinearProgressIndicator>(
-          indicatorFinder,
-        );
+        final indicator = tester.widget<LinearProgressIndicator>(indicatorFinder);
         expect(indicator.color, isNull);
         expect(indicator.value, 1.0);
         expect(indicator.semanticsValue, '100%');
@@ -427,12 +408,7 @@ void main() {
       expect(find.textContaining('Change toward target: -'), findsNothing);
 
       await pumpMovement(80);
-      expect(
-        find.text(
-          'No measurable change from starting recorded weight (0.00 kg).',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('No change from start (0.00 kg)'), findsOneWidget);
     },
   );
 
@@ -498,8 +474,7 @@ void main() {
       );
       expect(header.title, 'Goal completion');
       expect(header.semanticHeader, isTrue);
-      expect(find.text('Target: 8,000 steps'), findsOneWidget);
-      expect(find.textContaining('10,000 steps'), findsOneWidget);
+      expect(find.text('10,000 / 8,000 steps · 125%'), findsOneWidget);
     },
   );
 
@@ -647,9 +622,8 @@ void main() {
       );
       for (final dark in [false, true]) {
         final expectedTheme = dark ? AppTheme.dark : AppTheme.light;
-        final expectedSuccess = expectedTheme
-            .extension<AppSemanticColors>()
-            ?.success;
+        final expectedSuccess =
+            expectedTheme.extension<AppSemanticColors>()?.success;
         await tester.pumpWidget(
           _app(
             dark: dark,
@@ -802,6 +776,10 @@ void main() {
             );
             await tester.pumpAndSettle();
             expect(
+              find.text('Targets are comparisons, not upper limits.'),
+              findsOneWidget,
+            );
+            expect(
               tester.takeException(),
               isNull,
               reason: 'dark=$dark width=$width textScale=$textScale',
@@ -811,6 +789,61 @@ void main() {
       }
     },
   );
+
+  testWidgets('streaks format singular and plural days cleanly', (
+    tester,
+  ) async {
+    final today = DateTime.now();
+    final date = DateTime.utc(today.year, today.month, today.day);
+    await tester.pumpWidget(
+      _app(
+        steps: _source(
+          title: 'Daily steps goal',
+          targets: const {DailyProgressGoalMetric.steps: 8000},
+          days: {
+            DailyProgressGoalMetric.steps: [
+              DailyGoalObservation(date: date, actual: 9000),
+              DailyGoalObservation(
+                date: date.subtract(const Duration(days: 1)),
+                actual: 9000,
+              ),
+              DailyGoalObservation(
+                date: date.subtract(const Duration(days: 3)),
+                actual: 9000,
+              ),
+              DailyGoalObservation(
+                date: date.subtract(const Duration(days: 4)),
+                actual: 9000,
+              ),
+              DailyGoalObservation(
+                date: date.subtract(const Duration(days: 5)),
+                actual: 9000,
+              ),
+            ],
+          },
+        ),
+        hydration: _source(
+          title: 'Hydration goal',
+          targets: const {DailyProgressGoalMetric.hydration: 2000},
+          days: {
+            DailyProgressGoalMetric.hydration: [
+              DailyGoalObservation(
+                date: date.subtract(const Duration(days: 2)),
+                actual: 2500,
+              ),
+              DailyGoalObservation(
+                date: date.subtract(const Duration(days: 3)),
+                actual: 2500,
+              ),
+            ],
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Streak: 2 days · Best: 3 days'), findsOneWidget);
+    expect(find.text('Best streak: 2 days'), findsOneWidget);
+  });
 }
 
 Widget _app({
@@ -825,8 +858,9 @@ Widget _app({
   darkTheme: AppTheme.dark,
   themeMode: dark ? ThemeMode.dark : ThemeMode.light,
   builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(context)
-        .copyWith(textScaler: TextScaler.linear(textScale)),
+    data: MediaQuery.of(
+      context,
+    ).copyWith(textScaler: TextScaler.linear(textScale)),
     child: child ?? const SizedBox.shrink(),
   ),
   home: Scaffold(
