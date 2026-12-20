@@ -171,6 +171,10 @@ abstract final class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
+          minimumSize: const Size(
+            AppSizes.minimumTapTarget,
+            AppSizes.buttonHeight,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadii.compact),
           ),

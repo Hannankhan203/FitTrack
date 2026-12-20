@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../domain/hydration_entry.dart';
 import '../domain/hydration_goal.dart';
 import '../domain/hydration_repository.dart';
@@ -41,10 +48,8 @@ class _HydrationPageState extends State<HydrationPage> {
   HydrationGoal? _goal;
   bool _loading = true;
   bool _savingEntry = false;
-  bool _savingGoal = false;
   String? _loadError;
   String? _entryError;
-  String? _goalError;
   String? _goalLoadError;
   String? _amountError;
   int? _pendingGoalTarget;
@@ -141,7 +146,10 @@ class _HydrationPageState extends State<HydrationPage> {
     if (_savingEntry || _loading) return;
     final amount = int.tryParse(_amountController.text.trim());
     if (amount == null || amount < 1 || amount > maxHydrationEntryMl) {
-      setState(() => _amountError = 'Enter a whole amount from 1 to 5,000 ml.');
+      setState(
+        () => _amountError =
+            'Enter a whole amount from 1 to ${_formatMl(maxHydrationEntryMl)} ml.',
+      );
       return;
     }
     final repository = _entries;
@@ -175,6 +183,7 @@ class _HydrationPageState extends State<HydrationPage> {
       builder: (_) => _AmountDialog(
         title: 'Edit water entry',
         initialAmount: _pendingEditAmounts[entry.id] ?? entry.amountMl,
+        maxAmount: maxHydrationEntryMl,
         saveLabel: 'Save amount',
       ),
     );
@@ -209,9 +218,10 @@ class _HydrationPageState extends State<HydrationPage> {
         title: const Text('Delete water entry?'),
         content: Text('Remove ${entry.amountMl} ml from this day?'),
         actions: [
-          TextButton(
+          AppActionButton(
+            label: 'Cancel',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -242,37 +252,36 @@ class _HydrationPageState extends State<HydrationPage> {
   }
 
   Future<void> _manageGoal() async {
-    if (_savingGoal) return;
-    final target = await showDialog<int>(
+    final repository = _goals;
+    if (repository == null || _goalLoadError != null) return;
+    final current = _goal;
+    final saved = await showDialog<HydrationGoal>(
       context: context,
+      barrierDismissible: false,
       builder: (_) => _AmountDialog(
-        title: _goal == null ? 'Set daily water goal' : 'Edit daily water goal',
-        initialAmount: _pendingGoalTarget ?? _goal?.targetMl,
+        title: current == null ? 'Set daily water goal' : 'Edit daily water goal',
+        initialAmount: _pendingGoalTarget ?? current?.targetMl,
         maxAmount: maxHydrationGoalMl,
-        saveLabel: _goal == null ? 'Set goal' : 'Save goal',
+        saveLabel: current == null ? 'Set goal' : 'Save goal',
+        onSave: (target) async {
+          _pendingGoalTarget = target;
+          final result = current == null
+              ? await repository.create(HydrationGoalDraft(targetMl: target))
+              : await repository.update(
+                  HydrationGoalDraft(targetMl: target),
+                  expectedUpdatedAt: current.updatedAt,
+                );
+          return switch (result) {
+            HydrationSuccess<HydrationGoal>(:final value) => (null, value),
+            HydrationFailure<HydrationGoal>(:final kind) => (
+              _message(kind),
+              null,
+            ),
+          };
+        },
       ),
     );
-    if (target == null || !mounted) return;
-    _pendingGoalTarget = target;
-    final repository = _goals;
-    if (repository == null) return;
-    setState(() {
-      _savingGoal = true;
-      _goalError = null;
-    });
-    final current = _goal;
-    final result = current == null
-        ? await repository.create(HydrationGoalDraft(targetMl: target))
-        : await repository.update(
-            HydrationGoalDraft(targetMl: target),
-            expectedUpdatedAt: current.updatedAt,
-          );
-    if (!mounted) return;
-    setState(() => _savingGoal = false);
-    if (result is HydrationFailure<HydrationGoal>) {
-      setState(() => _goalError = _message(result.kind));
-      return;
-    }
+    if (saved == null || !mounted) return;
     _pendingGoalTarget = null;
     await _load();
     if (mounted) {
@@ -346,33 +355,42 @@ class _HydrationPageState extends State<HydrationPage> {
           child: SingleChildScrollView(
             key: const Key('hydration_scroll'),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _dateSelector(context),
-                const SizedBox(height: AppSpacing.md),
-                if (_loading)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(28),
-                      child: CircularProgressIndicator(
-                        key: Key('hydration_loading'),
-                      ),
-                    ),
-                  )
-                else if (_loadError != null)
-                  _ErrorCard(message: _loadError!, onRetry: _load)
-                else ...[
-                  _summaryCard(totalMl),
-                  const SizedBox(height: AppSpacing.md),
-                  _goalCard(),
-                  const SizedBox(height: AppSpacing.md),
-                  _entryForm(),
-                  const SizedBox(height: AppSpacing.lg),
-                  _entriesSection(),
-                ],
-              ],
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentCompact,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _dateSelector(context),
+                    const SizedBox(height: AppSpacing.md),
+                    if (_loading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                        child: Center(
+                          child: AppLoadingIndicator(
+                            key: Key('hydration_loading'),
+                            presentation: LoadingPresentation.page,
+                            message: 'Loading hydration…',
+                          ),
+                        ),
+                      )
+                    else if (_loadError != null)
+                      _ErrorCard(message: _loadError!, onRetry: _load)
+                    else ...[
+                      _summaryCard(totalMl),
+                      const SizedBox(height: AppSpacing.md),
+                      _goalCard(),
+                      const SizedBox(height: AppSpacing.md),
+                      _entryForm(),
+                      const SizedBox(height: AppSpacing.lg),
+                      _entriesSection(),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -380,10 +398,11 @@ class _HydrationPageState extends State<HydrationPage> {
     );
   }
 
-  Widget _dateSelector(BuildContext context) => Card(
-    child: Padding(
+  Widget _dateSelector(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppCard(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
+        horizontal: AppSpacing.xs,
         vertical: AppSpacing.xs,
       ),
       child: Row(
@@ -395,13 +414,31 @@ class _HydrationPageState extends State<HydrationPage> {
             icon: const Icon(Icons.chevron_left),
           ),
           Expanded(
-            child: TextButton.icon(
+            child: TextButton(
               key: const Key('hydration_select_date'),
               onPressed: _chooseDate,
-              icon: const Icon(Icons.calendar_month_outlined),
-              label: Text(
-                _dateLabel(context, _selectedDate),
-                textAlign: TextAlign.center,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ExcludeSemantics(
+                    child: Icon(
+                      Icons.calendar_month_outlined,
+                      size: AppIconSizes.standard,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Flexible(
+                    child: Text(
+                      _dateLabel(context, _selectedDate),
+                      textAlign: TextAlign.center,
+                      softWrap: true,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -415,12 +452,13 @@ class _HydrationPageState extends State<HydrationPage> {
           ),
         ],
       ),
-    ),
-  );
+    );
+  }
 
   Widget _summaryCard(int totalMl) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
     final goal = _goal;
     final progress = goal == null
         ? null
@@ -428,92 +466,161 @@ class _HydrationPageState extends State<HydrationPage> {
             consumedMl: totalMl,
             targetMl: goal.targetMl,
           );
-    return Card(
+    final foreground = colors.onPrimaryContainer;
+    final trackColor = foreground.withValues(alpha: 0.24);
+    final fillColor = progress != null && progress.isAchieved
+        ? (semantic?.success ?? colors.primary)
+        : colors.primary;
+
+    return AppCard(
       color: colors.primaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Water consumed', style: theme.textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              '$totalMl ml',
-              key: const Key('hydration_total'),
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            Text(
-              '${_dayEntries.length} ${_dayEntries.length == 1 ? 'entry' : 'entries'}',
-              key: const Key('hydration_entry_count'),
-            ),
-            if (goal != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              LinearProgressIndicator(
-                value: progress!.visualProgress,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Water consumed',
+            style: theme.textTheme.titleMedium?.copyWith(color: foreground),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            '$totalMl ml',
+            key: const Key('hydration_total'),
+            style: AppTypography.metricLarge(
+              theme.brightness,
+            ).copyWith(color: foreground),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            '${_dayEntries.length} ${_dayEntries.length == 1 ? 'entry' : 'entries'}',
+            key: const Key('hydration_entry_count'),
+            style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+          ),
+          if (goal != null && progress != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              child: LinearProgressIndicator(
+                key: const Key('hydration_summary_progress'),
+                value: progress.visualProgress,
+                minHeight: 8,
+                backgroundColor: trackColor,
+                valueColor: AlwaysStoppedAnimation<Color>(fillColor),
                 semanticsLabel:
                     'Water goal progress: $totalMl of ${goal.targetMl} ml',
-                semanticsValue: _percentage(progress.visualProgress * 100),
+                semanticsValue: '${_percentage(progress.visualProgress * 100)}%',
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Text('$totalMl of ${goal.targetMl} ml goal'),
-              Text('${_percentage(progress.achievedPercent!)}% achieved'),
-            ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              '$totalMl of ${goal.targetMl} ml goal',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: foreground,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '${_percentage(progress.achievedPercent!)}% achieved',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+                ),
+                if (!progress.isAchieved)
+                  Text(
+                    '${progress.remainingMl} ml remaining',
+                    key: const Key('hydration_goal_remaining'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: foreground,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  )
+                else
+                  Text(
+                    (progress.exceededMl ?? 0) > 0
+                        ? 'Goal achieved · ${progress.exceededMl} ml over target'
+                        : 'Goal achieved',
+                    key: const Key('hydration_goal_achieved'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: foreground,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _goalCard() => Card(
-    child: ListTile(
-      leading: const Icon(Icons.flag_outlined),
-      title: const Text('Daily goal'),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(_goal == null ? 'Not set' : '${_goal!.targetMl} ml'),
-          if (_goalError != null)
-            Text(
-              _goalError!,
-              key: const Key('hydration_goal_error'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          if (_goalLoadError != null)
-            Text(
-              'Daily goal unavailable. ${_goalLoadError!}',
-              key: const Key('hydration_goal_load_error'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-        ],
-      ),
-      trailing: _savingGoal
-          ? const SizedBox(
-              key: Key('hydration_goal_saving'),
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(),
-            )
-          : TextButton(
-              key: const Key('hydration_manage_goal'),
-              onPressed: _manageGoal,
-              child: Text(_goal == null ? 'Set' : 'Edit'),
-            ),
-      onTap: _savingGoal ? null : _manageGoal,
-    ),
-  );
-
-  Widget _entryForm() => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+  Widget _goalCard() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final goal = _goal;
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Add water', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: AppSpacing.xs),
-          const Text('Choose an amount or enter millilitres.'),
+          SectionHeader(
+            title: 'Daily goal',
+            subtitle: 'Recommended range: 1–${_formatMl(maxHydrationGoalMl)} ml',
+            leading: ExcludeSemantics(
+              child: Icon(
+                Icons.flag_outlined,
+                color: colors.primary,
+                size: AppIconSizes.standard,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            _goalLoadError != null
+                ? 'Unavailable'
+                : goal == null
+                ? 'Not set'
+                : '${goal.targetMl} ml',
+            style: goal == null
+                ? theme.textTheme.titleMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  )
+                : AppTypography.metricMedium(theme.brightness),
+          ),
+          if (_goalLoadError != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _HydrationErrorBanner(
+              key: const Key('hydration_goal_load_error'),
+              message: 'Daily goal unavailable. ${_goalLoadError!}',
+              retryKey: const Key('hydration_goal_retry'),
+              onRetry: _loading ? null : _load,
+            ),
+          ] else ...[
+            const SizedBox(height: AppSpacing.md),
+            AppActionButton(
+              key: const Key('hydration_manage_goal'),
+              label: goal == null ? 'Set daily goal' : 'Edit daily goal',
+              leadingIcon: goal == null ? Icons.add : Icons.edit_outlined,
+              variant: AppButtonVariant.secondary,
+              expand: true,
+              onPressed: _manageGoal,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _entryForm() {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeader(
+            title: 'Add water',
+            subtitle: 'Pick a preset or enter a custom amount, then confirm.',
+          ),
           const SizedBox(height: AppSpacing.md),
           Wrap(
             spacing: AppSpacing.sm,
@@ -522,6 +629,7 @@ class _HydrationPageState extends State<HydrationPage> {
               for (final amount in _amountPresets)
                 ActionChip(
                   key: Key('hydration_preset_$amount'),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
                   label: Text('$amount ml'),
                   onPressed: _savingEntry ? null : () => _selectPreset(amount),
                 ),
@@ -544,49 +652,67 @@ class _HydrationPageState extends State<HydrationPage> {
             decoration: InputDecoration(
               labelText: 'Amount (ml)',
               hintText: 'For example, 300',
+              helperText:
+                  'Enter a whole number from 1 to ${_formatMl(maxHydrationEntryMl)} ml.',
+              helperMaxLines: 3,
               errorText: _amountError,
+              errorMaxLines: 3,
               suffixText: 'ml',
-              border: const OutlineInputBorder(),
             ),
           ),
           if (_entryError != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              _entryError!,
+            const SizedBox(height: AppSpacing.md),
+            _HydrationErrorBanner(
               key: const Key('hydration_entry_error'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              message: _entryError!,
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          FilledButton.icon(
-            key: const Key('hydration_add_entry'),
-            onPressed: _savingEntry ? null : _addEntry,
-            icon: _savingEntry
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.add),
-            label: Text(_savingEntry ? 'Saving…' : 'Log water'),
+          Semantics(
+            liveRegion: _savingEntry,
+            label: _savingEntry ? 'Saving water intake' : null,
+            child: FilledButton.icon(
+              key: const Key('hydration_add_entry'),
+              onPressed: _savingEntry ? null : _addEntry,
+              icon: _savingEntry
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.add),
+              label: Text(_savingEntry ? 'Saving…' : 'Log water'),
+            ),
           ),
         ],
       ),
-    ),
-  );
+    );
+  }
 
   Widget _entriesSection() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     if (_dayEntries.isEmpty) {
-      return const Card(
+      return AppCard(
         child: Padding(
-          padding: EdgeInsets.all(AppSpacing.lg),
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
           child: Column(
             children: [
-              Icon(Icons.water_drop_outlined),
-              SizedBox(height: AppSpacing.sm),
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.water_drop_outlined,
+                  size: AppIconSizes.emptyState,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
               Text(
                 'No water entries for this day.',
-                key: Key('hydration_empty'),
+                key: const Key('hydration_empty'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -596,30 +722,53 @@ class _HydrationPageState extends State<HydrationPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Entries', style: Theme.of(context).textTheme.titleLarge),
+        const SectionHeader(title: 'Entries'),
         const SizedBox(height: AppSpacing.sm),
-        for (final entry in _dayEntries)
-          Card(
-            child: ListTile(
-              key: Key('hydration_entry_${entry.id}'),
-              leading: const Icon(Icons.water_drop_outlined),
-              title: Text('${entry.amountMl} ml'),
-              subtitle: Text(_timeLabel(entry.consumedAt)),
-              trailing: PopupMenuButton<String>(
-                tooltip: 'Manage ${entry.amountMl} ml entry',
-                enabled: !_savingEntry,
-                onSelected: (value) =>
-                    value == 'edit' ? _editEntry(entry) : _deleteEntry(entry),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Edit amount')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
-                ],
-              ),
-            ),
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < _dayEntries.length; index++) ...[
+                if (index > 0)
+                  Divider(
+                    height: 1,
+                    color: colors.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                _entryRow(_dayEntries[index], colors),
+              ],
+            ],
           ),
+        ),
       ],
     );
   }
+
+  Widget _entryRow(HydrationEntry entry, ColorScheme colors) => ListTile(
+    key: Key('hydration_entry_${entry.id}'),
+    minTileHeight: AppSizes.minimumTapTarget,
+    contentPadding: const EdgeInsetsDirectional.only(
+      start: AppSpacing.md,
+      end: AppSpacing.xs,
+      top: AppSpacing.xs,
+      bottom: AppSpacing.xs,
+    ),
+    leading: ExcludeSemantics(
+      child: Icon(Icons.water_drop_outlined, color: colors.primary),
+    ),
+    title: Text('${entry.amountMl} ml'),
+    subtitle: Text(_timeLabel(entry.consumedAt)),
+    trailing: PopupMenuButton<String>(
+      tooltip: 'Manage ${entry.amountMl} ml entry',
+      enabled: !_savingEntry,
+      onSelected: (value) =>
+          value == 'edit' ? _editEntry(entry) : _deleteEntry(entry),
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'edit', child: Text('Edit amount')),
+        PopupMenuItem(value: 'delete', child: Text('Delete')),
+      ],
+    ),
+  );
 
   String _timeLabel(DateTime value) {
     final local = value.toLocal();
@@ -634,17 +783,25 @@ class _HydrationPageState extends State<HydrationPage> {
 String _percentage(double value) =>
     value % 1 == 0 ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
 
+String _formatMl(int value) => value.toString().replaceAllMapped(
+  RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+  (match) => '${match[1]},',
+);
+
 class _AmountDialog extends StatefulWidget {
   const _AmountDialog({
     required this.title,
     required this.saveLabel,
     this.initialAmount,
     this.maxAmount = maxHydrationEntryMl,
+    this.onSave,
   });
+
   final String title;
   final String saveLabel;
   final int? initialAmount;
   final int maxAmount;
+  final Future<(String?, HydrationGoal?)> Function(int amount)? onSave;
 
   @override
   State<_AmountDialog> createState() => _AmountDialogState();
@@ -654,7 +811,9 @@ class _AmountDialogState extends State<_AmountDialog> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.initialAmount?.toString() ?? '',
   );
-  String? _error;
+  String? _validationError;
+  String? _saveError;
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -662,47 +821,184 @@ class _AmountDialogState extends State<_AmountDialog> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_saving) return;
     final amount = int.tryParse(_controller.text.trim());
     if (amount == null || amount < 1 || amount > widget.maxAmount) {
-      setState(
-        () => _error = 'Enter a whole amount from 1 to ${widget.maxAmount} ml.',
-      );
+      setState(() {
+        _validationError =
+            'Enter a whole amount from 1 to ${_formatMl(widget.maxAmount)} ml.';
+        _saveError = null;
+      });
       return;
     }
-    Navigator.of(context).pop(amount);
+    final onSave = widget.onSave;
+    if (onSave == null) {
+      Navigator.of(context).pop(amount);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _validationError = null;
+      _saveError = null;
+    });
+    final (error, saved) = await onSave(amount);
+    if (!mounted) return;
+    if (error != null || saved == null) {
+      setState(() {
+        _saving = false;
+        _saveError = error ?? 'Goal could not be saved. Please retry.';
+      });
+      return;
+    }
+    Navigator.of(context).pop(saved);
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: TextField(
-      key: const Key('hydration_dialog_amount'),
-      controller: _controller,
-      autofocus: true,
-      keyboardType: const TextInputType.numberWithOptions(
-        decimal: false,
-        signed: false,
+  Widget build(BuildContext context) {
+    final maxLabel = _formatMl(widget.maxAmount);
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        title: Text(widget.title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const Key('hydration_dialog_amount'),
+                controller: _controller,
+                enabled: !_saving,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: false,
+                  signed: false,
+                ),
+                textInputAction: TextInputAction.done,
+                onChanged: (_) {
+                  if (_validationError != null || _saveError != null) {
+                    setState(() {
+                      _validationError = null;
+                      _saveError = null;
+                    });
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: 'Amount (ml)',
+                  suffixText: 'ml',
+                  helperText: 'Enter a whole number from 1 to $maxLabel ml.',
+                  helperMaxLines: 3,
+                  errorText: _validationError,
+                  errorMaxLines: 3,
+                ),
+                onSubmitted: (_) => _submit(),
+              ),
+              if (_saving) ...[
+                const SizedBox(height: AppSpacing.md),
+                const AppLoadingIndicator(
+                  key: Key('hydration_goal_saving'),
+                  presentation: LoadingPresentation.inline,
+                  message: 'Saving goal…',
+                ),
+              ],
+              if (_saveError != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                _HydrationErrorBanner(
+                  key: const Key('hydration_goal_error'),
+                  message: _saveError!,
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          AppActionButton(
+            label: 'Cancel',
+            variant: AppButtonVariant.text,
+            onPressed: _saving ? null : () => Navigator.pop(context),
+          ),
+          AppActionButton(
+            key: const Key('hydration_dialog_save'),
+            label: _saving ? 'Saving…' : widget.saveLabel,
+            isLoading: _saving,
+            onPressed: _saving ? null : _submit,
+          ),
+        ],
       ),
-      decoration: InputDecoration(
-        labelText: 'Amount (ml)',
-        suffixText: 'ml',
-        errorText: _error,
+    );
+  }
+}
+
+class _HydrationErrorBanner extends StatelessWidget {
+  const _HydrationErrorBanner({
+    required this.message,
+    this.retryKey,
+    this.onRetry,
+    super.key,
+  });
+
+  final String message;
+  final Key? retryKey;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.errorContainer,
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.error_outline,
+                      size: AppIconSizes.standard,
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      message,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (onRetry != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: AppActionButton(
+                    key: retryKey,
+                    label: 'Retry',
+                    leadingIcon: Icons.refresh,
+                    variant: AppButtonVariant.secondary,
+                    onPressed: onRetry,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
-      onSubmitted: (_) => _submit(),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        key: const Key('hydration_dialog_save'),
-        onPressed: _submit,
-        child: Text(widget.saveLabel),
-      ),
-    ],
-  );
+    );
+  }
 }
 
 class _ErrorCard extends StatelessWidget {
@@ -711,26 +1007,61 @@ class _ErrorCard extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        children: [
-          const Icon(Icons.cloud_off_outlined),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            key: const Key('hydration_load_error'),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          OutlinedButton(
-            key: const Key('hydration_retry_load'),
-            onPressed: onRetry,
-            child: const Text('Retry'),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return AppCard(
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.errorContainer,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.cloud_off_outlined,
+                        color: colors.onErrorContainer,
+                        size: AppIconSizes.standard,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        message,
+                        key: const Key('hydration_load_error'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AppActionButton(
+                key: const Key('hydration_retry_load'),
+                label: 'Retry',
+                leadingIcon: Icons.refresh,
+                variant: AppButtonVariant.secondary,
+                onPressed: onRetry,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

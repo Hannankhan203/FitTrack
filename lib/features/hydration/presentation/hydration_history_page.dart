@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
 import '../domain/hydration_analytics.dart';
 import '../domain/hydration_entry.dart';
 import '../domain/hydration_goal.dart';
 import '../domain/hydration_repository.dart';
 import '../domain/hydration_values.dart';
 import 'hydration_page.dart';
+
+const _rangeOptions = [(7, '7 days'), (30, '30 days'), (90, '90 days'), (0, 'All')];
 
 /// Bounded, newest-first history browser. A date opens the existing editor.
 class HydrationHistoryPage extends StatefulWidget {
@@ -128,6 +134,8 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final grouped = <DateTime, List<HydrationEntry>>{};
     for (final entry in _entries) {
       grouped.putIfAbsent(entry.consumedDate, () => []).add(entry);
@@ -135,96 +143,245 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
     final dates = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
     return Scaffold(
       appBar: AppBar(title: const Text('Hydration history')),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: SegmentedButton<int>(
-              key: const Key('hydration_history_range'),
-              segments: const [
-                ButtonSegment(value: 7, label: Text('7 days')),
-                ButtonSegment(value: 30, label: Text('30 days')),
-                ButtonSegment(value: 90, label: Text('90 days')),
-                ButtonSegment(value: 0, label: Text('All')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.pageContentReading,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Semantics(
+                    container: true,
+                    label: 'Date range',
+                    child: Wrap(
+                      key: const Key('hydration_history_range'),
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        for (final (value, label) in _rangeOptions)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: AppSizes.minimumTapTarget,
+                              minHeight: AppSizes.minimumTapTarget,
+                            ),
+                            child: ChoiceChip(
+                              key: Key('hydration_history_range_$value'),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.padded,
+                              label: Text(label),
+                              selected: _days == value,
+                              onSelected: (selected) {
+                                if (!selected || _days == value) return;
+                                setState(() => _days = value);
+                                _reload();
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _reload,
+                    child: ListView(
+                      key: const Key('hydration_history_list'),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        0,
+                        AppSpacing.md,
+                        AppSpacing.lg,
+                      ),
+                      children: [
+                        if (_goalUnavailable) ...[
+                          AppCard(
+                            key: const Key('hydration_history_goal_unavailable'),
+                            color: colors.errorContainer,
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.info_outline,
+                                    color: colors.onErrorContainer,
+                                    size: AppIconSizes.standard,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    'Daily goal is unavailable.',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colors.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        if (_error != null) ...[
+                          Semantics(
+                            container: true,
+                            liveRegion: true,
+                            child: DecoratedBox(
+                              key: const Key('hydration_history_error'),
+                              decoration: BoxDecoration(
+                                color: colors.errorContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.control,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        ExcludeSemantics(
+                                          child: Icon(
+                                            Icons.error_outline,
+                                            color: colors.onErrorContainer,
+                                            size: AppIconSizes.standard,
+                                          ),
+                                        ),
+                                        const SizedBox(width: AppSpacing.sm),
+                                        Expanded(
+                                          child: Text(
+                                            _error!,
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color:
+                                                      colors.onErrorContainer,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: AppActionButton(
+                                        label: 'Retry',
+                                        leadingIcon: Icons.refresh,
+                                        variant: AppButtonVariant.secondary,
+                                        onPressed: _entries.isEmpty
+                                            ? _reload
+                                            : () => _loadMore(),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        if (dates.isEmpty && !_loading && _error == null)
+                          AppCard(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: AppSpacing.md,
+                              ),
+                              child: Column(
+                                children: [
+                                  ExcludeSemantics(
+                                    child: Icon(
+                                      Icons.water_drop_outlined,
+                                      size: AppIconSizes.emptyState,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  Text(
+                                    'No hydration history for this period.',
+                                    key: const Key('hydration_history_empty'),
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (dates.isNotEmpty)
+                          AppCard(
+                            key: const Key('hydration_history_grouped_surface'),
+                            padding: EdgeInsets.zero,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var i = 0; i < dates.length; i++) ...[
+                                  if (i > 0)
+                                    Divider(
+                                      height: 1,
+                                      thickness: 1,
+                                      color: colors.outlineVariant,
+                                    ),
+                                  _daySection(
+                                    context,
+                                    dates[i],
+                                    grouped[dates[i]]!,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        if (_loading)
+                          const Padding(
+                            padding: EdgeInsets.all(AppSpacing.lg),
+                            child: Center(
+                              child: AppLoadingIndicator(
+                                key: Key('hydration_history_loading'),
+                                presentation: LoadingPresentation.section,
+                                message: 'Loading hydration history…',
+                              ),
+                            ),
+                          ),
+                        if (_hasMore && !_loading && _error == null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.sm),
+                            child: Center(
+                              child: AppActionButton(
+                                key: const Key('hydration_history_load_more'),
+                                label: 'Load more',
+                                leadingIcon: Icons.expand_more,
+                                variant: AppButtonVariant.text,
+                                onPressed: _loadMore,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
-              selected: {_days},
-              onSelectionChanged: (value) {
-                setState(() => _days = value.first);
-                _reload();
-              },
             ),
           ),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: _reload,
-              child: ListView(
-                key: const Key('hydration_history_list'),
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                children: [
-                  if (_goalUnavailable)
-                    const ListTile(
-                      key: Key('hydration_history_goal_unavailable'),
-                      leading: Icon(Icons.info_outline),
-                      title: Text('Daily goal is unavailable.'),
-                    ),
-                  if (_error != null)
-                    Card(
-                      child: ListTile(
-                        key: const Key('hydration_history_error'),
-                        title: Text(_error!),
-                        trailing: TextButton(
-                          onPressed: _entries.isEmpty
-                              ? _reload
-                              : () => _loadMore(),
-                          child: const Text('Retry'),
-                        ),
-                      ),
-                    ),
-                  if (dates.isEmpty && !_loading && _error == null)
-                    const Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Center(
-                        child: Text(
-                          'No hydration history for this period.',
-                          key: Key('hydration_history_empty'),
-                        ),
-                      ),
-                    ),
-                  for (final date in dates)
-                    _dayCard(context, date, grouped[date]!),
-                  if (_loading)
-                    const Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          key: Key('hydration_history_loading'),
-                        ),
-                      ),
-                    ),
-                  if (_hasMore && !_loading && _error == null)
-                    Center(
-                      child: TextButton.icon(
-                        key: const Key('hydration_history_load_more'),
-                        onPressed: _loadMore,
-                        icon: const Icon(Icons.expand_more),
-                        label: const Text('Load more'),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _dayCard(
+  Widget _daySection(
     BuildContext context,
     DateTime date,
     List<HydrationEntry> entries,
   ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     entries.sort((a, b) {
       final time = b.consumedAt.compareTo(a.consumedAt);
       return time != 0 ? time : b.id.compareTo(a.id);
@@ -239,30 +396,105 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
       entryCount: entries.length,
       goalMl: _goalMl,
     );
-    return Card(
-      child: Column(
-        children: [
-          ListTile(
-            key: Key('hydration_history_day_${formatHydrationDate(date)}'),
-            title: Text(
-              MaterialLocalizations.of(context)
-                  .formatMediumDate(DateTime(date.year, date.month, date.day)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          key: Key('hydration_history_day_${formatHydrationDate(date)}'),
+          onTap: () => _openDate(date),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: AppSizes.minimumTapTarget,
             ),
-            subtitle: Text(
-              '$total ml · ${entries.length} ${entries.length == 1 ? 'entry' : 'entries'}${daily.goalMl == null ? '' : ' · ${daily.goalAchieved! ? 'Goal achieved' : '${daily.remainingMl} ml remaining'}'}',
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm + AppSpacing.xs,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          MaterialLocalizations.of(context).formatMediumDate(
+                            DateTime(date.year, date.month, date.day),
+                          ),
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$total ml · ${entries.length} ${entries.length == 1 ? 'entry' : 'entries'}${daily.goalMl == null ? '' : ' · ${daily.goalAchieved! ? 'Goal achieved' : '${daily.remainingMl} ml remaining'}'}',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.chevron_right,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _openDate(date),
           ),
-          for (final entry in entries)
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.water_drop_outlined),
-              title: Text('${entry.amountMl} ml'),
-              subtitle: Text(_time(entry.consumedAt)),
+        ),
+        for (final entry in entries) ...[
+          Divider(
+            height: 1,
+            indent: AppSpacing.md,
+            endIndent: AppSpacing.md,
+            color: colors.outlineVariant.withValues(alpha: 0.45),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
             ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: ExcludeSemantics(
+                    child: Icon(
+                      Icons.water_drop_outlined,
+                      size: AppIconSizes.standard,
+                      color: colors.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${entry.amountMl} ml',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        _time(entry.consumedAt),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
-      ),
+      ],
     );
   }
 

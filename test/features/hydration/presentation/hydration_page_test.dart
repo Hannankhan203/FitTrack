@@ -1,18 +1,41 @@
 import 'dart:async';
 
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
 import 'package:fittrack/features/hydration/domain/hydration_values.dart';
+import 'package:fittrack/features/hydration/presentation/hydration_history_page.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_page.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_repository_scope.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_hydration_repository.dart';
+
+Widget _themedApp(
+  FakeHydrationRepository repository, {
+  ThemeMode mode = ThemeMode.light,
+  double textScale = 1.0,
+}) => MaterialApp(
+  theme: AppTheme.light,
+  darkTheme: AppTheme.dark,
+  themeMode: mode,
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(
+      context,
+    ).copyWith(textScaler: TextScaler.linear(textScale)),
+    child: child!,
+  ),
+  home: HydrationPage(
+    entryRepository: repository.entryRepository,
+    goalRepository: repository.goalRepository,
+  ),
+);
 
 Widget _app(
   FakeHydrationRepository repository, {
@@ -392,13 +415,17 @@ void main() {
     await tester.tap(find.byKey(const Key('hydration_manage_goal')));
     await tester.pumpAndSettle();
     final field = find.byKey(const Key('hydration_dialog_amount'));
+    expect(
+      tester.widget<TextField>(field).decoration?.helperText,
+      'Enter a whole number from 1 to 15,000 ml.',
+    );
     await tester.enterText(field, '0');
     await scrollTo(tester, find.byKey(const Key('hydration_dialog_save')));
     await tester.tap(find.byKey(const Key('hydration_dialog_save')));
     await tester.pump();
     expect(
       tester.widget<TextField>(field).decoration?.errorText,
-      'Enter a whole amount from 1 to 15000 ml.',
+      'Enter a whole amount from 1 to 15,000 ml.',
     );
     await tester.enterText(field, '15001');
     await scrollTo(tester, find.byKey(const Key('hydration_dialog_save')));
@@ -406,7 +433,7 @@ void main() {
     await tester.pump();
     expect(
       tester.widget<TextField>(field).decoration?.errorText,
-      'Enter a whole amount from 1 to 15000 ml.',
+      'Enter a whole amount from 1 to 15,000 ml.',
     );
     await tester.enterText(field, '2600');
     await scrollTo(tester, find.byKey(const Key('hydration_dialog_save')));
@@ -414,28 +441,22 @@ void main() {
     await tester.tap(find.byKey(const Key('hydration_dialog_save')));
     await tester.pumpAndSettle();
     expect(repository.goal, isNull);
+    expect(find.byKey(const Key('hydration_dialog_amount')), findsOneWidget);
     expect(find.byKey(const Key('hydration_goal_error')), findsOneWidget);
+    expect(
+      find.text('Hydration is temporarily unavailable. Please retry.'),
+      findsOneWidget,
+    );
+    expect(tester.widget<TextField>(field).controller!.text, '2600');
     // Failed saves preserve the editor value and do not mutate the stored goal.
     expect(repository.goalCreateCalls, 1);
-    // Retry from the goal form; the previous failed value is retained.
+    // Retry directly from the still-open goal dialog.
     repository.writeGoalFailure = null;
-    await tester.tap(find.byKey(const Key('hydration_manage_goal')));
-    await tester.pumpAndSettle();
-    await scrollTo(tester, find.byKey(const Key('hydration_dialog_amount')));
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('hydration_dialog_amount')))
-          .controller!
-          .text,
-      '2600',
-    );
-    await tester.enterText(
-      find.byKey(const Key('hydration_dialog_amount')),
-      '15000',
-    );
+    await tester.enterText(field, '15000');
     await scrollTo(tester, find.byKey(const Key('hydration_dialog_save')));
     await tester.tap(find.byKey(const Key('hydration_dialog_save')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('hydration_dialog_amount')), findsNothing);
     expect(repository.goal?.targetMl, 15000);
     expect(find.text('15000 ml'), findsOneWidget);
     await tester.tap(find.byKey(const Key('hydration_manage_goal')));
@@ -450,11 +471,8 @@ void main() {
     await tester.tap(find.byKey(const Key('hydration_dialog_save')));
     await tester.pumpAndSettle();
     expect(repository.goal?.targetMl, 15000);
+    expect(find.byKey(const Key('hydration_dialog_amount')), findsOneWidget);
     expect(find.byKey(const Key('hydration_goal_error')), findsOneWidget);
-    repository.writeGoalFailure = null;
-    await tester.tap(find.byKey(const Key('hydration_manage_goal')));
-    await tester.pumpAndSettle();
-    await scrollTo(tester, find.byKey(const Key('hydration_dialog_amount')));
     expect(
       tester
           .widget<TextField>(find.byKey(const Key('hydration_dialog_amount')))
@@ -462,9 +480,11 @@ void main() {
           .text,
       '2200',
     );
+    repository.writeGoalFailure = null;
     await scrollTo(tester, find.byKey(const Key('hydration_dialog_save')));
     await tester.tap(find.byKey(const Key('hydration_dialog_save')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('hydration_dialog_amount')), findsNothing);
     expect(repository.goal?.targetMl, 2200);
     expect(repository.goalUpdateCalls, 2);
   });
@@ -488,8 +508,19 @@ void main() {
     await tester.pump();
     expect(repository.goalCreateCalls, 1);
     expect(find.byKey(const Key('hydration_goal_saving')), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('hydration_dialog_amount')))
+          .enabled,
+      isFalse,
+    );
+    await tester.tap(find.byKey(const Key('hydration_dialog_save')));
+    await tester.pump();
+    expect(repository.goalCreateCalls, 1);
     gate.complete();
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('hydration_dialog_amount')), findsNothing);
+    expect(repository.goal?.targetMl, 2000);
     expect(repository.goalCreateCalls, 1);
   });
 
@@ -683,6 +714,386 @@ void main() {
         findsNothing,
       );
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'summary card uses onPrimaryContainer contrast, track color, and remaining or exceeded progress',
+    (tester) async {
+      for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+        final theme = mode == ThemeMode.light ? AppTheme.light : AppTheme.dark;
+        final scheme = theme.colorScheme;
+        final today = DateTime.now();
+        final repo = FakeHydrationRepository()
+          ..goal = HydrationGoal(
+            userId: hydrationUiOwner,
+            targetMl: 2200,
+            createdAt: hydrationUiNow,
+            updatedAt: hydrationUiNow,
+          )
+          ..records.add(
+            HydrationEntry(
+              id: '123e4567-e89b-42d3-a456-426614174041',
+              userId: hydrationUiOwner,
+              amountMl: 600,
+              consumedDate: today,
+              consumedAt: hydrationUiNow,
+              createdAt: hydrationUiNow,
+              updatedAt: hydrationUiNow,
+            ),
+          );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(_themedApp(repo, mode: mode));
+        await tester.pumpAndSettle();
+
+        final summaryCard = tester.widget<AppCard>(
+          find.ancestor(
+            of: find.byKey(const Key('hydration_total')),
+            matching: find.byType(AppCard),
+          ),
+        );
+        expect(summaryCard.color, scheme.primaryContainer);
+        expect(
+          tester.widget<Text>(find.text('Water consumed')).style?.color,
+          scheme.onPrimaryContainer,
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('hydration_total')))
+              .style
+              ?.color,
+          scheme.onPrimaryContainer,
+        );
+        expect(
+          tester.widget<Text>(find.text('600 of 2200 ml goal')).style?.color,
+          scheme.onPrimaryContainer,
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('hydration_goal_remaining')))
+              .data,
+          '1600 ml remaining',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('hydration_goal_remaining')))
+              .style
+              ?.color,
+          scheme.onPrimaryContainer,
+        );
+        expect(find.byKey(const Key('hydration_goal_achieved')), findsNothing);
+
+        final progressBar = tester.widget<LinearProgressIndicator>(
+          find.byKey(const Key('hydration_summary_progress')),
+        );
+        expect(
+          progressBar.backgroundColor,
+          scheme.onPrimaryContainer.withValues(alpha: 0.24),
+        );
+        expect(progressBar.backgroundColor, isNot(scheme.primaryContainer));
+
+        // Exact goal reached.
+        repo.records.add(
+          HydrationEntry(
+            id: '123e4567-e89b-42d3-a456-426614174042',
+            userId: hydrationUiOwner,
+            amountMl: 1600,
+            consumedDate: today,
+            consumedAt: hydrationUiNow,
+            createdAt: hydrationUiNow,
+            updatedAt: hydrationUiNow,
+          ),
+        );
+        await tester.tap(find.byKey(const Key('hydration_refresh')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('hydration_goal_remaining')), findsNothing);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('hydration_goal_achieved')))
+              .data,
+          'Goal achieved',
+        );
+
+        // Goal exceeded.
+        repo.records.add(
+          HydrationEntry(
+            id: '123e4567-e89b-42d3-a456-426614174043',
+            userId: hydrationUiOwner,
+            amountMl: 350,
+            consumedDate: today,
+            consumedAt: hydrationUiNow,
+            createdAt: hydrationUiNow,
+            updatedAt: hydrationUiNow,
+          ),
+        );
+        await tester.tap(find.byKey(const Key('hydration_refresh')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('hydration_goal_achieved')))
+              .data,
+          'Goal achieved · 350 ml over target',
+        );
+        expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byKey(const Key('hydration_summary_progress')),
+              )
+              .value,
+          1.0,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'displays valid-range guidance, goal retry, and live-region error banners',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      addTearDown(semantics.dispose);
+
+      // Goal load failure uses errorContainer banner with retry and liveRegion.
+      repository.readGoalFailure = HydrationFailureKind.unavailable;
+      await tester.pumpWidget(_themedApp(repository));
+      await tester.pumpAndSettle();
+      expect(find.text('Recommended range: 1–15,000 ml'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('hydration_amount_input')))
+            .decoration
+            ?.helperText,
+        'Enter a whole number from 1 to 5,000 ml.',
+      );
+      expect(
+        tester
+            .getSemantics(find.byKey(const Key('hydration_goal_load_error')))
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      repository.readGoalFailure = null;
+      await scrollTo(tester, find.byKey(const Key('hydration_goal_retry')));
+      await tester.tap(find.byKey(const Key('hydration_goal_retry')));
+      await tester.pumpAndSettle();
+      expect(find.text('Not set'), findsOneWidget);
+
+      // Entry save failure renders live-region error banner.
+      repository.writeEntryFailure = HydrationFailureKind.unavailable;
+      await scrollTo(tester, find.byKey(const Key('hydration_amount_input')));
+      await tester.enterText(
+        find.byKey(const Key('hydration_amount_input')),
+        '300',
+      );
+      await scrollTo(tester, find.byKey(const Key('hydration_add_entry')));
+      await tester.tap(find.byKey(const Key('hydration_add_entry')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSemantics(find.byKey(const Key('hydration_entry_error')))
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      repository.writeEntryFailure = null;
+
+      // Goal save failure inside open dialog renders live-region error banner.
+      await scrollTo(tester, find.byKey(const Key('hydration_manage_goal')));
+      await tester.tap(find.byKey(const Key('hydration_manage_goal')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('hydration_dialog_amount')),
+        '2400',
+      );
+      repository.writeGoalFailure = HydrationFailureKind.unavailable;
+      await tester.tap(find.byKey(const Key('hydration_dialog_save')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSemantics(find.byKey(const Key('hydration_goal_error')))
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      // Entries load failure renders live-region error card.
+      repository.readEntriesFailure = HydrationFailureKind.unavailable;
+      await tester.tap(find.byKey(const Key('hydration_refresh')));
+      await tester.pumpAndSettle();
+      final loadSemantics = find.ancestor(
+        of: find.byKey(const Key('hydration_load_error')),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics && (widget.properties.liveRegion ?? false),
+        ),
+      );
+      expect(loadSemantics, findsWidgets);
+      expect(
+        tester.getSemantics(loadSemantics.first).flagsCollection.isLiveRegion,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets('all hydration and history targets meet 48x48 minimum size', (
+    tester,
+  ) async {
+    expect(
+      AppTheme.light.textButtonTheme.style?.minimumSize?.resolve({}),
+      const Size(AppSizes.minimumTapTarget, AppSizes.buttonHeight),
+    );
+    expect(
+      AppTheme.dark.textButtonTheme.style?.minimumSize?.resolve({}),
+      const Size(AppSizes.minimumTapTarget, AppSizes.buttonHeight),
+    );
+
+    final today = DateTime.now();
+    for (var i = 0; i < 35; i++) {
+      final day = today.subtract(Duration(days: i));
+      final suffix = (200 + i).toString().padLeft(12, '0');
+      repository.records.add(
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-$suffix',
+          userId: hydrationUiOwner,
+          amountMl: 250,
+          consumedDate: day,
+          consumedAt: hydrationUiNow,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        ),
+      );
+    }
+
+    await tester.pumpWidget(_themedApp(repository));
+    await tester.pumpAndSettle();
+
+    void expectMinTarget(Finder finder) {
+      final size = tester.getSize(finder);
+      expect(size.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+      expect(size.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+    }
+
+    for (final key in const [
+      Key('hydration_open_history'),
+      Key('hydration_refresh'),
+      Key('hydration_previous_day'),
+      Key('hydration_select_date'),
+      Key('hydration_next_day'),
+      Key('hydration_manage_goal'),
+      Key('hydration_add_entry'),
+    ]) {
+      await scrollTo(tester, find.byKey(key));
+      expectMinTarget(find.byKey(key));
+    }
+
+    await tester.tap(find.byKey(const Key('hydration_manage_goal')));
+    await tester.pumpAndSettle();
+    expectMinTarget(find.byKey(const Key('hydration_dialog_save')));
+    expectMinTarget(
+      find.ancestor(
+        of: find.text('Cancel'),
+        matching: find.byType(TextButton),
+      ),
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('hydration_open_history')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('hydration_history_grouped_surface')),
+      findsOneWidget,
+    );
+    for (final days in const [7, 30, 90, 0]) {
+      expectMinTarget(find.byKey(Key('hydration_history_range_$days')));
+    }
+    expectMinTarget(
+      find.byKey(Key('hydration_history_day_${formatHydrationDate(today)}')),
+    );
+    await tester.tap(find.byKey(const Key('hydration_history_range_0')));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const Key('hydration_history_list')),
+      const Offset(0, -10000),
+    );
+    await tester.pumpAndSettle();
+    await scrollTo(
+      tester,
+      find.byKey(const Key('hydration_history_load_more')),
+    );
+    expectMinTarget(find.byKey(const Key('hydration_history_load_more')));
+  });
+
+  testWidgets(
+    '320px viewport with 2.0x text scaling renders cleanly in light and dark themes',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final today = DateTime.now();
+      for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+        final repo = FakeHydrationRepository()
+          ..goal = HydrationGoal(
+            userId: hydrationUiOwner,
+            targetMl: 2000,
+            createdAt: hydrationUiNow,
+            updatedAt: hydrationUiNow,
+          )
+          ..records.addAll([
+            HydrationEntry(
+              id: '123e4567-e89b-42d3-a456-426614174051',
+              userId: hydrationUiOwner,
+              amountMl: 500,
+              consumedDate: today,
+              consumedAt: hydrationUiNow,
+              createdAt: hydrationUiNow,
+              updatedAt: hydrationUiNow,
+            ),
+            HydrationEntry(
+              id: '123e4567-e89b-42d3-a456-426614174052',
+              userId: hydrationUiOwner,
+              amountMl: 750,
+              consumedDate: today.subtract(const Duration(days: 1)),
+              consumedAt: hydrationUiNow,
+              createdAt: hydrationUiNow,
+              updatedAt: hydrationUiNow,
+            ),
+          ]);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(_themedApp(repo, mode: mode, textScale: 2.0));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.drag(
+          find.byKey(const Key('hydration_scroll')),
+          const Offset(0, -1000),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await scrollTo(tester, find.byKey(const Key('hydration_manage_goal')));
+        await tester.tap(find.byKey(const Key('hydration_manage_goal')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('hydration_open_history')));
+        await tester.pumpAndSettle();
+        expect(find.byType(HydrationHistoryPage), findsOneWidget);
+        expect(
+          find.byKey(const Key('hydration_history_grouped_surface')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('hydration_history_range_7')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
     },
   );
 }
