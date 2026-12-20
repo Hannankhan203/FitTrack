@@ -13,8 +13,11 @@ import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
 import 'package:fittrack/features/nutrition/presentation/daily_nutrition_dashboard_page.dart';
+import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/app_loading_indicator.dart';
+import 'package:fittrack/shared/widgets/section_header.dart';
 import 'package:fittrack/shared/widgets/section_switcher.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
@@ -183,7 +186,7 @@ void main() {
       await tester.tap(find.text('Set daily goals'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextField, 'Daily protein (optional)'),
+        find.widgetWithText(TextField, 'Protein'),
         '125.5',
       );
       await tester.drag(find.byType(ListView).last, const Offset(0, -500));
@@ -193,9 +196,7 @@ void main() {
       expect(find.textContaining('could not be saved'), findsOneWidget);
       expect(
         tester
-            .widget<TextField>(
-              find.widgetWithText(TextField, 'Daily protein (optional)'),
-            )
+            .widget<TextField>(find.widgetWithText(TextField, 'Protein'))
             .controller!
             .text,
         '125.5',
@@ -218,7 +219,7 @@ void main() {
       await tester.tap(find.text('Set daily goals'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextField, 'Daily calories (optional)'),
+        find.widgetWithText(TextField, 'Daily calories'),
         '2000',
       );
       await tester.drag(find.byType(ListView).last, const Offset(0, -500));
@@ -255,7 +256,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text(
-        'Choose what you want to track. Targets are never generated automatically.',
+        'Set daily calorie and macro targets. Leave any field blank to skip it, and set at least one.',
       ),
       findsOneWidget,
     );
@@ -263,6 +264,216 @@ void main() {
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
   });
+
+  testWidgets(
+    'NutritionGoalsPage groups calories and macros cleanly and strips trailing .0',
+    (tester) async {
+      final unconfiguredGoals = _Goals();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: NutritionGoalsPage(repository: unconfiguredGoals),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Set daily calorie and macro targets. Leave any field blank to skip it, and set at least one.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('nutrition_goals_unconfigured')), findsOneWidget);
+      expect(find.textContaining('(optional)'), findsNothing);
+      expect(find.textContaining('Greater than 0'), findsNothing);
+      expect(find.textContaining('Limits: 100,000'), findsNothing);
+
+      final caloriesSection = find.byKey(
+        const Key('nutrition_goals_calories_section'),
+      );
+      final macrosSection = find.byKey(
+        const Key('nutrition_goals_macros_section'),
+      );
+      expect(caloriesSection, findsOneWidget);
+      expect(macrosSection, findsOneWidget);
+      expect(
+        find.descendant(
+          of: caloriesSection,
+          matching: find.widgetWithText(TextField, 'Daily calories'),
+        ),
+        findsOneWidget,
+      );
+      for (final macro in const ['Protein', 'Carbohydrates', 'Fat']) {
+        expect(
+          find.descendant(
+            of: macrosSection,
+            matching: find.widgetWithText(TextField, macro),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(find.byType(TextField), findsNWidgets(4));
+      expect(find.byType(AppCard), findsNWidgets(2));
+      expect(find.byType(SectionHeader), findsNWidgets(2));
+
+      final configuredGoals = _Goals()
+        ..saved = _goal(calories: 2000, protein: 125.5, carbs: 250, fat: null);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: KeyedSubtree(
+            key: const ValueKey('configured'),
+            child: NutritionGoalsPage(repository: configuredGoals),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('nutrition_goals_unconfigured')), findsNothing);
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Daily calories'))
+            .controller!
+            .text,
+        '2000',
+      );
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Protein'))
+            .controller!
+            .text,
+        '125.5',
+      );
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Carbohydrates'))
+            .controller!
+            .text,
+        '250',
+      );
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Fat'))
+            .controller!
+            .text,
+        '',
+      );
+    },
+  );
+
+  testWidgets(
+    'NutritionGoalsPage shows loading, real retry on error, and omits retry when repository is null',
+    (tester) async {
+      final goals = _Goals()..blockLoad = Completer<void>();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: NutritionGoalsPage(repository: goals),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('nutrition_goals_loading')), findsOneWidget);
+      expect(find.byType(AppLoadingIndicator), findsOneWidget);
+
+      goals.failLoad = true;
+      goals.blockLoad!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('nutrition_goals_status_card')), findsOneWidget);
+      expect(find.text('Saved goals could not be loaded.'), findsOneWidget);
+      expect(find.byKey(const Key('nutrition_goals_retry')), findsOneWidget);
+
+      goals
+        ..failLoad = false
+        ..blockLoad = null
+        ..saved = _goal(calories: 2100);
+      await tester.tap(find.byKey(const Key('nutrition_goals_retry')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Daily calories'))
+            .controller!
+            .text,
+        '2100',
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: KeyedSubtree(
+            key: ValueKey('null-repo'),
+            child: NutritionGoalsPage(repository: null),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Daily nutrition goals are unavailable.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('nutrition_goals_retry')), findsNothing);
+      expect(find.text('Retry'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'NutritionGoalsPage constrains wide forms and stays usable at 320 px and 2.0x text scale',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      tester.view.physicalSize = const Size(900, 900);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: NutritionGoalsPage(repository: _Goals()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final wideSize = tester.getSize(
+        find.byKey(const Key('nutrition_goals_form_content')),
+      );
+      expect(wideSize.width, lessThanOrEqualTo(AppSizes.pageContentCompact));
+      expect(tester.takeException(), isNull);
+
+      for (final dark in [false, true]) {
+        tester.view.physicalSize = const Size(320, 780);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: KeyedSubtree(
+              key: ValueKey('narrow-$dark'),
+              child: NutritionGoalsPage(repository: _Goals()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final saveButton = find.byKey(
+          const Key('nutrition_goals_save_button'),
+        );
+        await tester.ensureVisible(saveButton);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSize(saveButton).height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        await tester.tap(saveButton);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('nutrition_goals_error_banner')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull, reason: 'dark=$dark');
+      }
+    },
+  );
 
   testWidgets('overview hierarchy stays readable at 320 px and enlarged text', (
     tester,
