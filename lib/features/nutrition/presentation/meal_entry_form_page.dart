@@ -17,7 +17,9 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/section_header.dart';
 
 class MealEntryFormPage extends StatefulWidget {
@@ -484,59 +486,73 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
           ),
         if (_loadingFoods && _foods.isEmpty)
           const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+            child: Center(
+              child: AppLoadingIndicator(
+                message: 'Loading foods…',
+                presentation: LoadingPresentation.section,
+              ),
+            ),
           )
         else if (_foodError != null && _foods.isEmpty)
           _foodState(
             context,
             'Foods could not be loaded',
             _foodError!,
-            FilledButton.tonal(
+            icon: Icons.cloud_off_outlined,
+            iconRole: AppIconRole.error,
+            action: FilledButton.tonal(
               onPressed: () => unawaited(_loadFoods()),
               child: const Text('Retry'),
             ),
           )
         else if (_foods.isEmpty)
-          _foodState(context, 'No foods found', 'Try another search or view.')
+          _foodState(
+            context,
+            'No foods found',
+            'Try another search or view.',
+            icon: _search.text.trim().isNotEmpty
+                ? Icons.search_off
+                : _sourceView == FoodSourceView.customFoods
+                ? Icons.restaurant_menu_outlined
+                : Icons.eco_outlined,
+            iconRole: _sourceView == FoodSourceView.customFoods
+                ? AppIconRole.nutrition
+                : AppIconRole.muted,
+          )
         else ...[
-          for (final item in _foods)
-            Card(
-              margin: const EdgeInsets.only(top: 6),
-              child: ListTile(
-                enabled: !resultsBusy,
-                selected: _selected?.id == item.id,
-                leading: Icon(
-                  _selected?.id == item.id
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                ),
-                title: Text(item.englishName),
-                subtitle: Text(
-                  item.nutrition == null
-                      ? '${item.isBuiltIn ? 'Built-in fruit' : 'Custom'} · Nutrition unavailable'
-                      : '${item.isBuiltIn ? 'Built-in fruit' : 'Custom'} · Per 100 g · ${_fmt(item.nutrition!.caloriesKcal)} kcal',
-                ),
-                onTap: resultsBusy
-                    ? null
-                    : () => setState(() {
-                          _selected = item;
-                          _selectionRevision++;
-                          _error = null;
-                        }),
-              ),
+          for (final (index, item) in _foods.indexed) ...[
+            if (index > 0) const SizedBox(height: AppSpacing.sm),
+            _FoodSelectionCard(
+              item: item,
+              selected: _selected?.id == item.id,
+              enabled: !resultsBusy,
+              onTap: () => setState(() {
+                _selected = item;
+                _selectionRevision++;
+                _error = null;
+              }),
             ),
+          ],
           if (_loadMoreError != null)
-            _foodState(
-              context,
-              'More foods unavailable',
-              _loadMoreError!,
-              TextButton(
-                onPressed: () => unawaited(_loadMore()),
-                child: const Text('Retry'),
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.md),
+              child: _foodState(
+                context,
+                'More foods unavailable',
+                _loadMoreError!,
+                icon: Icons.cloud_off_outlined,
+                iconRole: AppIconRole.error,
+                action: TextButton(
+                  onPressed: (_loadingMore || resultsBusy)
+                      ? null
+                      : () => unawaited(_loadMore()),
+                  child: const Text('Retry'),
+                ),
               ),
             ),
-          if (_foods.length < _foodCount)
+          if (_foods.length < _foodCount) ...[
+            const SizedBox(height: AppSpacing.md),
             OutlinedButton.icon(
               onPressed: (_loadingMore || resultsBusy) ? null : _loadMore,
               icon: _loadingMore
@@ -547,6 +563,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                   : const Icon(Icons.expand_more),
               label: Text(_loadingMore ? 'Loading…' : 'Load more foods'),
             ),
+          ],
         ],
         const SizedBox(height: AppSpacing.lg),
         const SectionHeader(
@@ -799,22 +816,246 @@ class _MealContextCard extends StatelessWidget {
   }
 }
 
+class _FoodSelectionCard extends StatelessWidget {
+  const _FoodSelectionCard({
+    required this.item,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final FoodItem item;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final sourceLabel = item.isBuiltIn ? 'Built-in fruit' : 'Custom';
+    final nutrition = item.nutrition;
+    final calorieLabel = nutrition == null
+        ? null
+        : '${_fmt(nutrition.caloriesKcal)} kcal';
+    final borderColor = selected
+        ? colors.primary
+        : colors.outlineVariant.withValues(alpha: 0.6);
+    final cardColor = selected
+        ? (surfaces?.selected ?? colors.primaryContainer)
+        : (surfaces?.base ?? colors.surface);
+    final titleColor = selected ? colors.onPrimaryContainer : colors.onSurface;
+    final secondaryColor = selected
+        ? colors.onPrimaryContainer.withValues(alpha: 0.85)
+        : colors.onSurfaceVariant;
+    final calorieColor = selected ? colors.onPrimaryContainer : colors.primary;
+    final semanticLabel = nutrition == null
+        ? '${item.englishName}, $sourceLabel, Nutrition unavailable'
+        : '${item.englishName}, $sourceLabel, Per 100 g, $calorieLabel';
+
+    return Semantics(
+      container: true,
+      inMutuallyExclusiveGroup: true,
+      selected: selected,
+      enabled: enabled,
+      button: true,
+      label: semanticLabel,
+      onTap: enabled ? onTap : null,
+      child: Card(
+        key: Key('meal_entry_food_${item.id}'),
+        clipBehavior: Clip.antiAlias,
+        margin: EdgeInsets.zero,
+        color: cardColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          side: BorderSide(color: borderColor, width: 1.5),
+        ),
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          excludeFromSemantics: true,
+          child: Opacity(
+            opacity: enabled ? 1.0 : 0.6,
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
+                      child: Icon(
+                        selected
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                        size: AppIconSizes.navigation,
+                        color: selected
+                            ? colors.primary
+                            : colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm + AppSpacing.xs),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.englishName,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: titleColor,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          if (nutrition == null)
+                            Text(
+                              '$sourceLabel · Nutrition unavailable',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: secondaryColor,
+                              ),
+                            )
+                          else
+                            Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.xs,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '$sourceLabel · Per 100 g',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: secondaryColor,
+                                  ),
+                                ),
+                                Text(
+                                  calorieLabel!,
+                                  style: AppTypography.metricSmall(
+                                    theme.brightness,
+                                  ).copyWith(color: calorieColor),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 Widget _foodState(
   BuildContext context,
   String title,
-  String message, [
+  String message, {
+  required IconData icon,
+  required AppIconRole iconRole,
   Widget? action,
-]) => Padding(
-  padding: const EdgeInsets.all(16),
-  child: Column(
+}) {
+  final theme = Theme.of(context);
+  final colors = theme.colorScheme;
+  final surfaces = theme.extension<AppSurfaceColors>();
+  final hasExtensions =
+      surfaces != null && theme.extension<AppSemanticColors>() != null;
+  final accent = hasExtensions
+      ? AppIconStyle.colorFor(context, iconRole)
+      : switch (iconRole) {
+          AppIconRole.error => colors.error,
+          AppIconRole.nutrition =>
+            theme.brightness == Brightness.light
+                ? AppColors.deepCoral
+                : colors.tertiary,
+          _ => colors.onSurfaceVariant,
+        };
+  final textScale = MediaQuery.textScalerOf(context).scale(1);
+
+  final iconWell = Container(
+    width: AppSizes.compactIconWell,
+    height: AppSizes.compactIconWell,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: accent.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(AppRadii.control),
+    ),
+    child: hasExtensions
+        ? FitTrackIcon(
+            icon: icon,
+            role: iconRole,
+            size: AppIconSizes.standard,
+          )
+        : Icon(
+            icon,
+            color: accent,
+            size: AppIconSizes.standard,
+          ),
+  );
+
+  final details = Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: Theme.of(context).textTheme.titleMedium),
-      Text(message),
-      ?action,
+      Text(title, style: theme.textTheme.titleMedium),
+      const SizedBox(height: AppSpacing.xs),
+      Text(
+        message,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: colors.onSurfaceVariant,
+        ),
+      ),
     ],
-  ),
-);
+  );
+
+  final semanticLabel = message.startsWith(title)
+      ? message
+      : '$title. $message';
+  final announcement = Semantics(
+    container: true,
+    liveRegion: true,
+    label: semanticLabel,
+    child: ExcludeSemantics(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 260 && textScale >= 1.6) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                iconWell,
+                const SizedBox(height: AppSpacing.sm),
+                details,
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              iconWell,
+              const SizedBox(width: AppSpacing.md),
+              Expanded(child: details),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+
+  return AppCard(
+    color: surfaces?.raised ?? colors.surfaceContainerLow,
+    padding: const EdgeInsets.all(AppSpacing.md),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        announcement,
+        if (action != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          Align(alignment: AlignmentDirectional.centerEnd, child: action),
+        ],
+      ],
+    ),
+  );
+}
 
 String _fmt(double? value) =>
     value == null ? 'Not reported' : value.toStringAsFixed(1);
