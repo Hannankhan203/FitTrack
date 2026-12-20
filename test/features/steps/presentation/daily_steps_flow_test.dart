@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
@@ -10,10 +12,48 @@ import 'package:fittrack/features/steps/presentation/daily_steps_history_page.da
 import 'package:fittrack/features/steps/presentation/daily_steps_record_form_page.dart';
 import 'package:fittrack/features/steps/presentation/daily_steps_repository_scope.dart';
 import 'package:fittrack/features/steps/presentation/step_goal_form_page.dart';
+import 'package:fittrack/shared/widgets/app_action_button.dart';
+import 'package:fittrack/shared/widgets/app_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_daily_steps_repository.dart';
+
+class _GatedStepsRepository extends FakeDailyStepsRepository {
+  Completer<void>? getGoalGate;
+  Completer<void>? getForDateGate;
+
+  @override
+  Future<DailyStepsResult<StepGoal?>> getGoal() async {
+    await getGoalGate?.future;
+    return super.getGoal();
+  }
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord?>> getForDate(
+    DateTime calendarDate,
+  ) async {
+    await getForDateGate?.future;
+    return super.getForDate(calendarDate);
+  }
+}
+
+Widget _themedApp(
+  Widget child, {
+  ThemeMode mode = ThemeMode.light,
+  double textScale = 1.0,
+}) => MaterialApp(
+  theme: AppTheme.light,
+  darkTheme: AppTheme.dark,
+  themeMode: mode,
+  builder: (context, inner) => MediaQuery(
+    data: MediaQuery.of(
+      context,
+    ).copyWith(textScaler: TextScaler.linear(textScale)),
+    child: inner!,
+  ),
+  home: child,
+);
 
 DateTime _today() {
   final now = DateTime.now();
@@ -101,7 +141,9 @@ void main() {
             count: 2500,
           );
         await _pumpSteps(tester, repository);
-        expect(find.textContaining('7500 steps remaining'), findsOneWidget);
+        expect(find.text('2,500'), findsOneWidget);
+        expect(find.text('Daily goal · 10,000 steps'), findsOneWidget);
+        expect(find.textContaining('7,500 steps remaining'), findsOneWidget);
         expect(find.textContaining('25% achieved'), findsOneWidget);
         var indicator = tester.widget<LinearProgressIndicator>(
           find.byKey(const Key('daily_steps_progress_indicator')),
@@ -141,7 +183,7 @@ void main() {
         final repository = FakeDailyStepsRepository()..goal = _goal(7000);
         await _pumpSteps(tester, repository);
         expect(find.text('Not recorded'), findsOneWidget);
-        expect(find.text('Daily goal · 7000 steps'), findsOneWidget);
+        expect(find.text('Daily goal · 7,000 steps'), findsOneWidget);
         expect(
           find.text('Progress will appear after recording today’s steps.'),
           findsOneWidget,
@@ -226,6 +268,189 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(DailyStepsHistoryPage), findsOneWidget);
         expect(find.text('Date range'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'shows loading indicator while loading and formats counts on success',
+      (tester) async {
+        final gate = Completer<void>();
+        final repository = _GatedStepsRepository()
+          ..getForDateGate = gate
+          ..goal = _goal(12000)
+          ..records[formatStepsDate(_today())] = _record(
+            date: _today(),
+            count: 9500,
+          );
+        await tester.pumpWidget(
+          _themedApp(
+            DailyStepsRepositoryScope(
+              repository: repository,
+              child: const DailyStepsPage(),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.byKey(const Key('daily_steps_loading')), findsOneWidget);
+        expect(find.byType(AppLoadingIndicator), findsOneWidget);
+        expect(find.text('Loading daily steps…'), findsOneWidget);
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('daily_steps_loading')), findsNothing);
+        expect(find.text('9,500'), findsOneWidget);
+        expect(find.text('Daily goal · 12,000 steps'), findsOneWidget);
+        expect(find.textContaining('2,500 steps remaining'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'constrains reading width on wide viewports and meets semantics and 48x48 targets',
+      (tester) async {
+        tester.view.physicalSize = const Size(1024, 768);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final handle = tester.ensureSemantics();
+        try {
+          final repository = FakeDailyStepsRepository()
+            ..goal = _goal(10000)
+            ..records[formatStepsDate(_today())] = _record(
+              date: _today(),
+              count: 4200,
+            );
+          await tester.pumpWidget(
+            _themedApp(
+              DailyStepsRepositoryScope(
+                repository: repository,
+                child: const DailyStepsPage(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final cardWidth = tester.getSize(find.byType(Card)).width;
+          expect(cardWidth, lessThanOrEqualTo(AppSizes.pageContentCompact));
+
+          final headerSemantics = tester
+              .getSemantics(find.text('Today’s steps'))
+              .getSemanticsData();
+          expect(headerSemantics.flagsCollection.isHeader, isTrue);
+
+          for (final key in const [
+            Key('refresh_daily_steps'),
+            Key('record_daily_steps'),
+            Key('manage_step_goal'),
+            Key('open_step_history'),
+          ]) {
+            final size = tester.getSize(find.byKey(key));
+            expect(size.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+            expect(
+              size.height,
+              greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+            );
+          }
+
+          repository.recordReadFailure = DailyStepsFailureKind.unavailable;
+          await _refreshSteps(tester);
+          final errorSemantics = find.ancestor(
+            of: find.byKey(const Key('daily_steps_error')),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics && (widget.properties.liveRegion ?? false),
+            ),
+          );
+          expect(errorSemantics, findsWidgets);
+          expect(
+            tester
+                .getSemantics(errorSemantics.first)
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+          final retrySize = tester.getSize(
+            find.byKey(const Key('retry_daily_steps')),
+          );
+          expect(
+            retrySize.width,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(
+            retrySize.height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      '320px viewport with 2.0x text scaling renders DailyStepsPage cleanly in light and dark themes',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+          final populated = FakeDailyStepsRepository()
+            ..goal = _goal(10000)
+            ..records[formatStepsDate(_today())] = _record(
+              date: _today(),
+              count: 12345,
+            );
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpWidget(
+            _themedApp(
+              DailyStepsRepositoryScope(
+                repository: populated,
+                child: const DailyStepsPage(),
+              ),
+              mode: mode,
+              textScale: 2.0,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          await tester.drag(
+            find.byKey(const Key('daily_steps_scroll')),
+            const Offset(0, -600),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          final empty = FakeDailyStepsRepository();
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpWidget(
+            _themedApp(
+              DailyStepsRepositoryScope(
+                repository: empty,
+                child: const DailyStepsPage(),
+              ),
+              mode: mode,
+              textScale: 2.0,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          final failed = FakeDailyStepsRepository()
+            ..recordReadFailure = DailyStepsFailureKind.unavailable;
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpWidget(
+            _themedApp(
+              DailyStepsRepositoryScope(
+                repository: failed,
+                child: const DailyStepsPage(),
+              ),
+              mode: mode,
+              textScale: 2.0,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
       },
     );
   });
@@ -488,38 +713,211 @@ void main() {
           expect(repository.saveGoalCalls, 0);
         }
         expect(
-          find.text('The maximum daily goal is 100000 steps.'),
+          find.text('The maximum daily goal is 100,000 steps.'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Enter 1–100,000 steps.'),
           findsOneWidget,
         );
       },
     );
 
-    testWidgets('goal failure keeps value for retry', (tester) async {
-      final repository = FakeDailyStepsRepository()
-        ..saveGoalFailure = DailyStepsFailureKind.unavailable;
-      await tester.pumpWidget(
-        MaterialApp(home: StepGoalFormPage(repository: repository)),
-      );
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('step_goal_field')), '11000');
-      await tester.tap(find.byKey(const Key('save_step_goal')));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('still here'), findsOneWidget);
-      expect(
-        (tester
+    testWidgets(
+      'initial goal load failure shows load error and retry reloads goal',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final repository = FakeDailyStepsRepository()
+            ..goal = _goal(7500)
+            ..goalReadFailure = DailyStepsFailureKind.unavailable;
+          await tester.pumpWidget(
+            _themedApp(StepGoalFormPage(repository: repository)),
+          );
+          await tester.pumpAndSettle();
+          expect(find.textContaining('could not be loaded'), findsOneWidget);
+          expect(find.textContaining('still here'), findsNothing);
+          expect(find.byKey(const Key('retry_load_step_goal')), findsOneWidget);
+          expect(
+            tester
                 .widget<TextFormField>(find.byKey(const Key('step_goal_field')))
-                .controller!)
-            .text,
-        '11000',
-      );
-      repository.saveGoalFailure = null;
-      await tester.tap(find.byKey(const Key('save_step_goal')));
-      await tester.pumpAndSettle();
-      expect(repository.goal?.dailyTarget, 11000);
-    });
+                .enabled,
+            isFalse,
+          );
+          expect(
+            tester
+                .widget<AppActionButton>(find.byKey(const Key('save_step_goal')))
+                .onPressed,
+            isNull,
+          );
+          final errorSemantics = find.ancestor(
+            of: find.byKey(const Key('step_goal_error')),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics && (widget.properties.liveRegion ?? false),
+            ),
+          );
+          expect(errorSemantics, findsWidgets);
+          expect(
+            tester
+                .getSemantics(errorSemantics.first)
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+          final retrySize = tester.getSize(
+            find.byKey(const Key('retry_load_step_goal')),
+          );
+          expect(
+            retrySize.width,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(
+            retrySize.height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+
+          repository.goalReadFailure = null;
+          await tester.tap(find.byKey(const Key('retry_load_step_goal')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('retry_load_step_goal')), findsNothing);
+          expect(find.byKey(const Key('step_goal_error')), findsNothing);
+          expect(
+            (tester
+                    .widget<TextFormField>(
+                      find.byKey(const Key('step_goal_field')),
+                    )
+                    .controller!)
+                .text,
+            '7500',
+          );
+          expect(
+            tester
+                .widget<AppActionButton>(find.byKey(const Key('save_step_goal')))
+                .onPressed,
+            isNotNull,
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
 
     testWidgets(
-      'goal save cannot overlap and success refreshes the main screen',
+      'save failure preserves input, hides retry loading, avoids reload, and allows retry',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final repository = FakeDailyStepsRepository()
+            ..goal = _goal(6000)
+            ..saveGoalFailure = DailyStepsFailureKind.unavailable;
+          await tester.pumpWidget(
+            _themedApp(StepGoalFormPage(repository: repository)),
+          );
+          await tester.pumpAndSettle();
+          expect(repository.getGoalCalls, 1);
+
+          await tester.enterText(
+            find.byKey(const Key('step_goal_field')),
+            '11000',
+          );
+          await tester.tap(find.byKey(const Key('save_step_goal')));
+          await tester.pumpAndSettle();
+
+          expect(find.textContaining('still here'), findsOneWidget);
+          expect(find.byKey(const Key('retry_load_step_goal')), findsNothing);
+          expect(find.text('Retry loading'), findsNothing);
+          expect(repository.getGoalCalls, 1);
+          expect(
+            (tester
+                    .widget<TextFormField>(
+                      find.byKey(const Key('step_goal_field')),
+                    )
+                    .controller!)
+                .text,
+            '11000',
+          );
+          expect(
+            tester
+                .widget<TextFormField>(find.byKey(const Key('step_goal_field')))
+                .enabled,
+            isTrue,
+          );
+          final errorSemantics = find.ancestor(
+            of: find.byKey(const Key('step_goal_error')),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics && (widget.properties.liveRegion ?? false),
+            ),
+          );
+          expect(errorSemantics, findsWidgets);
+          expect(
+            tester
+                .getSemantics(errorSemantics.first)
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+
+          repository.saveGoalFailure = null;
+          await tester.tap(find.byKey(const Key('save_step_goal')));
+          await tester.pumpAndSettle();
+          expect(repository.goal?.dailyTarget, 11000);
+          expect(repository.saveGoalCalls, 2);
+          expect(repository.getGoalCalls, 1);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'keyboard Done validates and submits through the same save path',
+      (tester) async {
+        final repository = FakeDailyStepsRepository();
+        await tester.pumpWidget(
+          _themedApp(StepGoalFormPage(repository: repository)),
+        );
+        await tester.pumpAndSettle();
+
+        final editable = tester.widget<EditableText>(
+          find.descendant(
+            of: find.byKey(const Key('step_goal_field')),
+            matching: find.byType(EditableText),
+          ),
+        );
+        expect(
+          editable.keyboardType,
+          const TextInputType.numberWithOptions(decimal: false, signed: false),
+        );
+        expect(editable.textInputAction, TextInputAction.done);
+
+        await tester.showKeyboard(find.byKey(const Key('step_goal_field')));
+        await tester.enterText(
+          find.byKey(const Key('step_goal_field')),
+          '0',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(repository.saveGoalCalls, 0);
+        expect(
+          find.text('Your daily goal must be at least 1 step.'),
+          findsOneWidget,
+        );
+
+        await tester.enterText(
+          find.byKey(const Key('step_goal_field')),
+          '9500',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(repository.saveGoalCalls, 1);
+        expect(repository.goal?.dailyTarget, 9500);
+      },
+    );
+
+    testWidgets(
+      'goal save shows saving state, prevents duplicate submit, and refreshes the main screen',
       (tester) async {
         final repository = FakeDailyStepsRepository();
         await _pumpSteps(tester, repository);
@@ -533,14 +931,129 @@ void main() {
         );
         await tester.tap(find.byKey(const Key('save_step_goal')));
         await tester.pump();
+        expect(
+          tester
+              .widget<AppActionButton>(find.byKey(const Key('save_step_goal')))
+              .isLoading,
+          isTrue,
+        );
+        expect(find.text('Saving…'), findsOneWidget);
+        expect(find.bySemanticsLabel('Loading Saving…'), findsOneWidget);
+        expect(
+          tester
+              .widget<TextFormField>(find.byKey(const Key('step_goal_field')))
+              .enabled,
+          isFalse,
+        );
         await tester.tap(find.byKey(const Key('save_step_goal')));
         await tester.pump();
         expect(repository.saveGoalCalls, 1);
         gate.complete();
         await tester.pumpAndSettle();
         expect(repository.goal?.dailyTarget, 8500);
-        expect(find.text('Daily goal · 8500 steps'), findsOneWidget);
+        expect(find.text('Daily goal · 8,500 steps'), findsOneWidget);
         expect(repository.getGoalCalls, 3);
+      },
+    );
+
+    testWidgets(
+      'disposing during in-flight load or save ignores late completions safely',
+      (tester) async {
+        final loadGate = Completer<void>();
+        final loadRepo = _GatedStepsRepository()..getGoalGate = loadGate;
+        await tester.pumpWidget(
+          _themedApp(StepGoalFormPage(repository: loadRepo)),
+        );
+        await tester.pump();
+        expect(find.byKey(const Key('step_goal_loading')), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+        loadGate.complete();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final saveGate = Completer<void>();
+        final saveRepo = FakeDailyStepsRepository()..goalSaveGate = saveGate;
+        await tester.pumpWidget(
+          _themedApp(StepGoalFormPage(repository: saveRepo)),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('step_goal_field')),
+          '8000',
+        );
+        await tester.tap(find.byKey(const Key('save_step_goal')));
+        await tester.pump();
+        await tester.pumpWidget(const SizedBox.shrink());
+        saveGate.complete();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      '320px viewport with 2.0x text scaling renders StepGoalFormPage cleanly in light and dark themes',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+          final loadFailedRepo = FakeDailyStepsRepository()
+            ..goalReadFailure = DailyStepsFailureKind.unavailable;
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpWidget(
+            _themedApp(
+              StepGoalFormPage(repository: loadFailedRepo),
+              mode: mode,
+              textScale: 2.0,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(
+            tester
+                .getSize(find.byKey(const Key('retry_load_step_goal')))
+                .height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+
+          final saveFailedRepo = FakeDailyStepsRepository()
+            ..saveGoalFailure = DailyStepsFailureKind.unavailable;
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpWidget(
+            _themedApp(
+              StepGoalFormPage(repository: saveFailedRepo),
+              mode: mode,
+              textScale: 2.0,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const Key('step_goal_field')),
+            '10000',
+          );
+          await tester.ensureVisible(
+            find.byKey(const Key('save_step_goal')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('save_step_goal')));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          await tester.ensureVisible(
+            find.byKey(const Key('step_goal_error')),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(
+            tester.getSize(find.byKey(const Key('save_step_goal'))).height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(
+            tester.getSize(find.byKey(const Key('save_step_goal'))).width,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+        }
       },
     );
   });

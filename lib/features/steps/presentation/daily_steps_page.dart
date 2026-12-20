@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
 import '../domain/step_goal.dart';
@@ -8,6 +15,7 @@ import '../domain/step_goal_progress.dart';
 import 'daily_steps_history_page.dart';
 import 'daily_steps_record_form_page.dart';
 import 'daily_steps_repository_scope.dart';
+import 'step_formatters.dart';
 import 'step_goal_form_page.dart';
 
 class DailyStepsPage extends StatefulWidget {
@@ -163,67 +171,82 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
             ? _Unavailable(onBack: () => Navigator.maybePop(context))
             : RefreshIndicator(
                 onRefresh: _load,
-                child: ListView(
+                child: SingleChildScrollView(
                   key: const Key('daily_steps_scroll'),
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  children: [
-                    Text(
-                      _formatDate(context, _today),
-                      key: const Key('daily_steps_today_date'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppSizes.pageContentCompact,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            _formatDate(context, _today),
+                            key: const Key('daily_steps_today_date'),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          if (_loading)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(
+                                vertical: AppSpacing.xl,
+                              ),
+                              child: Center(
+                                child: AppLoadingIndicator(
+                                  key: Key('daily_steps_loading'),
+                                  presentation: LoadingPresentation.page,
+                                  message: 'Loading daily steps…',
+                                ),
+                              ),
+                            )
+                          else if (_error != null)
+                            _ErrorCard(message: _error!, onRetry: _load)
+                          else ...[
+                            _SummaryCard(
+                              record: _record,
+                              goal: _goal,
+                              progress: progress,
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                            AppActionButton(
+                              key: const Key('record_daily_steps'),
+                              label: _record == null
+                                  ? 'Record today’s steps'
+                                  : 'Update today’s steps',
+                              leadingIcon: Icons.edit_note,
+                              expand: true,
+                              onPressed: _recordSteps,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            AppActionButton(
+                              key: const Key('manage_step_goal'),
+                              label: _goal == null
+                                  ? 'Set daily goal'
+                                  : 'Manage daily goal',
+                              leadingIcon: Icons.flag_outlined,
+                              variant: AppButtonVariant.secondary,
+                              expand: true,
+                              onPressed: _manageGoal,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            AppActionButton(
+                              key: const Key('open_step_history'),
+                              label: 'Step history',
+                              leadingIcon: Icons.calendar_month_outlined,
+                              variant: AppButtonVariant.text,
+                              expand: true,
+                              onPressed: _openHistory,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                    if (_loading)
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(32),
-                          child: CircularProgressIndicator(
-                            key: Key('daily_steps_loading'),
-                          ),
-                        ),
-                      )
-                    else if (_error != null)
-                      _ErrorCard(message: _error!, onRetry: _load)
-                    else ...[
-                      _SummaryCard(
-                        record: _record,
-                        goal: _goal,
-                        progress: progress,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      FilledButton.icon(
-                        key: const Key('record_daily_steps'),
-                        onPressed: _recordSteps,
-                        icon: const Icon(Icons.edit_note),
-                        label: Text(
-                          _record == null
-                              ? 'Record today’s steps'
-                              : 'Update today’s steps',
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      OutlinedButton.icon(
-                        key: const Key('manage_step_goal'),
-                        onPressed: _manageGoal,
-                        icon: const Icon(Icons.flag_outlined),
-                        label: Text(
-                          _goal == null
-                              ? 'Set daily goal'
-                              : 'Manage daily goal',
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      TextButton.icon(
-                        key: const Key('open_step_history'),
-                        onPressed: _openHistory,
-                        icon: const Icon(Icons.calendar_month_outlined),
-                        label: const Text('Step history'),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
       ),
@@ -237,6 +260,7 @@ class _SummaryCard extends StatelessWidget {
     required this.goal,
     required this.progress,
   });
+
   final DailyStepRecord? record;
   final StepGoal? goal;
   final StepGoalProgress progress;
@@ -245,72 +269,126 @@ class _SummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Today’s steps', style: theme.textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              record == null ? 'Not recorded' : '${record!.stepCount}',
-              key: const Key('daily_steps_count'),
-              style: theme.textTheme.displaySmall?.copyWith(
-                fontWeight: FontWeight.w700,
+    final semantic = theme.extension<AppSemanticColors>();
+    final achievedColor = semantic?.success ?? colors.primary;
+    final hasRecord = record != null;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(
+            title: 'Today’s steps',
+            leading: ExcludeSemantics(
+              child: Icon(
+                Icons.directions_walk_outlined,
                 color: colors.primary,
+                size: AppIconSizes.standard,
               ),
             ),
-            if (record == null)
-              Text(
-                'No step count has been recorded for today.',
-                key: const Key('daily_steps_unrecorded'),
-              ),
-            const SizedBox(height: AppSpacing.md),
-            if (goal == null)
-              Text(
-                'Set a daily step goal to see your remaining steps and goal progress.',
-                key: const Key('daily_steps_no_goal'),
-              )
-            else ...[
-              Text(
-                'Daily goal · ${goal!.dailyTarget} steps',
-                key: const Key('daily_steps_goal'),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Semantics(
-                label: progress.achievedPercent == null
-                    ? 'Goal progress is unavailable until today’s steps are recorded.'
-                    : '${progress.achievedPercent!.toStringAsFixed(0)} percent of daily step goal achieved',
-                child: LinearProgressIndicator(
-                  key: const Key('daily_steps_progress_indicator'),
-                  value: progress.visualProgress,
-                  minHeight: 10,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              if (!progress.hasRecord)
-                const Text(
-                  'Progress will appear after recording today’s steps.',
-                )
-              else if (progress.goalReached)
-                Text(
-                  'Daily goal reached · ${progress.achievedPercent!.toStringAsFixed(0)}% achieved',
-                  key: const Key('daily_steps_goal_complete'),
-                  style: TextStyle(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w600,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            hasRecord ? formatStepCount(record!.stepCount) : 'Not recorded',
+            key: const Key('daily_steps_count'),
+            style: hasRecord
+                ? AppTypography.metricLarge(
+                    theme.brightness,
+                  ).copyWith(color: colors.primary)
+                : theme.textTheme.headlineSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
                   ),
-                )
-              else
-                Text(
-                  '${progress.remainingSteps} steps remaining · ${progress.achievedPercent!.toStringAsFixed(0)}% achieved',
-                  key: const Key('daily_steps_remaining'),
-                ),
-            ],
+          ),
+          if (!hasRecord) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'No step count has been recorded for today.',
+              key: const Key('daily_steps_unrecorded'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
           ],
-        ),
+          const SizedBox(height: AppSpacing.md),
+          Divider(
+            height: 1,
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (goal == null)
+            Text(
+              'Set a daily step goal to see your remaining steps and goal progress.',
+              key: const Key('daily_steps_no_goal'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            )
+          else ...[
+            Text(
+              'Daily goal · ${formatStepCount(goal!.dailyTarget)} steps',
+              key: const Key('daily_steps_goal'),
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: colors.onSurface,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Semantics(
+              label: progress.achievedPercent == null
+                  ? 'Goal progress is unavailable until today’s steps are recorded.'
+                  : '${progress.achievedPercent!.toStringAsFixed(0)} percent of daily step goal achieved',
+              child: LinearProgressIndicator(
+                key: const Key('daily_steps_progress_indicator'),
+                value: progress.visualProgress,
+                minHeight: 10,
+                backgroundColor: colors.surfaceContainerHighest,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  progress.goalReached ? achievedColor : colors.primary,
+                ),
+                borderRadius: BorderRadius.circular(AppRadii.compact),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (!progress.hasRecord)
+              Text(
+                'Progress will appear after recording today’s steps.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              )
+            else if (progress.goalReached)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.check_circle_outline,
+                      size: AppIconSizes.standard,
+                      color: achievedColor,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      'Daily goal reached · ${progress.achievedPercent!.toStringAsFixed(0)}% achieved',
+                      key: const Key('daily_steps_goal_complete'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: achievedColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else
+              Text(
+                '${formatStepCount(progress.remainingSteps!)} steps remaining · ${progress.achievedPercent!.toStringAsFixed(0)}% achieved',
+                key: const Key('daily_steps_remaining'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ],
       ),
     );
   }
@@ -320,47 +398,123 @@ class _ErrorCard extends StatelessWidget {
   const _ErrorCard({required this.message, required this.onRetry});
   final String message;
   final VoidCallback onRetry;
+
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        children: [
-          Text(message, key: const Key('daily_steps_error')),
-          TextButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Retry'),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return AppCard(
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.errorContainer,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.error_outline,
+                        color: colors.onErrorContainer,
+                        size: AppIconSizes.standard,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        message,
+                        key: const Key('daily_steps_error'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AppActionButton(
+                key: const Key('retry_daily_steps'),
+                label: 'Retry',
+                leadingIcon: Icons.refresh,
+                variant: AppButtonVariant.secondary,
+                onPressed: onRetry,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _Unavailable extends StatelessWidget {
   const _Unavailable({required this.onBack});
   final VoidCallback onBack;
+
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.cloud_off_outlined, size: 40),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Daily Steps is unavailable',
-            style: Theme.of(context).textTheme.titleLarge,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppSizes.pageContentCompact,
           ),
-          const SizedBox(height: AppSpacing.sm),
-          const Text('Step storage is not configured for this session.'),
-          TextButton(onPressed: onBack, child: const Text('Back')),
-        ],
+          child: AppCard(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.cloud_off_outlined,
+                    size: AppIconSizes.emptyState,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Daily Steps is unavailable',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Step storage is not configured for this session.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppActionButton(
+                  label: 'Back',
+                  variant: AppButtonVariant.secondary,
+                  onPressed: onBack,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 String _formatDate(BuildContext context, DateTime localDate) =>
