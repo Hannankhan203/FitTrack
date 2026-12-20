@@ -41,6 +41,7 @@ import '../../weight/presentation/weight_goal_form_page.dart';
 import '../../weight/presentation/weight_history_page.dart';
 import '../../weight/presentation/weight_progress_summary_card.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
+import '../../nutrition/domain/food_repository.dart';
 import '../../nutrition/domain/meal_entry.dart';
 import '../../nutrition/domain/meal_repository.dart';
 import '../../nutrition/domain/nutrition_analytics.dart';
@@ -181,6 +182,7 @@ class _ProgressPageState extends State<ProgressPage> {
   String? _weightError;
   String? _weightOwner;
   int _weightRequest = 0;
+  FoodRepository? _foodRepository;
   MealRepository? _mealRepository;
   NutritionGoalsRepository? _nutritionGoalsRepository;
   NutritionRangeAnalytics? _nutritionAnalytics;
@@ -211,6 +213,7 @@ class _ProgressPageState extends State<ProgressPage> {
   ProgressActivityHistoryRepository? _activityHistoryRepository;
   ProgressPhotoUrlCache? _activityPhotoUrls;
   int _activityRefreshVersion = 0;
+  int _photoRefreshVersion = 0;
 
   void _handleSessionStatusChanged({bool reloadAuthenticated = false}) {
     final status = _sessionController?.status;
@@ -275,6 +278,9 @@ class _ProgressPageState extends State<ProgressPage> {
       _weeklyError = null;
       _weeklyLoading = false;
       _weeklyOwner = null;
+      if (status != AuthSessionStatus.authenticated) {
+        _activityRefreshVersion++;
+      }
     });
     if (status == AuthSessionStatus.authenticated) {
       unawaited(_refreshAll());
@@ -323,6 +329,7 @@ class _ProgressPageState extends State<ProgressPage> {
         HydrationRepositoryScope.goalsOf(context);
     _weightRepositories =
         widget.weightRepositories ?? WeightRepositoryScope.maybeOf(context);
+    _foodRepository = FoodRepositoryScope.maybeOf(context);
     _mealRepository =
         widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
     _nutritionGoalsRepository =
@@ -1745,10 +1752,18 @@ class _ProgressPageState extends State<ProgressPage> {
     if (mounted) _loadCardio();
   }
 
-  String? _currentActivityOwner() =>
-      _mealRepository?.currentUserId ??
-      _photoRepositories?.currentUserId ??
-      _weightRepositories?.currentUserId;
+  String? _currentActivityOwner() {
+    final sessionController = _sessionController;
+    if (sessionController != null) {
+      return sessionController.status == AuthSessionStatus.authenticated
+          ? sessionController.userId
+          : null;
+    }
+    return _weeklyRepository?.currentUserId() ??
+        _mealRepository?.currentUserId ??
+        _photoRepositories?.currentUserId ??
+        _weightRepositories?.currentUserId;
+  }
 
   Future<void> _openProgressActivity(ProgressActivity activity) async {
     final route = switch (activity.category) {
@@ -1761,11 +1776,23 @@ class _ProgressPageState extends State<ProgressPage> {
       ProgressActivityCategory.photos => _photoActivityRoute(activity),
       ProgressActivityCategory.all => null,
     };
-    if (route == null) return;
+    if (route == null) {
+      _showUnavailableDestinationMessage(activity.category);
+      return;
+    }
     await Navigator.of(context).push<void>(route);
     if (mounted) {
-      setState(() => _activityRefreshVersion++);
+      setState(() {
+        _activityRefreshVersion++;
+        if (activity.category == ProgressActivityCategory.photos) {
+          _photoRefreshVersion++;
+        }
+      });
       switch (activity.category) {
+        case ProgressActivityCategory.workouts:
+          unawaited(_load());
+        case ProgressActivityCategory.cardio:
+          unawaited(_loadCardio());
         case ProgressActivityCategory.weight:
           unawaited(_loadWeight());
         case ProgressActivityCategory.hydration:
@@ -1774,13 +1801,36 @@ class _ProgressPageState extends State<ProgressPage> {
           unawaited(_loadSteps());
         case ProgressActivityCategory.nutrition:
           unawaited(_loadNutrition());
-        case ProgressActivityCategory.all ||
-            ProgressActivityCategory.workouts ||
-            ProgressActivityCategory.cardio ||
-            ProgressActivityCategory.photos:
+        case ProgressActivityCategory.all || ProgressActivityCategory.photos:
           break;
       }
     }
+  }
+
+  void _showUnavailableDestinationMessage(ProgressActivityCategory category) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final message = switch (category) {
+      ProgressActivityCategory.workouts =>
+        'Workout details are unavailable right now.',
+      ProgressActivityCategory.cardio =>
+        'Cardio activity details are unavailable right now.',
+      ProgressActivityCategory.steps =>
+        'Daily steps history is unavailable right now.',
+      ProgressActivityCategory.hydration =>
+        'Hydration history is unavailable right now.',
+      ProgressActivityCategory.nutrition =>
+        'Daily meals are unavailable right now.',
+      ProgressActivityCategory.weight =>
+        'Weight history is unavailable right now.',
+      ProgressActivityCategory.photos =>
+        'Progress photo details are unavailable right now.',
+      ProgressActivityCategory.all =>
+        'This activity destination is unavailable right now.',
+    };
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Route<void>? _workoutActivityRoute(ProgressActivity activity) {
@@ -1834,11 +1884,12 @@ class _ProgressPageState extends State<ProgressPage> {
 
   Route<void>? _nutritionActivityRoute(ProgressActivity activity) {
     final repository = _mealRepository;
-    if (repository == null) return null;
+    final foodRepository = _foodRepository ?? FoodRepositoryScope.maybeOf(context);
+    if (repository == null || foodRepository == null) return null;
     return MaterialPageRoute<void>(
       builder: (_) => DailyMealsPage(
         repository: repository,
-        foodRepository: FoodRepositoryScope.of(context),
+        foodRepository: foodRepository,
         date: activity.calendarDate,
       ),
     );
@@ -2612,7 +2663,8 @@ class _ProgressPageState extends State<ProgressPage> {
                           repository: _activityHistoryRepository,
                           range: _range,
                           ownerChanges:
-                              _photoRepositories?.authenticatedUserChanges,
+                              _photoRepositories?.authenticatedUserChanges ??
+                              _weeklyRepository?.authenticatedUserChanges,
                           onOpenActivity: _openProgressActivity,
                           refreshVersion: _activityRefreshVersion,
                         ),
@@ -2632,7 +2684,8 @@ class _ProgressPageState extends State<ProgressPage> {
                           key: _photosSectionAnchor,
                           child: ProgressPhotoSection(
                             repositories: repositories,
-                            refreshVersion: widget.refreshVersion,
+                            refreshVersion:
+                                widget.refreshVersion + _photoRefreshVersion,
                           ),
                         ),
                       ),

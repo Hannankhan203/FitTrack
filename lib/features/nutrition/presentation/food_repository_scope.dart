@@ -20,6 +20,10 @@ class FoodRepositoryScope extends InheritedWidget {
       .dependOnInheritedWidgetOfExactType<FoodRepositoryScope>()!
       .repository;
 
+  static FoodRepository? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<FoodRepositoryScope>()
+      ?.repository;
+
   static MealRepository? mealOf(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<FoodRepositoryScope>()
       ?.mealRepository;

@@ -319,8 +319,7 @@ final class RepositoryProgressActivityHistory
         recordId: row.id,
         calendarDate: row.calendarDate,
         title: row.foodName,
-        description:
-            '${row.mealType.label} · ${_number(row.nutrition.caloriesKcal!)} kcal · ${_number(row.quantityGrams)} g',
+        description: _describeMeal(row),
       ),
       dates: dates,
     );
@@ -541,7 +540,7 @@ int _compareSessions(WorkoutSession a, WorkoutSession b) =>
 int _compareCardio(CardioActivity a, CardioActivity b) =>
     _compareTimestampId(a.activityAt, a.id, b.activityAt, b.id);
 int _compareHydration(HydrationEntry a, HydrationEntry b) =>
-    _compareTimestampId(a.consumedAt, a.id, b.consumedAt, b.id);
+    _compareDateId(a.consumedDate, a.id, b.consumedDate, b.id);
 int _compareSteps(DailyStepRecord a, DailyStepRecord b) =>
     _compareDateId(a.calendarDate, a.id, b.calendarDate, b.id);
 int _compareMeals(MealEntry a, MealEntry b) {
@@ -595,3 +594,37 @@ String _count(int value) => value.toString().replaceAllMapped(
   RegExp(r'\B(?=(\d{3})+(?!\d))'),
   (_) => ',',
 );
+
+String _describeMeal(MealEntry row) {
+  final nutrition = row.nutrition;
+  final parts = <String>[row.mealType.label];
+  if (nutrition.caloriesKcal != null) {
+    parts.add('${_number(nutrition.caloriesKcal!)} kcal');
+  } else {
+    parts.add('Calories not recorded');
+    if (nutrition.proteinG != null) {
+      parts.add('${_number(nutrition.proteinG!)} g protein');
+    }
+    if (nutrition.carbohydratesG != null) {
+      parts.add('${_number(nutrition.carbohydratesG!)} g carbs');
+    }
+    if (nutrition.fatG != null) {
+      parts.add('${_number(nutrition.fatG!)} g fat');
+    }
+    if (nutrition.proteinG == null &&
+        nutrition.carbohydratesG == null &&
+        nutrition.fatG == null) {
+      if (nutrition.fiberG != null) {
+        parts.add('${_number(nutrition.fiberG!)} g fiber');
+      }
+      if (nutrition.sugarG != null) {
+        parts.add('${_number(nutrition.sugarG!)} g sugar');
+      }
+      if (nutrition.saturatedFatG != null) {
+        parts.add('${_number(nutrition.saturatedFatG!)} g saturated fat');
+      }
+    }
+  }
+  parts.add('${_number(row.quantityGrams)} g');
+  return parts.join(' · ');
+}

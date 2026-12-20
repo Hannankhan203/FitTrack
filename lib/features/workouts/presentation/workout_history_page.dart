@@ -481,6 +481,7 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
     final customEntries = entries.where((e) => e.exercise.isCustom).toList();
     if (customEntries.isNotEmpty) {
       final custom = await widget.exercises.getCustomExercises();
+      if (!mounted) return;
       if (custom case ExerciseRepositorySuccess<List<Exercise>>(:final value)) {
         names.addAll({for (final item in value) _key(item): item});
       }

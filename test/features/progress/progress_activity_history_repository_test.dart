@@ -274,6 +274,124 @@ void main() {
       ]),
     );
   });
+
+  test(
+    'same-day hydration entries retain records when UUID and consumedAt orders disagree',
+    () async {
+      final now = DateTime.now();
+      final day = DateTime(now.year, now.month, now.day - 1);
+      final consumedDate = DateTime.utc(day.year, day.month, day.day);
+      final earlier = DateTime(day.year, day.month, day.day, 8);
+      final later = DateTime(day.year, day.month, day.day, 12);
+      // Gateway orders consumedDate DESC, id DESC: _id2 precedes _id1 even
+      // though _id2 has the earlier consumedAt timestamp.
+      final hydration = _Hydration([
+        _hydration(_id1, _owner, consumedDate, later),
+        _hydration(_id2, _owner, consumedDate, earlier),
+      ]);
+
+      final result = await _repository(
+        owner: () => _owner,
+        hydration: hydration,
+      ).load(ProgressAnalyticsRange.sevenDays);
+
+      expect(
+        result.sources[ProgressActivityCategory.hydration],
+        ActivitySourceState.loaded,
+      );
+      final items = result.forCategory(ProgressActivityCategory.hydration);
+      expect(items, hasLength(2));
+      expect(items.map((item) => item.recordId).toList(), [_id1, _id2]);
+    },
+  );
+
+  test(
+    'meal entries with null calories are preserved with available nutrition details',
+    () async {
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      final created = DateTime.utc(today.year, today.month, today.day, 12);
+      final macroMeal = MealEntry(
+        id: _id1,
+        ownerUserId: _owner,
+        foodId: 'grilled-chicken',
+        foodName: 'Grilled chicken',
+        mealType: MealType.lunch,
+        calendarDate: today,
+        quantityGrams: 150,
+        nutrition: FoodNutrition(proteinG: 32, carbohydratesG: 0, fatG: 4),
+        createdAt: created,
+        updatedAt: created,
+      );
+      final fiberOnlyMeal = MealEntry(
+        id: _id2,
+        ownerUserId: _owner,
+        foodId: 'fiber-supplement',
+        foodName: 'Fiber drink',
+        mealType: MealType.snacks,
+        calendarDate: today,
+        quantityGrams: 10,
+        nutrition: FoodNutrition(fiberG: 6),
+        createdAt: created.add(const Duration(minutes: 5)),
+        updatedAt: created.add(const Duration(minutes: 5)),
+      );
+
+      final result = await _repository(
+        owner: () => _owner,
+        meals: _Meals(_owner, [macroMeal, fiberOnlyMeal]),
+      ).load(ProgressAnalyticsRange.sevenDays);
+
+      expect(
+        result.sources[ProgressActivityCategory.nutrition],
+        ActivitySourceState.loaded,
+      );
+      final items = result.forCategory(ProgressActivityCategory.nutrition);
+      expect(items, hasLength(2));
+      final macroItem = items.singleWhere((item) => item.recordId == _id1);
+      final fiberItem = items.singleWhere((item) => item.recordId == _id2);
+      expect(
+        macroItem.description,
+        'Lunch · Calories not recorded · 32 g protein · 0 g carbs · 4 g fat · 150 g',
+      );
+      expect(macroItem.description, isNot(contains('0 kcal')));
+      expect(
+        fiberItem.description,
+        'Snacks · Calories not recorded · 6 g fiber · 10 g',
+      );
+      expect(fiberItem.description, isNot(contains('0 kcal')));
+    },
+  );
+
+  test('meal entry with explicit zero calories keeps 0 kcal label', () async {
+    final now = DateTime.now();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final created = DateTime.utc(today.year, today.month, today.day, 12);
+    final zeroMeal = MealEntry(
+      id: _id1,
+      ownerUserId: _owner,
+      foodId: 'black-coffee',
+      foodName: 'Black coffee',
+      mealType: MealType.breakfast,
+      calendarDate: today,
+      quantityGrams: 240,
+      nutrition: FoodNutrition(caloriesKcal: 0),
+      createdAt: created,
+      updatedAt: created,
+    );
+
+    final result = await _repository(
+      owner: () => _owner,
+      meals: _Meals(_owner, [zeroMeal]),
+    ).load(ProgressAnalyticsRange.sevenDays);
+
+    expect(
+      result.sources[ProgressActivityCategory.nutrition],
+      ActivitySourceState.loaded,
+    );
+    final item = result.forCategory(ProgressActivityCategory.nutrition).single;
+    expect(item.description, 'Breakfast · 0 kcal · 240 g');
+    expect(item.description, isNot(contains('Calories not recorded')));
+  });
 }
 
 RepositoryProgressActivityHistory _repository({
@@ -444,8 +562,18 @@ class _Hydration implements HydrationEntryRepository {
             )
             .toList()
           ..sort((a, b) {
-            final time = b.consumedAt.compareTo(a.consumedAt);
-            return time != 0 ? time : b.id.compareTo(a.id);
+            final date = DateTime(
+              b.consumedDate.year,
+              b.consumedDate.month,
+              b.consumedDate.day,
+            ).compareTo(
+              DateTime(
+                a.consumedDate.year,
+                a.consumedDate.month,
+                a.consumedDate.day,
+              ),
+            );
+            return date != 0 ? date : b.id.compareTo(a.id);
           }))
         .take(limit)
         .toList(),

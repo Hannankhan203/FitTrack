@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -1351,6 +1353,83 @@ void main() {
       expect(find.textContaining('12 reps · 3 plates'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'workout details ignores late custom exercise completion after disposal',
+    (tester) async {
+      final customCompleter =
+          Completer<ExerciseRepositoryResult<List<Exercise>>>();
+      final exercises = _PendingCustomExerciseRepository(customCompleter);
+      final customRef = WorkoutExerciseReference(
+        exerciseId: '223e4567-e89b-42d3-a456-426614174778',
+        isCustom: true,
+        ownerUserId: ownerId,
+      );
+      final entry = WorkoutSessionExercise(
+        id: exerciseRow1,
+        sessionId: sessionId,
+        exercise: customRef,
+        order: 1,
+        plannedSets: 1,
+      );
+      final sessions = _SessionRepository(
+        session: _session(
+          status: WorkoutSessionStatus.completed,
+          completedAt: now.add(const Duration(minutes: 30)),
+        ),
+        exercises: [entry],
+      );
+      final sets = _SetRepository()
+        ..values = {
+          entry.id: [
+            WorkoutSet(
+              id: setId1,
+              ownerId: ownerId,
+              sessionExerciseId: entry.id,
+              setNumber: 1,
+              repetitions: 8,
+              weightKg: 20,
+              isCompleted: true,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+        };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: WorkoutSessionDetailsPage(
+            sessionId: sessionId,
+            sessions: sessions,
+            sets: sets,
+            exercises: exercises,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(exercises.requested, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      customCompleter.complete(const ExerciseRepositorySuccess([]));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _PendingCustomExerciseRepository extends LocalExerciseRepository {
+  _PendingCustomExerciseRepository(this._pending);
+
+  final Completer<ExerciseRepositoryResult<List<Exercise>>> _pending;
+  bool requested = false;
+
+  @override
+  Future<ExerciseRepositoryResult<List<Exercise>>> getCustomExercises() {
+    requested = true;
+    return _pending.future;
+  }
 }
 
 Finder _historyScrollable(WidgetTester tester) {

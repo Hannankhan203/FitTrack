@@ -31,10 +31,15 @@ import '../../steps/support/fake_daily_steps_repository.dart';
 
 import '../../cardio/support/fake_cardio_activity_repository.dart';
 
+import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
+import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
+import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
+import 'package:fittrack/features/workouts/presentation/workout_history_page.dart';
+import 'package:fittrack/features/workouts/presentation/workout_repository_scope.dart';
 
 const owner = '123e4567-e89b-42d3-a456-426614174000';
 const session = '123e4567-e89b-42d3-a456-426614174010';
@@ -68,14 +73,15 @@ class _Analytics implements WorkoutAnalyticsRepository {
 }
 
 class _ProgressAuthRepository implements AuthRepository {
-  _ProgressAuthRepository(this.events);
+  _ProgressAuthRepository(this.events, {this.initialUserId = 'progress-user'});
   final Stream<AuthSession> events;
+  final String initialUserId;
   @override
   Stream<AuthSession> get authStateChanges => events;
   @override
-  Future<AuthSession> restoreSession() async => const AuthSession(
+  Future<AuthSession> restoreSession() async => AuthSession(
     AuthSessionStatus.authenticated,
-    userId: 'progress-user',
+    userId: initialUserId,
   );
   @override
   Future<RegistrationResult> register(RegistrationRequest request) async =>
@@ -2940,6 +2946,366 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'activity history clears stale rows on sign-out and reloads on account switch via auth session controller',
+    (tester) async {
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: cardioTestOwner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+      final now = DateTime.now().toUtc();
+      final activityTime = now.subtract(const Duration(hours: 2));
+      const cardioId = '123e4567-e89b-42d3-a456-426614174801';
+      final cardio = FakeCardioActivityRepository(
+        initial: [
+          _cardio(cardioId, CardioActivityType.running, date: activityTime),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: AuthRepositoryScope(
+              repository: authRepository,
+              sessionController: controller,
+              child: CardioRepositoryScope(
+                repository: cardio,
+                child: const ProgressPage(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final rowFinder = find.byKey(
+        const Key('progress_activity_cardio:$cardioId'),
+      );
+      await _scrollProgressUntil(tester, rowFinder);
+      expect(rowFinder, findsOneWidget);
+
+      events.add(const AuthSession(AuthSessionStatus.unauthenticated));
+      await tester.pumpAndSettle();
+      expect(rowFinder, findsNothing);
+      expect(find.text('Sign in to view activity history.'), findsOneWidget);
+
+      events.add(
+        const AuthSession(
+          AuthSessionStatus.authenticated,
+          userId: '123e4567-e89b-42d3-a456-426614174098',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(rowFinder, findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await events.close();
+    },
+  );
+
+  testWidgets(
+    'returning from cardio details opened via activity history refreshes cardio progress and activity history',
+    (tester) async {
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: cardioTestOwner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+      final activityTime = DateTime.now().toUtc().subtract(
+        const Duration(hours: 2),
+      );
+      const cardioId = '123e4567-e89b-42d3-a456-426614174802';
+      final cardio = FakeCardioActivityRepository(
+        initial: [
+          _cardio(cardioId, CardioActivityType.swimming, date: activityTime),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: AuthRepositoryScope(
+              repository: authRepository,
+              sessionController: controller,
+              child: CardioRepositoryScope(
+                repository: cardio,
+                child: const ProgressPage(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final rowFinder = find.byKey(
+        const Key('progress_activity_cardio:$cardioId'),
+      );
+      await _scrollProgressUntil(tester, rowFinder);
+      final analyticsBefore = cardio.analyticsCalls;
+      final listBefore = cardio.listCalls;
+
+      await tester.ensureVisible(rowFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(rowFinder);
+      await tester.pumpAndSettle();
+      expect(find.byType(CardioActivityDetailsPage), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(cardio.analyticsCalls, greaterThan(analyticsBefore));
+      expect(cardio.listCalls, greaterThan(listBefore));
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await events.close();
+    },
+  );
+
+  testWidgets(
+    'returning from workout details opened via activity history refreshes workout analytics and activity history',
+    (tester) async {
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: owner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+      const exercises = LocalExerciseRepository();
+      final workoutDate = DateTime.now().toUtc().subtract(
+        const Duration(hours: 2),
+      );
+      final record = _record(
+        exercises.getAllBuiltInExercises().first,
+        date: workoutDate,
+      );
+      final workouts = _ActivityWorkouts([record]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: AuthRepositoryScope(
+              repository: authRepository,
+              sessionController: controller,
+              child: WorkoutRepositoryScope(
+                repositories: WorkoutRepositories(
+                  templates: _ActivityTemplates(),
+                  sessions: workouts,
+                  sets: _ActivitySets({record.exercise.id: [record.set]}),
+                ),
+                child: ProgressPage(
+                  repository: workouts,
+                  exercises: exercises,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final rowFinder = find.byKey(
+        Key('progress_activity_workouts:${record.session.id}'),
+      );
+      await _scrollProgressUntil(tester, rowFinder);
+      final analyticsBefore = workouts.analyticsCalls;
+      final historyBefore = workouts.historyCalls;
+
+      await tester.ensureVisible(rowFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(rowFinder);
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSessionDetailsPage), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(workouts.analyticsCalls, greaterThan(analyticsBefore));
+      expect(workouts.historyCalls, greaterThan(historyBefore));
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await events.close();
+    },
+  );
+
+  testWidgets(
+    'tapping nutrition activity history without FoodRepositoryScope shows unavailable feedback without throwing',
+    (tester) async {
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: owner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+      final now = DateTime.now();
+      final day = DateTime.utc(now.year, now.month, now.day);
+      final created = DateTime.utc(day.year, day.month, day.day, 12);
+      const mealId = '123e4567-e89b-42d3-a456-426614174803';
+      final meal = MealEntry(
+        id: mealId,
+        ownerUserId: owner,
+        foodId: 'oats',
+        foodName: 'Oats',
+        mealType: MealType.breakfast,
+        calendarDate: day,
+        quantityGrams: 80,
+        nutrition: FoodNutrition(caloriesKcal: 300),
+        createdAt: created,
+        updatedAt: created,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: AuthRepositoryScope(
+              repository: authRepository,
+              sessionController: controller,
+              child: ProgressPage(
+                mealRepository: _ActivityMeals(owner, [meal]),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final rowFinder = find.byKey(
+        const Key('progress_activity_nutrition:$mealId'),
+      );
+      await _scrollProgressUntil(tester, rowFinder);
+      await tester.ensureVisible(rowFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(rowFinder);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Daily meals are unavailable right now.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await events.close();
+    },
+  );
+}
+
+class _ActivityTemplates implements WorkoutTemplateRepository {
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ActivityWorkouts
+    implements
+        WorkoutSessionRepository,
+        WorkoutHistoryRepository,
+        WorkoutAnalyticsRepository {
+  _ActivityWorkouts(this.records);
+  final List<WorkoutAnalyticsRecord> records;
+  int analyticsCalls = 0;
+  int historyCalls = 0;
+
+  @override
+  Future<WorkoutResult<WorkoutAnalyticsData>> analytics({
+    DateTime? from,
+    DateTime? through,
+  }) async {
+    analyticsCalls++;
+    return WorkoutSuccess(WorkoutAnalyticsData(records: records));
+  }
+
+  @override
+  Future<WorkoutResult<List<WorkoutSession>>> history({
+    WorkoutSessionStatus? status,
+    DateTime? from,
+    DateTime? through,
+    WorkoutSession? before,
+    int limit = 20,
+  }) async {
+    historyCalls++;
+    final sessions = <String, WorkoutSession>{
+      for (final record in records) record.session.id: record.session,
+    }.values.where((item) => before == null).take(limit).toList();
+    return WorkoutSuccess(sessions);
+  }
+
+  @override
+  Future<WorkoutResult<WorkoutSession?>> getSession(String id) async {
+    for (final record in records) {
+      if (record.session.id == id) return WorkoutSuccess(record.session);
+    }
+    return const WorkoutSuccess(null);
+  }
+
+  @override
+  Future<WorkoutResult<List<WorkoutSessionExercise>>> sessionExercises(
+    String id,
+  ) async => WorkoutSuccess(
+    records
+        .where((record) => record.session.id == id)
+        .map((record) => record.exercise)
+        .toList(),
+  );
+
+  @override
+  Future<WorkoutResult<List<WorkoutPreviousPerformance>>> previousPerformance(
+    String id,
+  ) async => const WorkoutSuccess([]);
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ActivitySets implements WorkoutSetRepository {
+  _ActivitySets(this.values);
+  final Map<String, List<WorkoutSet>> values;
+
+  @override
+  Future<WorkoutResult<List<WorkoutSet>>> listSets(
+    String sessionExerciseId,
+  ) async => WorkoutSuccess(values[sessionExerciseId] ?? const []);
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ActivityMeals implements MealRepository {
+  _ActivityMeals(this.currentUserId, this.rows);
+  @override
+  final String? currentUserId;
+  final List<MealEntry> rows;
+
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listHistory({
+    required DateTime from,
+    required DateTime through,
+    MealType? mealType,
+    MealEntry? before,
+    int limit = 30,
+  }) async => MealRepositorySuccess(
+    before == null ? rows.take(limit).toList() : const [],
+  );
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _GatedHydrationEntryRepository implements HydrationEntryRepository {
