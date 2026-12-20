@@ -2604,6 +2604,7 @@ class _ProgressPageState extends State<ProgressPage> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.md),
                     _constrainProgressWidth(
                       KeyedSubtree(
                         key: _historySectionAnchor,
@@ -3956,15 +3957,29 @@ class _CardioProgressSection extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(error!, key: const Key('cardio_progress_error')),
+                  const SizedBox(height: AppSpacing.xs),
                   TextButton.icon(
                     key: const Key('retry_cardio_progress'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(
+                        AppSizes.minimumTapTarget,
+                        AppSizes.minimumTapTarget,
+                      ),
+                    ),
                     onPressed: onRetry,
                     icon: const Icon(Icons.refresh),
                     label: const Text('Retry'),
                   ),
                   TextButton(
+                    key: const Key('open_cardio_history_error'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(
+                        AppSizes.minimumTapTarget,
+                        AppSizes.minimumTapTarget,
+                      ),
+                    ),
                     onPressed: onOpenHistory,
-                    child: const Text('Open cardio history'),
+                    child: const Text('Cardio history'),
                   ),
                 ],
               ),
@@ -3977,14 +3992,24 @@ class _CardioProgressSection extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'No cardio activities in this range.',
-                    key: Key('cardio_progress_empty'),
+                    key: const Key('cardio_progress_empty'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
+                  const SizedBox(height: AppSpacing.xs),
                   TextButton(
-                    key: const Key('open_cardio_history_from_progress'),
+                    key: const Key('open_cardio_history_empty'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(
+                        AppSizes.minimumTapTarget,
+                        AppSizes.minimumTapTarget,
+                      ),
+                    ),
                     onPressed: onOpenHistory,
-                    child: const Text('Open cardio history'),
+                    child: const Text('Cardio history'),
                   ),
                 ],
               ),
@@ -4005,11 +4030,19 @@ class _CardioProgressSection extends StatelessWidget {
               ),
             ),
           if (historyPartial)
-            const Padding(
-              padding: EdgeInsets.only(top: AppSpacing.sm),
-              child: Text(
-                'Cardio trends use the available history pages and are partial.',
-                key: Key('progress_cardio_trend_partial'),
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: _StepStatusPanel(
+                icon: Icons.info_outline,
+                backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                foregroundColor: theme.colorScheme.onSurfaceVariant,
+                child: Text(
+                  'Cardio trends use the available history pages and are partial.',
+                  key: const Key('progress_cardio_trend_partial'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             ),
           if (trends != null && trends!.activities.length >= 2) ...[
@@ -4052,15 +4085,19 @@ class _CardioProgressSection extends StatelessWidget {
                   seriesLabel: 'Recorded distance',
                 ),
               ),
-          ] else if (trends != null)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm),
-              child: Text(
-                'Cardio trend charts need at least two recorded dates.',
-                style: theme.textTheme.bodySmall,
+          ] else ...[
+            if (trends != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(
+                  'Cardio trend charts need at least two recorded dates.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
-            ),
-          const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.md),
+          ],
           Card(
             key: const Key('cardio_type_breakdown'),
             child: Padding(
@@ -4087,12 +4124,14 @@ class _CardioProgressSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Card(
+            key: const Key('cardio_recent_card'),
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: Text(
@@ -4100,34 +4139,50 @@ class _CardioProgressSection extends StatelessWidget {
                           style: theme.textTheme.titleLarge,
                         ),
                       ),
+                      const SizedBox(width: AppSpacing.sm),
                       TextButton(
                         key: const Key('open_cardio_history_from_progress'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(
+                            AppSizes.minimumTapTarget,
+                            AppSizes.minimumTapTarget,
+                          ),
+                        ),
                         onPressed: onOpenHistory,
-                        child: const Text('Full history'),
+                        child: const Text('Cardio history'),
                       ),
                     ],
                   ),
-                  for (final activity in recent)
-                    ListTile(
-                      key: Key('progress_recent_cardio_${activity.id}'),
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.directions_run),
-                      title: Text(activity.displayTitle),
-                      subtitle: Text(
-                        [
-                          ...activity.displayMetadataTags,
-                          _date(activity.activityAt),
-                          _cardioDuration(activity.durationSeconds),
-                          if (activity.distanceKm != null)
-                            '${activity.distanceKm} km',
-                          if (activity.caloriesBurnedKcal != null)
-                            '${activity.caloriesBurnedKcal} kcal',
-                        ].join(' · '),
+                  if (recent.isNotEmpty)
+                    for (var index = 0; index < recent.length; index++) ...[
+                      if (index > 0)
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: theme.colorScheme.outlineVariant.withValues(
+                            alpha: 0.55,
+                          ),
+                        ),
+                      _RecentCardioRow(
+                        activity: recent[index],
+                        onTap: () => onOpenActivity(recent[index]),
                       ),
-                      onTap: () => onOpenActivity(activity),
+                    ]
+                  else
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+                      child: Text(
+                        historyPartial
+                            ? 'Recent cardio activities could not be loaded right now.'
+                            : 'No recent activities in this range.',
+                        key: historyPartial
+                            ? const Key('cardio_recent_partial_empty')
+                            : const Key('cardio_recent_empty'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
-                  if (recent.isEmpty)
-                    const Text('No recent activities in this range.'),
                 ],
               ),
             ),
@@ -4294,12 +4349,100 @@ class _CardioActivityTypeRow extends StatelessWidget {
   }
 }
 
+class _RecentCardioRow extends StatelessWidget {
+  const _RecentCardioRow({required this.activity, required this.onTap});
+
+  final CardioActivity activity;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final localizations = MaterialLocalizations.of(context);
+    final localDate = activity.activityAt.toLocal();
+    final dateLabel = localizations.formatMediumDate(localDate);
+    final durationLabel = _cardioDuration(activity.durationSeconds);
+    final distanceLabel = activity.distanceKm == null
+        ? null
+        : _formatCardioDistance(activity.distanceKm!);
+    final caloriesLabel = activity.caloriesBurnedKcal == null
+        ? null
+        : '${activity.caloriesBurnedKcal} kcal manually recorded';
+    final metadataLine = <String>[
+      ...activity.displayMetadataTags,
+      dateLabel,
+      durationLabel,
+      if (distanceLabel != null) distanceLabel,
+      if (caloriesLabel != null) caloriesLabel,
+    ].join(' · ');
+    final semanticLabel = <String>[
+      activity.displayTitle,
+      ...activity.displayMetadataTags,
+      localizations.formatFullDate(localDate),
+      durationLabel,
+      if (distanceLabel != null) distanceLabel,
+      if (caloriesLabel != null) caloriesLabel,
+      'Open activity details',
+    ].join(', ');
+
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: ListTile(
+        key: Key('progress_recent_cardio_${activity.id}'),
+        contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+        leading: ExcludeSemantics(
+          child: Icon(
+            _cardioActivityIcon(activity.activityType),
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        title: Text(
+          activity.displayTitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          metadataLine,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        trailing: ExcludeSemantics(
+          child: Icon(
+            Icons.chevron_right,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
+IconData _cardioActivityIcon(CardioActivityType type) => switch (type) {
+  CardioActivityType.running => Icons.directions_run_rounded,
+  CardioActivityType.treadmill => Icons.directions_run_outlined,
+  CardioActivityType.walking => Icons.directions_walk_rounded,
+  CardioActivityType.outdoorCycling => Icons.pedal_bike_rounded,
+  CardioActivityType.stationaryCycling => Icons.directions_bike_rounded,
+  CardioActivityType.swimming => Icons.pool_rounded,
+  CardioActivityType.elliptical => Icons.directions_run_outlined,
+  CardioActivityType.rowing => Icons.rowing_rounded,
+  CardioActivityType.hiking => Icons.hiking_rounded,
+  CardioActivityType.stairClimbing => Icons.stairs_rounded,
+  CardioActivityType.jumpRope => Icons.sports_gymnastics_rounded,
+  CardioActivityType.other => Icons.favorite_outline_rounded,
+};
+
+String _formatCardioDistance(num value) =>
+    '${value == 0 ? '0' : value.toDouble().toStringAsFixed(2)} km';
+
 String _measurement(CardioMetricTotal metric, int activityCount, String unit) {
   if (!metric.hasRecordedValues) return 'Not recorded';
-  final value = unit == 'km'
-      ? (metric.value == 0 ? '0' : metric.value.toDouble().toStringAsFixed(2))
-      : metric.value.toInt().toString();
-  final total = '$value $unit';
+  final total = unit == 'km'
+      ? _formatCardioDistance(metric.value)
+      : '${metric.value.toInt()} $unit';
   return metric.isCompleteFor(activityCount)
       ? total
       : '$total · ${activityCount - metric.recordedCount} missing';

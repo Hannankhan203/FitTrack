@@ -933,6 +933,18 @@ void main() {
         scrollable: _progressScrollable(tester),
       );
       expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+      final errorHistoryButton = find.byKey(
+        const Key('open_cardio_history_error'),
+      );
+      expect(errorHistoryButton, findsOneWidget);
+      expect(
+        find.descendant(
+          of: errorHistoryButton,
+          matching: find.text('Cardio history'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.getSize(errorHistoryButton).height, greaterThanOrEqualTo(48));
       await tester.scrollUntilVisible(
         find.byKey(const Key('retry_cardio_progress')),
         400,
@@ -960,18 +972,25 @@ void main() {
             .inDays,
         7,
       );
+      final emptyHistoryButton = find.byKey(
+        const Key('open_cardio_history_empty'),
+      );
       await tester.scrollUntilVisible(
-        find.byKey(const Key('open_cardio_history_from_progress')),
+        emptyHistoryButton,
         400,
         scrollable: _progressScrollable(tester),
       );
-      await tester.ensureVisible(
-        find.byKey(const Key('open_cardio_history_from_progress')),
-      );
+      await tester.ensureVisible(emptyHistoryButton);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('open_cardio_history_from_progress')),
+      expect(
+        find.descendant(
+          of: emptyHistoryButton,
+          matching: find.text('Cardio history'),
+        ),
+        findsOneWidget,
       );
+      expect(tester.getSize(emptyHistoryButton).height, greaterThanOrEqualTo(48));
+      await tester.tap(emptyHistoryButton);
       await tester.pumpAndSettle();
       expect(find.byType(CardioSectionPage), findsOneWidget);
     },
@@ -1715,6 +1734,340 @@ void main() {
       expect(scaledActivities.bottom, lessThanOrEqualTo(scaledDuration.top));
       expect(scaledDuration.bottom, lessThanOrEqualTo(scaledDistance.top));
       expect(scaledDistance.bottom, lessThanOrEqualTo(scaledCalories.top));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cardio Recent cardio renders activity icons, localized dates, consistent formatting, zero vs missing values, navigation, and spacing',
+    (tester) async {
+      final now = DateTime.now().toUtc();
+      final dayOne = now.subtract(const Duration(days: 1));
+      final dayTwo = now.subtract(const Duration(days: 2));
+      final dayThree = now.subtract(const Duration(days: 3));
+      final dayFour = now.subtract(const Duration(days: 4));
+
+      final cardio = FakeCardioActivityRepository()
+        ..activities.addAll([
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174401',
+            CardioActivityType.running,
+            date: dayOne,
+            durationSeconds: 45,
+            distance: 1.2,
+            calories: 80,
+          ),
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174402',
+            CardioActivityType.swimming,
+            date: dayTwo,
+            durationSeconds: 1800,
+            distance: 1.25,
+          ),
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174403',
+            CardioActivityType.outdoorCycling,
+            date: dayThree,
+            durationSeconds: 2400,
+            distance: 0,
+            calories: 0,
+          ),
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174404',
+            CardioActivityType.hiking,
+            date: dayFour,
+            durationSeconds: 3600,
+          ),
+        ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: CardioRepositoryScope(
+              repository: cardio,
+              child: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final recentCard = find.byKey(const Key('cardio_recent_card'));
+      await _scrollProgressUntil(tester, recentCard);
+      await tester.ensureVisible(recentCard);
+      await tester.pumpAndSettle();
+
+      // Header control uses clear 'Cardio history' label, unique key, and >= 48 px height.
+      expect(find.text('Full history'), findsNothing);
+      final historyButton = find.byKey(
+        const Key('open_cardio_history_from_progress'),
+      );
+      expect(historyButton, findsOneWidget);
+      expect(
+        find.descendant(
+          of: historyButton,
+          matching: find.text('Cardio history'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.getSize(historyButton).height, greaterThanOrEqualTo(48));
+
+      final runRow = find.byKey(
+        const Key('progress_recent_cardio_123e4567-e89b-42d3-a456-426614174401'),
+      );
+      final swimRow = find.byKey(
+        const Key('progress_recent_cardio_123e4567-e89b-42d3-a456-426614174402'),
+      );
+      final bikeRow = find.byKey(
+        const Key('progress_recent_cardio_123e4567-e89b-42d3-a456-426614174403'),
+      );
+      final hikeRow = find.byKey(
+        const Key('progress_recent_cardio_123e4567-e89b-42d3-a456-426614174404'),
+      );
+
+      // Distinct activity-specific icons and trailing chevrons.
+      expect(
+        find.descendant(
+          of: runRow,
+          matching: find.byIcon(Icons.directions_run_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: swimRow, matching: find.byIcon(Icons.pool_rounded)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: bikeRow,
+          matching: find.byIcon(Icons.pedal_bike_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hikeRow,
+          matching: find.byIcon(Icons.hiking_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: runRow,
+          matching: find.byIcon(Icons.chevron_right),
+        ),
+        findsOneWidget,
+      );
+
+      // Localized dates, sub-minute/sub-hour durations, consistent distance, and manual calories.
+      final localizations = MaterialLocalizations.of(tester.element(runRow));
+      final runSubtitle = tester
+          .widget<Text>(
+            find.descendant(of: runRow, matching: find.byType(Text)).last,
+          )
+          .data!;
+      expect(runSubtitle, contains(localizations.formatMediumDate(dayOne.toLocal())));
+      expect(runSubtitle, isNot(contains('${dayOne.year}-${dayOne.month}-${dayOne.day}')));
+      expect(runSubtitle, contains('45s'));
+      expect(runSubtitle, contains('1.20 km'));
+      expect(runSubtitle, isNot(contains('1.2 km')));
+      expect(runSubtitle, contains('80 kcal manually recorded'));
+
+      final swimSubtitle = tester
+          .widget<Text>(
+            find.descendant(of: swimRow, matching: find.byType(Text)).last,
+          )
+          .data!;
+      expect(swimSubtitle, contains(localizations.formatMediumDate(dayTwo.toLocal())));
+      expect(swimSubtitle, contains('30m'));
+      expect(swimSubtitle, contains('1.25 km'));
+      expect(swimSubtitle, isNot(contains('kcal')));
+
+      // Explicit zeroes differ cleanly from missing values.
+      final bikeSubtitle = tester
+          .widget<Text>(
+            find.descendant(of: bikeRow, matching: find.byType(Text)).last,
+          )
+          .data!;
+      expect(bikeSubtitle, contains('0 km'));
+      expect(bikeSubtitle, contains('0 kcal manually recorded'));
+
+      final hikeSubtitle = tester
+          .widget<Text>(
+            find.descendant(of: hikeRow, matching: find.byType(Text)).last,
+          )
+          .data!;
+      expect(hikeSubtitle, contains('1h 0m'));
+      expect(hikeSubtitle, isNot(contains('km')));
+      expect(hikeSubtitle, isNot(contains('kcal')));
+
+      // Spacing between Cardio progress and Activity history section is >= 16 px.
+      final activityHistory = find.byKey(
+        const Key('progress_activity_history_section'),
+      );
+      await _scrollProgressUntil(tester, activityHistory);
+      await tester.ensureVisible(recentCard);
+      await tester.pumpAndSettle();
+      final recentRect = tester.getRect(recentCard);
+      final historyRect = tester.getRect(activityHistory);
+      expect(historyRect.top - recentRect.bottom, greaterThanOrEqualTo(16));
+
+      // Populated 'Cardio history' button navigates to CardioSectionPage.
+      await tester.ensureVisible(historyButton);
+      await tester.pumpAndSettle();
+      await tester.tap(historyButton);
+      await tester.pumpAndSettle();
+      expect(find.byType(CardioSectionPage), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Tapping a Recent cardio row opens CardioActivityDetailsPage for that activity.
+      await _scrollProgressUntil(tester, swimRow);
+      await tester.ensureVisible(swimRow);
+      await tester.pumpAndSettle();
+      await tester.tap(swimRow);
+      await tester.pumpAndSettle();
+      expect(find.byType(CardioActivityDetailsPage), findsOneWidget);
+      expect(find.text('Swimming'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cardio distinguishes genuine empty state from partial-history failure when recent list fails',
+    (tester) async {
+      final recentDate = DateTime.now().toUtc().subtract(
+        const Duration(days: 1),
+      );
+      final cardio = FakeCardioActivityRepository()
+        ..activities.add(
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174405',
+            CardioActivityType.rowing,
+            date: recentDate,
+            durationSeconds: 900,
+          ),
+        )
+        ..listFailure = CardioFailureKind.unavailable;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: CardioRepositoryScope(
+              repository: cardio,
+              child: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _scrollProgressUntil(
+        tester,
+        find.byKey(const Key('cardio_recent_card')),
+      );
+      await tester.ensureVisible(find.byKey(const Key('cardio_recent_card')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('cardio_summary_grid')), findsOneWidget);
+      expect(
+        find.byKey(const Key('progress_cardio_trend_partial')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('cardio_recent_partial_empty')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Recent cardio activities could not be loaded right now.'),
+        findsOneWidget,
+      );
+      expect(find.text('No recent activities in this range.'), findsNothing);
+      expect(find.byKey(const Key('cardio_progress_empty')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cardio Recent cardio adapts cleanly at 320 px and 1.5x text scale without overflow',
+    (tester) async {
+      final recentDate = DateTime.now().toUtc().subtract(
+        const Duration(days: 1),
+      );
+      final cardio = FakeCardioActivityRepository()
+        ..activities.addAll([
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174406',
+            CardioActivityType.stairClimbing,
+            date: recentDate,
+            durationSeconds: 1850,
+            distance: 2.5,
+            calories: 310,
+          ),
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174407',
+            CardioActivityType.elliptical,
+            date: recentDate.subtract(const Duration(days: 1)),
+            durationSeconds: 45,
+          ),
+        ]);
+
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: Scaffold(
+                body: CardioRepositoryScope(
+                  repository: cardio,
+                  child: ProgressPage(
+                    repository: _Analytics(const []),
+                    exercises: exercises,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _scrollProgressUntil(
+        tester,
+        find.byKey(const Key('cardio_recent_card')),
+      );
+      await tester.ensureVisible(find.byKey(const Key('cardio_recent_card')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('open_cardio_history_from_progress')),
+          matching: find.text('Cardio history'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const Key('progress_recent_cardio_123e4567-e89b-42d3-a456-426614174406'),
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
