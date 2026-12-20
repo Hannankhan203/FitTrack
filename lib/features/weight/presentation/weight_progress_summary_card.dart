@@ -1,7 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
+import '../../../core/theme/app_surface_colors.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/weight_goal.dart';
@@ -48,6 +53,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final progress = WeightGoalProgress.calculate(
       goal: goal,
       analytics: analytics ?? WeightHistoryAnalytics.calculate(const []),
@@ -60,20 +66,48 @@ class WeightProgressSummaryCard extends StatelessWidget {
           SectionHeader(
             title: 'Weight progress',
             subtitle: 'Current snapshot and your selected $rangeLabel period',
+            leading: ExcludeSemantics(
+              child: Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.secondary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(AppRadii.compact),
+                ),
+                child: Icon(
+                  Icons.monitor_weight_outlined,
+                  size: AppIconSizes.standard,
+                  color: colors.secondary,
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
-          if (loading)
-            const Center(child: CircularProgressIndicator())
-          else if (error != null) ...[
+          if (loading) ...[
+            const LinearProgressIndicator(
+              key: Key('progress_weight_loading'),
+              semanticsLabel: 'Loading weight progress',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            const _WeightLoadingPlaceholder(),
+          ] else if (error != null) ...[
             _MessagePanel(
               icon: Icons.cloud_off_outlined,
               message: error!,
-              color: theme.colorScheme.errorContainer,
-              foreground: theme.colorScheme.onErrorContainer,
+              color: colors.errorContainer,
+              foreground: colors.onErrorContainer,
             ),
+            const SizedBox(height: AppSpacing.xs),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    AppSizes.minimumTapTarget,
+                    AppSizes.minimumTapTarget,
+                  ),
+                ),
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh),
                 label: const Text('Retry weight progress'),
@@ -81,14 +115,20 @@ class WeightProgressSummaryCard extends StatelessWidget {
             ),
           ] else ...[
             _latestSnapshot(context),
-            const SizedBox(height: AppSpacing.md),
+            const _SectionDivider(),
             _goalSection(context, progress),
-            const SizedBox(height: AppSpacing.md),
+            const _SectionDivider(),
             _periodSection(context),
           ],
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.md),
           OutlinedButton.icon(
             key: const Key('progress_open_weight_history'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(
+                AppSizes.minimumTapTarget,
+                AppSizes.minimumTapTarget,
+              ),
+            ),
             onPressed: onOpenHistory,
             icon: const Icon(Icons.show_chart),
             label: const Text('Open weight history'),
@@ -100,9 +140,12 @@ class WeightProgressSummaryCard extends StatelessWidget {
 
   Widget _latestSnapshot(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
     final date = latestMeasuredOn == null
         ? null
         : MaterialLocalizations.of(context).formatMediumDate(latestMeasuredOn!);
+    final isNumeric = !latestUnavailable && latestWeightKg != null;
     final value = latestUnavailable
         ? 'Unavailable'
         : latestWeightKg == null
@@ -112,49 +155,53 @@ class WeightProgressSummaryCard extends StatelessWidget {
       key: const Key('progress_weight_snapshot'),
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(16),
+        color: surfaces?.raised ?? colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadii.control),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Latest saved measurement',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.onPrimaryContainer,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
             value,
             key: const Key('progress_weight_latest'),
-            style: theme.textTheme.headlineMedium?.copyWith(
-              color: theme.colorScheme.onPrimaryContainer,
-              fontWeight: FontWeight.w700,
-            ),
+            style: isNumeric
+                ? AppTypography.metricMedium(theme.brightness)
+                : theme.textTheme.titleMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
           ),
-          if (date != null)
+          if (date != null) ...[
+            const SizedBox(height: AppSpacing.xs / 2),
             Text(
               'Recorded $date',
               key: const Key('progress_weight_latest_date'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onPrimaryContainer,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
               ),
-            )
-          else if (latestWeightKg != null)
+            ),
+          ] else if (latestWeightKg != null) ...[
+            const SizedBox(height: AppSpacing.xs / 2),
             Text(
               'Measurement date unavailable',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onPrimaryContainer,
+                color: colors.onSurfaceVariant,
               ),
             ),
+          ],
           if (latestOutsideRange) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
               'This latest measurement is outside the selected $rangeLabel period.',
               key: const Key('progress_weight_latest_outside_range'),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onPrimaryContainer,
+                color: colors.onSurfaceVariant,
               ),
             ),
           ],
@@ -165,62 +212,98 @@ class WeightProgressSummaryCard extends StatelessWidget {
 
   Widget _goalSection(BuildContext context, WeightGoalProgress? progress) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final semantic = theme.extension<AppSemanticColors>();
     final (foreground, background, icon) = switch (goalContextStatus) {
       WeightGoalContextStatus.toward => (
-        semantic?.success ?? theme.colorScheme.primary,
-        semantic?.successContainer ?? theme.colorScheme.primaryContainer,
+        semantic?.success ?? colors.primary,
+        semantic?.successContainer ?? colors.primaryContainer,
         Icons.trending_up,
       ),
       WeightGoalContextStatus.away => (
-        semantic?.warning ?? theme.colorScheme.error,
-        semantic?.warningContainer ?? theme.colorScheme.errorContainer,
+        semantic?.warning ?? colors.onTertiaryContainer,
+        semantic?.warningContainer ?? colors.tertiaryContainer,
         Icons.trending_down,
       ),
       WeightGoalContextStatus.unchanged ||
       WeightGoalContextStatus.neutral ||
       WeightGoalContextStatus.unavailable => (
-        theme.colorScheme.onSurfaceVariant,
-        theme.colorScheme.surfaceContainerHighest,
+        colors.onSurfaceVariant,
+        colors.surfaceContainerHighest,
         Icons.remove,
       ),
     };
+    final action = onManageGoal == null
+        ? null
+        : goal == null
+        ? OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(
+                AppSizes.minimumTapTarget,
+                AppSizes.minimumTapTarget,
+              ),
+            ),
+            onPressed: goalUnavailable ? null : onManageGoal,
+            child: const Text('Set a weight target'),
+          )
+        : TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(
+                AppSizes.minimumTapTarget,
+                AppSizes.minimumTapTarget,
+              ),
+            ),
+            onPressed: goalUnavailable ? null : onManageGoal,
+            child: const Text('Edit weight target'),
+          );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader(
+        _SubsectionHeader(
           title: 'Your weight target',
           subtitle: 'A target chosen and managed by you',
-          action: onManageGoal == null
-              ? null
-              : TextButton(
-                  onPressed: goalUnavailable ? null : onManageGoal,
-                  child: Text(
-                    goal == null ? 'Set a weight target' : 'Edit weight target',
-                  ),
-                ),
+          action: action,
         ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: AppSpacing.xs),
         if (goalUnavailable) ...[
-          const Text(
+          Text(
             'Weight goal is unavailable. Your saved target could not be checked.',
-            key: Key('progress_weight_goal_unavailable'),
+            key: const Key('progress_weight_goal_unavailable'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
-          TextButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Retry goal'),
+          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(
+                  AppSizes.minimumTapTarget,
+                  AppSizes.minimumTapTarget,
+                ),
+              ),
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry goal'),
+            ),
           ),
         ] else if (goal == null)
-          const Text(
+          Text(
             'Weight target: Not set',
-            key: Key('progress_weight_target'),
+            key: const Key('progress_weight_target'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           )
         else ...[
           Text(
             'Chosen target: ${goal!.targetWeightKg.toStringAsFixed(2)} kg',
             key: const Key('progress_weight_target'),
-            style: theme.textTheme.titleMedium,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
           if (progress != null) ...[
             const SizedBox(height: AppSpacing.xs),
@@ -229,12 +312,19 @@ class WeightProgressSummaryCard extends StatelessWidget {
                   ? 'Target reached'
                   : '${progress.differenceKg.abs().toStringAsFixed(2)} kg ${progress.differenceKg > 0 ? 'above' : 'below'} your target',
               key: const Key('progress_weight_goal_difference'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-            if (progress.isComplete)
+            if (progress.isComplete) ...[
+              const SizedBox(height: AppSpacing.xs / 2),
               Text(
                 'Based on the latest saved measurement. This is a tracking status, not a health assessment.',
-                style: theme.textTheme.bodySmall,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
+            ],
             if (progress.fraction != null && !progress.isComplete) ...[
               const SizedBox(height: AppSpacing.sm),
               Semantics(
@@ -248,17 +338,23 @@ class WeightProgressSummaryCard extends StatelessWidget {
               const SizedBox(height: AppSpacing.xs),
               Text(
                 'Progress from the first saved measurement in the selected period.',
-                style: theme.textTheme.bodySmall,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
-          ] else
+          ] else ...[
+            const SizedBox(height: AppSpacing.xs / 2),
             Text(
               latestWeightKg == null
                   ? 'Target progress is unavailable until a saved measurement exists.'
                   : 'Latest weight is available, but progress for this period cannot be calculated.',
               key: const Key('progress_weight_goal_progress_unavailable'),
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
+          ],
         ],
         const SizedBox(height: AppSpacing.sm),
         Container(
@@ -266,12 +362,18 @@ class WeightProgressSummaryCard extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.sm),
           decoration: BoxDecoration(
             color: background,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadii.compact),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: foreground, size: 20),
+              ExcludeSemantics(
+                child: Icon(
+                  icon,
+                  color: foreground,
+                  size: AppIconSizes.standard,
+                ),
+              ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
@@ -288,25 +390,32 @@ class WeightProgressSummaryCard extends StatelessWidget {
 
   Widget _periodSection(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final value = analytics;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader(
+        _SubsectionHeader(
           title: 'Selected period',
           subtitle: '$rangeLabel · saved measurements only',
         ),
         const SizedBox(height: AppSpacing.sm),
         if (value == null || value.measurementCount == 0)
-          Text('No measurements in this period.')
+          Text(
+            'No measurements in this period.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          )
         else ...[
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
+          _ResponsiveColumns(
+            minColumnWidth: 132,
+            maxColumns: 2,
             children: [
               _PeriodMetric(
                 label: 'Change',
                 value: _changeText(value),
+                unavailable: value.changeKg == null,
                 key: const Key('progress_weight_change'),
               ),
               _PeriodMetric(
@@ -329,7 +438,12 @@ class WeightProgressSummaryCard extends StatelessWidget {
             Text(
               'These period metrics are partial. More saved measurements exist beyond the current history safety limit.',
               key: const Key('progress_weight_partial'),
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme
+                        .extension<AppSemanticColors>()
+                        ?.onWarningContainer ??
+                    colors.onTertiaryContainer,
+              ),
             ),
           ],
         ],
@@ -346,30 +460,189 @@ class WeightProgressSummaryCard extends StatelessWidget {
   }
 }
 
-class _PeriodMetric extends StatelessWidget {
-  const _PeriodMetric({required this.label, required this.value, super.key});
-  final String label;
-  final String value;
+class _SectionDivider extends StatelessWidget {
+  const _SectionDivider();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+    child: Divider(
+      height: 1,
+      thickness: 1,
+      color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.55),
+    ),
+  );
+}
+
+class _SubsectionHeader extends StatelessWidget {
+  const _SubsectionHeader({
+    required this.title,
+    required this.subtitle,
+    this.action,
+  });
+
+  final String title;
+  final String subtitle;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      constraints: const BoxConstraints(minWidth: 118, maxWidth: 220),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+    final colors = theme.colorScheme;
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs / 2),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+
+    if (action == null) return heading;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(1);
+        if (constraints.maxWidth < 420 || textScale >= 1.4) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              heading,
+              const SizedBox(height: AppSpacing.sm),
+              action!,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(child: heading),
+            const SizedBox(width: AppSpacing.sm),
+            Flexible(child: action!),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ResponsiveColumns extends StatelessWidget {
+  const _ResponsiveColumns({
+    required this.minColumnWidth,
+    required this.maxColumns,
+    required this.children,
+  });
+
+  final double minColumnWidth;
+  final int maxColumns;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const gap = AppSpacing.sm;
+      final textScale = MediaQuery.textScalerOf(context)
+          .scale(1)
+          .clamp(1.0, 2.0);
+      final effectiveMin = minColumnWidth * (textScale >= 1.4 ? 1.35 : 1.0);
+      final columns = (constraints.maxWidth / effectiveMin)
+          .floor()
+          .clamp(1, math.min(maxColumns, children.length));
+      final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
         children: [
-          Text(label, style: theme.textTheme.labelSmall),
-          Text(value, style: theme.textTheme.titleSmall),
+          for (final child in children) SizedBox(width: width, child: child),
+        ],
+      );
+    },
+  );
+}
+
+class _PeriodMetric extends StatelessWidget {
+  const _PeriodMetric({
+    required this.label,
+    required this.value,
+    this.unavailable = false,
+    super.key,
+  });
+
+  final String label;
+  final String value;
+  final bool unavailable;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces?.raised ?? colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadii.control),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs / 2),
+            Text(
+              value,
+              style: unavailable
+                  ? theme.textTheme.titleSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    )
+                  : AppTypography.metricCompact(theme.brightness),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WeightLoadingPlaceholder extends StatelessWidget {
+  const _WeightLoadingPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final surfaces = Theme.of(context).extension<AppSurfaceColors>();
+    final blockColor = (surfaces?.raised ?? colors.surfaceContainer)
+        .withValues(alpha: 0.75);
+    return ExcludeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final height in const [88.0, 96.0]) ...[
+            Container(
+              height: height,
+              decoration: BoxDecoration(
+                color: blockColor,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
         ],
       ),
     );
@@ -394,15 +667,20 @@ class _MessagePanel extends StatelessWidget {
     padding: const EdgeInsets.all(AppSpacing.md),
     decoration: BoxDecoration(
       color: color,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppRadii.control),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: foreground),
+        ExcludeSemantics(child: Icon(icon, color: foreground)),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
-          child: Text(message, style: TextStyle(color: foreground)),
+          child: Text(
+            message,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: foreground,
+            ),
+          ),
         ),
       ],
     ),

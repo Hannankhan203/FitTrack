@@ -11,6 +11,7 @@ import 'package:fittrack/features/weight/domain/weight_repository.dart';
 import 'package:fittrack/features/weight/presentation/weight_history_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_progress_chart.dart';
+import 'package:fittrack/features/weight/presentation/weight_progress_summary_card.dart';
 import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -821,6 +822,265 @@ void main() {
       expect(find.byKey(const Key('weight_history_scroll')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'WeightProgressSummaryCard aligns period metrics responsively at 320 px and 1.5x/2x text',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final analytics = WeightHistoryAnalytics.calculate([
+          _record(0, 75, date: _today),
+          _record(5, 80, date: _today.subtract(const Duration(days: 5))),
+        ]);
+        for (final (theme, scale) in [
+          (AppTheme.light, 1.5),
+          (AppTheme.dark, 2.0),
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  child: Scaffold(
+                    body: SingleChildScrollView(
+                      child: WeightProgressSummaryCard(
+                        rangeLabel: '30 days',
+                        analytics: analytics,
+                        latestWeightKg: 75,
+                        latestMeasuredOn: _today,
+                        latestOutsideRange: false,
+                        latestUnavailable: false,
+                        goal: _goal(70, date: _today.subtract(const Duration(days: 5))),
+                        goalContextStatus: WeightGoalContextStatus.toward,
+                        goalContextLabel:
+                            'Saved measurements since this goal began are moving toward your weight-loss target.',
+                        loading: false,
+                        goalUnavailable: false,
+                        error: null,
+                        onRetry: () {},
+                        onOpenHistory: () {},
+                        onManageGoal: () {},
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final changeRect = tester.getRect(
+            find.byKey(const Key('progress_weight_change')),
+          );
+          final rangeRect = tester.getRect(
+            find.ancestor(
+              of: find.text('Range'),
+              matching: find.byType(DecoratedBox),
+            ).first,
+          );
+          // Single-column equal full-width layout at 320 px + enlarged text.
+          expect(changeRect.width, closeTo(rangeRect.width, 1.0));
+          expect(find.text('75.00 kg'), findsOneWidget);
+          expect(find.text('Chosen target: 70.00 kg'), findsOneWidget);
+          expect(find.text('75.00–80.00 kg'), findsOneWidget);
+          expect(
+            tester
+                .getSize(
+                  find.ancestor(
+                    of: find.text('Edit weight target'),
+                    matching: find.byType(TextButton),
+                  ),
+                )
+                .height,
+            greaterThanOrEqualTo(48),
+          );
+          expect(
+            tester
+                .getSize(find.byKey(const Key('progress_open_weight_history')))
+                .height,
+            greaterThanOrEqualTo(48),
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'WeightProgressSummaryCard preserves 48px targets, loading semantics, and tertiary plain-theme away fallback',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          // Loading state with semantics label and placeholder.
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeightProgressSummaryCard(
+                    rangeLabel: '30 days',
+                    analytics: null,
+                    latestWeightKg: null,
+                    latestMeasuredOn: null,
+                    latestOutsideRange: false,
+                    latestUnavailable: false,
+                    goal: null,
+                    goalContextStatus: WeightGoalContextStatus.neutral,
+                    goalContextLabel:
+                        'Weight movement is shown neutrally because no target is set.',
+                    loading: true,
+                    goalUnavailable: false,
+                    error: null,
+                    onRetry: () {},
+                    onOpenHistory: () {},
+                    onManageGoal: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(
+            find.byKey(const Key('progress_weight_loading')),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel('Loading weight progress'),
+            findsOneWidget,
+          );
+
+          // Unset goal CTA target height >= 48 px and plain-theme away uses tertiaryContainer.
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeightProgressSummaryCard(
+                    rangeLabel: '30 days',
+                    analytics: WeightHistoryAnalytics.calculate(const []),
+                    latestWeightKg: null,
+                    latestMeasuredOn: null,
+                    latestOutsideRange: false,
+                    latestUnavailable: false,
+                    goal: null,
+                    goalContextStatus: WeightGoalContextStatus.away,
+                    goalContextLabel:
+                        'Saved measurements since this goal began are moving away from your configured target.',
+                    loading: false,
+                    goalUnavailable: false,
+                    error: null,
+                    onRetry: () {},
+                    onOpenHistory: () {},
+                    onManageGoal: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final setTargetButton = find.ancestor(
+            of: find.text('Set a weight target'),
+            matching: find.byType(OutlinedButton),
+          );
+          expect(setTargetButton, findsOneWidget);
+          expect(tester.getSize(setTargetButton).height, greaterThanOrEqualTo(48));
+
+          final contextBox = tester.widget<Container>(
+            find.byKey(const Key('progress_weight_goal_context')),
+          );
+          final plainTheme = Theme.of(
+            tester.element(find.byKey(const Key('progress_weight_goal_context'))),
+          );
+          expect(
+            (contextBox.decoration! as BoxDecoration).color,
+            plainTheme.colorScheme.tertiaryContainer,
+          );
+          expect(
+            (contextBox.decoration! as BoxDecoration).color,
+            isNot(plainTheme.colorScheme.errorContainer),
+          );
+
+          // Error retry target height >= 48 px.
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeightProgressSummaryCard(
+                    rangeLabel: '30 days',
+                    analytics: null,
+                    latestWeightKg: null,
+                    latestMeasuredOn: null,
+                    latestOutsideRange: false,
+                    latestUnavailable: false,
+                    goal: null,
+                    goalContextStatus: WeightGoalContextStatus.unavailable,
+                    goalContextLabel:
+                        'Goal direction is unavailable from the saved history.',
+                    loading: false,
+                    goalUnavailable: true,
+                    error: 'Weight progress is temporarily unavailable.',
+                    onRetry: () {},
+                    onOpenHistory: () {},
+                    onManageGoal: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final retryButton = find.ancestor(
+            of: find.text('Retry weight progress'),
+            matching: find.byWidgetPredicate((widget) => widget is TextButton),
+          );
+          expect(tester.getSize(retryButton).height, greaterThanOrEqualTo(48));
+
+          // Goal retry target height >= 48 px.
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeightProgressSummaryCard(
+                    rangeLabel: '30 days',
+                    analytics: WeightHistoryAnalytics.calculate(const []),
+                    latestWeightKg: null,
+                    latestMeasuredOn: null,
+                    latestOutsideRange: false,
+                    latestUnavailable: false,
+                    goal: null,
+                    goalContextStatus: WeightGoalContextStatus.unavailable,
+                    goalContextLabel:
+                        'Goal direction is unavailable from the saved history.',
+                    loading: false,
+                    goalUnavailable: true,
+                    error: null,
+                    onRetry: () {},
+                    onOpenHistory: () {},
+                    onManageGoal: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final retryGoalButton = find.ancestor(
+            of: find.text('Retry goal'),
+            matching: find.byWidgetPredicate((widget) => widget is TextButton),
+          );
+          expect(
+            tester.getSize(retryGoalButton).height,
+            greaterThanOrEqualTo(48),
+          );
+          expect(tester.takeException(), isNull);
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
   });
 }
 
