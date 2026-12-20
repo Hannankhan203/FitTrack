@@ -46,8 +46,7 @@ String _formatInitialGrams(double value) {
 class _MealEntryFormPageState extends State<MealEntryFormPage> {
   late final TextEditingController _search = TextEditingController();
   late final TextEditingController _grams = TextEditingController(
-    text:
-        widget.existing?.quantityGrams.toStringAsFixed(0) ??
+    text: widget.existing?.quantityGrams.toStringAsFixed(0) ??
         (widget.initialQuantityGrams != null &&
                 widget.initialQuantityGrams!.isFinite &&
                 widget.initialQuantityGrams! > 0
@@ -353,6 +352,14 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                         'Meal date · ${MaterialLocalizations.of(context).formatMediumDate(stepsCalendarDate(widget.date))}',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Meal · ${_mealType.label}',
+                        key: const Key('meal_entry_context_meal'),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -559,8 +566,9 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                 ActionChip(
                   label: Text(serving.label),
                   onPressed: () => setState(
-                    () =>
-                        _grams.text = _formatInitialGrams(serving.weightGrams),
+                    () => _grams.text = _formatInitialGrams(
+                      serving.weightGrams,
+                    ),
                   ),
                 ),
             ],

@@ -109,7 +109,7 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
     widget.onDateChanged?.call(next);
   }
 
-  Future<void> _add({MealType? mealType}) async {
+  Future<void> _add(MealType mealType) async {
     final repo = _repository;
     if (repo == null) return;
     await Navigator.of(context).push<MealEntry>(
@@ -253,8 +253,6 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _MealsPrimaryAction(onPressed: _add),
-                        const SizedBox(height: AppSpacing.md),
                         if (entries.isEmpty)
                           const _EmptyDaySummaryCard()
                         else
@@ -270,24 +268,13 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                           child: ExcludeSemantics(
                             child: Text(
                               mealSectionHeading,
-                              style: Theme.of(context).textTheme.titleSmall,
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        Wrap(
-                          spacing: AppSpacing.sm,
-                          runSpacing: AppSpacing.xs,
-                          children: [
-                            for (final meal in MealType.values)
-                              OutlinedButton.icon(
-                                onPressed: () => _add(mealType: meal),
-                                icon: Icon(_mealIcon(meal)),
-                                label: Text(meal.label),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
+                        _MealQuickAddSection(onSelectMeal: _add),
+                        const SizedBox(height: AppSpacing.lg),
                         ...MealType.values.map((meal) {
                           final group = entries
                               .where((item) => item.mealType == meal)
@@ -796,27 +783,83 @@ String _groupLargeIntegerDigits(String wholeDigits) {
 String _formatKcal(double calories) =>
     '${_groupLargeIntegerDigits(calories.toStringAsFixed(0))} kcal';
 
-class _MealsPrimaryAction extends StatelessWidget {
-  const _MealsPrimaryAction({required this.onPressed});
+class _MealQuickAddSection extends StatelessWidget {
+  const _MealQuickAddSection({required this.onSelectMeal});
 
-  final VoidCallback onPressed;
+  final ValueChanged<MealType> onSelectMeal;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final isCompact = constraints.maxWidth < AppSizes.pageContentCompact;
-      final button = FilledButton.icon(
-        key: const Key('daily_meals_log_food'),
-        onPressed: onPressed,
-        icon: const Icon(Icons.add, size: AppIconSizes.standard),
-        label: const Text('Log a food'),
-      );
-      if (isCompact) {
-        return SizedBox(width: double.infinity, child: button);
-      }
-      return Align(alignment: AlignmentDirectional.centerStart, child: button);
-    },
-  );
+  Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final buttonStyle = FilledButton.styleFrom(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+    );
+
+    Widget buildButton(MealType meal) => FilledButton.tonalIcon(
+      key: ValueKey('daily_meals_add_${meal.id}'),
+      style: buttonStyle,
+      onPressed: () => onSelectMeal(meal),
+      icon: Icon(_mealIcon(meal), size: AppIconSizes.standard),
+      label: Semantics(
+        label: 'Add food to ${meal.label}',
+        child: ExcludeSemantics(child: Text(meal.label, softWrap: true)),
+      ),
+    );
+
+    return LayoutBuilder(
+      key: const Key('daily_meals_quick_add_section'),
+      builder: (context, constraints) {
+        final minButtonWidth = 128 * textScale;
+        final canFitFourRow =
+            textScale <= 1.35 &&
+            (constraints.maxWidth - AppSpacing.sm * 3) / 4 >= minButtonWidth;
+        final canFitTwoByTwo =
+            constraints.maxWidth >= 320 &&
+            textScale <= 1.4 &&
+            (constraints.maxWidth - AppSpacing.sm) / 2 >= minButtonWidth;
+        if (canFitFourRow) {
+          return Row(
+            children: [
+              for (var index = 0; index < MealType.values.length; index++) ...[
+                if (index > 0) const SizedBox(width: AppSpacing.sm),
+                Expanded(child: buildButton(MealType.values[index])),
+              ],
+            ],
+          );
+        }
+        if (canFitTwoByTwo) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: buildButton(MealType.breakfast)),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: buildButton(MealType.lunch)),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(child: buildButton(MealType.dinner)),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: buildButton(MealType.snacks)),
+                ],
+              ),
+            ],
+          );
+        }
+        return Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [for (final meal in MealType.values) buildButton(meal)],
+        );
+      },
+    );
+  }
 }
 
 class _EmptyDaySummaryCard extends StatelessWidget {
@@ -864,7 +907,7 @@ class _EmptyDaySummaryCard extends StatelessWidget {
         Text('Nothing logged for this day', style: theme.textTheme.titleMedium),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          'Pick a meal below or tap Log a food to add an entry.',
+          'Pick a meal below to add an entry.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: colors.onSurfaceVariant,
           ),
@@ -874,8 +917,7 @@ class _EmptyDaySummaryCard extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label:
-          'Nothing logged for this day. Pick a meal below or tap Log a food to add an entry.',
+      label: 'Nothing logged for this day. Pick a meal below to add an entry.',
       child: ExcludeSemantics(
         child: AppCard(
           key: const Key('daily_meals_empty_card'),
