@@ -2513,7 +2513,8 @@ class _ProgressPageState extends State<ProgressPage> {
                       _constrainProgressWidth(
                         _ChartCard(
                           title: 'Training volume',
-                          subtitle: 'Completed weighted sets · total external kg × reps',
+                          subtitle:
+                              'Completed weighted sets · total external kg × reps',
                           child: _TrendChart(
                             points: summary.volume,
                             color: theme.brightness == Brightness.dark
@@ -3991,6 +3992,18 @@ class _CardioProgressSection extends StatelessWidget {
           )
         else ...[
           _cardioMetrics(summary!),
+          if (summary!.distance.recordedCount < summary!.activityCount ||
+              summary!.calories.recordedCount < summary!.activityCount)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Text(
+                'Missing distance or calorie entries are excluded from totals.',
+                key: const Key('cardio_missing_data_note'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           if (historyPartial)
             const Padding(
               padding: EdgeInsets.only(top: AppSpacing.sm),
@@ -4117,61 +4130,72 @@ class _CardioProgressSection extends StatelessWidget {
             ),
           ),
         ],
-        if (summary != null && summary!.activityCount > 0) ...[
-          if (summary!.distance.recordedCount < summary!.activityCount ||
-              summary!.calories.recordedCount < summary!.activityCount)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: Text(
-                'Distance and calorie totals use recorded values only; missing entries are excluded.',
-                style: theme.textTheme.bodySmall,
-                key: const Key('cardio_missing_data_note'),
-              ),
-            ),
-        ],
       ],
     );
   }
 
   Widget _cardioMetrics(CardioAnalytics value) {
-    final items = <(String, String)>[
-      ('Recorded activities', '${value.activityCount}'),
-      ('Total duration', _cardioDuration(value.durationSeconds)),
+    final items = <(Key, String, String)>[
       (
+        const Key('cardio_summary_activities'),
+        'Recorded activities',
+        '${value.activityCount}',
+      ),
+      (
+        const Key('cardio_summary_duration'),
+        'Total duration',
+        _cardioDuration(value.durationSeconds),
+      ),
+      (
+        const Key('cardio_summary_distance'),
         'Recorded distance',
         _measurement(value.distance, value.activityCount, 'km'),
       ),
       (
+        const Key('cardio_summary_calories'),
         'Manually recorded calories',
         _measurement(value.calories, value.activityCount, 'kcal'),
       ),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 600 ? 2 : 1;
-        final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
+        final theme = Theme.of(context);
+        final colors = theme.colorScheme;
+        const gap = AppSpacing.sm;
+        final textScale = MediaQuery.textScalerOf(
+          context,
+        ).scale(1).clamp(1.0, 2.0);
+        final effectiveMin = 132.0 * (textScale >= 1.4 ? 1.45 : 1.0);
+        final minTwoColWidth = effectiveMin * 2 + gap;
+        final columns = (constraints.maxWidth >= 680 && textScale <= 1.15)
+            ? 4
+            : (constraints.maxWidth >= minTwoColWidth ? 2 : 1);
+        final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
         return Wrap(
-          spacing: 10,
-          runSpacing: 10,
+          key: const Key('cardio_summary_grid'),
+          spacing: gap,
+          runSpacing: gap,
           children: [
             for (final item in items)
               SizedBox(
                 width: width,
                 child: Card(
+                  key: item.$1,
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          item.$1,
-                          style: Theme.of(context).textTheme.labelMedium,
+                          item.$2,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          item.$2,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          item.$3,
+                          style: AppTypography.metricMedium(theme.brightness),
                         ),
                       ],
                     ),
@@ -4186,9 +4210,9 @@ class _CardioProgressSection extends StatelessWidget {
 }
 
 String _measurement(CardioMetricTotal metric, int activityCount, String unit) {
-  if (!metric.hasRecordedValues) return 'Unavailable';
+  if (!metric.hasRecordedValues) return 'Not recorded';
   final value = unit == 'km'
-      ? metric.value.toDouble().toStringAsFixed(2)
+      ? (metric.value == 0 ? '0' : metric.value.toDouble().toStringAsFixed(2))
       : metric.value.toInt().toString();
   final total = '$value $unit';
   return metric.isCompleteFor(activityCount)
@@ -4197,8 +4221,19 @@ String _measurement(CardioMetricTotal metric, int activityCount, String unit) {
 }
 
 String _cardioDuration(int seconds) {
-  final duration = Duration(seconds: seconds);
-  return _durationTotal(duration);
+  if (seconds <= 0) return '0s';
+  final hours = seconds ~/ 3600;
+  final minutes = (seconds % 3600) ~/ 60;
+  final remaining = seconds % 60;
+  if (hours > 0) {
+    return remaining > 0
+        ? '${hours}h ${minutes}m ${remaining}s'
+        : '${hours}h ${minutes}m';
+  }
+  if (minutes > 0) {
+    return remaining > 0 ? '${minutes}m ${remaining}s' : '${minutes}m';
+  }
+  return '${remaining}s';
 }
 
 class _HydrationProgressSection extends StatelessWidget {

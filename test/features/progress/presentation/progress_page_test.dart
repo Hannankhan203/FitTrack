@@ -17,6 +17,7 @@ import 'package:fittrack/features/cardio/presentation/cardio_activity_details_pa
 import 'package:fittrack/features/cardio/presentation/cardio_section_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/core/theme/app_typography.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
@@ -1012,6 +1013,393 @@ void main() {
     expect(cardio.analyticsQueries, hasLength(2));
   });
 
+  testWidgets(
+    'cardio summary cards use responsive grid, AppTypography.metricMedium, and place missing-data note directly below cards',
+    (tester) async {
+      final recentDate = DateTime.now().toUtc().subtract(
+        const Duration(days: 1),
+      );
+      final cardio = FakeCardioActivityRepository()
+        ..activities.addAll([
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174201',
+            CardioActivityType.running,
+            date: recentDate,
+            durationSeconds: 1800,
+            distance: 1.25,
+            calories: 80,
+          ),
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174202',
+            CardioActivityType.running,
+            date: recentDate.subtract(const Duration(days: 1)),
+            durationSeconds: 95,
+          ),
+        ]);
+
+      // Normal phone width: 2x2 summary grid.
+      tester.view.physicalSize = const Size(412, 840);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: CardioRepositoryScope(
+              repository: cardio,
+              child: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _scrollProgressUntil(
+        tester,
+        find.byKey(const Key('cardio_summary_grid')),
+      );
+      await tester.ensureVisible(find.byKey(const Key('cardio_summary_grid')));
+      await tester.pumpAndSettle();
+
+      final activitiesCard = find.byKey(
+        const Key('cardio_summary_activities'),
+      );
+      final durationCard = find.byKey(const Key('cardio_summary_duration'));
+      final distanceCard = find.byKey(const Key('cardio_summary_distance'));
+      final caloriesCard = find.byKey(const Key('cardio_summary_calories'));
+
+      final activitiesRect = tester.getRect(activitiesCard);
+      final durationRect = tester.getRect(durationCard);
+      final distanceRect = tester.getRect(distanceCard);
+      final caloriesRect = tester.getRect(caloriesCard);
+
+      expect(activitiesRect.top, equals(durationRect.top));
+      expect(activitiesRect.right, lessThanOrEqualTo(durationRect.left));
+      expect(distanceRect.top, equals(caloriesRect.top));
+      expect(distanceRect.top, greaterThan(activitiesRect.bottom));
+      expect(distanceRect.right, lessThanOrEqualTo(caloriesRect.left));
+
+      expect(find.text('Manually recorded calories'), findsOneWidget);
+      expect(
+        find.descendant(of: durationCard, matching: find.text('31m 35s')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: distanceCard,
+          matching: find.text('1.25 km · 1 missing'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: caloriesCard,
+          matching: find.text('80 kcal · 1 missing'),
+        ),
+        findsOneWidget,
+      );
+
+      final durationValueText = tester.widget<Text>(
+        find.descendant(of: durationCard, matching: find.text('31m 35s')),
+      );
+      expect(
+        durationValueText.style,
+        AppTypography.metricMedium(Brightness.light),
+      );
+
+      final missingNote = find.byKey(const Key('cardio_missing_data_note'));
+      expect(missingNote, findsOneWidget);
+      expect(
+        find.text(
+          'Missing distance or calorie entries are excluded from totals.',
+        ),
+        findsOneWidget,
+      );
+      final gridRect = tester.getRect(
+        find.byKey(const Key('cardio_summary_grid')),
+      );
+      final noteRect = tester.getRect(missingNote);
+      final typeBreakdownRect = tester.getRect(
+        find.byKey(const Key('cardio_type_breakdown')),
+      );
+      expect(noteRect.top, greaterThanOrEqualTo(gridRect.bottom));
+      expect(noteRect.bottom, lessThanOrEqualTo(typeBreakdownRect.top));
+
+      // Tablet/wide width: 4 cards across in a single row.
+      tester.view.physicalSize = const Size(900, 900);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('cardio_summary_grid')));
+      await tester.pumpAndSettle();
+      final wideActivities = tester.getRect(activitiesCard);
+      final wideDuration = tester.getRect(durationCard);
+      final wideDistance = tester.getRect(distanceCard);
+      final wideCalories = tester.getRect(caloriesCard);
+      expect(wideActivities.top, equals(wideDuration.top));
+      expect(wideDuration.top, equals(wideDistance.top));
+      expect(wideDistance.top, equals(wideCalories.top));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cardio summary cards adapt safely at 320 px and enlarged text scale in dark theme',
+    (tester) async {
+      final recentDate = DateTime.now().toUtc().subtract(
+        const Duration(days: 1),
+      );
+      final cardio = FakeCardioActivityRepository()
+        ..activities.add(
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174203',
+            CardioActivityType.jumpRope,
+            date: recentDate,
+            durationSeconds: 45,
+          ),
+        );
+
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: Scaffold(
+                body: CardioRepositoryScope(
+                  repository: cardio,
+                  child: ProgressPage(
+                    repository: _Analytics(const []),
+                    exercises: exercises,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _scrollProgressUntil(
+        tester,
+        find.byKey(const Key('cardio_summary_grid')),
+      );
+      await tester.ensureVisible(find.byKey(const Key('cardio_summary_grid')));
+      await tester.pumpAndSettle();
+
+      final activitiesRect = tester.getRect(
+        find.byKey(const Key('cardio_summary_activities')),
+      );
+      final durationRect = tester.getRect(
+        find.byKey(const Key('cardio_summary_duration')),
+      );
+      final distanceRect = tester.getRect(
+        find.byKey(const Key('cardio_summary_distance')),
+      );
+      final caloriesRect = tester.getRect(
+        find.byKey(const Key('cardio_summary_calories')),
+      );
+
+      // Single-column fallback at 320 px and 1.5x text scale.
+      expect(activitiesRect.bottom, lessThanOrEqualTo(durationRect.top));
+      expect(durationRect.bottom, lessThanOrEqualTo(distanceRect.top));
+      expect(distanceRect.bottom, lessThanOrEqualTo(caloriesRect.top));
+
+      final durationValue = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const Key('cardio_summary_duration')),
+          matching: find.text('45s'),
+        ),
+      );
+      expect(durationValue.style, AppTypography.metricMedium(Brightness.dark));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cardio summary cards format sub-minute, sub-hour, hour+ durations, Not recorded, zero values, and hide note when complete',
+    (tester) async {
+      final recentDate = DateTime.now().toUtc().subtract(
+        const Duration(days: 1),
+      );
+      final cardio = FakeCardioActivityRepository()
+        ..activities.add(
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174204',
+            CardioActivityType.running,
+            date: recentDate,
+            durationSeconds: 45,
+          ),
+        );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CardioRepositoryScope(
+              repository: cardio,
+              child: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _scrollProgressUntil(
+        tester,
+        find.byKey(const Key('cardio_summary_grid')),
+      );
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('cardio_summary_duration')),
+          matching: find.text('45s'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('0h 0m'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('cardio_summary_distance')),
+          matching: find.text('Not recorded'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('cardio_summary_calories')),
+          matching: find.text('Not recorded'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Unavailable'), findsNothing);
+      expect(
+        find.byKey(const Key('cardio_missing_data_note')),
+        findsOneWidget,
+      );
+
+      // Explicit zeroes and sub-hour duration (< 1 hour omits leading 0h) hide missing note when complete.
+      cardio.activities
+        ..clear()
+        ..add(
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174205',
+            CardioActivityType.stationaryCycling,
+            date: recentDate,
+            durationSeconds: 1800,
+            distance: 0,
+            calories: 0,
+          ),
+        );
+      await tester.drag(
+        find.byKey(const Key('progress_analytics_list')),
+        const Offset(0, 6000),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('analytics_range_sevenDays')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+      await tester.pumpAndSettle();
+      await _scrollProgressUntil(
+        tester,
+        find.byKey(const Key('cardio_summary_grid')),
+      );
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('cardio_summary_duration')),
+          matching: find.text('30m'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('cardio_summary_distance')),
+          matching: find.text('0 km'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('cardio_summary_calories')),
+          matching: find.text('0 kcal'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('cardio_missing_data_note')),
+        findsNothing,
+      );
+
+      // Duration >= 1 hour displays hours and minutes clearly.
+      cardio.activities
+        ..clear()
+        ..add(
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174206',
+            CardioActivityType.hiking,
+            date: recentDate,
+            durationSeconds: 5400,
+            distance: 6.5,
+            calories: 420,
+          ),
+        );
+      await tester.drag(
+        find.byKey(const Key('progress_analytics_list')),
+        const Offset(0, 6000),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('analytics_range_thirtyDays')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('analytics_range_thirtyDays')));
+      await tester.pumpAndSettle();
+      await _scrollProgressUntil(
+        tester,
+        find.byKey(const Key('cardio_summary_grid')),
+      );
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('cardio_summary_duration')),
+          matching: find.text('1h 30m'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('cardio_summary_distance')),
+          matching: find.text('6.50 km'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('cardio_summary_calories')),
+          matching: find.text('420 kcal'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('cardio_missing_data_note')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Progress week navigation loads previous calendar week', (
     tester,
   ) async {
@@ -1738,9 +2126,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(
-          'Duration metrics count active-timer and manual entries only.',
-        ),
+        find.text('Duration metrics count active-timer and manual entries only.'),
         findsOneWidget,
       );
       expect(
@@ -1790,9 +2176,7 @@ void main() {
         alignment: 0.5,
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('analytics_duration_sources_toggle')),
-      );
+      await tester.tap(find.byKey(const Key('analytics_duration_sources_toggle')));
       await tester.pumpAndSettle();
 
       expect(
@@ -1816,9 +2200,7 @@ void main() {
         findsNothing,
       );
 
-      await tester.tap(
-        find.byKey(const Key('analytics_duration_sources_toggle')),
-      );
+      await tester.tap(find.byKey(const Key('analytics_duration_sources_toggle')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const Key('analytics_duration_breakdown')),
@@ -1978,6 +2360,7 @@ CardioActivity _cardio(
   String id,
   CardioActivityType type, {
   DateTime? date,
+  int durationSeconds = 600,
   double? distance,
   int? calories,
 }) => CardioActivity(
@@ -1985,7 +2368,7 @@ CardioActivity _cardio(
   ownerUserId: cardioTestOwner,
   activityType: type,
   activityAt: date ?? DateTime.utc(2026, 12, 7, 10),
-  durationSeconds: 600,
+  durationSeconds: durationSeconds,
   distanceKm: distance,
   caloriesBurnedKcal: calories,
   createdAt: DateTime.utc(2026, 12, 7, 11),
