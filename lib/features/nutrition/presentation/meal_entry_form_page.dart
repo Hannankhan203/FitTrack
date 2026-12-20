@@ -350,7 +350,10 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final resultsBusy = _loadingFoods || _searchBusy;
+    final hasVisibleServings =
+        _selected?.servings.isNotEmpty == true && !_preservingOriginal;
     return Scaffold(
     appBar: AppBar(
       title: Text(widget.existing == null ? 'Log food' : 'Edit meal entry'),
@@ -571,30 +574,42 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
           subtitle: 'Choose the meal category and enter the consumed amount.',
         ),
         const SizedBox(height: AppSpacing.sm),
-        if (_selected != null || widget.existing != null)
-          Card(
-            color: Theme.of(context).colorScheme.surfaceContainerLow,
-            child: ListTile(
-              leading: Icon(
-                Icons.restaurant_outlined,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              title: Text(_selected?.englishName ?? widget.existing!.foodName),
-              subtitle: Text(
-                _preservingOriginal
-                    ? 'Existing entry keeps its saved nutrition snapshot'
-                    : _selected?.nutrition == null
-                    ? 'Nutrition unavailable'
-                    : 'Selected food · ${_fmt(_selected!.nutrition!.caloriesKcal)} kcal per 100 g',
-              ),
-            ),
+        if (_selected != null || widget.existing != null) ...[
+          _SelectedFoodSummaryCard(
+            name: _selected?.englishName ?? widget.existing!.foodName,
+            subtitle: _preservingOriginal
+                ? 'Existing entry keeps its saved nutrition snapshot'
+                : _selected?.nutrition == null
+                ? 'Nutrition unavailable'
+                : 'Selected food · ${_fmt(_selected!.nutrition!.caloriesKcal)} kcal per 100 g',
           ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         DropdownButtonFormField<MealType>(
           initialValue: _mealType,
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'Meal'),
           items: [
             for (final meal in MealType.values)
-              DropdownMenuItem(value: meal, child: Text(meal.label)),
+              DropdownMenuItem(
+                value: meal,
+                child: Text(
+                  meal.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          selectedItemBuilder: (context) => [
+            for (final meal in MealType.values)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  meal.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
           ],
           onChanged: (value) =>
               value == null ? null : setState(() => _mealType = value),
@@ -605,14 +620,19 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: const [SingleDecimalTextInputFormatter()],
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: 'Consumed quantity (g)',
-            helperText: 'Enter grams or choose a defined serving below.',
+            helperText: hasVisibleServings
+                ? 'Enter grams or choose a defined serving below.'
+                : 'Enter the consumed amount in grams.',
+            helperMaxLines: 2,
           ),
         ),
-        if (_selected?.servings.isNotEmpty == true && !_preservingOriginal)
+        if (hasVisibleServings) ...[
+          const SizedBox(height: AppSpacing.sm),
           Wrap(
-            spacing: 8,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
             children: [
               for (final serving in _selected!.servings)
                 ActionChip(
@@ -625,76 +645,90 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                 ),
             ],
           ),
-        if (_preview != null)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _preservingOriginal
-                        ? 'Saved snapshot · ${_formatInitialGrams(_weight!)} g'
-                        : 'Nutrition preview · ${_formatInitialGrams(_weight!)} g',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xs,
-                    children: [
-                      _PreviewValue(
-                        label: 'Calories',
-                        value: _preview!.caloriesKcal,
-                        unit: 'kcal',
+        ],
+        if (_preview != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          _NutritionPreviewCard(
+            title: _preservingOriginal
+                ? 'Saved snapshot · ${_formatInitialGrams(_weight!)} g'
+                : 'Nutrition preview · ${_formatInitialGrams(_weight!)} g',
+            nutrition: _preview!,
+          ),
+        ],
+        if (_selected?.nutrition == null && _selected != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            label:
+                'This food is missing required nutrition values and cannot be logged.',
+            child: ExcludeSemantics(
+              child: AppCard(
+                color:
+                    theme.extension<AppSemanticColors>()?.warningContainer ??
+                    colors.errorContainer,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_outlined,
+                      size: AppIconSizes.standard,
+                      color:
+                          theme
+                              .extension<AppSemanticColors>()
+                              ?.onWarningContainer ??
+                          colors.onErrorContainer,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'This food is missing required nutrition values and cannot be logged.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color:
+                              theme
+                                  .extension<AppSemanticColors>()
+                                  ?.onWarningContainer ??
+                              colors.onErrorContainer,
+                        ),
                       ),
-                      _PreviewValue(
-                        label: 'Protein',
-                        value: _preview!.proteinG,
-                        unit: 'g',
-                      ),
-                      _PreviewValue(
-                        label: 'Carbs',
-                        value: _preview!.carbohydratesG,
-                        unit: 'g',
-                      ),
-                      _PreviewValue(
-                        label: 'Fat',
-                        value: _preview!.fatG,
-                        unit: 'g',
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        if (_selected?.nutrition == null && _selected != null)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Semantics(
+            container: true,
+            liveRegion: true,
             child: Text(
-              'This food is missing required nutrition values and cannot be logged.',
-            ),
-          ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              _error!,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.error,
               ),
             ),
           ),
-        const SizedBox(height: AppSpacing.sm),
+        ],
+        const SizedBox(height: AppSpacing.md),
         FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(AppSizes.buttonHeight),
+          ),
           onPressed: _saving || _originalLoading ? null : _save,
           child: _saving
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+              ? Semantics(
+                  container: true,
+                  liveRegion: true,
+                  label: widget.existing == null
+                      ? 'Saving meal'
+                      : 'Saving changes',
+                  child: const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                 )
               : Text(widget.existing == null ? 'Save meal' : 'Save changes'),
         ),
@@ -1075,33 +1109,284 @@ String _mealError(MealRepositoryFailureKind kind) => switch (kind) {
     'Meal could not be saved. Your changes are still here; try again.',
 };
 
+class _SelectedFoodSummaryCard extends StatelessWidget {
+  const _SelectedFoodSummaryCard({
+    required this.name,
+    required this.subtitle,
+  });
+
+  final String name;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final hasExtensions =
+        surfaces != null && theme.extension<AppSemanticColors>() != null;
+    final accent = hasExtensions
+        ? AppIconStyle.colorFor(context, AppIconRole.nutrition)
+        : (theme.brightness == Brightness.light
+              ? AppColors.deepCoral
+              : colors.tertiary);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+
+    final iconWell = Container(
+      width: AppSizes.compactIconWell,
+      height: AppSizes.compactIconWell,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(AppRadii.control),
+      ),
+      child: hasExtensions
+          ? const FitTrackIcon(
+              icon: Icons.restaurant_outlined,
+              role: AppIconRole.nutrition,
+              size: AppIconSizes.standard,
+            )
+          : Icon(
+              Icons.restaurant_outlined,
+              color: accent,
+              size: AppIconSizes.standard,
+            ),
+    );
+
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          name,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+
+    return Semantics(
+      container: true,
+      label: '$name, $subtitle',
+      child: ExcludeSemantics(
+        child: AppCard(
+          color: surfaces?.raised ?? colors.surfaceContainerLow,
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 260 && textScale >= 1.6) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    iconWell,
+                    const SizedBox(height: AppSpacing.sm),
+                    details,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  iconWell,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: details),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NutritionPreviewCard extends StatelessWidget {
+  const _NutritionPreviewCard({
+    required this.title,
+    required this.nutrition,
+  });
+
+  final String title;
+  final FoodNutrition nutrition;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final hasExtensions =
+        surfaces != null && theme.extension<AppSemanticColors>() != null;
+    final fatAccent = hasExtensions
+        ? AppIconStyle.colorFor(context, AppIconRole.nutrition)
+        : (theme.brightness == Brightness.light
+              ? AppColors.deepCoral
+              : colors.tertiary);
+    final caloriesText = nutrition.caloriesKcal == null
+        ? 'Not reported'
+        : '${_fmt(nutrition.caloriesKcal)} kcal';
+
+    return AppCard(
+      color: surfaces?.raised ?? colors.surfaceContainerLow,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            container: true,
+            header: true,
+            label: title,
+            child: ExcludeSemantics(
+              child: Text(title, style: theme.textTheme.titleMedium),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Semantics(
+            container: true,
+            label: 'Calories $caloriesText',
+            child: ExcludeSemantics(
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm + AppSpacing.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                ),
+                child: Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.local_fire_department_outlined,
+                          size: AppIconSizes.standard,
+                          color: colors.onPrimaryContainer,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Text(
+                          'Calories',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colors.onPrimaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      caloriesText,
+                      style: AppTypography.metricCompact(
+                        theme.brightness,
+                      ).copyWith(color: colors.onPrimaryContainer),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              _PreviewValue(
+                label: 'Protein',
+                value: nutrition.proteinG,
+                unit: 'g',
+                accentColor: colors.primary,
+              ),
+              _PreviewValue(
+                label: 'Carbs',
+                value: nutrition.carbohydratesG,
+                unit: 'g',
+                accentColor: colors.secondary,
+              ),
+              _PreviewValue(
+                label: 'Fat',
+                value: nutrition.fatG,
+                unit: 'g',
+                accentColor: fatAccent,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PreviewValue extends StatelessWidget {
   const _PreviewValue({
     required this.label,
     required this.value,
     required this.unit,
+    required this.accentColor,
   });
   final String label;
   final double? value;
   final String unit;
+  final Color accentColor;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final displayed = value == null ? 'Not reported' : '${_fmt(value)} $unit';
     return Semantics(
+      container: true,
       label: '$label $displayed',
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(12),
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            child: Text(
-              '$label · $displayed',
-              style: theme.textTheme.labelMedium,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + AppSpacing.xs,
+              vertical: AppSpacing.sm,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: AppSpacing.xs + 2,
+                      height: AppSpacing.xs + 2,
+                      decoration: BoxDecoration(
+                        color: accentColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      label,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs / 2),
+                Text(
+                  displayed,
+                  style: AppTypography.metricSmall(theme.brightness),
+                ),
+              ],
             ),
           ),
         ),
