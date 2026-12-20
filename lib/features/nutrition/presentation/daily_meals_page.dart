@@ -250,8 +250,7 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                             is MealRepositoryFailure<List<MealEntry>>) {
                       return _MealsUnavailableCard(
                         title: 'Meals are unavailable',
-                        message:
-                            'Your saved entries are unchanged. Check your connection and retry.',
+                        message: 'Your saved entries are unchanged. Check your connection and retry.',
                         action: FilledButton.tonalIcon(
                           onPressed: _refresh,
                           icon: const Icon(Icons.refresh),
@@ -589,9 +588,8 @@ class _MealEntryTile extends StatelessWidget {
               Text('${entry.quantityGrams.toStringAsFixed(0)} g consumed'),
               Text(
                 _formatKcal(entry.nutrition.caloriesKcal!),
-                style: AppTypography.metricSmall(
-                  theme.brightness,
-                ).copyWith(color: colors.primary),
+                style: AppTypography.metricSmall(theme.brightness)
+                    .copyWith(color: colors.primary),
               ),
             ],
           ),
@@ -641,7 +639,10 @@ class _MealEntryTile extends StatelessWidget {
                 label: Semantics(
                   label: 'Delete ${entry.foodName}',
                   child: ExcludeSemantics(
-                    child: Text('Delete', style: TextStyle(color: colors.error)),
+                    child: Text(
+                      'Delete',
+                      style: TextStyle(color: colors.error),
+                    ),
                   ),
                 ),
               ),
@@ -719,9 +720,8 @@ class _MealsDateCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
-    final formattedDate = MaterialLocalizations.of(
-      context,
-    ).formatMediumDate(date);
+    final formattedDate = MaterialLocalizations.of(context)
+        .formatMediumDate(date);
     final primaryLabel = isToday ? 'Today' : formattedDate;
     final subtitleLabel = isToday ? formattedDate : 'Selected date';
     final titleStyle =
@@ -785,7 +785,12 @@ class _MealsDateCard extends StatelessWidget {
       _measureWidth(subtitleLabel, subtitleStyle, textDirection, textScaler),
     );
     final estimatedChooseButtonWidth = math.max(
-      _measureWidth('Choose date', buttonLabelStyle, textDirection, textScaler) +
+      _measureWidth(
+            'Choose date',
+            buttonLabelStyle,
+            textDirection,
+            textScaler,
+          ) +
           AppIconSizes.standard +
           AppSpacing.sm +
           AppSpacing.md * 2 +
@@ -1117,9 +1122,8 @@ class _PopulatedDaySummaryCard extends StatelessWidget {
     final countText = Text(entryLabel, style: theme.textTheme.titleMedium);
     final caloriesText = Text(
       caloriesLabel,
-      style: AppTypography.metricSmall(
-        theme.brightness,
-      ).copyWith(color: colors.primary),
+      style: AppTypography.metricSmall(theme.brightness)
+          .copyWith(color: colors.primary),
     );
 
     return Semantics(

@@ -371,9 +371,7 @@ void main() {
         expect(segment, findsOneWidget);
         expect(tester.getRect(segment).height, greaterThanOrEqualTo(48));
         final semantics = tester.widget<Semantics>(
-          find
-              .ancestor(of: segment, matching: find.byType(Semantics))
-              .first,
+          find.ancestor(of: segment, matching: find.byType(Semantics)).first,
         );
         expect(semantics.properties.button, isTrue);
         expect(semantics.properties.inMutuallyExclusiveGroup, isTrue);
@@ -556,7 +554,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull, reason: 'width=$width');
-        expect(find.text('Choose date'), findsOneWidget, reason: 'width=$width');
+        expect(
+          find.text('Choose date'),
+          findsOneWidget,
+          reason: 'width=$width',
+        );
 
         final cardRect = tester.getRect(
           find.byKey(const Key('daily_nutrition_date_card')),
@@ -608,11 +610,15 @@ void main() {
       final darkControlsBox = tester.widget<DecoratedBox>(
         find.byKey(const Key('daily_nutrition_date_controls')),
       );
-      final darkControlsDecoration = darkControlsBox.decoration as BoxDecoration;
+      final darkControlsDecoration =
+          darkControlsBox.decoration as BoxDecoration;
       final darkTheme = Theme.of(
         tester.element(find.byKey(const Key('daily_nutrition_date_controls'))),
       );
-      expect(darkControlsDecoration.color, darkTheme.colorScheme.surfaceContainer);
+      expect(
+        darkControlsDecoration.color,
+        darkTheme.colorScheme.surfaceContainer,
+      );
       expect(darkControlsDecoration.color, isNot(darkTheme.cardTheme.color));
       expect(tester.takeException(), isNull);
     },
@@ -805,7 +811,8 @@ void main() {
 
       final meals = _Meals()
         ..entries = [_entry(0, MealType.lunch, 500, 45, carbs: 60, fat: 15)];
-      final partialGoals = _Goals()..saved = _goal(calories: 2000, protein: 120);
+      final partialGoals = _Goals()
+        ..saved = _goal(calories: 2000, protein: 120);
 
       // Narrow, typical phone, and 600 px medium widths stack cleanly into 1 column (no 2+1 orphan row).
       for (final width in const [320.0, 390.0, 600.0]) {
@@ -1476,6 +1483,7 @@ class _Goals implements NutritionGoalsRepository {
         ? const NutritionGoalsFailure(NutritionGoalsFailureKind.unavailable)
         : NutritionGoalsSuccess(saved);
   }
+
   @override
   Future<NutritionGoalsResult<NutritionGoals>> save(
     NutritionGoalsDraft draft, {
