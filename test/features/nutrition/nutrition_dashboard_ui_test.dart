@@ -782,7 +782,7 @@ void main() {
         find.ancestor(of: switcher, matching: find.byType(ListView)),
         findsNothing,
       );
-      expect(tester.getSize(switcher).height, closeTo(50, 0.5));
+      expect(tester.getSize(switcher).height, closeTo(48, 0.5));
       expect(find.text('Food Library'), findsOneWidget);
       expect(
         tester.state<ScrollableState>(foodsScrollable.first).position.pixels,

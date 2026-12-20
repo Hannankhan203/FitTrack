@@ -4718,7 +4718,7 @@ void main() {
                 WorkoutTemplateExercise(
                   id: '123e4567-e89b-42d3-a456-4266141742${i.toString().padLeft(2, '0')}',
                   templateId: '123e4567-e89b-42d3-a456-4266141741${i.toString().padLeft(2, '0')}',
-                  exercise: const WorkoutExerciseReference(
+                  exercise: WorkoutExerciseReference(
                     exerciseId: 'barbell_bench_press',
                     isCustom: false,
                   ),
@@ -4774,7 +4774,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.getRect(switcher).top, closeTo(initialSwitcherRect.top, 0.01));
-        expect(tester.getRect(libraryHeading).top, lessThan(libraryHeadingRect.top - 100));
+        expect(libraryHeading, findsNothing);
 
         await _openManualStrengthLogger(tester);
         final loggingHeading = find.byKey(const Key('manual_workout_heading'));
@@ -4932,7 +4932,7 @@ void main() {
           WorkoutTemplateExercise(
             id: '123e4567-e89b-42d3-a456-426614174301',
             templateId: '123e4567-e89b-42d3-a456-426614174300',
-            exercise: const WorkoutExerciseReference(
+            exercise: WorkoutExerciseReference(
               exerciseId: 'barbell_bench_press',
               isCustom: false,
             ),
@@ -4956,7 +4956,7 @@ void main() {
               WorkoutTemplateExercise(
                 id: '123e4567-e89b-42d3-a456-42661417441$i',
                 templateId: '123e4567-e89b-42d3-a456-42661417431$i',
-                exercise: const WorkoutExerciseReference(
+                exercise: WorkoutExerciseReference(
                   exerciseId: 'barbell_bench_press',
                   isCustom: false,
                 ),
@@ -5042,6 +5042,8 @@ void main() {
         tester.state<ScrollableState>(libraryScrollable).position.pixels,
         closeTo(savedLibraryOffset, 0.01),
       );
+      tester.state<ScrollableState>(libraryScrollable).position.jumpTo(0);
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('exercise_search_field')),
         'press',
@@ -5116,7 +5118,7 @@ void main() {
               WorkoutTemplateExercise(
                 id: '123e4567-e89b-42d3-a456-42661417461$i',
                 templateId: '123e4567-e89b-42d3-a456-42661417451$i',
-                exercise: const WorkoutExerciseReference(
+                exercise: WorkoutExerciseReference(
                   exerciseId: 'barbell_bench_press',
                   isCustom: false,
                 ),
@@ -5236,7 +5238,7 @@ void main() {
               WorkoutTemplateExercise(
                 id: '123e4567-e89b-42d3-a456-42661417481$i',
                 templateId: '123e4567-e89b-42d3-a456-42661417471$i',
-                exercise: const WorkoutExerciseReference(
+                exercise: WorkoutExerciseReference(
                   exerciseId: 'barbell_bench_press',
                   isCustom: false,
                 ),
@@ -5430,7 +5432,7 @@ void main() {
         ),
         findsNothing,
       );
-      expect(tester.getSize(switcher).height, closeTo(50, 0.5));
+      expect(tester.getSize(switcher).height, closeTo(48, 0.5));
 
       // Seed Library search + scroll offset and Log Workout unsaved form input.
       await tester.enterText(
@@ -5499,7 +5501,7 @@ void main() {
         ),
         findsNothing,
       );
-      expect(tester.getSize(switcher).height, closeTo(50, 0.5));
+      expect(tester.getSize(switcher).height, closeTo(48, 0.5));
       expect(divider, findsOneWidget);
       expect(
         tester.state<ScrollableState>(libraryScrollable.first).position.pixels,
