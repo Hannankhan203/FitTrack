@@ -24,12 +24,14 @@ class DailyMealsPage extends StatefulWidget {
     this.foodRepository,
     this.date,
     this.onDateChanged,
+    this.onMealsChanged,
   });
   final int refreshVersion;
   final MealRepository? repository;
   final FoodRepository? foodRepository;
   final DateTime? date;
   final ValueChanged<DateTime>? onDateChanged;
+  final VoidCallback? onMealsChanged;
   @override
   State<DailyMealsPage> createState() => _DailyMealsPageState();
 }
@@ -112,7 +114,7 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
   Future<void> _add(MealType mealType) async {
     final repo = _repository;
     if (repo == null) return;
-    await Navigator.of(context).push<MealEntry>(
+    final saved = await Navigator.of(context).push<MealEntry>(
       MaterialPageRoute(
         builder: (_) => MealEntryFormPage(
           date: _date,
@@ -122,13 +124,17 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
         ),
       ),
     );
-    if (mounted) _refresh();
+    if (!mounted) return;
+    _refresh();
+    if (saved != null) {
+      widget.onMealsChanged?.call();
+    }
   }
 
   Future<void> _edit(MealEntry entry) async {
     final existingFood = await _foods.getById(entry.foodId);
     if (!mounted) return;
-    await Navigator.of(context).push<MealEntry>(
+    final saved = await Navigator.of(context).push<MealEntry>(
       MaterialPageRoute(
         builder: (_) => MealEntryFormPage(
           date: entry.calendarDate,
@@ -139,26 +145,39 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
         ),
       ),
     );
-    if (mounted) _refresh();
+    if (!mounted) return;
+    _refresh();
+    if (saved != null) {
+      widget.onMealsChanged?.call();
+    }
   }
 
   Future<void> _delete(MealEntry entry) async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete meal entry?'),
-        content: Text('Remove ${entry.foodName} from ${entry.mealType.label}?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+      builder: (dialogContext) {
+        final colors = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: const Text('Delete meal entry?'),
+          content: Text(
+            'Remove ${entry.foodName} from ${entry.mealType.label}?',
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
     );
     if (confirm != true || !mounted) return;
     final repo = _repository;
@@ -172,6 +191,7 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Meal entry deleted.')));
       _refresh();
+      widget.onMealsChanged?.call();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -275,134 +295,25 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                         const SizedBox(height: AppSpacing.sm),
                         _MealQuickAddSection(onSelectMeal: _add),
                         const SizedBox(height: AppSpacing.lg),
-                        ...MealType.values.map((meal) {
-                          final group = entries
-                              .where((item) => item.mealType == meal)
-                              .toList();
-                          final calories = group.fold<double>(
-                            0,
-                            (total, entry) =>
-                                total + entry.nutrition.caloriesKcal!,
-                          );
-                          final groupCaloriesText = _formatKcal(calories);
-                          final groupSemanticLabel = group.isEmpty
-                              ? meal.label
-                              : '${meal.label}, ${group.length} ${group.length == 1 ? 'entry' : 'entries'}, $groupCaloriesText';
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Semantics(
-                                  container: true,
-                                  header: true,
-                                  label: groupSemanticLabel,
-                                  child: ExcludeSemantics(
-                                    child: Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        16,
-                                        14,
-                                        16,
-                                        10,
-                                      ),
-                                      child: LayoutBuilder(
-                                        builder: (context, constraints) {
-                                          final theme = Theme.of(context);
-                                          final heading = Row(
-                                            children: [
-                                              Icon(
-                                                _mealIcon(meal),
-                                                color:
-                                                    theme.colorScheme.primary,
-                                              ),
-                                              const SizedBox(width: 10),
-                                              Expanded(
-                                                child: Text(
-                                                  meal.label,
-                                                  style: theme
-                                                      .textTheme
-                                                      .titleMedium,
-                                                ),
-                                              ),
-                                            ],
-                                          );
-                                          final summary = group.isEmpty
-                                              ? const SizedBox.shrink()
-                                              : Text(
-                                                  '${group.length} · $groupCaloriesText',
-                                                  style:
-                                                      AppTypography.metricSmall(
-                                                        theme.brightness,
-                                                      ),
-                                                );
-                                          if (constraints.maxWidth < 340 ||
-                                              group.isEmpty) {
-                                            return Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                heading,
-                                                const SizedBox(height: 4),
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsetsDirectional.only(
-                                                        start: 34,
-                                                      ),
-                                                  child: summary,
-                                                ),
-                                              ],
-                                            );
-                                          }
-                                          return Row(
-                                            children: [
-                                              Expanded(child: heading),
-                                              const SizedBox(width: 8),
-                                              summary,
-                                            ],
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                if (group.isEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      16,
-                                      0,
-                                      16,
-                                      14,
-                                    ),
-                                    child: Text(
-                                      'No foods logged for this meal.',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ),
-                                for (final entry in group) ...[
-                                  if (group.first != entry)
-                                    const Divider(
-                                      height: 1,
-                                      indent: 16,
-                                      endIndent: 16,
-                                    ),
-                                  _MealEntryTile(
-                                    entry: entry,
-                                    onEdit: () => _edit(entry),
-                                    onDelete: () => _delete(entry),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          );
-                        }),
+                        for (
+                          var index = 0;
+                          index < MealType.values.length;
+                          index++
+                        ) ...[
+                          if (index > 0) const SizedBox(height: AppSpacing.sm),
+                          _MealGroupCard(
+                            meal: MealType.values[index],
+                            entries: entries
+                                .where(
+                                  (item) =>
+                                      item.mealType == MealType.values[index],
+                                )
+                                .toList(),
+                            onAdd: () => _add(MealType.values[index]),
+                            onEdit: _edit,
+                            onDelete: _delete,
+                          ),
+                        ],
                       ],
                     );
                   },
@@ -423,6 +334,217 @@ IconData _mealIcon(MealType meal) => switch (meal) {
   MealType.snacks => Icons.cookie_outlined,
 };
 
+class _MealGroupCard extends StatelessWidget {
+  const _MealGroupCard({
+    required this.meal,
+    required this.entries,
+    required this.onAdd,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final MealType meal;
+  final List<MealEntry> entries;
+  final VoidCallback onAdd;
+  final ValueChanged<MealEntry> onEdit;
+  final ValueChanged<MealEntry> onDelete;
+
+  static double _measureWidth(
+    String text,
+    TextStyle style,
+    TextDirection textDirection,
+    TextScaler textScaler,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final hasExtensions =
+        surfaces != null && theme.extension<AppSemanticColors>() != null;
+    final nutritionAccent = hasExtensions
+        ? AppIconStyle.colorFor(context, AppIconRole.nutrition)
+        : (theme.brightness == Brightness.light
+              ? AppColors.deepCoral
+              : colors.tertiary);
+    final isEmpty = entries.isEmpty;
+    final calories = entries.fold<double>(
+      0,
+      (total, entry) => total + entry.nutrition.caloriesKcal!,
+    );
+    final groupCaloriesText = _formatKcal(calories);
+    final summaryText = '${entries.length} · $groupCaloriesText';
+    final groupSemanticLabel = isEmpty
+        ? meal.label
+        : '${meal.label}, ${entries.length} ${entries.length == 1 ? 'entry' : 'entries'}, $groupCaloriesText';
+    final titleStyle =
+        theme.textTheme.titleMedium ??
+        const TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+    final summaryStyle = AppTypography.metricSmall(theme.brightness);
+    final textDirection = Directionality.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+
+    final mealIcon = hasExtensions
+        ? FitTrackIcon(
+            icon: _mealIcon(meal),
+            role: AppIconRole.nutrition,
+            size: AppIconSizes.navigation,
+          )
+        : Icon(
+            _mealIcon(meal),
+            color: nutritionAccent,
+            size: AppIconSizes.navigation,
+          );
+
+    return AppCard(
+      key: ValueKey('daily_meals_group_${meal.id}'),
+      color: isEmpty ? (surfaces?.raised ?? colors.surfaceContainerLow) : null,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              isEmpty ? AppSpacing.sm : AppSpacing.md,
+              AppSpacing.sm,
+              isEmpty ? AppSpacing.xs : AppSpacing.sm,
+            ),
+            child: Row(
+              crossAxisAlignment: isEmpty
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    container: true,
+                    header: true,
+                    label: groupSemanticLabel,
+                    child: ExcludeSemantics(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final heading = Row(
+                            children: [
+                              mealIcon,
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Text(meal.label, style: titleStyle),
+                              ),
+                            ],
+                          );
+                          if (isEmpty) {
+                            return heading;
+                          }
+                          final summary = Text(
+                            summaryText,
+                            style: summaryStyle,
+                          );
+                          final titleWidth = _measureWidth(
+                            meal.label,
+                            titleStyle,
+                            textDirection,
+                            textScaler,
+                          );
+                          final summaryWidth = _measureWidth(
+                            summaryText,
+                            summaryStyle,
+                            textDirection,
+                            textScaler,
+                          );
+                          final requiredInlineWidth =
+                              AppIconSizes.navigation +
+                              AppSpacing.sm +
+                              titleWidth +
+                              AppSpacing.sm +
+                              summaryWidth;
+                          if (requiredInlineWidth > constraints.maxWidth) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                heading,
+                                const SizedBox(height: AppSpacing.xs),
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    start:
+                                        AppIconSizes.navigation + AppSpacing.sm,
+                                  ),
+                                  child: summary,
+                                ),
+                              ],
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(child: heading),
+                              const SizedBox(width: AppSpacing.sm),
+                              summary,
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                IconButton(
+                  key: ValueKey('daily_meals_card_add_${meal.id}'),
+                  onPressed: onAdd,
+                  tooltip: 'Add food to ${meal.label}',
+                  icon: Icon(
+                    Icons.add,
+                    size: AppIconSizes.standard,
+                    semanticLabel: 'Add food to ${meal.label}',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                0,
+                AppSpacing.md,
+                AppSpacing.md,
+              ),
+              child: Text(
+                'No foods logged for this meal.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          for (final entry in entries) ...[
+            if (entries.first != entry)
+              const Divider(
+                height: 1,
+                indent: AppSpacing.md,
+                endIndent: AppSpacing.md,
+              ),
+            _MealEntryTile(
+              entry: entry,
+              onEdit: () => onEdit(entry),
+              onDelete: () => onDelete(entry),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _MealEntryTile extends StatelessWidget {
   const _MealEntryTile({
     required this.entry,
@@ -436,8 +558,20 @@ class _MealEntryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final actionStyle = TextButton.styleFrom(
+      minimumSize: const Size(
+        AppSizes.minimumTapTarget,
+        AppSizes.minimumTapTarget,
+      ),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -446,7 +580,7 @@ class _MealEntryTile extends StatelessWidget {
             style: theme.textTheme.titleSmall,
             softWrap: true,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xs),
           Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.xs,
@@ -454,10 +588,10 @@ class _MealEntryTile extends StatelessWidget {
             children: [
               Text('${entry.quantityGrams.toStringAsFixed(0)} g consumed'),
               Text(
-                '${entry.nutrition.caloriesKcal!.toStringAsFixed(0)} kcal',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                ),
+                _formatKcal(entry.nutrition.caloriesKcal!),
+                style: AppTypography.metricSmall(
+                  theme.brightness,
+                ).copyWith(color: colors.primary),
               ),
             ],
           ),
@@ -477,25 +611,38 @@ class _MealEntryTile extends StatelessWidget {
               _NutritionValue(label: 'Fat', value: entry.nutrition.fatG),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Wrap(
-            spacing: 8,
-            runSpacing: 4,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
             children: [
               TextButton.icon(
+                key: ValueKey('daily_meals_edit_${entry.id}'),
+                style: actionStyle,
                 onPressed: onEdit,
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Edit'),
+                icon: const Icon(
+                  Icons.edit_outlined,
+                  size: AppIconSizes.standard,
+                ),
+                label: Semantics(
+                  label: 'Edit ${entry.foodName}',
+                  child: const ExcludeSemantics(child: Text('Edit')),
+                ),
               ),
               TextButton.icon(
+                key: ValueKey('daily_meals_delete_${entry.id}'),
+                style: actionStyle,
                 onPressed: onDelete,
                 icon: Icon(
                   Icons.delete_outline,
-                  color: theme.colorScheme.error,
+                  color: colors.error,
+                  size: AppIconSizes.standard,
                 ),
-                label: Text(
-                  'Delete',
-                  style: TextStyle(color: theme.colorScheme.error),
+                label: Semantics(
+                  label: 'Delete ${entry.foodName}',
+                  child: ExcludeSemantics(
+                    child: Text('Delete', style: TextStyle(color: colors.error)),
+                  ),
                 ),
               ),
             ],

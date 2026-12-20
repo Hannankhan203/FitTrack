@@ -161,6 +161,7 @@ class _NutritionPageState extends State<NutritionPage> {
                 onDateChanged: _selectDate,
                 repository: _mealRepository,
                 foodRepository: _repository,
+                onMealsChanged: () => setState(() => _childRefreshVersion++),
               ),
             ],
           ),
