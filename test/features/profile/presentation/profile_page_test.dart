@@ -1,17 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/profile/domain/profile_data_result.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
+import 'package:fittrack/features/profile/domain/profile_repository.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/profile_page.dart';
 import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
+import 'package:fittrack/features/profile/domain/profile_data_repositories.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/features/weight/domain/weight_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_record.dart';
+import 'package:fittrack/features/weight/domain/weight_repository.dart';
+import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
+import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
 
+import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
+import '../../../fakes/fake_notification_preferences_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
 
 void main() {
@@ -215,7 +228,7 @@ void main() {
       auth,
       data,
       size: const Size(320, 568),
-      theme: ThemeData.dark(useMaterial3: true),
+      theme: AppTheme.dark,
       textScale: 2,
     );
     expect(find.byKey(const Key('profile_header_avatar')), findsOneWidget);
@@ -374,11 +387,18 @@ void main() {
     );
     await _openProfile(tester, auth, data);
     expect(find.textContaining('service is unavailable'), findsOneWidget);
+    expect(find.text('Personal information'), findsNothing);
+    expect(find.text('Fitness details'), findsNothing);
+    expect(find.text('Account'), findsNothing);
+    expect(find.text('Not provided'), findsNothing);
+    expect(find.byKey(const Key('profile_edit')), findsNothing);
+    _expectLiveRegion(tester, find.byKey(const Key('profile_error')));
     data.profile.loadOverride = null;
     await tester.ensureVisible(find.byKey(const Key('profile_retry_load')));
     await tester.tap(find.byKey(const Key('profile_retry_load')));
     await tester.pumpAndSettle();
     expect(find.text('Alex Morgan'), findsWidgets);
+    expect(find.byKey(const Key('profile_edit')), findsOneWidget);
     expect(data.profile.loadCalls, 2);
   });
 
@@ -539,6 +559,434 @@ void main() {
       expect(find.text('Other User'), findsNothing);
     },
   );
+
+  testWidgets(
+    'ProfilePage inside AppShell does not create duplicate Scaffold or AppBar',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final session = AuthSessionController(auth);
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        FitTrackApp(
+          authRepository: auth,
+          profileRepositories: data.bundle,
+          sessionController: session,
+          appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+          notificationPreferencesRepository:
+              FakeNotificationPreferencesRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Profile').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ProfilePage),
+          matching: find.byType(Scaffold),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ProfilePage),
+          matching: find.byType(AppBar),
+        ),
+        findsNothing,
+      );
+      expect(find.byType(AppBar), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ProfilePage pushed from WeightManagementPage provides AppBar and back navigation',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final session = AuthSessionController(auth);
+      await session.start();
+      addTearDown(session.dispose);
+      final data = FakeProfileRepositories(
+        existingProfile: PersonalProfile(
+          userId: fakeProfileUserId,
+          fullName: 'Alex Morgan',
+          preferredMeasurementUnit: MeasurementSystem.metric,
+          heightCm: null,
+        ),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final records = _TestWeightRecords()
+        ..values.add(
+          WeightRecord(
+            id: '123e4567-e89b-42d3-a456-426614174101',
+            ownerUserId: fakeProfileUserId,
+            weightKg: 75,
+            measuredOn: DateTime.utc(2026, 12, 1),
+            createdAt: DateTime.utc(2026, 12, 1),
+            updatedAt: DateTime.utc(2026, 12, 1),
+          ),
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AuthRepositoryScope(
+            repository: auth,
+            sessionController: session,
+            child: ProfileRepositoryScope(
+              repositories: data.bundle,
+              child: WeightRepositoryScope(
+                repositories: WeightRepositories(
+                  records: records,
+                  goals: _TestWeightGoals(),
+                ),
+                child: const WeightManagementPage(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Open Profile'));
+      await tester.tap(find.text('Open Profile'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ProfilePage),
+          matching: find.byType(Scaffold),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ProfilePage),
+          matching: find.byType(AppBar),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Profile'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsNothing);
+      expect(find.byType(WeightManagementPage), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'initial loading shows AppLoadingIndicator without empty profile cards',
+    (tester) async {
+      final pendingLoad = Completer<ProfileDataResult<PersonalProfile?>>();
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final gatedProfile = _GatedProfileRepository(
+        data.profile,
+        pendingLoad: pendingLoad,
+      );
+      final bundle = ProfileDataRepositories(
+        profile: gatedProfile,
+        fitnessProfile: data.fitness,
+        fitnessTargets: data.targets,
+      );
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AuthRepositoryScope(
+            repository: auth,
+            sessionController: controller,
+            child: ProfileRepositoryScope(
+              repositories: bundle,
+              child: const Scaffold(body: ProfilePage()),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const Key('profile_loading')), findsOneWidget);
+      expect(find.text('Loading profile…'), findsOneWidget);
+      expect(find.text('Personal information'), findsNothing);
+      expect(find.text('Fitness details'), findsNothing);
+      expect(find.text('Account'), findsNothing);
+      expect(find.byKey(const Key('profile_edit')), findsNothing);
+
+      pendingLoad.complete(ProfileDataSuccess(existingPersonalProfile()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('profile_loading')), findsNothing);
+      expect(find.text('Alex Morgan'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'editing and saving lock navigation cards and Sign out button',
+    (tester) async {
+      final pendingSave = Completer<ProfileDataResult<PersonalProfile>>();
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final gatedProfile = _GatedProfileRepository(
+        data.profile,
+        pendingSave: pendingSave,
+      );
+      final bundle = ProfileDataRepositories(
+        profile: gatedProfile,
+        fitnessProfile: data.fitness,
+        fitnessTargets: data.targets,
+      );
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AuthRepositoryScope(
+            repository: auth,
+            sessionController: controller,
+            child: ProfileRepositoryScope(
+              repositories: bundle,
+              child: const Scaffold(body: ProfilePage()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _tapEdit(tester);
+
+      void expectAllLocked() {
+        expect(
+          tester
+              .widget<ListTile>(find.byKey(const Key('profile_open_settings')))
+              .enabled,
+          isFalse,
+        );
+        expect(
+          tester
+              .widget<ButtonStyleButton>(
+                find.byKey(const Key('profile_open_nutrition_goals')),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<ButtonStyleButton>(
+                find.byKey(const Key('profile_open_weight_management')),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<ButtonStyleButton>(
+                find.byKey(const Key('open_fitness_goals')),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<ButtonStyleButton>(
+                find.byKey(const Key('profile_sign_out')),
+              )
+              .onPressed,
+          isNull,
+        );
+      }
+
+      expectAllLocked();
+
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Jordan Lee',
+      );
+      await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
+      await tester.tap(find.byKey(const Key('profile_save_name')));
+      await tester.pump();
+
+      expectAllLocked();
+
+      pendingSave.complete(
+        ProfileDataSuccess(existingPersonalProfile(fullName: 'Jordan Lee')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ButtonStyleButton>(
+              find.byKey(const Key('profile_sign_out')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<ButtonStyleButton>(
+              find.byKey(const Key('profile_open_weight_management')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<ButtonStyleButton>(
+              find.byKey(const Key('open_fitness_goals')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'system back warns on unsaved edits, preserves on keep, discards on confirm, and allows ordinary pop',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AuthRepositoryScope(
+            repository: auth,
+            sessionController: controller,
+            child: ProfileRepositoryScope(
+              repositories: data.bundle,
+              child: Builder(
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ProfilePage(),
+                        ),
+                      ),
+                      child: const Text('Go to Profile'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Ordinary back navigation when not editing pops immediately.
+      await tester.tap(find.text('Go to Profile'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsNothing);
+      expect(find.text('Go to Profile'), findsOneWidget);
+
+      // Reopen, edit name, attempt system back -> confirmation shown.
+      await tester.tap(find.text('Go to Profile'));
+      await tester.pumpAndSettle();
+      await _tapEdit(tester);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Unsaved Name',
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+
+      // Choosing Keep editing stays on Profile with draft intact.
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('profile_display_name')))
+            .controller!
+            .text,
+        'Unsaved Name',
+      );
+
+      // Confirming Discard pops cleanly and leaves no stale edits on reopen.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsNothing);
+
+      await tester.tap(find.text('Go to Profile'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alex Morgan'), findsWidgets);
+      expect(find.text('Unsaved Name'), findsNothing);
+    },
+  );
+
+  testWidgets('conflict message references Reload latest profile action', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    data.profile.saveResults.add(
+      const ProfileDataFailure(ProfileFailureKind.conflict),
+    );
+    await _openProfile(tester, auth, data);
+    await _tapEdit(tester);
+    await tester.enterText(
+      find.byKey(const Key('profile_display_name')),
+      'Conflict Draft',
+    );
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Reload latest profile'), findsWidgets);
+    expect(find.textContaining('Cancel and reopen Profile'), findsNothing);
+    expect(find.byKey(const Key('profile_reload_latest')), findsOneWidget);
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('profile_display_name')))
+          .controller!
+          .text,
+      'Conflict Draft',
+    );
+  });
 }
 
 void _expectLiveRegion(WidgetTester tester, Finder finder) {
@@ -574,7 +1022,7 @@ Future<void> _openProfile(
   await controller.start();
   await tester.pumpWidget(
     MaterialApp(
-      theme: theme ?? ThemeData(useMaterial3: true),
+      theme: theme ?? AppTheme.light,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)
             .copyWith(textScaler: TextScaler.linear(textScale)),
@@ -606,4 +1054,92 @@ Future<void> _tapEdit(WidgetTester tester) async {
   await tester.ensureVisible(find.byKey(const Key('profile_edit')));
   await tester.tap(find.byKey(const Key('profile_edit')));
   await tester.pumpAndSettle();
+}
+
+class _GatedProfileRepository implements ProfileRepository {
+  _GatedProfileRepository(
+    this._inner, {
+    this.pendingLoad,
+    this.pendingSave,
+  });
+
+  final FakeProfileRepository _inner;
+  final Completer<ProfileDataResult<PersonalProfile?>>? pendingLoad;
+  final Completer<ProfileDataResult<PersonalProfile>>? pendingSave;
+
+  @override
+  String? get currentUserId => _inner.currentUserId;
+
+  @override
+  Future<ProfileDataResult<PersonalProfile?>> loadCurrentProfile() {
+    if (pendingLoad != null && !pendingLoad!.isCompleted) {
+      return pendingLoad!.future;
+    }
+    return _inner.loadCurrentProfile();
+  }
+
+  @override
+  Future<ProfileDataResult<PersonalProfile>> saveProfile(
+    PersonalProfile profile,
+  ) {
+    if (pendingSave != null && !pendingSave!.isCompleted) {
+      return pendingSave!.future;
+    }
+    return _inner.saveProfile(profile);
+  }
+}
+
+class _TestWeightRecords implements WeightRecordRepository {
+  final List<WeightRecord> values = [];
+
+  @override
+  Future<WeightResult<WeightRecord>> create(WeightRecordDraft draft) =>
+      throw UnimplementedError();
+
+  @override
+  Future<WeightResult<void>> delete(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<WeightResult<WeightRecord?>> get(String id) async =>
+      WeightSuccess(values.where((r) => r.id == id).firstOrNull);
+
+  @override
+  Future<WeightResult<WeightRecord?>> getLatest() async =>
+      WeightSuccess(values.firstOrNull);
+
+  @override
+  Future<WeightResult<List<WeightRecord>>> listHistory({
+    DateTime? from,
+    DateTime? through,
+    DateTime? beforeDate,
+    String? beforeId,
+    int limit = 30,
+  }) async => WeightSuccess(List.unmodifiable(values.take(limit)));
+
+  @override
+  Future<WeightResult<WeightRecord>> update(
+    String id,
+    WeightRecordDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) => throw UnimplementedError();
+}
+
+class _TestWeightGoals implements WeightGoalRepository {
+  @override
+  Future<WeightResult<WeightGoal>> create(WeightGoalDraft draft) =>
+      throw UnimplementedError();
+
+  @override
+  Future<WeightResult<WeightGoal?>> getCurrent() async =>
+      const WeightSuccess(null);
+
+  @override
+  Future<WeightResult<WeightGoal>> update(
+    String id,
+    WeightGoalDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) => throw UnimplementedError();
 }

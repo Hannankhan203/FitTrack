@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
-import '../../../shared/widgets/destination_page.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
@@ -45,6 +46,8 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _heightDirty = false;
   bool _weightDirty = false;
   bool _reloadRequired = false;
+  bool _allowPop = false;
+  bool _handlingPop = false;
   String? _email;
   String? _error;
   String? _success;
@@ -343,32 +346,55 @@ class _ProfilePageState extends State<ProfilePage> {
     });
   }
 
-  Future<void> _cancelEdit() async {
-    final changed = _hasUnsavedChanges();
-    if (changed) {
-      final discard = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Discard changes?'),
-          content: const Text('Your unsaved profile edits will be lost.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Keep editing'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Discard'),
-            ),
-          ],
+  Future<bool?> _confirmDiscardChanges() => showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Discard changes?'),
+      content: const Text('Your unsaved profile edits will be lost.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Keep editing'),
         ),
-      );
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Discard'),
+        ),
+      ],
+    ),
+  );
+
+  void _resetEditState() {
+    _editing = false;
+    _error = null;
+    _reloadRequired = false;
+    _fillForm();
+  }
+
+  Future<void> _cancelEdit() async {
+    if (_saving) return;
+    if (_hasUnsavedChanges()) {
+      final discard = await _confirmDiscardChanges();
       if (discard != true || !mounted) return;
     }
-    setState(() {
-      _editing = false;
-      _error = null;
-      _fillForm();
+    setState(_resetEditState);
+  }
+
+  Future<void> _handlePop() async {
+    if (_saving || _handlingPop || _allowPop) return;
+    if (_editing && _hasUnsavedChanges()) {
+      _handlingPop = true;
+      final discard = await _confirmDiscardChanges();
+      _handlingPop = false;
+      if (discard != true || !mounted) return;
+      setState(_resetEditState);
+    }
+    if (!mounted || !Navigator.of(context).canPop()) return;
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+      if (mounted) setState(() => _allowPop = false);
     });
   }
 
@@ -431,7 +457,7 @@ class _ProfilePageState extends State<ProfilePage> {
     ProfileFailureKind.invalidData =>
       'Some $record values are invalid. Review them and retry.',
     ProfileFailureKind.conflict =>
-      'This $record changed in another session. Cancel and reopen Profile to load the latest values before saving.',
+      'This $record changed in another session. Your unsaved edits are still here. Use Reload latest profile to load the newest values before saving.',
     ProfileFailureKind.unexpected =>
       'We could not complete this $record request. Please retry.',
   };
@@ -1039,20 +1065,70 @@ class _ProfilePageState extends State<ProfilePage> {
     await _load();
   }
 
+  bool get _hasLoadedData =>
+      _profile != null || _fitness != null || _email != null;
+
+  Widget _buildInitialFailure() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ProfileErrorBanner(
+              messageKey: const Key('profile_error'),
+              message:
+                  _error ??
+                  'We could not load your profile. Check your connection and retry.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppActionButton(
+              key: const Key('profile_retry_load'),
+              label: 'Retry loading profile',
+              leadingIcon: Icons.refresh,
+              variant: AppButtonVariant.secondary,
+              expand: true,
+              onPressed: _loading ? null : _load,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      OutlinedButton.icon(
+        key: const Key('profile_sign_out'),
+        onPressed: _signingOut ? null : _confirmSignOut,
+        icon: _signingOut
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.logout_rounded),
+        label: Text(_signingOut ? 'Signing out…' : 'Sign out'),
+      ),
+    ],
+  );
+
   @override
-  Widget build(BuildContext context) => DestinationPage(
-    title: 'Profile',
-    description: 'Your personal details and fitness preferences.',
-    icon: Icons.person_outline_rounded,
-    emptyMessage: 'Your profile details will appear here.',
-    showEmptyState: false,
-    action: _loading
-        ? const Center(
-            child: Padding(
-              padding: EdgeInsets.all(AppSpacing.xl),
-              child: CircularProgressIndicator(),
+  Widget build(BuildContext context) {
+    final isStandaloneRoute = Scaffold.maybeOf(context) == null;
+    final navigationLocked = _editing || _saving;
+    final canPop =
+        _allowPop || (!_saving && (!_editing || !_hasUnsavedChanges()));
+    final theme = Theme.of(context);
+
+    final Widget bodyContent = _loading
+        ? const Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+            child: Center(
+              child: AppLoadingIndicator(
+                key: Key('profile_loading'),
+                presentation: LoadingPresentation.page,
+                message: 'Loading profile…',
+              ),
             ),
           )
+        : _loadFailed && !_hasLoadedData
+        ? _buildInitialFailure()
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1073,9 +1149,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                     ? _profile!.fullName.trim()
                                     : 'Profile',
                                 key: const Key('profile_header_name'),
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineSmall,
+                                style: theme.textTheme.headlineSmall,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -1085,12 +1159,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                     ? _email!
                                     : 'Email address unavailable.',
                                 key: const Key('profile_header_email'),
-                                style: Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                    ),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -1102,7 +1173,9 @@ class _ProfilePageState extends State<ProfilePage> {
                           IconButton.filledTonal(
                             key: const Key('profile_edit'),
                             tooltip: 'Edit profile',
-                            onPressed: _beginEdit,
+                            onPressed: _saving || _loadFailed
+                                ? null
+                                : _beginEdit,
                             icon: const Icon(Icons.edit_outlined),
                           ),
                         ],
@@ -1111,6 +1184,24 @@ class _ProfilePageState extends State<ProfilePage> {
                   ],
                 ),
               ),
+              if (_loadFailed && _error != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                _ProfileErrorBanner(
+                  messageKey: const Key('profile_error'),
+                  message: _error!,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: AppActionButton(
+                    key: const Key('profile_retry_load'),
+                    label: 'Retry loading profile',
+                    leadingIcon: Icons.refresh,
+                    variant: AppButtonVariant.text,
+                    onPressed: _load,
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.md),
               const SectionHeader(
                 title: 'Goals and settings',
@@ -1121,14 +1212,14 @@ class _ProfilePageState extends State<ProfilePage> {
                 padding: EdgeInsets.zero,
                 child: ListTile(
                   key: const Key('profile_open_settings'),
-                  enabled: !_editing,
+                  enabled: !navigationLocked,
                   leading: const Icon(Icons.settings_outlined),
                   title: const Text('Settings'),
                   subtitle: const Text(
                     'Appearance, profile, goals, nutrition, and weight settings',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: _editing ? null : _openSettings,
+                  onTap: navigationLocked ? null : _openSettings,
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -1138,7 +1229,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   children: [
                     Text(
                       'Daily nutrition goals',
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: theme.textTheme.titleLarge,
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     const Text(
@@ -1147,7 +1238,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     const SizedBox(height: AppSpacing.md),
                     OutlinedButton.icon(
                       key: const Key('profile_open_nutrition_goals'),
-                      onPressed: _editing
+                      onPressed: navigationLocked
                           ? null
                           : () => Navigator.of(context).push<void>(
                               MaterialPageRoute<void>(
@@ -1171,7 +1262,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   children: [
                     Text(
                       'Weight Management',
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: theme.textTheme.titleLarge,
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     const Text(
@@ -1180,15 +1271,17 @@ class _ProfilePageState extends State<ProfilePage> {
                     const SizedBox(height: AppSpacing.md),
                     OutlinedButton.icon(
                       key: const Key('profile_open_weight_management'),
-                      onPressed: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (_) => WeightManagementPage(
-                            repositories: WeightRepositoryScope.maybeOf(
-                              context,
+                      onPressed: navigationLocked
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => WeightManagementPage(
+                                  repositories: WeightRepositoryScope.maybeOf(
+                                    context,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      ),
                       icon: const Icon(Icons.monitor_weight_outlined),
                       label: const Text('Open Weight Management'),
                     ),
@@ -1202,7 +1295,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   children: [
                     Text(
                       'Fitness goals and targets',
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: theme.textTheme.titleLarge,
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     const Text(
@@ -1211,11 +1304,13 @@ class _ProfilePageState extends State<ProfilePage> {
                     const SizedBox(height: AppSpacing.md),
                     OutlinedButton.icon(
                       key: const Key('open_fitness_goals'),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const FitnessGoalsPage(),
-                        ),
-                      ),
+                      onPressed: navigationLocked
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const FitnessGoalsPage(),
+                              ),
+                            ),
                       icon: const Icon(Icons.flag_outlined),
                       label: const Text('Fitness goals & targets'),
                     ),
@@ -1234,7 +1329,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   children: [
                     Text(
                       'Personal information',
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: theme.textTheme.titleLarge,
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     _personalContent(),
@@ -1248,7 +1343,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   children: [
                     Text(
                       'Fitness details',
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: theme.textTheme.titleLarge,
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     _fitnessContent(),
@@ -1260,10 +1355,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Account',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+                    Text('Account', style: theme.textTheme.titleLarge),
                     const SizedBox(height: AppSpacing.sm),
                     _info('Account display name', _originalAccountName),
                     if ((_profile?.fullName.length ?? 0) > 80)
@@ -1287,39 +1379,17 @@ class _ProfilePageState extends State<ProfilePage> {
                     child: ExcludeSemantics(
                       child: Text(
                         _success!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
+                        style: TextStyle(color: theme.colorScheme.primary),
                       ),
                     ),
                   ),
                 ),
-              if (_error != null)
+              if (_error != null && !_loadFailed)
                 Padding(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  child: Semantics(
-                    key: const Key('profile_error'),
-                    container: true,
-                    liveRegion: true,
-                    label: _error,
-                    child: ExcludeSemantics(
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              if (_loadFailed)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: const Key('profile_retry_load'),
-                    onPressed: _load,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Retry loading profile'),
+                  padding: const EdgeInsets.only(top: AppSpacing.md),
+                  child: _ProfileErrorBanner(
+                    messageKey: const Key('profile_error'),
+                    message: _error!,
                   ),
                 ),
               if (_reloadRequired)
@@ -1327,7 +1397,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
                     key: const Key('profile_reload_latest'),
-                    onPressed: _reloadLatest,
+                    onPressed: _saving ? null : _reloadLatest,
                     icon: const Icon(Icons.sync),
                     label: const Text('Reload latest profile'),
                   ),
@@ -1375,7 +1445,9 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(height: AppSpacing.md),
               OutlinedButton.icon(
                 key: const Key('profile_sign_out'),
-                onPressed: _signingOut ? null : _confirmSignOut,
+                onPressed: _signingOut || navigationLocked
+                    ? null
+                    : _confirmSignOut,
                 icon: _signingOut
                     ? const SizedBox.square(
                         dimension: 18,
@@ -1385,8 +1457,55 @@ class _ProfilePageState extends State<ProfilePage> {
                 label: Text(_signingOut ? 'Signing out…' : 'Sign out'),
               ),
             ],
+          );
+
+    final scrollView = SingleChildScrollView(
+      key: const Key('profile_scroll'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppSizes.pageContentReading,
           ),
-  );
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!isStandaloneRoute) ...[
+                const SectionHeader(
+                  title: 'Profile',
+                  subtitle: 'Your personal details and fitness preferences.',
+                  prominent: true,
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ] else ...[
+                Text(
+                  'Your personal details and fitness preferences.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              bodyContent,
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return PopScope(
+      canPop: canPop,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handlePop();
+      },
+      child: isStandaloneRoute
+          ? Scaffold(
+              appBar: AppBar(title: const Text('Profile')),
+              body: SafeArea(child: scrollView),
+            )
+          : scrollView,
+    );
+  }
 }
 
 class _ProfileAvatar extends StatelessWidget {
@@ -1421,6 +1540,51 @@ class _ProfileAvatar extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileErrorBanner extends StatelessWidget {
+  const _ProfileErrorBanner({required this.message, this.messageKey});
+
+  final String message;
+  final Key? messageKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      key: messageKey,
+      container: true,
+      liveRegion: true,
+      label: message,
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.errorContainer,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.error_outline, color: colors.onErrorContainer),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
