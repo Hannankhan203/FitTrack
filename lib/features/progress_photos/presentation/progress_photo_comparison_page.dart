@@ -507,127 +507,132 @@ class _ProgressPhotoComparisonPageState
             ),
           ],
         ),
-      body: SafeArea(
-        child: CustomScrollView(
-          key: const Key('progress_photo_comparison_scroll'),
-          controller: _scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Select two photos captured on different dates. Choose an earlier photo, then a later photo.',
-                      style: theme.textTheme.bodyLarge,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    _SelectionSummary(
-                      earlier: earlier,
-                      later: later,
-                      onClearEarlier: () => setState(() {
-                        _earlier = null;
-                        _selectionMessage = null;
-                      }),
-                      onClearLater: () => setState(() {
-                        _later = null;
-                        _selectionMessage = null;
-                      }),
-                    ),
-                    if (_selectionMessage != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.sm),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            _selectionMessage!,
-                            style: TextStyle(color: theme.colorScheme.error),
+        body: SafeArea(
+          child: CustomScrollView(
+            key: const Key('progress_photo_comparison_scroll'),
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Select two photos captured on different dates. Choose an earlier photo, then a later photo.',
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      _SelectionSummary(
+                        earlier: earlier,
+                        later: later,
+                        onClearEarlier: () => setState(() {
+                          _earlier = null;
+                          _selectionMessage = null;
+                        }),
+                        onClearLater: () => setState(() {
+                          _later = null;
+                          _selectionMessage = null;
+                        }),
+                      ),
+                      if (_selectionMessage != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.sm),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              _selectionMessage!,
+                              style: TextStyle(color: theme.colorScheme.error),
+                            ),
                           ),
                         ),
-                      ),
-                    if (comparison != null) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      _ComparisonView(
-                        comparison: comparison,
-                        urls: _urls,
-                        owner: _owner,
-                        imageGeneration: _imageGeneration,
+                      if (comparison != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _ComparisonView(
+                          comparison: comparison,
+                          urls: _urls,
+                          owner: _owner,
+                          imageGeneration: _imageGeneration,
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      Text('Photo timeline', style: theme.textTheme.titleLarge),
+                      const SizedBox(height: AppSpacing.xs),
+                      const Text(
+                        'Photos are listed by capture date, oldest first.',
                       ),
                     ],
-                    const SizedBox(height: AppSpacing.lg),
-                    Text('Photo timeline', style: theme.textTheme.titleLarge),
-                    const SizedBox(height: AppSpacing.xs),
-                    const Text(
-                      'Photos are listed by capture date, oldest first.',
+                  ),
+                ),
+              ),
+              if (_loading && _photos.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_error != null && _photos.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _ComparisonError(
+                    message: _error!,
+                    onRetry: _loadFirstPage,
+                  ),
+                )
+              else if (_photos.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _ComparisonEmpty(),
+                )
+              else ...[
+                SliverList.builder(
+                  itemCount: timeline.length,
+                  itemBuilder: (context, index) {
+                    final photo = timeline[index];
+                    return _TimelinePhotoRow(
+                      key: ValueKey('compare_timeline_${photo.id}'),
+                      photo: photo,
+                      earlierSelected: earlier?.id == photo.id,
+                      laterSelected: later?.id == photo.id,
+                      selecting: _selectingPhotoId == photo.id,
+                      onChoose: (slot) => _selectPhoto(slot, photo),
+                      onOpenDetails: () => _openDetails(photo),
+                    );
+                  },
+                ),
+                if (_error != null)
+                  SliverToBoxAdapter(
+                    child: _ComparisonError(
+                      message: _error!,
+                      onRetry: _loadMore,
                     ),
-                  ],
-                ),
-              ),
-            ),
-            if (_loading && _photos.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_error != null && _photos.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _ComparisonError(
-                  message: _error!,
-                  onRetry: _loadFirstPage,
-                ),
-              )
-            else if (_photos.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: _ComparisonEmpty(),
-              )
-            else ...[
-              SliverList.builder(
-                itemCount: timeline.length,
-                itemBuilder: (context, index) {
-                  final photo = timeline[index];
-                  return _TimelinePhotoRow(
-                    key: ValueKey('compare_timeline_${photo.id}'),
-                    photo: photo,
-                    earlierSelected: earlier?.id == photo.id,
-                    laterSelected: later?.id == photo.id,
-                    selecting: _selectingPhotoId == photo.id,
-                    onChoose: (slot) => _selectPhoto(slot, photo),
-                    onOpenDetails: () => _openDetails(photo),
-                  );
-                },
-              ),
-              if (_error != null)
-                SliverToBoxAdapter(
-                  child: _ComparisonError(message: _error!, onRetry: _loadMore),
-                ),
-              if (_loadingMore)
+                  ),
+                if (_loadingMore)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(AppSpacing.md),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                  ),
+                if (_hasMore && !_loadingMore && _error == null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: OutlinedButton.icon(
+                        key: const Key('progress_photo_comparison_load_more'),
+                        onPressed: _loadMore,
+                        icon: const Icon(Icons.expand_more),
+                        label: const Text('Load older photos'),
+                      ),
+                    ),
+                  ),
                 const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.all(AppSpacing.md),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
+                  child: SizedBox(height: AppSpacing.md),
                 ),
-              if (_hasMore && !_loadingMore && _error == null)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: OutlinedButton.icon(
-                      key: const Key('progress_photo_comparison_load_more'),
-                      onPressed: _loadMore,
-                      icon: const Icon(Icons.expand_more),
-                      label: const Text('Load older photos'),
-                    ),
-                  ),
-                ),
-              const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.md)),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -1152,17 +1157,21 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
                     )
                   : LayoutBuilder(
                       builder: (context, constraints) {
-                        final cacheWidth = constraints.maxWidth.isFinite &&
+                        final cacheWidth =
+                            constraints.maxWidth.isFinite &&
                                 constraints.maxWidth > 0
-                            ? (constraints.maxWidth * dpr)
-                                  .round()
-                                  .clamp(1, 1440)
+                            ? (constraints.maxWidth * dpr).round().clamp(
+                                1,
+                                1440,
+                              )
                             : 720;
-                        final cacheHeight = constraints.maxHeight.isFinite &&
+                        final cacheHeight =
+                            constraints.maxHeight.isFinite &&
                                 constraints.maxHeight > 0
-                            ? (constraints.maxHeight * dpr)
-                                  .round()
-                                  .clamp(1, 1440)
+                            ? (constraints.maxHeight * dpr).round().clamp(
+                                1,
+                                1440,
+                              )
                             : 540;
                         return Image(
                           image: ResizeImage(
@@ -1292,9 +1301,8 @@ class _ComparisonEmpty extends StatelessWidget {
             Text(
               'At least two photos with different capture dates are required to compare progress.',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: colors.onSurfaceVariant),
             ),
           ],
         ),

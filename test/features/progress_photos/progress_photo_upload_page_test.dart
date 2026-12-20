@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
+import 'package:fittrack/features/progress_photos/presentation/progress_photo_detail_page.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_picker.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_history_page.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_upload_page.dart';
@@ -43,6 +44,7 @@ void main() {
     await _showAction(tester, 'progress_photo_choose');
     await tester.tap(find.byKey(const Key('progress_photo_choose')));
     await tester.pumpAndSettle();
+    await _showAction(tester, 'progress_photo_upload');
     expect(find.text('Choose a JPEG, PNG, or WebP image.'), findsOneWidget);
     expect(find.byKey(const Key('progress_photo_upload')), findsOneWidget);
     expect(
@@ -134,6 +136,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('needs recovery'), findsNothing);
+    await _showAction(tester, 'progress_photo_upload');
     expect(
       tester
           .widget<FilledButton>(find.byKey(const Key('progress_photo_upload')))
@@ -181,10 +184,9 @@ void main() {
     final storage = _Storage(session: session);
     await tester.pumpWidget(_managementApp(session, repository, storage));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey(_id)));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('first account photo'), 100);
-    expect(find.text('first account photo'), findsOneWidget);
+    await _openPhotoFromHistory(tester, _id);
+    final noteFinder = await _scrollDetailToText(tester, 'first account photo');
+    expect(noteFinder, findsOneWidget);
     await tester.tap(find.byTooltip('Photo actions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete photo'));
@@ -211,8 +213,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final initialReads = repository.pageCalls;
-    await tester.tap(find.byKey(const ValueKey(_id)));
-    await tester.pumpAndSettle();
+    await _openPhotoFromHistory(tester, _id);
     await tester.tap(find.byTooltip('Photo actions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit details'));
@@ -224,10 +225,9 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(repository.pageCalls, greaterThan(initialReads));
-    await tester.tap(find.byKey(const ValueKey(_id)));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('after edit'), 100);
-    expect(find.text('after edit'), findsOneWidget);
+    await _openPhotoFromHistory(tester, _id);
+    final noteFinder = await _scrollDetailToText(tester, 'after edit');
+    expect(noteFinder, findsOneWidget);
   });
 
   testWidgets(
@@ -246,10 +246,9 @@ void main() {
         _managementApp(session, repository, _Storage(session: session)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey(_id)));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('old owner secret'), 100);
-      expect(find.text('old owner secret'), findsOneWidget);
+      await _openPhotoFromHistory(tester, _id);
+      final noteFinder = await _scrollDetailToText(tester, 'old owner secret');
+      expect(noteFinder, findsOneWidget);
       await tester.tap(find.byTooltip('Photo actions'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit details'));
@@ -288,8 +287,7 @@ void main() {
       final storage = _Storage(session: session, deleteGate: gate);
       await tester.pumpWidget(_managementApp(session, repository, storage));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey(_id)));
-      await tester.pumpAndSettle();
+      await _openPhotoFromHistory(tester, _id);
       await tester.tap(find.byTooltip('Photo actions'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete photo'));
@@ -335,6 +333,7 @@ void main() {
     await tester.tap(find.byKey(const Key('progress_photo_upload')));
     await tester.pumpAndSettle();
     expect(find.textContaining('needs recovery'), findsOneWidget);
+    await _showAction(tester, 'progress_photo_upload');
     expect(
       tester
           .widget<FilledButton>(find.byKey(const Key('progress_photo_upload')))
@@ -374,6 +373,7 @@ void main() {
     await tester.tap(find.byKey(const Key('progress_photo_upload')));
     await tester.pumpAndSettle();
     expect(find.textContaining('needs recovery'), findsOneWidget);
+    await _showAction(tester, 'progress_photo_upload');
     expect(
       tester
           .widget<FilledButton>(find.byKey(const Key('progress_photo_upload')))
@@ -439,13 +439,61 @@ void main() {
   );
 }
 
+Finder _scrollViewScrollable(Finder scrollView) => find.descendant(
+  of: scrollView,
+  matching: find.ancestor(
+    of: find.descendant(of: scrollView, matching: find.byType(Viewport)),
+    matching: find.byType(Scrollable),
+  ),
+);
+
 Future<void> _showAction(WidgetTester tester, String key) async {
   await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(
-    find.byKey(Key(key)),
-    250,
-    scrollable: find.byType(Scrollable).first,
+  final uploadList = find.descendant(
+    of: find.byType(ProgressPhotoUploadPage),
+    matching: find.byType(ListView),
   );
+  final uploadScrollable = _scrollViewScrollable(uploadList);
+  final target = find.descendant(
+    of: uploadList,
+    matching: find.byKey(Key(key)),
+  );
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 250, scrollable: uploadScrollable);
+  }
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openPhotoFromHistory(WidgetTester tester, String photoId) async {
+  final historyScroll = find.byKey(const Key('progress_photo_history_scroll'));
+  final historyScrollable = _scrollViewScrollable(historyScroll);
+  final tile = find.descendant(
+    of: historyScroll,
+    matching: find.byKey(ValueKey(photoId)),
+  );
+  if (tile.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(tile, 150, scrollable: historyScrollable);
+  }
+  await tester.ensureVisible(tile);
+  await tester.pumpAndSettle();
+  await tester.tap(tile);
+  await tester.pumpAndSettle();
+}
+
+Future<Finder> _scrollDetailToText(WidgetTester tester, String text) async {
+  final detailList = find.descendant(
+    of: find.byType(ProgressPhotoDetailPage),
+    matching: find.byType(ListView),
+  );
+  final detailScrollable = _scrollViewScrollable(detailList);
+  final target = find.descendant(of: detailList, matching: find.text(text));
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 100, scrollable: detailScrollable);
+  }
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  return target;
 }
 
 Widget _app(

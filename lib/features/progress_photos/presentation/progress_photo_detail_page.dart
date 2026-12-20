@@ -146,8 +146,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
           ProgressPhotoFailureKind.ownershipMismatch ||
           ProgressPhotoFailureKind.permissionDenied =>
             'This photo is unavailable for the current account.',
-          _ =>
-            'Photo details are temporarily unavailable. Retry to load them.',
+          _ => 'Photo details are temporarily unavailable. Retry to load them.',
         };
       });
       return;
@@ -449,10 +448,10 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
         ),
         body: SafeArea(
           child: _loading
-              ? const Center(
+              ? Center(
                   child: Semantics(
                     label: 'Loading photo details',
-                    child: CircularProgressIndicator(),
+                    child: const CircularProgressIndicator(),
                   ),
                 )
               : photo == null
@@ -504,30 +503,31 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
                                           policy: ResizeImagePolicy.fit,
                                         ),
                                         fit: BoxFit.contain,
-                                        frameBuilder:
-                                            (context, child, frame, sync) {
-                                              if (sync || frame != null) {
-                                                return Semantics(
-                                                  image: true,
-                                                  label:
-                                                      'Progress photo captured $spokenCaptureDate',
-                                                  child: child,
-                                                );
-                                              }
-                                              return child;
-                                            },
+                                        frameBuilder: (context, child, frame, sync) {
+                                          if (sync || frame != null) {
+                                            return Semantics(
+                                              image: true,
+                                              label:
+                                                  'Progress photo captured $spokenCaptureDate',
+                                              child: child,
+                                            );
+                                          }
+                                          return child;
+                                        },
                                         loadingBuilder:
-                                            (context, child, progress) =>
-                                                progress == null
-                                                ? child
-                                                : const Center(
-                                                    child: Semantics(
-                                                      label:
-                                                          'Loading progress photo image',
-                                                      child:
-                                                          CircularProgressIndicator(),
-                                                    ),
-                                                  ),
+                                            (
+                                              context,
+                                              child,
+                                              progress,
+                                            ) => progress == null
+                                            ? child
+                                            : Center(
+                                                child: Semantics(
+                                                  label: 'Loading progress photo image',
+                                                  child:
+                                                      const CircularProgressIndicator(),
+                                                ),
+                                              ),
                                         errorBuilder: (_, _, _) {
                                           final failedUrl = _url;
                                           if (failedUrl != null &&
@@ -536,14 +536,12 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
                                             _imageRefreshScheduled = true;
                                             WidgetsBinding.instance
                                                 .addPostFrameCallback(
-                                                  (_) => _refreshImage(
-                                                    failedUrl,
-                                                  ),
+                                                  (_) =>
+                                                      _refreshImage(failedUrl),
                                                 );
                                           }
                                           return _InlineImageUnavailable(
-                                            message:
-                                                'The saved photo image is unavailable.',
+                                            message: 'The saved photo image is unavailable.',
                                             onRetry: _load,
                                           );
                                         },
@@ -679,7 +677,9 @@ class _MetadataRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  Expanded(child: Text(value, style: theme.textTheme.bodyMedium)),
+                  Expanded(
+                    child: Text(value, style: theme.textTheme.bodyMedium),
+                  ),
                 ],
               );
             },

@@ -238,8 +238,7 @@ class _DailyGoalGroup extends StatelessWidget {
             _GoalNotice(
               icon: Icons.cloud_off_outlined,
               iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
-              text:
-                  'Configured target could not be loaded. Completion is not assessed.',
+              text: 'Configured target could not be loaded. Completion is not assessed.',
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
@@ -325,6 +324,7 @@ class _DailyGoalRow extends StatelessWidget {
     final latestPercent = target == null || latest == null
         ? null
         : (latest.actual / target * 100).round();
+    final semanticPercent = latestPercent?.clamp(0, 100).toInt();
     final formattedTarget = target == null ? null : _format(target);
     final latestDateText = latest == null
         ? null
@@ -434,22 +434,23 @@ class _DailyGoalRow extends StatelessWidget {
               ],
             ),
           ),
-          if (ratio != null && latestPercent != null) ...[
+          if (ratio != null &&
+              latestPercent != null &&
+              semanticPercent != null) ...[
             const SizedBox(height: AppSpacing.xs),
             LinearProgressIndicator(
               key: Key('goal_completion_${metric.name}_indicator'),
               value: ratio,
               color: isGenuineCompletion ? completedColor : null,
               semanticsLabel: '${metric.label} latest recorded day progress',
-              semanticsValue: '$latestPercent%',
+              semanticsValue: '$semanticPercent%',
             ),
             if (isOverThresholdSensitive) ...[
               const SizedBox(height: AppSpacing.xs),
               _GoalNotice(
                 icon: Icons.info_outline,
                 iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
-                text:
-                    'Threshold comparison only: exceeding this target does not confirm an upper limit.',
+                text: 'Threshold comparison only: exceeding this target does not confirm an upper limit.',
               ),
             ],
           ],
@@ -544,8 +545,7 @@ class _WeightGoalGroup extends StatelessWidget {
             _GoalNotice(
               icon: Icons.cloud_off_outlined,
               iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
-              text:
-                  'Weight history is unavailable; long-term progress cannot be verified.',
+              text: 'Weight history is unavailable; long-term progress cannot be verified.',
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
@@ -595,8 +595,7 @@ class _WeightGoalGroup extends StatelessWidget {
                 key: const Key('goal_completion_weight_partial'),
                 icon: Icons.incomplete_circle,
                 iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
-                text:
-                    'Weight history is partial. The starting value and direction may be unavailable.',
+                text: 'Weight history is partial. The starting value and direction may be unavailable.',
               ),
             ],
             if (progress.baselineUnavailable) ...[
@@ -605,8 +604,7 @@ class _WeightGoalGroup extends StatelessWidget {
                 key: const Key('goal_completion_weight_baseline_unavailable'),
                 icon: Icons.info_outline,
                 iconColor: semanticColors?.info ?? colors.onSurfaceVariant,
-                text:
-                    'Starting weight is unavailable within the loaded history. Target completion and remaining distance cannot be verified.',
+                text: 'Starting weight is unavailable within the loaded history. Target completion and remaining distance cannot be verified.',
               ),
             ],
             if (startingKg != null)

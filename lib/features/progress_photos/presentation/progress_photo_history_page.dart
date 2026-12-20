@@ -539,121 +539,124 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
               ),
           ],
         ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _loadFirstPage,
-          child: CustomScrollView(
-            key: const Key('progress_photo_history_scroll'),
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              if (_fromDate != null && _throughDate != null)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.md,
-                      AppSpacing.sm,
-                      AppSpacing.md,
-                      0,
-                    ),
-                    child: Semantics(
-                      label:
-                          'Date filter ${progressPhotoDateString(_fromDate!)} through ${progressPhotoDateString(_throughDate!)}',
-                      child: Chip(
-                        avatar: const Icon(Icons.filter_alt_outlined),
-                        label: Text(
-                          '${progressPhotoDateString(_fromDate!)} – ${progressPhotoDateString(_throughDate!)}',
+        body: SafeArea(
+          child: RefreshIndicator(
+            onRefresh: _loadFirstPage,
+            child: CustomScrollView(
+              key: const Key('progress_photo_history_scroll'),
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                if (_fromDate != null && _throughDate != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                        AppSpacing.md,
+                        0,
+                      ),
+                      child: Semantics(
+                        label:
+                            'Date filter ${progressPhotoDateString(_fromDate!)} through ${progressPhotoDateString(_throughDate!)}',
+                        child: Chip(
+                          avatar: const Icon(Icons.filter_alt_outlined),
+                          label: Text(
+                            '${progressPhotoDateString(_fromDate!)} – ${progressPhotoDateString(_throughDate!)}',
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              if (_loading && _photos.isEmpty)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: Semantics(
-                      label: 'Loading progress photo history',
-                      child: CircularProgressIndicator(),
+                if (_loading && _photos.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Semantics(
+                        label: 'Loading progress photo history',
+                        child: const CircularProgressIndicator(),
+                      ),
                     ),
-                  ),
-                )
-              else if (_error != null && _photos.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _HistoryError(
-                    message: _error!,
-                    onRetry: _loadFirstPage,
-                  ),
-                )
-              else if (_photos.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _HistoryEmpty(
-                    filtered: hasFilter,
-                    onAdd: _addPhoto,
-                    onClearFilter: hasFilter ? _clearDateRange : null,
-                  ),
-                )
-              else ...[
-                SliverPadding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  sliver: SliverGrid(
-                    key: const Key('progress_photo_gallery_grid'),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final photo = _photos[index];
-                        return _PhotoGalleryTile(
-                          key: ValueKey(photo.id),
-                          photo: photo,
-                          urls: _urls,
-                          owner: _owner,
-                          imageGeneration: _imageGeneration,
-                          onTap: () => _openDetail(photo),
-                        );
-                      },
-                      childCount: _photos.length,
-                      addAutomaticKeepAlives: false,
+                  )
+                else if (_error != null && _photos.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _HistoryError(
+                      message: _error!,
+                      onRetry: _loadFirstPage,
                     ),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: galleryColumns,
-                      mainAxisExtent: imageHeight + footerHeight,
-                      crossAxisSpacing: AppSpacing.sm,
-                      mainAxisSpacing: AppSpacing.sm,
+                  )
+                else if (_photos.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _HistoryEmpty(
+                      filtered: hasFilter,
+                      onAdd: _addPhoto,
+                      onClearFilter: hasFilter ? _clearDateRange : null,
                     ),
-                  ),
-                ),
-                if (_error != null)
-                  SliverToBoxAdapter(
-                    child: _HistoryError(message: _error!, onRetry: _loadMore),
-                  ),
-                if (_loadingMore)
-                  const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.all(AppSpacing.md),
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
-                  ),
-                if (_hasMore && !_loadingMore && _error == null)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: OutlinedButton.icon(
-                        key: const Key('progress_photo_load_more'),
-                        onPressed: _loadMore,
-                        icon: const Icon(Icons.expand_more),
-                        label: const Text('Load older photos'),
+                  )
+                else ...[
+                  SliverPadding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    sliver: SliverGrid(
+                      key: const Key('progress_photo_gallery_grid'),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          final photo = _photos[index];
+                          return _PhotoGalleryTile(
+                            key: ValueKey(photo.id),
+                            photo: photo,
+                            urls: _urls,
+                            owner: _owner,
+                            imageGeneration: _imageGeneration,
+                            onTap: () => _openDetail(photo),
+                          );
+                        },
+                        childCount: _photos.length,
+                        addAutomaticKeepAlives: false,
+                      ),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: galleryColumns,
+                        mainAxisExtent: imageHeight + footerHeight,
+                        crossAxisSpacing: AppSpacing.sm,
+                        mainAxisSpacing: AppSpacing.sm,
                       ),
                     ),
                   ),
-                const SliverToBoxAdapter(
-                  child: SizedBox(height: AppSpacing.md),
-                ),
+                  if (_error != null)
+                    SliverToBoxAdapter(
+                      child: _HistoryError(
+                        message: _error!,
+                        onRetry: _loadMore,
+                      ),
+                    ),
+                  if (_loadingMore)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(AppSpacing.md),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    ),
+                  if (_hasMore && !_loadingMore && _error == null)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: OutlinedButton.icon(
+                          key: const Key('progress_photo_load_more'),
+                          onPressed: _loadMore,
+                          icon: const Icon(Icons.expand_more),
+                          label: const Text('Load older photos'),
+                        ),
+                      ),
+                    ),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: AppSpacing.md),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
-      ),
         floatingActionButton: _photos.isEmpty || _loading
             ? null
             : FloatingActionButton.extended(
@@ -670,11 +673,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
 }
 
 class _HistoryEmpty extends StatelessWidget {
-  const _HistoryEmpty({
-    this.filtered = false,
-    this.onAdd,
-    this.onClearFilter,
-  });
+  const _HistoryEmpty({this.filtered = false, this.onAdd, this.onClearFilter});
 
   final bool filtered;
   final VoidCallback? onAdd;
@@ -918,28 +917,31 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
                     color: colors.surfaceContainerHighest,
                   ),
                   child: _loading
-                      ? const Center(
+                      ? Center(
                           child: Semantics(
                             label: 'Loading photo',
-                            child: CircularProgressIndicator(),
+                            child: const CircularProgressIndicator(),
                           ),
                         )
                       : _url == null
                       ? const _UnavailablePhoto()
                       : LayoutBuilder(
                           builder: (context, constraints) {
-                            final cacheWidth = constraints.maxWidth.isFinite &&
+                            final cacheWidth =
+                                constraints.maxWidth.isFinite &&
                                     constraints.maxWidth > 0
-                                ? (constraints.maxWidth * dpr)
-                                      .round()
-                                      .clamp(1, 1024)
+                                ? (constraints.maxWidth * dpr).round().clamp(
+                                    1,
+                                    1024,
+                                  )
                                 : 360;
                             final cacheHeight =
                                 constraints.maxHeight.isFinite &&
                                     constraints.maxHeight > 0
-                                ? (constraints.maxHeight * dpr)
-                                      .round()
-                                      .clamp(1, 1024)
+                                ? (constraints.maxHeight * dpr).round().clamp(
+                                    1,
+                                    1024,
+                                  )
                                 : 420;
                             return ExcludeSemantics(
                               child: Image(
@@ -1019,9 +1021,8 @@ class _UnavailablePhoto extends StatelessWidget {
             Text(
               'Image unavailable',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: colors.onSurfaceVariant),
             ),
           ],
         ),

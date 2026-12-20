@@ -275,6 +275,7 @@ class _ProgressActivityHistorySectionState
                         bottom: AppSpacing.xs,
                       ),
                       child: Semantics(
+                        container: true,
                         header: true,
                         child: Text(
                           MaterialLocalizations.of(context)

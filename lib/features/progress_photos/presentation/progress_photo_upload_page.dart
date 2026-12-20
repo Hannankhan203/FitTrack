@@ -259,18 +259,21 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                         )
                       : LayoutBuilder(
                           builder: (context, constraints) {
-                            final cacheWidth = constraints.maxWidth.isFinite &&
+                            final cacheWidth =
+                                constraints.maxWidth.isFinite &&
                                     constraints.maxWidth > 0
-                                ? (constraints.maxWidth * dpr)
-                                      .round()
-                                      .clamp(1, 1440)
+                                ? (constraints.maxWidth * dpr).round().clamp(
+                                    1,
+                                    1440,
+                                  )
                                 : 720;
                             final cacheHeight =
                                 constraints.maxHeight.isFinite &&
                                     constraints.maxHeight > 0
-                                ? (constraints.maxHeight * dpr)
-                                      .round()
-                                      .clamp(1, 1440)
+                                ? (constraints.maxHeight * dpr).round().clamp(
+                                    1,
+                                    1440,
+                                  )
                                 : 540;
                             return Image(
                               image: ResizeImage(
@@ -370,8 +373,8 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                 child: Container(
                   padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
-                    color: semantic?.successContainer ??
-                        colors.primaryContainer,
+                    color:
+                        semantic?.successContainer ?? colors.primaryContainer,
                     borderRadius: BorderRadius.circular(AppRadii.control),
                   ),
                   child: Row(
@@ -379,7 +382,8 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                       ExcludeSemantics(
                         child: Icon(
                           Icons.check_circle_outline,
-                          color: semantic?.onSuccessContainer ??
+                          color:
+                              semantic?.onSuccessContainer ??
                               colors.onPrimaryContainer,
                         ),
                       ),
@@ -388,7 +392,8 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                         child: Text(
                           'Photo uploaded successfully',
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: semantic?.onSuccessContainer ??
+                            color:
+                                semantic?.onSuccessContainer ??
                                 colors.onPrimaryContainer,
                             fontWeight: FontWeight.w600,
                           ),

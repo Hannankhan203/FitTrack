@@ -458,78 +458,87 @@ void main() {
     'filters, date headers, activity rows, and show more meet accessibility semantics and tap targets',
     (tester) async {
       final semanticsHandle = tester.ensureSemantics();
-      addTearDown(semanticsHandle.dispose);
-
-      final day = DateTime.utc(2026, 12, 9);
-      final activities = [
-        ProgressActivity(
-          category: ProgressActivityCategory.cardio,
-          recordId: 'cardio-1',
-          calendarDate: day,
-          occurredAt: DateTime.utc(2026, 12, 9, 14),
-          title: 'Evening walk',
-          description: '30 min · 2 km · 120 kcal manually recorded',
-          cardioType: CardioActivityType.walking,
-        ),
-        for (var i = 0; i < 31; i++)
+      try {
+        final day = DateTime.utc(2026, 12, 9);
+        final activities = [
           ProgressActivity(
-            category: ProgressActivityCategory.steps,
-            recordId: 'step-$i',
-            calendarDate: day.subtract(Duration(days: i + 1)),
-            title: 'Daily steps $i',
-            description: '8,000 steps',
+            category: ProgressActivityCategory.cardio,
+            recordId: 'cardio-1',
+            calendarDate: day,
+            occurredAt: DateTime.utc(2026, 12, 9, 14),
+            title: 'Evening walk',
+            description: '30 min · 2 km · 120 kcal manually recorded',
+            cardioType: CardioActivityType.walking,
           ),
-      ];
-      final repository = _HistoryRepository(
-        ActivityHistoryResult(
-          activities: activities,
-          sources: const {
-            ProgressActivityCategory.cardio: ActivitySourceState.partial,
-            ProgressActivityCategory.steps: ActivitySourceState.loaded,
-          },
-        ),
-      );
+          for (var i = 0; i < 31; i++)
+            ProgressActivity(
+              category: ProgressActivityCategory.steps,
+              recordId: 'step-$i',
+              calendarDate: day.subtract(Duration(days: i + 1)),
+              title: 'Daily steps $i',
+              description: '8,000 steps',
+            ),
+        ];
+        final repository = _HistoryRepository(
+          ActivityHistoryResult(
+            activities: activities,
+            sources: const {
+              ProgressActivityCategory.cardio: ActivitySourceState.partial,
+              ProgressActivityCategory.steps: ActivitySourceState.loaded,
+            },
+          ),
+        );
 
-      await tester.pumpWidget(_app(repository));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(_app(repository));
+        await tester.pumpAndSettle();
 
-      // Category chip exposes selected state and partial count semantics.
-      final cardioFilter = find.byKey(const Key('activity_filter_cardio'));
-      await tester.tap(cardioFilter);
-      await tester.pumpAndSettle();
-      final chipSemantics = tester.getSemantics(cardioFilter);
-      expect(chipSemantics.flagsCollection.isButton, isTrue);
-      expect(chipSemantics.flagsCollection.isSelected.name, 'isTrue');
-      expect(
-        chipSemantics.label,
-        'Cardio activities, 1 loaded, partial history',
-      );
+        // Category chip exposes selected state and partial count semantics.
+        final cardioFilter = find.byKey(const Key('activity_filter_cardio'));
+        await tester.tap(cardioFilter);
+        await tester.pumpAndSettle();
+        final chipSemantics = tester.getSemantics(cardioFilter);
+        expect(chipSemantics.flagsCollection.isButton, isTrue);
+        expect(chipSemantics.flagsCollection.isSelected.name, 'isTrue');
+        expect(
+          chipSemantics.label,
+          'Cardio activities, 1 loaded, partial history',
+        );
 
-      // Date heading exposes header semantics.
-      final headingSemantics = tester.getSemantics(find.text('Dec 9, 2026'));
-      expect(headingSemantics.flagsCollection.isHeader, isTrue);
+        // Date heading exposes header semantics.
+        final dateLabel = MaterialLocalizations.of(
+          tester.element(find.byType(ProgressActivityHistorySection)),
+        ).formatMediumDate(day);
+        final headingFinder = find.bySemanticsLabel(dateLabel);
+        expect(headingFinder, findsOneWidget);
+        final headingSemantics = tester.getSemantics(headingFinder);
+        expect(headingSemantics.flagsCollection.isHeader, isTrue);
 
-      // Activity row exposes single semantic button with full details and navigation hint.
-      final rowSemanticsFinder = find.bySemanticsLabel(RegExp('Evening walk'));
-      expect(rowSemanticsFinder, findsOneWidget);
-      final rowSemantics = tester.getSemantics(rowSemanticsFinder);
-      expect(rowSemantics.flagsCollection.isButton, isTrue);
-      expect(rowSemantics.label, contains('Cardio activities'));
-      expect(rowSemantics.label, contains('Evening walk'));
-      expect(
-        rowSemantics.label,
-        contains('30 min · 2 km · 120 kcal manually recorded'),
-      );
-      expect(rowSemantics.hint, 'Open cardio activity details');
+        // Activity row exposes single semantic button with full details and navigation hint.
+        final rowSemanticsFinder = find.bySemanticsLabel(
+          RegExp('Evening walk'),
+        );
+        expect(rowSemanticsFinder, findsOneWidget);
+        final rowSemantics = tester.getSemantics(rowSemanticsFinder);
+        expect(rowSemantics.flagsCollection.isButton, isTrue);
+        expect(rowSemantics.label, contains('Cardio activities'));
+        expect(rowSemantics.label, contains('Evening walk'));
+        expect(
+          rowSemantics.label,
+          contains('30 min · 2 km · 120 kcal manually recorded'),
+        );
+        expect(rowSemantics.hint, 'Open cardio activity details');
 
-      // Show more meets 48x48 accessible tap target on All activities.
-      await tester.tap(find.byKey(const Key('activity_filter_all')));
-      await tester.pumpAndSettle();
-      final showMore = find.byKey(const Key('progress_activity_load_more'));
-      await tester.ensureVisible(showMore);
-      await tester.pumpAndSettle();
-      expect(tester.getSize(showMore).height, greaterThanOrEqualTo(48));
-      expect(tester.getSize(showMore).width, greaterThanOrEqualTo(48));
+        // Show more meets 48x48 accessible tap target on All activities.
+        await tester.tap(find.byKey(const Key('activity_filter_all')));
+        await tester.pumpAndSettle();
+        final showMore = find.byKey(const Key('progress_activity_load_more'));
+        await tester.ensureVisible(showMore);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(showMore).height, greaterThanOrEqualTo(48));
+        expect(tester.getSize(showMore).width, greaterThanOrEqualTo(48));
+      } finally {
+        semanticsHandle.dispose();
+      }
     },
   );
 

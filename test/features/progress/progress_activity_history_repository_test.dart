@@ -5,6 +5,7 @@ import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart'
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
+import 'package:fittrack/features/nutrition/domain/food_validation_exception.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/progress/data/progress_activity_history_repository.dart';
@@ -302,38 +303,94 @@ void main() {
     expect(items.map((item) => item.recordId).toList(), [_id1, _id2]);
   });
 
-  test('meal entries with null calories are preserved with available nutrition details', () async {
+  test('meal entries require core calories and preserve nullable optional nutrition fields', () async {
     final now = DateTime.now();
     final today = DateTime.utc(now.year, now.month, now.day);
     final created = DateTime.utc(today.year, today.month, today.day, 12);
-    final macroMeal = MealEntry(
-      id: _id1,
-      ownerUserId: _owner,
-      foodId: 'grilled-chicken',
-      foodName: 'Grilled chicken',
-      mealType: MealType.lunch,
-      calendarDate: today,
-      quantityGrams: 150,
-      nutrition: FoodNutrition(proteinG: 32, carbohydratesG: 0, fatG: 4),
-      createdAt: created,
-      updatedAt: created,
+    final dateJson =
+        '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+
+    expect(
+      () => MealEntry(
+        id: _id1,
+        ownerUserId: _owner,
+        foodId: 'grilled-chicken',
+        foodName: 'Grilled chicken',
+        mealType: MealType.lunch,
+        calendarDate: today,
+        quantityGrams: 150,
+        nutrition: FoodNutrition(proteinG: 32, carbohydratesG: 0, fatG: 4),
+        createdAt: created,
+        updatedAt: created,
+      ),
+      throwsA(isA<FoodValidationException>()),
     );
-    final fiberOnlyMeal = MealEntry(
-      id: _id2,
-      ownerUserId: _owner,
-      foodId: 'fiber-supplement',
-      foodName: 'Fiber drink',
-      mealType: MealType.snacks,
-      calendarDate: today,
-      quantityGrams: 10,
-      nutrition: FoodNutrition(fiberG: 6),
-      createdAt: created.add(const Duration(minutes: 5)),
-      updatedAt: created.add(const Duration(minutes: 5)),
+    expect(
+      () => MealEntry.fromJson({
+        'id': _id1,
+        'owner_user_id': _owner,
+        'food_id': 'grilled-chicken',
+        'food_name_snapshot': 'Grilled chicken',
+        'meal_type': 'lunch',
+        'calendar_date': dateJson,
+        'quantity_grams': 150,
+        'calories_kcal': null,
+        'protein_g': 32,
+        'carbohydrates_g': 0,
+        'fat_g': 4,
+        'created_at': created.toIso8601String(),
+        'updated_at': created.toIso8601String(),
+      }),
+      throwsA(isA<FoodValidationException>()),
     );
+
+    final withoutOptionalFields = MealEntry.fromJson({
+      'id': _id1,
+      'owner_user_id': _owner,
+      'food_id': 'grilled-chicken',
+      'food_name_snapshot': 'Grilled chicken',
+      'meal_type': 'lunch',
+      'calendar_date': dateJson,
+      'quantity_grams': 150,
+      'calories_kcal': 248,
+      'protein_g': 32,
+      'carbohydrates_g': 0,
+      'fat_g': 4,
+      'fiber_g': null,
+      'sugar_g': null,
+      'saturated_fat_g': null,
+      'created_at': created.toIso8601String(),
+      'updated_at': created.toIso8601String(),
+    });
+    final withOptionalFields = MealEntry.fromJson({
+      'id': _id2,
+      'owner_user_id': _owner,
+      'food_id': 'oat-bar',
+      'food_name_snapshot': 'Oat bar',
+      'meal_type': 'snacks',
+      'calendar_date': dateJson,
+      'quantity_grams': 45,
+      'calories_kcal': 160.5,
+      'protein_g': 4,
+      'carbohydrates_g': 24,
+      'fat_g': 5,
+      'fiber_g': 6,
+      'sugar_g': 4,
+      'saturated_fat_g': 1.5,
+      'created_at': created.add(const Duration(minutes: 5)).toIso8601String(),
+      'updated_at': created.add(const Duration(minutes: 5)).toIso8601String(),
+    });
+
+    expect(withoutOptionalFields.nutrition.fiberG, isNull);
+    expect(withoutOptionalFields.nutrition.sugarG, isNull);
+    expect(withoutOptionalFields.nutrition.saturatedFatG, isNull);
+    expect(withOptionalFields.nutrition.fiberG, 6);
+    expect(withOptionalFields.nutrition.sugarG, 4);
+    expect(withOptionalFields.nutrition.saturatedFatG, 1.5);
 
     final result = await _repository(
       owner: () => _owner,
-      meals: _Meals(_owner, [macroMeal, fiberOnlyMeal]),
+      meals: _Meals(_owner, [withoutOptionalFields, withOptionalFields]),
     ).load(ProgressAnalyticsRange.sevenDays);
 
     expect(
@@ -342,18 +399,10 @@ void main() {
     );
     final items = result.forCategory(ProgressActivityCategory.nutrition);
     expect(items, hasLength(2));
-    final macroItem = items.singleWhere((item) => item.recordId == _id1);
-    final fiberItem = items.singleWhere((item) => item.recordId == _id2);
-    expect(
-      macroItem.description,
-      'Lunch · Calories not recorded · 32 g protein · 0 g carbs · 4 g fat · 150 g',
-    );
-    expect(macroItem.description, isNot(contains('0 kcal')));
-    expect(
-      fiberItem.description,
-      'Snacks · Calories not recorded · 6 g fiber · 10 g',
-    );
-    expect(fiberItem.description, isNot(contains('0 kcal')));
+    final plainItem = items.singleWhere((item) => item.recordId == _id1);
+    final optionalItem = items.singleWhere((item) => item.recordId == _id2);
+    expect(plainItem.description, 'Lunch · 248 kcal · 150 g');
+    expect(optionalItem.description, 'Snacks · 160.5 kcal · 45 g');
   });
 
   test('meal entry with explicit zero calories keeps 0 kcal label', () async {
@@ -368,7 +417,12 @@ void main() {
       mealType: MealType.breakfast,
       calendarDate: today,
       quantityGrams: 240,
-      nutrition: FoodNutrition(caloriesKcal: 0),
+      nutrition: FoodNutrition(
+        caloriesKcal: 0,
+        proteinG: 0,
+        carbohydratesG: 0,
+        fatG: 0,
+      ),
       createdAt: created,
       updatedAt: created,
     );

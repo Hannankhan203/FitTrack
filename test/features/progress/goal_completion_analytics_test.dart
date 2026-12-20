@@ -6,19 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
 final _audit = DateTime.utc(2026, 1, 1);
 
-WeightRecord _weight(
-  int id,
-  DateTime date,
-  double kg, {
-  DateTime? createdAt,
-}) => WeightRecord(
-  id: '123e4567-e89b-42d3-a456-${id.toString().padLeft(12, '0')}',
-  ownerUserId: _owner,
-  weightKg: kg,
-  measuredOn: date,
-  createdAt: createdAt ?? _audit,
-  updatedAt: createdAt ?? _audit,
-);
+WeightRecord _weight(int id, DateTime date, double kg, {DateTime? createdAt}) =>
+    WeightRecord(
+      id: '123e4567-e89b-42d3-a456-${id.toString().padLeft(12, '0')}',
+      ownerUserId: _owner,
+      weightKg: kg,
+      measuredOn: date,
+      createdAt: createdAt ?? _audit,
+      updatedAt: createdAt ?? _audit,
+    );
 
 WeightGoal _goal(double target, DateTime createdOn) => WeightGoal(
   id: '123e4567-e89b-42d3-a456-426614174001',
@@ -234,25 +230,22 @@ void main() {
       },
     );
 
-    test(
-      'partial history with unseen baseline does not mark latest target hit as verified',
-      () {
-        final summary = WeightGoalTrackingAnalytics.calculate(
-          goal: _goal(70, today.subtract(const Duration(days: 30))),
-          records: [_weight(1, today, 70)],
-          isPartial: true,
-          now: today,
-        );
-        expect(summary.baselineUnavailable, isTrue);
-        expect(summary.startingKg, isNull);
-        expect(summary.latestKg, 70);
-        expect(summary.latestRecordedKg, 70);
-        expect(summary.amountAchievedKg, isNull);
-        expect(summary.remainingKg, isNull);
-        expect(summary.progressFraction, isNull);
-        expect(summary.targetReached, isFalse);
-      },
-    );
+    test('partial history with unseen baseline does not mark latest target hit as verified', () {
+      final summary = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(70, today.subtract(const Duration(days: 30))),
+        records: [_weight(1, today, 70)],
+        isPartial: true,
+        now: today,
+      );
+      expect(summary.baselineUnavailable, isTrue);
+      expect(summary.startingKg, isNull);
+      expect(summary.latestKg, 70);
+      expect(summary.latestRecordedKg, 70);
+      expect(summary.amountAchievedKg, isNull);
+      expect(summary.remainingKg, isNull);
+      expect(summary.progressFraction, isNull);
+      expect(summary.targetReached, isFalse);
+    });
 
     test('tracks positive, negative, and zero movement for loss and gain', () {
       final lossAway = WeightGoalTrackingAnalytics.calculate(

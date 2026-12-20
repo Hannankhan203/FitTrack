@@ -50,7 +50,10 @@ void main() {
         find.textContaining('1 of 2 eligible recorded days'),
         findsOneWidget,
       );
-      expect(find.textContaining('Latest recorded: 2,200 kcal'), findsOneWidget);
+      expect(
+        find.textContaining('Latest recorded: 2,200 kcal'),
+        findsOneWidget,
+      );
       expect(find.text('Not configured'), findsWidgets);
       expect(
         find.byKey(const Key('goal_completion_calories_indicator')),
@@ -204,6 +207,8 @@ void main() {
     await tester.pumpAndSettle();
     final retry = find.byKey(const Key('goal_completion_weight_retry'));
     expect(retry, findsOneWidget);
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
     await tester.tap(retry);
     await tester.pumpAndSettle();
     expect(retries, 1);
@@ -261,62 +266,8 @@ void main() {
     },
   );
 
-  testWidgets('daily bar distinguishes latest recorded day from range summary', (
-    tester,
-  ) async {
-    final today = DateTime.now();
-    final date = DateTime.utc(today.year, today.month, today.day);
-    await tester.pumpWidget(
-      _app(
-        nutrition: _nutrition(
-          targets: const {
-            DailyProgressGoalMetric.calories: null,
-            DailyProgressGoalMetric.protein: 100,
-            DailyProgressGoalMetric.carbohydrates: null,
-            DailyProgressGoalMetric.fat: null,
-          },
-          days: {
-            DailyProgressGoalMetric.protein: [
-              DailyGoalObservation(date: date, actual: 100),
-              DailyGoalObservation(
-                date: date.subtract(const Duration(days: 1)),
-                actual: 20,
-              ),
-              DailyGoalObservation(
-                date: date.subtract(const Duration(days: 2)),
-                actual: 20,
-              ),
-              DailyGoalObservation(
-                date: date.subtract(const Duration(days: 3)),
-                actual: 20,
-              ),
-            ],
-          },
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final barLabel = tester.widget<Text>(
-      find.byKey(const Key('goal_completion_protein_bar_label')),
-    );
-    expect(barLabel.data, contains('Latest recorded day'));
-    expect(barLabel.data, contains('100%'));
-    expect(
-      find.text(
-        'Range summary (30 days): 1 of 4 eligible recorded days met the current target (25%).',
-      ),
-      findsOneWidget,
-    );
-    final indicator = tester.widget<LinearProgressIndicator>(
-      find.byKey(const Key('goal_completion_protein_indicator')),
-    );
-    expect(indicator.value, 1.0);
-    expect(indicator.semanticsLabel, 'Protein latest recorded day progress');
-    expect(indicator.semanticsValue, '100%');
-  });
-
   testWidgets(
-    'calorie over-target clarifies threshold comparison without celebratory color',
+    'daily bar distinguishes latest recorded day from range summary',
     (tester) async {
       final today = DateTime.now();
       final date = DateTime.utc(today.year, today.month, today.day);
@@ -324,14 +275,26 @@ void main() {
         _app(
           nutrition: _nutrition(
             targets: const {
-              DailyProgressGoalMetric.calories: 2000,
-              DailyProgressGoalMetric.protein: null,
+              DailyProgressGoalMetric.calories: null,
+              DailyProgressGoalMetric.protein: 100,
               DailyProgressGoalMetric.carbohydrates: null,
               DailyProgressGoalMetric.fat: null,
             },
             days: {
-              DailyProgressGoalMetric.calories: [
-                DailyGoalObservation(date: date, actual: 2500),
+              DailyProgressGoalMetric.protein: [
+                DailyGoalObservation(date: date, actual: 100),
+                DailyGoalObservation(
+                  date: date.subtract(const Duration(days: 1)),
+                  actual: 20,
+                ),
+                DailyGoalObservation(
+                  date: date.subtract(const Duration(days: 2)),
+                  actual: 20,
+                ),
+                DailyGoalObservation(
+                  date: date.subtract(const Duration(days: 3)),
+                  actual: 20,
+                ),
               ],
             },
           ),
@@ -339,24 +302,79 @@ void main() {
       );
       await tester.pumpAndSettle();
       final barLabel = tester.widget<Text>(
-        find.byKey(const Key('goal_completion_calories_bar_label')),
+        find.byKey(const Key('goal_completion_protein_bar_label')),
       );
-      expect(barLabel.data, contains('125%'));
-      expect(barLabel.data, contains('Above target'));
-      expect(
-        find.textContaining('were at or above the current target'),
-        findsOneWidget,
-      );
+      expect(barLabel.data, contains('Latest recorded day'));
+      expect(barLabel.data, contains('100%'));
       expect(
         find.text(
-          'Threshold comparison only: exceeding this target does not confirm an upper limit.',
+          'Range summary (30 days): 1 of 4 eligible recorded days met the current target (25%).',
         ),
         findsOneWidget,
       );
       final indicator = tester.widget<LinearProgressIndicator>(
-        find.byKey(const Key('goal_completion_calories_indicator')),
+        find.byKey(const Key('goal_completion_protein_indicator')),
       );
-      expect(indicator.color, isNull);
+      expect(indicator.value, 1.0);
+      expect(indicator.semanticsLabel, 'Protein latest recorded day progress');
+      expect(indicator.semanticsValue, '100%');
+    },
+  );
+
+  testWidgets(
+    'calorie over-target clarifies threshold comparison without celebratory color',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final today = DateTime.now();
+        final date = DateTime.utc(today.year, today.month, today.day);
+        await tester.pumpWidget(
+          _app(
+            nutrition: _nutrition(
+              targets: const {
+                DailyProgressGoalMetric.calories: 2000,
+                DailyProgressGoalMetric.protein: null,
+                DailyProgressGoalMetric.carbohydrates: null,
+                DailyProgressGoalMetric.fat: null,
+              },
+              days: {
+                DailyProgressGoalMetric.calories: [
+                  DailyGoalObservation(date: date, actual: 2500),
+                ],
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final barLabel = tester.widget<Text>(
+          find.byKey(const Key('goal_completion_calories_bar_label')),
+        );
+        expect(barLabel.data, contains('125%'));
+        expect(barLabel.data, contains('Above target'));
+        expect(
+          find.textContaining('were at or above the current target'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Threshold comparison only: exceeding this target does not confirm an upper limit.',
+          ),
+          findsOneWidget,
+        );
+        final indicatorFinder = find.byKey(
+          const Key('goal_completion_calories_indicator'),
+        );
+        final indicator = tester.widget<LinearProgressIndicator>(
+          indicatorFinder,
+        );
+        expect(indicator.color, isNull);
+        expect(indicator.value, 1.0);
+        expect(indicator.semanticsValue, '100%');
+        expect(tester.getSemantics(indicatorFinder).value, '100%');
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
     },
   );
 
@@ -629,8 +647,9 @@ void main() {
       );
       for (final dark in [false, true]) {
         final expectedTheme = dark ? AppTheme.dark : AppTheme.light;
-        final expectedSuccess =
-            expectedTheme.extension<AppSemanticColors>()?.success;
+        final expectedSuccess = expectedTheme
+            .extension<AppSemanticColors>()
+            ?.success;
         await tester.pumpWidget(
           _app(
             dark: dark,
@@ -806,9 +825,8 @@ Widget _app({
   darkTheme: AppTheme.dark,
   themeMode: dark ? ThemeMode.dark : ThemeMode.light,
   builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(
-      context,
-    ).copyWith(textScaler: TextScaler.linear(textScale)),
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: TextScaler.linear(textScale)),
     child: child ?? const SizedBox.shrink(),
   ),
   home: Scaffold(

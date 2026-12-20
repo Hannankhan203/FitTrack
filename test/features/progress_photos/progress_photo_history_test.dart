@@ -377,8 +377,25 @@ void main() {
     await tester.tap(find.byKey(const ValueKey(_id2)));
     await tester.pumpAndSettle();
     expect(find.text('Photo details'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('newest note'), 100);
-    expect(find.text('newest note'), findsOneWidget);
+    final detailList = find.descendant(
+      of: find.byType(ProgressPhotoDetailPage),
+      matching: find.byType(ListView),
+    );
+    final detailScrollable = _scrollViewScrollable(detailList);
+    final noteFinder = find.descendant(
+      of: detailList,
+      matching: find.text('newest note'),
+    );
+    if (noteFinder.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        noteFinder,
+        100,
+        scrollable: detailScrollable,
+      );
+    }
+    await tester.ensureVisible(noteFinder);
+    await tester.pumpAndSettle();
+    expect(noteFinder, findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Progress photo history'), findsOneWidget);
@@ -691,32 +708,31 @@ void main() {
     },
   );
 
-  testWidgets(
-    'populated gallery exposes unique AppBar and FAB upload keys',
-    (tester) async {
-      final metadata = _Metadata([_photo(_id1, DateTime.utc(2026, 12, 1))]);
-      await tester.pumpWidget(
-        _app(ProgressPhotoHistoryPage(repositories: _repositories(metadata))),
-      );
-      await tester.pumpAndSettle();
+  testWidgets('populated gallery exposes unique AppBar and FAB upload keys', (
+    tester,
+  ) async {
+    final metadata = _Metadata([_photo(_id1, DateTime.utc(2026, 12, 1))]);
+    await tester.pumpWidget(
+      _app(ProgressPhotoHistoryPage(repositories: _repositories(metadata))),
+    );
+    await tester.pumpAndSettle();
 
-      final appBarAdd = find.byKey(const Key('progress_photo_history_add'));
-      final fabAdd = find.byKey(const Key('progress_photo_history_add_fab'));
-      expect(appBarAdd, findsOneWidget);
-      expect(fabAdd, findsOneWidget);
+    final appBarAdd = find.byKey(const Key('progress_photo_history_add'));
+    final fabAdd = find.byKey(const Key('progress_photo_history_add_fab'));
+    expect(appBarAdd, findsOneWidget);
+    expect(fabAdd, findsOneWidget);
 
-      await tester.tap(fabAdd);
-      await tester.pumpAndSettle();
-      expect(find.text('Add progress photo'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+    await tester.tap(fabAdd);
+    await tester.pumpAndSettle();
+    expect(find.text('Add progress photo'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
-      await tester.tap(appBarAdd);
-      await tester.pumpAndSettle();
-      expect(find.text('Add progress photo'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    await tester.tap(appBarAdd);
+    await tester.pumpAndSettle();
+    expect(find.text('Add progress photo'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'gallery repository replacement clears cache and ignores stale response',
@@ -773,30 +789,29 @@ void main() {
     },
   );
 
-  testWidgets(
-    'disposing gallery during signed URL load does not throw',
-    (tester) async {
-      final storage = _Storage()
-        ..urlGate = Completer<ProgressPhotoStorageResult<String>>();
-      final repositories = ProgressPhotoRepositories(
-        metadata: _Metadata([_photo(_id1, DateTime.utc(2026, 12, 1))]),
-        storage: storage,
-        authenticatedUserId: () => _owner,
-      );
-      await tester.pumpWidget(
-        _app(ProgressPhotoHistoryPage(repositories: repositories)),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+  testWidgets('disposing gallery during signed URL load does not throw', (
+    tester,
+  ) async {
+    final storage = _Storage()
+      ..urlGate = Completer<ProgressPhotoStorageResult<String>>();
+    final repositories = ProgressPhotoRepositories(
+      metadata: _Metadata([_photo(_id1, DateTime.utc(2026, 12, 1))]),
+      storage: storage,
+      authenticatedUserId: () => _owner,
+    );
+    await tester.pumpWidget(
+      _app(ProgressPhotoHistoryPage(repositories: repositories)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      storage.urlGate!.complete(
-        const ProgressPhotoStorageSuccess('https://private.invalid/late'),
-      );
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-    },
-  );
+    await tester.pumpWidget(const SizedBox.shrink());
+    storage.urlGate!.complete(
+      const ProgressPhotoStorageSuccess('https://private.invalid/late'),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'comparison returns mutation result and retries failed initial image URL',
@@ -824,8 +839,9 @@ void main() {
                 onPressed: () async {
                   poppedChanged = await Navigator.of(context).push<bool>(
                     MaterialPageRoute<bool>(
-                      builder: (_) =>
-                          ProgressPhotoComparisonPage(repositories: repositories),
+                      builder: (_) => ProgressPhotoComparisonPage(
+                        repositories: repositories,
+                      ),
                     ),
                   );
                 },
@@ -852,18 +868,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(storage.urlCalls, greaterThan(initialCalls));
 
+      final comparisonScrollable = _scrollViewScrollable(
+        find.byKey(const Key('progress_photo_comparison_scroll')),
+      );
       final row = find.byKey(const Key('comparison_timeline_$_id2'));
-      await tester.scrollUntilVisible(
-        row,
-        150,
-        scrollable: find.byType(Scrollable).first,
+      final detailsButton = find.descendant(
+        of: row,
+        matching: find.byTooltip('View photo details'),
       );
-      await tester.tap(
-        find.descendant(
-          of: row,
-          matching: find.byTooltip('View photo details'),
-        ),
-      );
+      if (detailsButton.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          row,
+          150,
+          scrollable: comparisonScrollable,
+        );
+      }
+      await tester.ensureVisible(detailsButton);
+      await tester.pumpAndSettle();
+      await tester.tap(detailsButton);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Photo actions'));
       await tester.pumpAndSettle();
@@ -966,7 +988,9 @@ void main() {
       );
       await tester.pump();
       await tester.pumpWidget(const SizedBox.shrink());
-      gate.complete(ProgressPhotoSuccess(_photo(_id1, DateTime.utc(2026, 12, 1))));
+      gate.complete(
+        ProgressPhotoSuccess(_photo(_id1, DateTime.utc(2026, 12, 1))),
+      );
       await tester.pump();
       expect(tester.takeException(), isNull);
     },
@@ -1041,7 +1065,7 @@ void main() {
       expect(find.byKey(const Key('progress_photo_compare')), findsNothing);
 
       gate.complete(
-        const ProgressPhotoSuccess(
+        ProgressPhotoSuccess(
           ProgressPhotoPage(
             photos: [],
             hasMore: false,
@@ -1055,7 +1079,10 @@ void main() {
         find.byKey(const Key('progress_photo_section_empty')),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('progress_photo_section_error')), findsNothing);
+      expect(
+        find.byKey(const Key('progress_photo_section_error')),
+        findsNothing,
+      );
       expect(find.byKey(const Key('progress_photo_compare')), findsNothing);
 
       // Unavailable state is distinct from empty and supports >=48x48 Retry.
@@ -1078,7 +1105,10 @@ void main() {
         find.byKey(const Key('progress_photo_section_error')),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('progress_photo_section_empty')), findsNothing);
+      expect(
+        find.byKey(const Key('progress_photo_section_empty')),
+        findsNothing,
+      );
       final retryFinder = find.byKey(const Key('progress_photo_section_retry'));
       expect(retryFinder, findsOneWidget);
       expect(tester.getSize(retryFinder).height, greaterThanOrEqualTo(48));
@@ -1266,7 +1296,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final emptyAdd = find.byKey(const Key('progress_photo_history_empty_add'));
+      final emptyAdd = find.byKey(
+        const Key('progress_photo_history_empty_add'),
+      );
       expect(emptyAdd, findsOneWidget);
       expect(tester.getSize(emptyAdd).height, greaterThanOrEqualTo(48));
       expect(tester.takeException(), isNull);
@@ -1303,9 +1335,7 @@ void main() {
                   size: const Size(320, 900),
                   textScaler: TextScaler.linear(scale),
                 ),
-                child: ProgressPhotoComparisonPage(
-                  repositories: repositories,
-                ),
+                child: ProgressPhotoComparisonPage(repositories: repositories),
               ),
             ),
           );
@@ -1550,25 +1580,39 @@ class _Storage implements ProgressPhotoStorageRepository {
       const ProgressPhotoStorageSuccess(null);
 }
 
+Finder _scrollViewScrollable(Finder scrollView) => find.descendant(
+  of: scrollView,
+  matching: find.ancestor(
+    of: find.descendant(of: scrollView, matching: find.byType(Viewport)),
+    matching: find.byType(Scrollable),
+  ),
+);
+
 Future<void> _chooseComparisonPhoto(
   WidgetTester tester,
   String id,
   String action, {
   bool waitForResult = true,
 }) async {
-  final row = find.byKey(Key('comparison_timeline_$id'));
-  await tester.scrollUntilVisible(
-    row,
-    150,
-    scrollable: find.byType(Scrollable).first,
+  final comparisonScrollable = _scrollViewScrollable(
+    find.byKey(const Key('progress_photo_comparison_scroll')),
   );
+  final row = find.byKey(Key('comparison_timeline_$id'));
   final menu = find.descendant(
     of: row,
     matching: find.byWidgetPredicate((widget) => widget is PopupMenuButton),
   );
+  if (menu.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(row, 150, scrollable: comparisonScrollable);
+  }
+  await tester.ensureVisible(menu);
+  await tester.pumpAndSettle();
   await tester.tap(menu);
   await tester.pumpAndSettle();
-  await tester.tap(find.text(action));
+  final actionItem = find.text(action);
+  await tester.ensureVisible(actionItem);
+  await tester.pump();
+  await tester.tap(actionItem);
   await tester.pump();
   if (waitForResult) await tester.pumpAndSettle();
 }

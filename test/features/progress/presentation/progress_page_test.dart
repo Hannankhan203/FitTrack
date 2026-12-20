@@ -86,10 +86,8 @@ class _ProgressAuthRepository implements AuthRepository {
   @override
   Stream<AuthSession> get authStateChanges => events;
   @override
-  Future<AuthSession> restoreSession() async => AuthSession(
-    AuthSessionStatus.authenticated,
-    userId: initialUserId,
-  );
+  Future<AuthSession> restoreSession() async =>
+      AuthSession(AuthSessionStatus.authenticated, userId: initialUserId);
   @override
   Future<RegistrationResult> register(RegistrationRequest request) async =>
       const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired);
@@ -3119,10 +3117,7 @@ void main() {
                   sessions: workouts,
                   sets: _ActivitySets(exerciseSets),
                 ),
-                child: ProgressPage(
-                  repository: workouts,
-                  exercises: exercises,
-                ),
+                child: ProgressPage(repository: workouts, exercises: exercises),
               ),
             ),
           ),
@@ -3178,7 +3173,12 @@ void main() {
         mealType: MealType.breakfast,
         calendarDate: day,
         quantityGrams: 80,
-        nutrition: FoodNutrition(caloriesKcal: 300),
+        nutrition: FoodNutrition(
+          caloriesKcal: 300,
+          proteinG: 10,
+          carbohydratesG: 54,
+          fatG: 5,
+        ),
         createdAt: created,
         updatedAt: created,
       );
@@ -3226,7 +3226,12 @@ void main() {
       final now = DateTime.now();
       final today = DateTime.utc(now.year, now.month, now.day);
       final startDay = today.subtract(const Duration(days: 60));
-      final audit = DateTime.utc(startDay.year, startDay.month, startDay.day, 9);
+      final audit = DateTime.utc(
+        startDay.year,
+        startDay.month,
+        startDay.day,
+        9,
+      );
       final goal = WeightGoal(
         id: '123e4567-e89b-42d3-a456-426614174900',
         ownerUserId: owner,
@@ -3300,7 +3305,12 @@ void main() {
       final now = DateTime.now();
       final today = DateTime.utc(now.year, now.month, now.day);
       final startDay = today.subtract(const Duration(days: 7));
-      final audit = DateTime.utc(startDay.year, startDay.month, startDay.day, 9);
+      final audit = DateTime.utc(
+        startDay.year,
+        startDay.month,
+        startDay.day,
+        9,
+      );
       final weightRepositories = WeightRepositories(
         records: _GoalTestWeightRecords(
           records: [
@@ -3650,6 +3660,7 @@ ProgressPhoto _progressTestPhoto(String id, String ownerId, DateTime date) =>
       fileSizeBytes: 300,
       imageWidth: 800,
       imageHeight: 600,
+      note: null,
     );
 
 class _ProgressTestPhotoMetadata implements ProgressPhotoRepository {
@@ -3756,24 +3767,26 @@ class _GoalTestWeightRecords implements WeightRecordRepository {
     if (isRanged && failRangedHistory) {
       return const WeightFailure(WeightFailureKind.unavailable);
     }
-    final filtered = records.where((record) {
-      if (from != null && record.measuredOn.isBefore(from)) return false;
-      if (through != null && record.measuredOn.isAfter(through)) return false;
-      if (beforeDate != null) {
-        final dateComparison = record.measuredOn.compareTo(beforeDate);
-        if (dateComparison > 0) return false;
-        if (dateComparison == 0 &&
-            beforeId != null &&
-            record.id.compareTo(beforeId) >= 0) {
-          return false;
-        }
-      }
-      return true;
-    }).toList()
-      ..sort((a, b) {
-        final date = b.measuredOn.compareTo(a.measuredOn);
-        return date != 0 ? date : b.id.compareTo(a.id);
-      });
+    final filtered =
+        records.where((record) {
+          if (from != null && record.measuredOn.isBefore(from)) return false;
+          if (through != null && record.measuredOn.isAfter(through)) {
+            return false;
+          }
+          if (beforeDate != null) {
+            final dateComparison = record.measuredOn.compareTo(beforeDate);
+            if (dateComparison > 0) return false;
+            if (dateComparison == 0 &&
+                beforeId != null &&
+                record.id.compareTo(beforeId) >= 0) {
+              return false;
+            }
+          }
+          return true;
+        }).toList()..sort((a, b) {
+          final date = b.measuredOn.compareTo(a.measuredOn);
+          return date != 0 ? date : b.id.compareTo(a.id);
+        });
     return WeightSuccess(filtered.take(limit).toList());
   }
 
@@ -4007,11 +4020,12 @@ Future<void> _jumpToProgressSection(WidgetTester tester, String label) async {
   await tester.ensureVisible(find.byKey(const Key('progress_jump_to_section')));
   await tester.tap(find.byKey(const Key('progress_jump_to_section')));
   await tester.pumpAndSettle();
-  await tester.tap(
-    find.byKey(
-      Key('progress_jump_${label.toLowerCase().replaceAll(' ', '_')}'),
-    ),
+  final itemFinder = find.byKey(
+    Key('progress_jump_${label.toLowerCase().replaceAll(' ', '_')}'),
   );
+  await tester.ensureVisible(itemFinder);
+  await tester.pumpAndSettle();
+  await tester.tap(itemFinder);
   await tester.pumpAndSettle();
 }
 

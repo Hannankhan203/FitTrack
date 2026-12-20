@@ -137,7 +137,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
       _error = null;
     });
     final result = await repositories.metadata.page(
-      const ProgressPhotoFilter(limit: _compactPreviewLimit),
+      ProgressPhotoFilter(limit: _compactPreviewLimit),
     );
     if (!mounted ||
         request != _request ||
@@ -336,7 +336,8 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: semantic?.warningContainer ??
+                  color:
+                      semantic?.warningContainer ??
                       colors.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(AppRadii.control),
                 ),
@@ -349,7 +350,8 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                         ExcludeSemantics(
                           child: Icon(
                             Icons.cloud_off_outlined,
-                            color: semantic?.onWarningContainer ??
+                            color:
+                                semantic?.onWarningContainer ??
                                 colors.onSurfaceVariant,
                           ),
                         ),
@@ -358,7 +360,8 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                           child: Text(
                             _error!,
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color: semantic?.onWarningContainer ??
+                              color:
+                                  semantic?.onWarningContainer ??
                                   colors.onSurface,
                             ),
                           ),
@@ -615,7 +618,9 @@ class _SectionThumbnailState extends State<_SectionThumbnail> {
     final cacheWidth = (widget.width * dpr).round().clamp(1, 512);
     final cacheHeight = (thumbHeight * dpr).round().clamp(1, 512);
     final shortDate = progressPhotoDateString(widget.photo.captureDate);
-    final announcedDate = localizations.formatFullDate(widget.photo.captureDate);
+    final announcedDate = localizations.formatFullDate(
+      widget.photo.captureDate,
+    );
 
     return SizedBox(
       width: widget.width,
@@ -701,9 +706,8 @@ class _SectionThumbnailState extends State<_SectionThumbnail> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: colors.onSurfaceVariant),
                     ),
                   ),
                 ),
