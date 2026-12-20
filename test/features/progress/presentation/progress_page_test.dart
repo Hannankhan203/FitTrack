@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,9 @@ import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
 import 'package:fittrack/features/workouts/presentation/workout_history_page.dart';
+import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
+import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
+import 'package:fittrack/features/progress_photos/presentation/progress_photo_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workout_repository_scope.dart';
 
 const owner = '123e4567-e89b-42d3-a456-426614174000';
@@ -3403,6 +3407,332 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'photo detail return refreshes activity history only after mutation',
+    (tester) async {
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: owner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      const photoId = '123e4567-e89b-42d3-a456-426614174950';
+      final photo = _progressTestPhoto(photoId, owner, today);
+      final metadata = _ProgressTestPhotoMetadata([photo])
+        ..ownerId = () => controller.userId;
+      final storage = _ProgressTestPhotoStorage();
+      final photoRepos = ProgressPhotoRepositories(
+        metadata: metadata,
+        storage: storage,
+        authenticatedUserId: () => controller.userId,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: AuthRepositoryScope(
+              repository: authRepository,
+              sessionController: controller,
+              child: ProgressPhotoRepositoryScope(
+                repositories: photoRepos,
+                child: const ProgressPage(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final rowFinder = find.byKey(
+        const Key('progress_activity_photos:$photoId'),
+      );
+      await _scrollProgressUntil(tester, rowFinder);
+      await tester.ensureVisible(rowFinder);
+      await tester.pumpAndSettle();
+      final callsBeforeOpen = metadata.pageCalls;
+
+      await tester.tap(rowFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('Photo details'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(metadata.pageCalls, callsBeforeOpen);
+
+      await tester.tap(rowFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Photo actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(metadata.pageCalls, greaterThan(callsBeforeOpen));
+      expect(rowFinder, findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await events.close();
+    },
+  );
+
+  testWidgets(
+    'sign-out clears cached photo URLs and reuses no stale URL across accounts',
+    (tester) async {
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: owner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+      final ownerChanges = StreamController<String?>.broadcast();
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      const photoId = '123e4567-e89b-42d3-a456-426614174951';
+      final photo = _progressTestPhoto(photoId, owner, today);
+      final metadata = _ProgressTestPhotoMetadata([photo])
+        ..ownerId = () => controller.userId;
+      final storage = _ProgressTestPhotoStorage()
+        ..nextUrl = 'https://private.invalid/session-1';
+      final photoRepos = ProgressPhotoRepositories(
+        metadata: metadata,
+        storage: storage,
+        authenticatedUserId: () => controller.userId,
+        authenticatedUserChanges: ownerChanges.stream,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: AuthRepositoryScope(
+              repository: authRepository,
+              sessionController: controller,
+              child: ProgressPhotoRepositoryScope(
+                repositories: photoRepos,
+                child: const ProgressPage(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final rowFinder = find.byKey(
+        const Key('progress_activity_photos:$photoId'),
+      );
+      await _scrollProgressUntil(tester, rowFinder);
+      await tester.ensureVisible(rowFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(rowFinder);
+      await tester.pumpAndSettle();
+      final callsAfterFirstOpen = storage.urlCalls;
+      expect(callsAfterFirstOpen, greaterThanOrEqualTo(1));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      events.add(const AuthSession(AuthSessionStatus.unauthenticated));
+      ownerChanges.add(null);
+      await tester.pumpAndSettle();
+
+      storage.nextUrl = 'https://private.invalid/session-2';
+      events.add(
+        const AuthSession(AuthSessionStatus.authenticated, userId: owner),
+      );
+      ownerChanges.add(owner);
+      await tester.pumpAndSettle();
+
+      await _scrollProgressUntil(tester, rowFinder);
+      await tester.ensureVisible(rowFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(rowFinder);
+      await tester.pumpAndSettle();
+      expect(storage.urlCalls, greaterThan(callsAfterFirstOpen));
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await ownerChanges.close();
+      await events.close();
+    },
+  );
+
+  testWidgets(
+    'ProgressPage follows live ProgressPhotoRepositoryScope swap and removal',
+    (tester) async {
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: owner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      const photoAId = '123e4567-e89b-42d3-a456-426614174960';
+      const photoBId = '123e4567-e89b-42d3-a456-426614174961';
+      final metadataA = _ProgressTestPhotoMetadata([
+        _progressTestPhoto(photoAId, owner, today),
+      ])..ownerId = () => controller.userId;
+      final metadataB = _ProgressTestPhotoMetadata([
+        _progressTestPhoto(photoBId, owner, today),
+      ])..ownerId = () => controller.userId;
+      final repoA = ProgressPhotoRepositories(
+        metadata: metadataA,
+        storage: _ProgressTestPhotoStorage(),
+        authenticatedUserId: () => controller.userId,
+      );
+      final repoB = ProgressPhotoRepositories(
+        metadata: metadataB,
+        storage: _ProgressTestPhotoStorage(),
+        authenticatedUserId: () => controller.userId,
+      );
+
+      Widget harness(ProgressPhotoRepositories? repos) => MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: AuthRepositoryScope(
+            repository: authRepository,
+            sessionController: controller,
+            child: ProgressPhotoRepositoryScope(
+              repositories: repos,
+              child: const ProgressPage(),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(harness(repoA));
+      await tester.pumpAndSettle();
+      expect(metadataA.pageCalls, greaterThanOrEqualTo(1));
+
+      await tester.pumpWidget(harness(repoB));
+      await tester.pumpAndSettle();
+      expect(metadataB.pageCalls, greaterThanOrEqualTo(1));
+      final rowB = find.byKey(const Key('progress_activity_photos:$photoBId'));
+      await _scrollProgressUntil(tester, rowB);
+      await tester.ensureVisible(rowB);
+      await tester.pumpAndSettle();
+      await tester.tap(rowB);
+      await tester.pumpAndSettle();
+      expect(find.text('Photo details'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(harness(null));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('progress_photo_section')), findsNothing);
+      expect(find.byKey(const Key('progress_jump_photos')), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await events.close();
+    },
+  );
+}
+
+ProgressPhoto _progressTestPhoto(String id, String ownerId, DateTime date) =>
+    ProgressPhoto(
+      id: id,
+      ownerUserId: ownerId,
+      storageObjectPath: '$ownerId/$id.jpg',
+      captureDate: date,
+      createdAt: DateTime.utc(date.year, date.month, date.day, 12),
+      updatedAt: DateTime.utc(date.year, date.month, date.day, 12),
+      mimeType: 'image/jpeg',
+      fileSizeBytes: 300,
+      imageWidth: 800,
+      imageHeight: 600,
+    );
+
+class _ProgressTestPhotoMetadata implements ProgressPhotoRepository {
+  _ProgressTestPhotoMetadata(this.photos);
+
+  final List<ProgressPhoto> photos;
+  int pageCalls = 0;
+  String? Function() ownerId = () => owner;
+
+  @override
+  Future<ProgressPhotoResult<ProgressPhotoPage>> page(
+    ProgressPhotoFilter filter,
+  ) async {
+    pageCalls++;
+    final rows =
+        photos.where((photo) => photo.ownerUserId == ownerId()).toList()
+          ..sort((a, b) {
+            final date = b.captureDate.compareTo(a.captureDate);
+            return date != 0 ? date : b.id.compareTo(a.id);
+          });
+    final filtered = rows.take(filter.limit).toList();
+    return ProgressPhotoSuccess(
+      ProgressPhotoPage(
+        photos: filtered,
+        hasMore: false,
+        nextDate: null,
+        nextId: null,
+      ),
+    );
+  }
+
+  @override
+  Future<ProgressPhotoResult<ProgressPhoto?>> get(String id) async =>
+      ProgressPhotoSuccess(
+        photos
+            .where((photo) => photo.id == id && photo.ownerUserId == ownerId())
+            .firstOrNull,
+      );
+
+  @override
+  Future<ProgressPhotoResult<ProgressPhoto>> create(
+    ProgressPhotoDraft draft,
+  ) async => const ProgressPhotoFailure(ProgressPhotoFailureKind.unavailable);
+
+  @override
+  Future<ProgressPhotoResult<ProgressPhoto>> update(
+    String id,
+    ProgressPhotoUpdate update, {
+    required DateTime expectedUpdatedAt,
+  }) async => const ProgressPhotoFailure(ProgressPhotoFailureKind.unavailable);
+
+  @override
+  Future<ProgressPhotoResult<void>> delete(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) async {
+    photos.removeWhere((photo) => photo.id == id);
+    return const ProgressPhotoSuccess(null);
+  }
+}
+
+class _ProgressTestPhotoStorage implements ProgressPhotoStorageRepository {
+  int urlCalls = 0;
+  String nextUrl = 'https://private.invalid/progress-photo';
+
+  @override
+  Future<ProgressPhotoStorageResult<String>> signedViewUrl(
+    ProgressPhoto photo, {
+    Duration lifetime = const Duration(minutes: 10),
+  }) async {
+    urlCalls++;
+    return ProgressPhotoStorageSuccess(nextUrl);
+  }
+
+  @override
+  Future<ProgressPhotoStorageResult<void>> upload(
+    ProgressPhoto photo,
+    Uint8List bytes,
+  ) async => const ProgressPhotoStorageSuccess(null);
+
+  @override
+  Future<ProgressPhotoStorageResult<void>> delete(ProgressPhoto photo) async =>
+      const ProgressPhotoStorageSuccess(null);
 }
 
 class _GoalTestWeightRecords implements WeightRecordRepository {

@@ -34,7 +34,9 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
   bool _imageRefreshTried = false;
   bool _busy = false;
   bool _changed = false;
+  bool _canRetry = false;
   int _request = 0;
+  int _imageRequest = 0;
 
   @override
   void initState() {
@@ -49,13 +51,20 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
   void didUpdateWidget(covariant ProgressPhotoDetailPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repositories != widget.repositories ||
+        oldWidget.urlCache != widget.urlCache ||
         oldWidget.photoId != widget.photoId) {
       unawaited(_ownerSubscription?.cancel());
       _ownerSubscription = widget.repositories.authenticatedUserChanges?.listen(
         (_) => _handleOwnerChange(),
       );
+      _photo = null;
+      _url = null;
+      _error = null;
       _imageRefreshTried = false;
       _busy = false;
+      _changed = false;
+      _canRetry = false;
+      _imageRequest++;
       _load();
     }
   }
@@ -63,6 +72,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
   @override
   void dispose() {
     _request++;
+    _imageRequest++;
     unawaited(_ownerSubscription?.cancel());
     super.dispose();
   }
@@ -70,25 +80,32 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
   void _handleOwnerChange() {
     if (!mounted) return;
     _request++;
+    _imageRequest++;
     widget.urlCache.bindOwner(widget.repositories.currentUserId);
     setState(() {
       _photo = null;
       _url = null;
       _loading = false;
       _busy = false;
+      _canRetry = false;
+      _changed = false;
       _error = 'This photo is unavailable for the current account.';
     });
   }
 
   Future<void> _load() async {
     final request = ++_request;
-    final owner = widget.repositories.currentUserId;
-    widget.urlCache.bindOwner(owner);
+    _imageRequest++;
+    final repositories = widget.repositories;
+    final urlCache = widget.urlCache;
+    final owner = repositories.currentUserId;
+    urlCache.bindOwner(owner);
     if (owner == null) {
       setState(() {
         _photo = null;
         _url = null;
         _loading = false;
+        _canRetry = false;
         _error = 'This photo is unavailable for the current account.';
       });
       return;
@@ -96,20 +113,36 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _canRetry = false;
     });
-    final result = await widget.repositories.metadata.get(widget.photoId);
-    if (!mounted || request != _request) return;
-    if (owner != widget.repositories.currentUserId) {
+    final result = await repositories.metadata.get(widget.photoId);
+    if (!mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories) ||
+        !identical(urlCache, widget.urlCache)) {
+      return;
+    }
+    if (owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
     if (result case ProgressPhotoFailure<ProgressPhoto?>(:final kind)) {
+      final retryable = _isRetryableLoadFailure(kind);
       setState(() {
         _photo = null;
+        _url = null;
         _loading = false;
-        _error = kind == ProgressPhotoFailureKind.notFound
-            ? 'This photo record could not be found.'
-            : 'Photo details are temporarily unavailable. Retry to load them.';
+        _canRetry = retryable;
+        _error = switch (kind) {
+          ProgressPhotoFailureKind.notFound =>
+            'This photo record could not be found.',
+          ProgressPhotoFailureKind.unauthenticated ||
+          ProgressPhotoFailureKind.ownershipMismatch ||
+          ProgressPhotoFailureKind.permissionDenied =>
+            'This photo is unavailable for the current account.',
+          _ =>
+            'Photo details are temporarily unavailable. Retry to load them.',
+        };
       });
       return;
     }
@@ -117,7 +150,9 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
     if (photo == null) {
       setState(() {
         _photo = null;
+        _url = null;
         _loading = false;
+        _canRetry = false;
         _error = 'This photo record could not be found.';
       });
       return;
@@ -125,14 +160,21 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
     if (photo.ownerUserId != owner) {
       setState(() {
         _photo = null;
+        _url = null;
         _loading = false;
+        _canRetry = false;
         _error = 'This photo is unavailable for the current account.';
       });
       return;
     }
-    final url = await widget.urlCache.urlFor(photo);
-    if (!mounted || request != _request) return;
-    if (owner != widget.repositories.currentUserId) {
+    final url = await urlCache.urlFor(photo);
+    if (!mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories) ||
+        !identical(urlCache, widget.urlCache)) {
+      return;
+    }
+    if (owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
@@ -140,20 +182,45 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       _photo = photo;
       _url = url;
       _loading = false;
+      _canRetry = false;
       _error = null;
     });
   }
 
+  bool _isRetryableLoadFailure(ProgressPhotoFailureKind kind) => switch (kind) {
+    ProgressPhotoFailureKind.unavailable ||
+    ProgressPhotoFailureKind.unexpected ||
+    ProgressPhotoFailureKind.storageFailure ||
+    ProgressPhotoFailureKind.partialFailure ||
+    ProgressPhotoFailureKind.conflict => true,
+    ProgressPhotoFailureKind.notFound ||
+    ProgressPhotoFailureKind.unauthenticated ||
+    ProgressPhotoFailureKind.ownershipMismatch ||
+    ProgressPhotoFailureKind.permissionDenied ||
+    ProgressPhotoFailureKind.invalidData => false,
+  };
+
   Future<void> _refreshImage(String failedUrl) async {
-    if (_imageRefreshTried || _photo == null || _busy) return;
+    final photo = _photo;
+    if (_imageRefreshTried || photo == null || _busy || failedUrl != _url) {
+      return;
+    }
     _imageRefreshTried = true;
-    final owner = widget.repositories.currentUserId;
-    final url = await widget.urlCache.refreshAfterLoadFailure(
-      _photo!,
-      failedUrl,
-    );
-    if (!mounted) return;
-    if (owner != widget.repositories.currentUserId) {
+    final request = _request;
+    final imageRequest = ++_imageRequest;
+    final repositories = widget.repositories;
+    final urlCache = widget.urlCache;
+    final owner = repositories.currentUserId;
+    final url = await urlCache.refreshAfterLoadFailure(photo, failedUrl);
+    if (!mounted ||
+        request != _request ||
+        imageRequest != _imageRequest ||
+        !identical(repositories, widget.repositories) ||
+        !identical(urlCache, widget.urlCache) ||
+        _photo?.id != photo.id) {
+      return;
+    }
+    if (owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
@@ -163,20 +230,31 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
   Future<void> _edit() async {
     final photo = _photo;
     if (photo == null || _busy) return;
+    final repositories = widget.repositories;
+    final request = _request;
     final update = await showDialog<({DateTime captureDate, String? note})>(
       context: context,
       builder: (_) => _EditPhotoDialog(photo: photo),
     );
-    if (update == null || !mounted) return;
+    if (update == null ||
+        !mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
     setState(() => _busy = true);
-    final owner = widget.repositories.currentUserId;
-    final result = await widget.repositories.metadata.update(
+    final owner = repositories.currentUserId;
+    final result = await repositories.metadata.update(
       photo.id,
       ProgressPhotoUpdate(captureDate: update.captureDate, note: update.note),
       expectedUpdatedAt: photo.updatedAt,
     );
-    if (!mounted) return;
-    if (owner != widget.repositories.currentUserId) {
+    if (!mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
+    if (owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
@@ -214,6 +292,8 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
   Future<void> _delete() async {
     final photo = _photo;
     if (photo == null || _busy) return;
+    final repositories = widget.repositories;
+    final request = _request;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -233,15 +313,24 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true ||
+        !mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
-    final owner = widget.repositories.currentUserId;
-    final result = await widget.repositories.lifecycle.delete(photo);
-    if (!mounted) return;
-    if (owner != widget.repositories.currentUserId) {
+    final owner = repositories.currentUserId;
+    final result = await repositories.lifecycle.delete(photo);
+    if (!mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
+    if (owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
@@ -295,7 +384,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
               : photo == null
               ? _UnavailableDetails(
                   message: _error ?? 'Photo details are unavailable.',
-                  onRetry: _error?.contains('Retry') == true ? _load : null,
+                  onRetry: _canRetry ? _load : null,
                 )
               : ListView(
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -330,10 +419,13 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
                                                     CircularProgressIndicator(),
                                               ),
                                     errorBuilder: (_, _, _) {
-                                      WidgetsBinding.instance
-                                          .addPostFrameCallback(
-                                            (_) => _refreshImage(_url!),
-                                          );
+                                      final failedUrl = _url;
+                                      if (failedUrl != null) {
+                                        WidgetsBinding.instance
+                                            .addPostFrameCallback(
+                                              (_) => _refreshImage(failedUrl),
+                                            );
+                                      }
                                       return _UnavailableDetails(
                                         message: 'The saved photo image is unavailable.',
                                         onRetry: _load,

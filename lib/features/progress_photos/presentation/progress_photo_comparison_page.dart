@@ -44,15 +44,10 @@ class _ProgressPhotoComparisonPageState
     extends State<ProgressPhotoComparisonPage> {
   late final ScrollController _scrollController = ScrollController()
     ..addListener(_onScroll);
-  late final ProgressPhotoUrlCache _urls =
-      widget.urlCache ??
-      ProgressPhotoUrlCache(
-        storage: widget.repositories.storage,
-        currentOwnerId: () => widget.repositories.currentUserId,
-      );
+  late ProgressPhotoUrlCache _urls = _resolveUrlCache();
   StreamSubscription<String?>? _ownerSubscription;
-  late final DateTime? _fromDate = widget.fromDate;
-  late final DateTime? _throughDate = widget.throughDate;
+  late DateTime? _fromDate = widget.fromDate;
+  late DateTime? _throughDate = widget.throughDate;
   List<ProgressPhoto> _photos = const [];
   ProgressPhoto? _earlier;
   ProgressPhoto? _later;
@@ -65,10 +60,19 @@ class _ProgressPhotoComparisonPageState
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = false;
+  bool _changed = false;
   int _request = 0;
+  int _selectionRequest = 0;
   int _imageGeneration = 0;
 
   bool get _ownsUrlCache => widget.urlCache == null;
+
+  ProgressPhotoUrlCache _resolveUrlCache() =>
+      widget.urlCache ??
+      ProgressPhotoUrlCache(
+        storage: widget.repositories.storage,
+        currentOwnerId: () => widget.repositories.currentUserId,
+      );
 
   @override
   void initState() {
@@ -84,13 +88,43 @@ class _ProgressPhotoComparisonPageState
     _nextId = widget.initialNextId;
     _loading = _photos.isEmpty && _owner != null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_photos.isEmpty) _loadFirstPage();
+      if (mounted && _photos.isEmpty) _loadFirstPage();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant ProgressPhotoComparisonPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repositories != widget.repositories ||
+        oldWidget.urlCache != widget.urlCache) {
+      _request++;
+      _selectionRequest++;
+      _imageGeneration++;
+      unawaited(_ownerSubscription?.cancel());
+      if (oldWidget.urlCache == null) {
+        _urls.clear();
+      }
+      _urls = _resolveUrlCache();
+      _fromDate = widget.fromDate;
+      _throughDate = widget.throughDate;
+      _owner = widget.repositories.currentUserId;
+      _urls.bindOwner(_owner);
+      _earlier = null;
+      _later = null;
+      _selectionMessage = null;
+      _selectingPhotoId = null;
+      _changed = false;
+      _ownerSubscription = widget.repositories.authenticatedUserChanges?.listen(
+        (_) => _handleOwnerChange(),
+      );
+      _loadFirstPage();
+    }
   }
 
   @override
   void dispose() {
     _request++;
+    _selectionRequest++;
     unawaited(_ownerSubscription?.cancel());
     _scrollController
       ..removeListener(_onScroll)
@@ -114,7 +148,11 @@ class _ProgressPhotoComparisonPageState
     if (!mounted) return;
     final owner = widget.repositories.currentUserId;
     if (owner == _owner) return;
+    _request++;
+    _selectionRequest++;
+    _imageGeneration++;
     _owner = owner;
+    _changed = false;
     _urls.bindOwner(owner);
     setState(() {
       _photos = const [];
@@ -133,7 +171,8 @@ class _ProgressPhotoComparisonPageState
   }
 
   Future<void> _loadFirstPage() async {
-    final owner = widget.repositories.currentUserId;
+    final repositories = widget.repositories;
+    final owner = repositories.currentUserId;
     final request = ++_request;
     _owner = owner;
     _urls.bindOwner(owner);
@@ -157,15 +196,19 @@ class _ProgressPhotoComparisonPageState
       _hasMore = false;
       _error = null;
     });
-    final result = await widget.repositories.metadata.page(
+    final result = await repositories.metadata.page(
       ProgressPhotoFilter(
         from: _fromDate,
         through: _throughDate,
         limit: progressPhotoComparisonPageSize,
       ),
     );
-    if (!mounted || request != _request) return;
-    if (owner != widget.repositories.currentUserId) {
+    if (!mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
+    if (owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
@@ -202,6 +245,7 @@ class _ProgressPhotoComparisonPageState
       return;
     }
     final request = _request;
+    final repositories = widget.repositories;
     final owner = _owner;
     final cursorDate = _nextDate!;
     final cursorId = _nextId!;
@@ -209,7 +253,7 @@ class _ProgressPhotoComparisonPageState
       _loadingMore = true;
       _error = null;
     });
-    final result = await widget.repositories.metadata.page(
+    final result = await repositories.metadata.page(
       ProgressPhotoFilter(
         from: _fromDate,
         through: _throughDate,
@@ -218,8 +262,12 @@ class _ProgressPhotoComparisonPageState
         limit: progressPhotoComparisonPageSize,
       ),
     );
-    if (!mounted || request != _request) return;
-    if (owner == null || owner != widget.repositories.currentUserId) {
+    if (!mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
+    if (owner == null || owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
@@ -273,18 +321,24 @@ class _ProgressPhotoComparisonPageState
 
   Future<void> _selectPhoto(_ComparisonSlot slot, ProgressPhoto photo) async {
     if (_selectingPhotoId != null) return;
-    final owner = widget.repositories.currentUserId;
+    final repositories = widget.repositories;
+    final owner = repositories.currentUserId;
     if (owner == null || owner != _owner) {
       _handleOwnerChange();
       return;
     }
+    final selectionRequest = ++_selectionRequest;
     setState(() {
       _selectingPhotoId = photo.id;
       _selectionMessage = null;
     });
-    final result = await widget.repositories.metadata.get(photo.id);
-    if (!mounted) return;
-    if (owner != widget.repositories.currentUserId) {
+    final result = await repositories.metadata.get(photo.id);
+    if (!mounted ||
+        selectionRequest != _selectionRequest ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
+    if (owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
@@ -340,18 +394,24 @@ class _ProgressPhotoComparisonPageState
 
   Future<void> _openDetails(ProgressPhoto photo) async {
     final owner = _owner;
+    final repositories = widget.repositories;
     if (owner == null) return;
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => ProgressPhotoDetailPage(
           photoId: photo.id,
-          repositories: widget.repositories,
+          repositories: repositories,
           urlCache: _urls,
         ),
       ),
     );
-    if (!mounted || owner != widget.repositories.currentUserId) return;
+    if (!mounted || !identical(repositories, widget.repositories)) return;
+    if (owner != repositories.currentUserId) {
+      _handleOwnerChange();
+      return;
+    }
     if (changed == true) {
+      _changed = true;
       _urls.clear();
       setState(() => _imageGeneration++);
       await _refreshHistory();
@@ -359,17 +419,21 @@ class _ProgressPhotoComparisonPageState
   }
 
   Future<void> _refreshHistory() async {
-    final owner = widget.repositories.currentUserId;
+    final repositories = widget.repositories;
+    final owner = repositories.currentUserId;
     if (owner == null) {
       _handleOwnerChange();
       return;
     }
+    final request = ++_request;
     final selectedIds = [_earlier?.id, _later?.id].whereType<String>();
-    final reads = await Future.wait(
-      selectedIds.map(widget.repositories.metadata.get),
-    );
-    if (!mounted) return;
-    if (owner != widget.repositories.currentUserId) {
+    final reads = await Future.wait(selectedIds.map(repositories.metadata.get));
+    if (!mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
+    if (owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
@@ -426,18 +490,23 @@ class _ProgressPhotoComparisonPageState
       }
     }
     final timeline = chronologicalProgressPhotos(_photos);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Compare progress photos'),
-        actions: [
-          IconButton(
-            key: const Key('progress_photo_comparison_refresh'),
-            tooltip: 'Refresh photos and selected pair',
-            onPressed: _loading ? null : _refreshHistory,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
+    return PopScope<bool>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && mounted) Navigator.of(context).pop(_changed);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Compare progress photos'),
+          actions: [
+            IconButton(
+              key: const Key('progress_photo_comparison_refresh'),
+              tooltip: 'Refresh photos and selected pair',
+              onPressed: _loading ? null : _refreshHistory,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
       body: SafeArea(
         child: CustomScrollView(
           key: const Key('progress_photo_comparison_scroll'),
@@ -558,6 +627,7 @@ class _ProgressPhotoComparisonPageState
             ],
           ],
         ),
+      ),
       ),
     );
   }
@@ -805,6 +875,7 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
   String? _url;
   bool _loading = true;
   bool _refreshTried = false;
+  int _urlRequest = 0;
 
   @override
   void initState() {
@@ -817,7 +888,9 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.photo.id != widget.photo.id ||
         oldWidget.owner != widget.owner ||
-        oldWidget.imageGeneration != widget.imageGeneration) {
+        oldWidget.imageGeneration != widget.imageGeneration ||
+        oldWidget.urls != widget.urls) {
+      _urlRequest++;
       _url = null;
       _loading = true;
       _refreshTried = false;
@@ -825,21 +898,47 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
     }
   }
 
+  @override
+  void dispose() {
+    _urlRequest++;
+    super.dispose();
+  }
+
   Future<void> _resolve() async {
-    final url = await widget.urls.urlFor(widget.photo);
-    if (!mounted) return;
+    final request = ++_urlRequest;
+    final photo = widget.photo;
+    final urls = widget.urls;
+    final owner = widget.owner;
+    final url = await urls.urlFor(photo);
+    if (!mounted ||
+        request != _urlRequest ||
+        !identical(urls, widget.urls) ||
+        photo.id != widget.photo.id ||
+        owner != widget.owner) {
+      return;
+    }
     setState(() {
       _url = url;
       _loading = false;
     });
   }
 
-  Future<void> _refresh() async {
-    if (_refreshTried || _url == null) return;
+  Future<void> _refresh(String failedUrl) async {
+    if (_refreshTried || !mounted || failedUrl != _url) return;
     _refreshTried = true;
+    final request = ++_urlRequest;
+    final photo = widget.photo;
+    final urls = widget.urls;
+    final owner = widget.owner;
     setState(() => _loading = true);
-    final url = await widget.urls.refreshAfterLoadFailure(widget.photo, _url!);
-    if (!mounted) return;
+    final url = await urls.refreshAfterLoadFailure(photo, failedUrl);
+    if (!mounted ||
+        request != _urlRequest ||
+        !identical(urls, widget.urls) ||
+        photo.id != widget.photo.id ||
+        owner != widget.owner) {
+      return;
+    }
     setState(() {
       _url = url;
       _loading = false;
@@ -850,15 +949,23 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
     _refreshTried = false;
     final currentUrl = _url;
     if (currentUrl == null) {
+      if (mounted) setState(() => _loading = true);
       await _resolve();
       return;
     }
+    final request = ++_urlRequest;
+    final photo = widget.photo;
+    final urls = widget.urls;
+    final owner = widget.owner;
     setState(() => _loading = true);
-    final refreshed = await widget.urls.refreshAfterLoadFailure(
-      widget.photo,
-      currentUrl,
-    );
-    if (!mounted) return;
+    final refreshed = await urls.refreshAfterLoadFailure(photo, currentUrl);
+    if (!mounted ||
+        request != _urlRequest ||
+        !identical(urls, widget.urls) ||
+        photo.id != widget.photo.id ||
+        owner != widget.owner) {
+      return;
+    }
     setState(() {
       _url = refreshed;
       _loading = false;
@@ -890,7 +997,7 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _url == null
-                  ? const _ComparisonImageUnavailable()
+                  ? _ComparisonImageUnavailable(onRetry: _retryImage)
                   : Semantics(
                       image: true,
                       label:
@@ -903,9 +1010,12 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
                             ? child
                             : const Center(child: CircularProgressIndicator()),
                         errorBuilder: (_, _, _) {
-                          WidgetsBinding.instance.addPostFrameCallback(
-                            (_) => _refresh(),
-                          );
+                          final failedUrl = _url;
+                          if (failedUrl != null) {
+                            WidgetsBinding.instance.addPostFrameCallback(
+                              (_) => _refresh(failedUrl),
+                            );
+                          }
                           return _ComparisonImageUnavailable(
                             onRetry: _retryImage,
                           );

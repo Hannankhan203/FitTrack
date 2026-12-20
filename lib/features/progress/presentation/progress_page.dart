@@ -210,6 +210,7 @@ class _ProgressPageState extends State<ProgressPage> {
   bool _weightGoalHistoryUnavailable = false;
   WorkoutRepositories? _workoutRepositories;
   ProgressPhotoRepositories? _photoRepositories;
+  StreamSubscription<String?>? _photoOwnerSubscription;
   ProgressActivityHistoryRepository? _activityHistoryRepository;
   ProgressPhotoUrlCache? _activityPhotoUrls;
   int _activityRefreshVersion = 0;
@@ -217,6 +218,7 @@ class _ProgressPageState extends State<ProgressPage> {
 
   void _handleSessionStatusChanged({bool reloadAuthenticated = false}) {
     final status = _sessionController?.status;
+    _activityPhotoUrls?.clear();
     if (status == AuthSessionStatus.authenticated && !reloadAuthenticated) {
       unawaited(_refreshAll());
       return;
@@ -281,6 +283,7 @@ class _ProgressPageState extends State<ProgressPage> {
       _weeklyOwner = null;
       if (status != AuthSessionStatus.authenticated) {
         _activityRefreshVersion++;
+        _photoRefreshVersion++;
       }
     });
     if (status == AuthSessionStatus.authenticated) {
@@ -312,7 +315,11 @@ class _ProgressPageState extends State<ProgressPage> {
       _sessionController = controller;
       controller?.addListener(_handleSessionStatusChanged);
     }
-    if (_started) return;
+    final livePhotos = ProgressPhotoRepositoryScope.maybeOf(context);
+    if (_started) {
+      _syncPhotoRepositories(livePhotos, notify: true);
+      return;
+    }
     _started = true;
     _repository =
         widget.repository ?? WorkoutRepositoryScope.maybeOf(context)?.analytics;
@@ -361,12 +368,34 @@ class _ProgressPageState extends State<ProgressPage> {
     }
     _weeklyOwnerSubscription = _weeklyRepository?.authenticatedUserChanges
         ?.listen(_handleWeeklyOwnerChanged);
-    _photoRepositories = ProgressPhotoRepositoryScope.maybeOf(context);
-    final photos = _photoRepositories;
-    if (photos != null) {
-      _activityPhotoUrls = ProgressPhotoUrlCache(
-        storage: photos.storage,
-        currentOwnerId: () => photos.currentUserId,
+    _syncPhotoRepositories(livePhotos, notify: false);
+    _load();
+    _loadCardio();
+    _loadSteps();
+    _loadHydration();
+    _loadWeight();
+    _loadNutrition();
+    _loadWeeklyProgress();
+  }
+
+  void _syncPhotoRepositories(
+    ProgressPhotoRepositories? next, {
+    required bool notify,
+  }) {
+    final changed = !identical(next, _photoRepositories);
+    if (!changed && _activityHistoryRepository != null) return;
+    if (changed) {
+      unawaited(_photoOwnerSubscription?.cancel());
+      _activityPhotoUrls?.clear();
+      _photoRepositories = next;
+      _activityPhotoUrls = next == null
+          ? null
+          : ProgressPhotoUrlCache(
+              storage: next.storage,
+              currentOwnerId: () => next.currentUserId,
+            );
+      _photoOwnerSubscription = next?.authenticatedUserChanges?.listen(
+        _handlePhotoOwnerChanged,
       );
     }
     _activityHistoryRepository = RepositoryProgressActivityHistory(
@@ -379,19 +408,37 @@ class _ProgressPageState extends State<ProgressPage> {
       weight: _weightRepositories,
       photos: _photoRepositories,
     );
-    _load();
-    _loadCardio();
-    _loadSteps();
-    _loadHydration();
-    _loadWeight();
-    _loadNutrition();
-    _loadWeeklyProgress();
+    if (notify && changed && mounted) {
+      _activityRefreshVersion++;
+      _photoRefreshVersion++;
+    }
+  }
+
+  void _handlePhotoOwnerChanged(String? owner) {
+    _activityPhotoUrls?.clear();
+    if (!mounted) return;
+    setState(() {
+      _activityRefreshVersion++;
+      _photoRefreshVersion++;
+    });
+  }
+
+  void _handlePhotosChanged() {
+    if (!mounted) return;
+    _activityPhotoUrls?.clear();
+    setState(() {
+      _activityRefreshVersion++;
+      _photoRefreshVersion++;
+    });
   }
 
   @override
   void dispose() {
     _sessionController?.removeListener(_handleSessionStatusChanged);
     unawaited(_weeklyOwnerSubscription?.cancel());
+    unawaited(_photoOwnerSubscription?.cancel());
+    _activityPhotoUrls?.clear();
+    _activityPhotoUrls = null;
     _workoutRequest++;
     _cardioRequest++;
     _stepsRequest++;
@@ -401,6 +448,7 @@ class _ProgressPageState extends State<ProgressPage> {
     _weeklyRequest++;
     if (_ownsWeeklyRepository) _weeklyRepository?.dispose();
     _activityRefreshVersion++;
+    _photoRefreshVersion++;
     _progressScrollController.removeListener(_handleProgressScroll);
     _progressScrollController.dispose();
     super.dispose();
@@ -1804,30 +1852,40 @@ class _ProgressPageState extends State<ProgressPage> {
       _showUnavailableDestinationMessage(activity.category);
       return;
     }
-    await Navigator.of(context).push<void>(route);
-    if (mounted) {
-      setState(() {
-        _activityRefreshVersion++;
-        if (activity.category == ProgressActivityCategory.photos) {
+    final ownerBeforePush = _currentActivityOwner();
+    final photoReposBeforePush = _photoRepositories;
+    final result = await Navigator.of(context).push<Object?>(route);
+    if (!mounted) return;
+    if (activity.category == ProgressActivityCategory.photos) {
+      if (result == true &&
+          ownerBeforePush == _currentActivityOwner() &&
+          identical(photoReposBeforePush, _photoRepositories)) {
+        _activityPhotoUrls?.clear();
+        setState(() {
+          _activityRefreshVersion++;
           _photoRefreshVersion++;
-        }
-      });
-      switch (activity.category) {
-        case ProgressActivityCategory.workouts:
-          unawaited(_load());
-        case ProgressActivityCategory.cardio:
-          unawaited(_loadCardio());
-        case ProgressActivityCategory.weight:
-          unawaited(_loadWeight());
-        case ProgressActivityCategory.hydration:
-          unawaited(_loadHydration());
-        case ProgressActivityCategory.steps:
-          unawaited(_loadSteps());
-        case ProgressActivityCategory.nutrition:
-          unawaited(_loadNutrition());
-        case ProgressActivityCategory.all || ProgressActivityCategory.photos:
-          break;
+        });
       }
+      return;
+    }
+    setState(() {
+      _activityRefreshVersion++;
+    });
+    switch (activity.category) {
+      case ProgressActivityCategory.workouts:
+        unawaited(_load());
+      case ProgressActivityCategory.cardio:
+        unawaited(_loadCardio());
+      case ProgressActivityCategory.weight:
+        unawaited(_loadWeight());
+      case ProgressActivityCategory.hydration:
+        unawaited(_loadHydration());
+      case ProgressActivityCategory.steps:
+        unawaited(_loadSteps());
+      case ProgressActivityCategory.nutrition:
+        unawaited(_loadNutrition());
+      case ProgressActivityCategory.all || ProgressActivityCategory.photos:
+        break;
     }
   }
 
@@ -1934,11 +1992,15 @@ class _ProgressPageState extends State<ProgressPage> {
     );
   }
 
-  Route<void>? _photoActivityRoute(ProgressActivity activity) {
-    final repositories = _photoRepositories;
+  Route<bool>? _photoActivityRoute(ProgressActivity activity) {
+    final repositories = ProgressPhotoRepositoryScope.maybeOf(context);
     final urls = _activityPhotoUrls;
-    if (repositories == null || urls == null) return null;
-    return MaterialPageRoute<void>(
+    if (repositories == null ||
+        !identical(repositories, _photoRepositories) ||
+        urls == null) {
+      return null;
+    }
+    return MaterialPageRoute<bool>(
       builder: (_) => ProgressPhotoDetailPage(
         photoId: activity.recordId,
         repositories: repositories,
@@ -2711,6 +2773,7 @@ class _ProgressPageState extends State<ProgressPage> {
                             repositories: repositories,
                             refreshVersion:
                                 widget.refreshVersion + _photoRefreshVersion,
+                            onPhotosChanged: _handlePhotosChanged,
                           ),
                         ),
                       ),

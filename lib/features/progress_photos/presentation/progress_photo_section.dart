@@ -13,50 +13,62 @@ class ProgressPhotoSection extends StatelessWidget {
     required this.repositories,
     this.refreshVersion = 0,
     this.picker,
+    this.onPhotosChanged,
     super.key,
   });
 
   final ProgressPhotoRepositories repositories;
   final int refreshVersion;
   final ProgressPhotoPicker? picker;
+  final VoidCallback? onPhotosChanged;
 
   Future<void> _openGallery(BuildContext context) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+    final repo = repositories;
+    final owner = repo.currentUserId;
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
         builder: (_) => ProgressPhotoHistoryPage(
-          repositories: repositories,
+          repositories: repo,
           picker: picker,
           refreshVersion: refreshVersion,
         ),
       ),
     );
+    if (context.mounted && changed == true && owner == repo.currentUserId) {
+      onPhotosChanged?.call();
+    }
   }
 
   Future<void> _addPhoto(BuildContext context) async {
-    final owner = repositories.currentUserId;
+    final repo = repositories;
+    final owner = repo.currentUserId;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) =>
-            ProgressPhotoUploadPage(repositories: repositories, picker: picker),
+            ProgressPhotoUploadPage(repositories: repo, picker: picker),
       ),
     );
-    if (context.mounted &&
-        saved == true &&
-        owner == repositories.currentUserId) {
+    if (context.mounted && saved == true && owner == repo.currentUserId) {
+      onPhotosChanged?.call();
       await _openGallery(context);
     }
   }
 
   Future<void> _comparePhotos(BuildContext context) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+    final repo = repositories;
+    final owner = repo.currentUserId;
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
         builder: (_) => ProgressPhotoComparisonPage(
-          repositories: repositories,
+          repositories: repo,
           fromDate: null,
           throughDate: null,
         ),
       ),
     );
+    if (context.mounted && changed == true && owner == repo.currentUserId) {
+      onPhotosChanged?.call();
+    }
   }
 
   @override

@@ -17,7 +17,11 @@ class ProgressPhotoUrlCache {
 
   Future<String?> urlFor(ProgressPhoto photo) async {
     final owner = currentOwnerId();
-    if (owner == null || photo.ownerUserId != owner) return null;
+    if (owner == null) {
+      clear();
+      return null;
+    }
+    if (photo.ownerUserId != owner) return null;
     bindOwner(owner);
     final existing = _urls[photo.id];
     if (existing != null && existing.expiresAt.isAfter(DateTime.now())) {
@@ -40,7 +44,11 @@ class ProgressPhotoUrlCache {
     String failedUrl,
   ) async {
     final owner = currentOwnerId();
-    if (owner == null || owner != photo.ownerUserId) return null;
+    if (owner == null) {
+      clear();
+      return null;
+    }
+    if (owner != photo.ownerUserId) return null;
     bindOwner(owner);
     if (_urls[photo.id]?.url == failedUrl) {
       _evict(failedUrl);

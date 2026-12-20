@@ -648,6 +648,358 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('This photo record could not be found.'), findsOneWidget);
   });
+
+  test(
+    'signed URL cache clears immediately when current owner becomes null',
+    () async {
+      String? owner = _owner;
+      final storage = _Storage()..nextUrl = 'https://private.invalid/signed-1';
+      final cache = ProgressPhotoUrlCache(
+        storage: storage,
+        currentOwnerId: () => owner,
+      );
+      final photo = _photo(_id1, DateTime.utc(2026, 12, 1));
+      final first = await cache.urlFor(photo);
+      expect(first, 'https://private.invalid/signed-1');
+      expect(storage.urlCalls, 1);
+
+      owner = null;
+      expect(await cache.urlFor(photo), isNull);
+      expect(await cache.refreshAfterLoadFailure(photo, first!), isNull);
+      expect(storage.urlCalls, 1);
+
+      owner = _owner;
+      storage.nextUrl = 'https://private.invalid/signed-2';
+      expect(await cache.urlFor(photo), 'https://private.invalid/signed-2');
+      expect(storage.urlCalls, 2);
+      cache.clear();
+    },
+  );
+
+  testWidgets(
+    'populated gallery exposes unique AppBar and FAB upload keys',
+    (tester) async {
+      final metadata = _Metadata([_photo(_id1, DateTime.utc(2026, 12, 1))]);
+      await tester.pumpWidget(
+        _app(ProgressPhotoHistoryPage(repositories: _repositories(metadata))),
+      );
+      await tester.pumpAndSettle();
+
+      final appBarAdd = find.byKey(const Key('progress_photo_history_add'));
+      final fabAdd = find.byKey(const Key('progress_photo_history_add_fab'));
+      expect(appBarAdd, findsOneWidget);
+      expect(fabAdd, findsOneWidget);
+
+      await tester.tap(fabAdd);
+      await tester.pumpAndSettle();
+      expect(find.text('Add progress photo'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(appBarAdd);
+      await tester.pumpAndSettle();
+      expect(find.text('Add progress photo'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'gallery repository replacement clears cache and ignores stale response',
+    (tester) async {
+      final gate = Completer<ProgressPhotoResult<ProgressPhotoPage>>();
+      final oldMetadata = _Metadata([
+        _photo(_id1, DateTime.utc(2026, 12, 1), note: 'old repo photo'),
+      ])..firstPageGate = gate;
+      final oldStorage = _Storage()..nextUrl = 'https://private.invalid/old';
+      final oldRepositories = ProgressPhotoRepositories(
+        metadata: oldMetadata,
+        storage: oldStorage,
+        authenticatedUserId: () => _owner,
+      );
+
+      final newMetadata = _Metadata([
+        _photo(_id2, DateTime.utc(2026, 12, 2), note: 'new repo photo'),
+      ]);
+      final newStorage = _Storage()..nextUrl = 'https://private.invalid/new';
+      final newRepositories = ProgressPhotoRepositories(
+        metadata: newMetadata,
+        storage: newStorage,
+        authenticatedUserId: () => _owner,
+      );
+
+      await tester.pumpWidget(
+        _app(ProgressPhotoHistoryPage(repositories: oldRepositories)),
+      );
+      await tester.pump();
+      expect(oldMetadata.pageCalls, 1);
+
+      await tester.pumpWidget(
+        _app(ProgressPhotoHistoryPage(repositories: newRepositories)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey(_id2)), findsOneWidget);
+      expect(newStorage.urlCalls, greaterThanOrEqualTo(1));
+
+      gate.complete(
+        ProgressPhotoSuccess(
+          ProgressPhotoPage(
+            photos: [oldMetadata.photos.single],
+            hasMore: false,
+            nextDate: null,
+            nextId: null,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const ValueKey(_id1)), findsNothing);
+      expect(find.byKey(const ValueKey(_id2)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'disposing gallery during signed URL load does not throw',
+    (tester) async {
+      final storage = _Storage()
+        ..urlGate = Completer<ProgressPhotoStorageResult<String>>();
+      final repositories = ProgressPhotoRepositories(
+        metadata: _Metadata([_photo(_id1, DateTime.utc(2026, 12, 1))]),
+        storage: storage,
+        authenticatedUserId: () => _owner,
+      );
+      await tester.pumpWidget(
+        _app(ProgressPhotoHistoryPage(repositories: repositories)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      storage.urlGate!.complete(
+        const ProgressPhotoStorageSuccess('https://private.invalid/late'),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'comparison returns mutation result and retries failed initial image URL',
+    (tester) async {
+      final metadata = _Metadata([
+        _photo(_id1, DateTime.utc(2026, 12, 1)),
+        _photo(_id2, DateTime.utc(2026, 12, 2)),
+      ])..deleteSucceeds = true;
+      final storage = _Storage()
+        ..urlResponse = const ProgressPhotoStorageFailure(
+          ProgressPhotoFailureKind.storageFailure,
+        );
+      final repositories = ProgressPhotoRepositories(
+        metadata: metadata,
+        storage: storage,
+        authenticatedUserId: () => _owner,
+      );
+      bool? poppedChanged;
+
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  poppedChanged = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) =>
+                          ProgressPhotoComparisonPage(repositories: repositories),
+                    ),
+                  );
+                },
+                child: const Text('Open compare'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open compare'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(poppedChanged, isFalse);
+
+      await tester.tap(find.text('Open compare'));
+      await tester.pumpAndSettle();
+      await _chooseComparisonPhoto(tester, _id1, 'Use as earlier');
+      await _chooseComparisonPhoto(tester, _id2, 'Use as later');
+      final initialCalls = storage.urlCalls;
+      expect(find.text('Retry image'), findsNWidgets(2));
+      await tester.tap(find.text('Retry image').first);
+      await tester.pumpAndSettle();
+      expect(storage.urlCalls, greaterThan(initialCalls));
+
+      final row = find.byKey(const Key('comparison_timeline_$_id2'));
+      await tester.scrollUntilVisible(
+        row,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(
+        find.descendant(
+          of: row,
+          matching: find.byTooltip('View photo details'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Photo actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(poppedChanged, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'detail page gates Retry on failure kind rather than message text',
+    (tester) async {
+      final metadata = _Metadata([])
+        ..getResponse = const ProgressPhotoFailure(
+          ProgressPhotoFailureKind.invalidData,
+        );
+      final repositories = _repositories(metadata);
+      await tester.pumpWidget(
+        _app(
+          ProgressPhotoDetailPage(
+            photoId: _id1,
+            repositories: repositories,
+            urlCache: ProgressPhotoUrlCache(
+              storage: repositories.storage,
+              currentOwnerId: () => _owner,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Retry to load them.'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+
+      metadata.getResponse = const ProgressPhotoFailure(
+        ProgressPhotoFailureKind.unavailable,
+      );
+      await tester.pumpWidget(
+        _app(
+          ProgressPhotoDetailPage(
+            key: const ValueKey('retryable-detail'),
+            photoId: _id1,
+            repositories: repositories,
+            urlCache: ProgressPhotoUrlCache(
+              storage: repositories.storage,
+              currentOwnerId: () => _owner,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOneWidget);
+
+      metadata.getResponse = const ProgressPhotoFailure(
+        ProgressPhotoFailureKind.permissionDenied,
+      );
+      await tester.pumpWidget(
+        _app(
+          ProgressPhotoDetailPage(
+            key: const ValueKey('denied-detail'),
+            photoId: _id1,
+            repositories: repositories,
+            urlCache: ProgressPhotoUrlCache(
+              storage: repositories.storage,
+              currentOwnerId: () => _owner,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('This photo is unavailable for the current account.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'disposing detail page during pending metadata load does not throw',
+    (tester) async {
+      final gate = Completer<ProgressPhotoResult<ProgressPhoto?>>();
+      final metadata = _Metadata([])..getGate = gate;
+      final repositories = _repositories(metadata);
+      await tester.pumpWidget(
+        _app(
+          ProgressPhotoDetailPage(
+            photoId: _id1,
+            repositories: repositories,
+            urlCache: ProgressPhotoUrlCache(
+              storage: repositories.storage,
+              currentOwnerId: () => _owner,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox.shrink());
+      gate.complete(ProgressPhotoSuccess(_photo(_id1, DateTime.utc(2026, 12, 1))));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ProgressPhotoSection notifies only when gallery mutates photos',
+    (tester) async {
+      final metadata = _Metadata([
+        _photo(_id1, DateTime.utc(2026, 12, 1)),
+        _photo(_id2, DateTime.utc(2026, 12, 2)),
+      ])..deleteSucceeds = true;
+      final repositories = _repositories(metadata);
+      var notifications = 0;
+
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: ProgressPhotoSection(
+              repositories: repositories,
+              onPhotosChanged: () => notifications++,
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('progress_photo_view_all')));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(notifications, 0);
+
+      await tester.tap(find.byKey(const Key('progress_photo_view_all')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey(_id2)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Photo actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(notifications, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Widget _app(Widget child) => MaterialApp(home: child);
@@ -697,14 +1049,21 @@ class _Metadata implements ProgressPhotoRepository {
   int pageCalls = 0;
   ProgressPhotoFilter? lastFilter;
   String? Function() ownerId = () => _owner;
+  Completer<ProgressPhotoResult<ProgressPhotoPage>>? firstPageGate;
   Completer<ProgressPhotoResult<ProgressPhotoPage>>? olderPageGate;
   Completer<ProgressPhotoResult<ProgressPhoto?>>? getGate;
+  ProgressPhotoResult<ProgressPhoto?>? getResponse;
   @override
   Future<ProgressPhotoResult<ProgressPhotoPage>> page(
     ProgressPhotoFilter filter,
   ) async {
     pageCalls++;
     lastFilter = filter;
+    if (filter.beforeDate == null && firstPageGate != null) {
+      final gate = firstPageGate!;
+      firstPageGate = null;
+      return gate.future;
+    }
     if (filter.beforeDate != null && olderPageGate != null) {
       return olderPageGate!.future;
     }
@@ -753,6 +1112,8 @@ class _Metadata implements ProgressPhotoRepository {
       getGate = null;
       return gate.future;
     }
+    final response = getResponse;
+    if (response != null) return response;
     return ProgressPhotoSuccess(
       photos.where((photo) => photo.id == id).firstOrNull,
     );

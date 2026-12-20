@@ -34,10 +34,7 @@ class ProgressPhotoHistoryPage extends StatefulWidget {
 class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
   late final ScrollController _scrollController = ScrollController()
     ..addListener(_onScroll);
-  late final ProgressPhotoUrlCache _urls = ProgressPhotoUrlCache(
-    storage: widget.repositories.storage,
-    currentOwnerId: () => widget.repositories.currentUserId,
-  );
+  late ProgressPhotoUrlCache _urls = _createUrlCache();
   StreamSubscription<String?>? _ownerSubscription;
   List<ProgressPhoto> _photos = const [];
   String? _owner;
@@ -49,8 +46,14 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = false;
+  bool _changed = false;
   int _request = 0;
   int _imageGeneration = 0;
+
+  ProgressPhotoUrlCache _createUrlCache() => ProgressPhotoUrlCache(
+    storage: widget.repositories.storage,
+    currentOwnerId: () => widget.repositories.currentUserId,
+  );
 
   @override
   void initState() {
@@ -60,16 +63,23 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
     _ownerSubscription = widget.repositories.authenticatedUserChanges?.listen(
       (_) => _handleOwnerChange(),
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadFirstPage());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadFirstPage();
+    });
   }
 
   @override
   void didUpdateWidget(covariant ProgressPhotoHistoryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repositories != widget.repositories) {
+      _request++;
+      _imageGeneration++;
       unawaited(_ownerSubscription?.cancel());
+      _urls.clear();
+      _urls = _createUrlCache();
       _owner = widget.repositories.currentUserId;
       _urls.bindOwner(_owner);
+      _changed = false;
       _ownerSubscription = widget.repositories.authenticatedUserChanges?.listen(
         (_) => _handleOwnerChange(),
       );
@@ -81,6 +91,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
 
   @override
   void dispose() {
+    _request++;
     unawaited(_ownerSubscription?.cancel());
     _scrollController
       ..removeListener(_onScroll)
@@ -93,7 +104,10 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
     if (!mounted) return;
     final owner = widget.repositories.currentUserId;
     if (owner == _owner) return;
+    _request++;
+    _imageGeneration++;
     _owner = owner;
+    _changed = false;
     _urls.bindOwner(owner);
     setState(() {
       _photos = const [];
@@ -116,7 +130,8 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
 
   Future<void> _loadFirstPage() async {
     final request = ++_request;
-    final owner = widget.repositories.currentUserId;
+    final repositories = widget.repositories;
+    final owner = repositories.currentUserId;
     _owner = owner;
     _urls.bindOwner(owner);
     if (owner == null) {
@@ -137,15 +152,19 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       _hasMore = false;
       _error = null;
     });
-    final result = await widget.repositories.metadata.page(
+    final result = await repositories.metadata.page(
       ProgressPhotoFilter(
         from: _fromDate,
         through: _throughDate,
         limit: progressPhotoHistoryPageSize,
       ),
     );
-    if (!mounted || request != _request) return;
-    if (widget.repositories.currentUserId != owner) {
+    if (!mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
+    if (repositories.currentUserId != owner) {
       _handleOwnerChange();
       return;
     }
@@ -183,6 +202,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       return;
     }
     final request = _request;
+    final repositories = widget.repositories;
     final owner = _owner;
     final cursorDate = _nextDate!;
     final cursorId = _nextId!;
@@ -190,7 +210,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       _loadingMore = true;
       _error = null;
     });
-    final result = await widget.repositories.metadata.page(
+    final result = await repositories.metadata.page(
       ProgressPhotoFilter(
         from: _fromDate,
         through: _throughDate,
@@ -199,8 +219,12 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
         limit: progressPhotoHistoryPageSize,
       ),
     );
-    if (!mounted || request != _request) return;
-    if (owner == null || owner != widget.repositories.currentUserId) {
+    if (!mounted ||
+        request != _request ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
+    if (owner == null || owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
@@ -258,21 +282,27 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
 
   Future<void> _openDetail(ProgressPhoto photo) async {
     final owner = _owner;
+    final repositories = widget.repositories;
     if (owner == null) return;
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => ProgressPhotoDetailPage(
           photoId: photo.id,
-          repositories: widget.repositories,
+          repositories: repositories,
           urlCache: _urls,
         ),
       ),
     );
-    if (!mounted || changed != true) return;
-    if (owner != widget.repositories.currentUserId) {
+    if (!mounted ||
+        changed != true ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
+    if (owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
+    _changed = true;
     _urls.clear();
     setState(() => _imageGeneration++);
     await _reloadPreservingScroll();
@@ -280,11 +310,12 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
 
   Future<void> _openComparison() async {
     final owner = _owner;
+    final repositories = widget.repositories;
     if (owner == null) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
         builder: (_) => ProgressPhotoComparisonPage(
-          repositories: widget.repositories,
+          repositories: repositories,
           urlCache: _urls,
           initialPhotos: _photos,
           initialHasMore: _hasMore,
@@ -295,11 +326,13 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
         ),
       ),
     );
-    if (!mounted) return;
-    if (owner != widget.repositories.currentUserId) {
+    if (!mounted || !identical(repositories, widget.repositories)) return;
+    if (owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
+    if (changed != true) return;
+    _changed = true;
     _urls.clear();
     setState(() => _imageGeneration++);
     await _reloadPreservingScroll();
@@ -307,19 +340,25 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
 
   Future<void> _addPhoto() async {
     final owner = _owner;
+    final repositories = widget.repositories;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => ProgressPhotoUploadPage(
-          repositories: widget.repositories,
+          repositories: repositories,
           picker: widget.picker,
         ),
       ),
     );
-    if (!mounted || saved != true) return;
-    if (owner != widget.repositories.currentUserId) {
+    if (!mounted ||
+        saved != true ||
+        !identical(repositories, widget.repositories)) {
+      return;
+    }
+    if (owner != repositories.currentUserId) {
       _handleOwnerChange();
       return;
     }
+    _changed = true;
     await _reloadPreservingScroll();
   }
 
@@ -402,12 +441,17 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
             .floor()
             .clamp(1, 6)
             .toInt();
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Progress photo history'),
-        actions: [
-          IconButton(
-            key: const Key('progress_photo_history_compare'),
+    return PopScope<bool>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && mounted) Navigator.of(context).pop(_changed);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Progress photo history'),
+          actions: [
+            IconButton(
+              key: const Key('progress_photo_history_compare'),
             tooltip: 'Compare photos',
             onPressed: _loading ? null : _openComparison,
             icon: const Icon(Icons.compare_outlined),
@@ -546,16 +590,17 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
           ),
         ),
       ),
-      floatingActionButton: _photos.isEmpty || _loading
-          ? null
-          : FloatingActionButton.extended(
-              key: const Key('progress_photo_history_add'),
-              onPressed: _addPhoto,
-              icon: const Icon(Icons.add_a_photo_outlined),
-              label: const Text('Add photo'),
-              backgroundColor: colors.primaryContainer,
-              foregroundColor: colors.onPrimaryContainer,
-            ),
+        floatingActionButton: _photos.isEmpty || _loading
+            ? null
+            : FloatingActionButton.extended(
+                key: const Key('progress_photo_history_add_fab'),
+                onPressed: _addPhoto,
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: const Text('Add photo'),
+                backgroundColor: colors.primaryContainer,
+                foregroundColor: colors.onPrimaryContainer,
+              ),
+      ),
     );
   }
 }
@@ -634,6 +679,7 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
   String? _url;
   bool _loading = true;
   bool _refreshTried = false;
+  int _urlRequest = 0;
 
   @override
   void initState() {
@@ -646,7 +692,9 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.photo.id != widget.photo.id ||
         oldWidget.owner != widget.owner ||
-        oldWidget.imageGeneration != widget.imageGeneration) {
+        oldWidget.imageGeneration != widget.imageGeneration ||
+        oldWidget.urls != widget.urls) {
+      _urlRequest++;
       _url = null;
       _loading = true;
       _refreshTried = false;
@@ -654,9 +702,25 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
     }
   }
 
+  @override
+  void dispose() {
+    _urlRequest++;
+    super.dispose();
+  }
+
   Future<void> _resolve() async {
-    final url = await widget.urls.urlFor(widget.photo);
-    if (!mounted) return;
+    final request = ++_urlRequest;
+    final photo = widget.photo;
+    final urls = widget.urls;
+    final owner = widget.owner;
+    final url = await urls.urlFor(photo);
+    if (!mounted ||
+        request != _urlRequest ||
+        !identical(urls, widget.urls) ||
+        photo.id != widget.photo.id ||
+        owner != widget.owner) {
+      return;
+    }
     setState(() {
       _url = url;
       _loading = false;
@@ -664,14 +728,21 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
   }
 
   Future<void> _imageFailed(String failedUrl) async {
-    if (_refreshTried || !mounted) return;
+    if (_refreshTried || !mounted || failedUrl != _url) return;
     _refreshTried = true;
+    final request = ++_urlRequest;
+    final photo = widget.photo;
+    final urls = widget.urls;
+    final owner = widget.owner;
     setState(() => _loading = true);
-    final refreshed = await widget.urls.refreshAfterLoadFailure(
-      widget.photo,
-      failedUrl,
-    );
-    if (!mounted) return;
+    final refreshed = await urls.refreshAfterLoadFailure(photo, failedUrl);
+    if (!mounted ||
+        request != _urlRequest ||
+        !identical(urls, widget.urls) ||
+        photo.id != widget.photo.id ||
+        owner != widget.owner) {
+      return;
+    }
     setState(() {
       _url = refreshed;
       _loading = false;
@@ -714,9 +785,12 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
                                   child: CircularProgressIndicator(),
                                 ),
                           errorBuilder: (_, _, _) {
-                            WidgetsBinding.instance.addPostFrameCallback(
-                              (_) => _imageFailed(_url!),
-                            );
+                            final failedUrl = _url;
+                            if (failedUrl != null) {
+                              WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _imageFailed(failedUrl),
+                              );
+                            }
                             return const _UnavailablePhoto();
                           },
                         ),
