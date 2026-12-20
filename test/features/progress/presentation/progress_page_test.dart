@@ -1033,9 +1033,23 @@ void main() {
           const Key('long_term_progress_heading'),
         );
         expect(longTermHeading, findsOneWidget);
+        final headingRect = tester.getRect(longTermHeading);
+        expect(headingRect.top, greaterThanOrEqualTo(pinnedRect.bottom));
+        final iconRect = tester.getRect(
+          find.descendant(
+            of: longTermHeading,
+            matching: find.byIcon(Icons.insights_outlined),
+          ),
+        );
+        final titleRect = tester.getRect(
+          find.descendant(
+            of: longTermHeading,
+            matching: find.text('Long-term progress'),
+          ),
+        );
         expect(
-          tester.getRect(longTermHeading).top,
-          greaterThanOrEqualTo(pinnedRect.bottom),
+          (iconRect.center.dy - titleRect.center.dy).abs(),
+          lessThanOrEqualTo(1.0),
         );
         expect(
           tester
@@ -1052,10 +1066,11 @@ void main() {
           find.byKey(const Key('progress_long_term_divider')),
           findsOneWidget,
         );
-        expect(
-          find.byKey(const Key('progress_long_term_range_selector')),
-          findsOneWidget,
+        final selectorFinder = find.byKey(
+          const Key('progress_long_term_range_selector'),
         );
+        expect(selectorFinder, findsOneWidget);
+        expect(tester.widget(selectorFinder), isA<Column>());
         expect(
           find.text('Historical range · recorded dates only'),
           findsOneWidget,
@@ -1172,10 +1187,30 @@ void main() {
         );
         await tester.pumpAndSettle();
         await _jumpToProgressSection(tester, 'Long-term progress');
-        expect(
-          find.byKey(const Key('progress_long_term_range_selector')),
-          findsOneWidget,
+        final longTermHeading = find.byKey(
+          const Key('long_term_progress_heading'),
         );
+        final iconRect = tester.getRect(
+          find.descendant(
+            of: longTermHeading,
+            matching: find.byIcon(Icons.insights_outlined),
+          ),
+        );
+        final titleRect = tester.getRect(
+          find.descendant(
+            of: longTermHeading,
+            matching: find.text('Long-term progress'),
+          ),
+        );
+        expect(
+          (iconRect.center.dy - titleRect.center.dy).abs(),
+          lessThanOrEqualTo(1.0),
+        );
+        final selectorFinder = find.byKey(
+          const Key('progress_long_term_range_selector'),
+        );
+        expect(selectorFinder, findsOneWidget);
+        expect(tester.widget(selectorFinder), isA<Column>());
         expect(
           find.byKey(const Key('analytics_range_allHistory')),
           findsOneWidget,

@@ -2371,8 +2371,8 @@ class _ProgressPageState extends State<ProgressPage> {
                             'Explore your fitness trends across different time ranges.',
                         leading: ExcludeSemantics(
                           child: Container(
-                            width: 36,
-                            height: 36,
+                            width: 32,
+                            height: 32,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: colors.secondary.withValues(alpha: 0.14),
@@ -2899,63 +2899,51 @@ class _LongTermRangeSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return DecoratedBox(
+    return Column(
       key: const Key('progress_long_term_range_selector'),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.55),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Historical range · recorded dates only',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Historical range · recorded dates only',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Semantics(
-              container: true,
-              label: 'Historical date range',
-              child: Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  for (final entry in _rangeLabels.entries)
-                    ChoiceChip(
-                      key: Key('analytics_range_${entry.key.name}'),
-                      label: Text(entry.value),
-                      selected: selected == entry.key,
-                      materialTapTargetSize: MaterialTapTargetSize.padded,
-                      selectedColor: colors.primaryContainer,
-                      checkmarkColor: colors.onPrimaryContainer,
-                      side: BorderSide(
-                        color: selected == entry.key
-                            ? colors.primary
-                            : colors.outlineVariant,
-                      ),
-                      labelStyle: theme.textTheme.labelLarge?.copyWith(
-                        color: selected == entry.key
-                            ? colors.onPrimaryContainer
-                            : colors.onSurface,
-                        fontWeight: selected == entry.key
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                      onSelected: (_) => onSelected(entry.key),
-                    ),
-                ],
-              ),
-            ),
-          ],
+        const SizedBox(height: AppSpacing.xs),
+        Semantics(
+          container: true,
+          label: 'Historical date range',
+          child: Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final entry in _rangeLabels.entries)
+                ChoiceChip(
+                  key: Key('analytics_range_${entry.key.name}'),
+                  label: Text(entry.value),
+                  selected: selected == entry.key,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  selectedColor: colors.primaryContainer,
+                  checkmarkColor: colors.onPrimaryContainer,
+                  side: BorderSide(
+                    color: selected == entry.key
+                        ? colors.primary
+                        : colors.outlineVariant,
+                  ),
+                  labelStyle: theme.textTheme.labelLarge?.copyWith(
+                    color: selected == entry.key
+                        ? colors.onPrimaryContainer
+                        : colors.onSurface,
+                    fontWeight: selected == entry.key
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                  ),
+                  onSelected: (_) => onSelected(entry.key),
+                ),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

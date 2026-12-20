@@ -121,6 +121,87 @@ void main() {
     });
 
     testWidgets(
+      'section header vertically centers leading widgets with single-line and wrapped titles',
+      (tester) async {
+        // Wide layout with action and 32x32 icon well.
+        tester.view.physicalSize = const Size(640, 400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          _app(
+            SectionHeader(
+              title: 'Long-term progress',
+              subtitle: 'Explore your fitness trends.',
+              leading: SizedBox(
+                key: const Key('header_leading_well'),
+                width: 32,
+                height: 32,
+                child: const Icon(Icons.insights_outlined),
+              ),
+              action: const TextButton(onPressed: null, child: Text('Edit')),
+            ),
+          ),
+        );
+        var leadingRect = tester.getRect(
+          find.byKey(const Key('header_leading_well')),
+        );
+        var titleRect = tester.getRect(find.text('Long-term progress'));
+        expect(
+          (leadingRect.center.dy - titleRect.center.dy).abs(),
+          lessThanOrEqualTo(1.0),
+        );
+
+        // Narrow layout with bare icon (matching daily_nutrition_dashboard_page).
+        tester.view.physicalSize = const Size(320, 400);
+        await tester.pumpWidget(
+          _app(
+            const SectionHeader(
+              title: 'Daily energy',
+              subtitle: 'Logged intake compared with your daily goal.',
+              leading: Icon(Icons.local_fire_department_outlined, size: 20),
+            ),
+          ),
+        );
+        leadingRect = tester.getRect(
+          find.byIcon(Icons.local_fire_department_outlined),
+        );
+        titleRect = tester.getRect(find.text('Daily energy'));
+        expect(
+          (leadingRect.center.dy - titleRect.center.dy).abs(),
+          lessThanOrEqualTo(1.0),
+        );
+
+        // Narrow wrapped multi-line title at 200% text scale.
+        await tester.pumpWidget(
+          _app(
+            SectionHeader(
+              title: 'Long-term progress across your full history',
+              leading: SizedBox(
+                key: const Key('header_leading_wrapped'),
+                width: 32,
+                height: 32,
+                child: const Icon(Icons.insights_outlined),
+              ),
+            ),
+            textScale: 2.0,
+          ),
+        );
+        leadingRect = tester.getRect(
+          find.byKey(const Key('header_leading_wrapped')),
+        );
+        titleRect = tester.getRect(
+          find.text('Long-term progress across your full history'),
+        );
+        expect(
+          (leadingRect.center.dy - titleRect.center.dy).abs(),
+          lessThanOrEqualTo(1.0),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
       'section header exposes title as semantic heading by default and supports opt-out',
       (tester) async {
         final handle = tester.ensureSemantics();
