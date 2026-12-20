@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_semantic_colors.dart';
+import '../../../core/theme/app_surface_colors.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../steps/presentation/step_formatters.dart';
@@ -83,9 +85,17 @@ class ProgressGoalCompletionSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final isDark = theme.brightness == Brightness.dark;
     final now = DateTime.now();
     final bounds = range.calendarBounds(now: now);
-    final groupDividerColor = colors.outlineVariant.withValues(alpha: 0.6);
+    final groupDividerColor = colors.outlineVariant.withValues(alpha: 0.55);
+    final dailyContainerColor = isDark
+        ? (surfaces?.raised ?? colors.surfaceContainer).withValues(alpha: 0.65)
+        : colors.surfaceContainerLow;
+    final weightContainerColor = colors.primaryContainer.withValues(
+      alpha: isDark ? 0.24 : 0.28,
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -101,49 +111,71 @@ class ProgressGoalCompletionSection extends StatelessWidget {
               semanticHeader: true,
             ),
             const SizedBox(height: AppSpacing.md),
-            _DailyGoalGroup(
-              source: nutrition,
-              now: now,
-              from: bounds.from,
-              through: bounds.through,
-              metrics: const [
-                DailyProgressGoalMetric.calories,
-                DailyProgressGoalMetric.protein,
-                DailyProgressGoalMetric.carbohydrates,
-                DailyProgressGoalMetric.fat,
-              ],
+            Container(
+              key: const Key('goal_completion_daily_group'),
+              padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+              decoration: BoxDecoration(
+                color: dailyContainerColor,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+                border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _DailyGoalGroup(
+                    source: nutrition,
+                    now: now,
+                    from: bounds.from,
+                    through: bounds.through,
+                    metrics: const [
+                      DailyProgressGoalMetric.calories,
+                      DailyProgressGoalMetric.protein,
+                      DailyProgressGoalMetric.carbohydrates,
+                      DailyProgressGoalMetric.fat,
+                    ],
+                  ),
+                  Divider(
+                    height: AppSpacing.lg,
+                    thickness: 1,
+                    color: groupDividerColor,
+                  ),
+                  _DailyGoalGroup(
+                    source: hydration,
+                    now: now,
+                    from: bounds.from,
+                    through: bounds.through,
+                    metrics: const [DailyProgressGoalMetric.hydration],
+                  ),
+                  Divider(
+                    height: AppSpacing.lg,
+                    thickness: 1,
+                    color: groupDividerColor,
+                  ),
+                  _DailyGoalGroup(
+                    source: steps,
+                    now: now,
+                    from: bounds.from,
+                    through: bounds.through,
+                    metrics: const [DailyProgressGoalMetric.steps],
+                  ),
+                ],
+              ),
             ),
-            Divider(
-              height: AppSpacing.lg,
-              thickness: 1,
-              color: groupDividerColor,
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              key: const Key('goal_completion_weight_group'),
+              padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+              decoration: BoxDecoration(
+                color: weightContainerColor,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+                border: Border.all(
+                  color: colors.primary.withValues(alpha: isDark ? 0.35 : 0.25),
+                ),
+              ),
+              child: _WeightGoalGroup(snapshot: weight),
             ),
-            _DailyGoalGroup(
-              source: hydration,
-              now: now,
-              from: bounds.from,
-              through: bounds.through,
-              metrics: const [DailyProgressGoalMetric.hydration],
-            ),
-            Divider(
-              height: AppSpacing.lg,
-              thickness: 1,
-              color: groupDividerColor,
-            ),
-            _DailyGoalGroup(
-              source: steps,
-              now: now,
-              from: bounds.from,
-              through: bounds.through,
-              metrics: const [DailyProgressGoalMetric.steps],
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Divider(
-              height: AppSpacing.lg,
-              thickness: 1,
-              color: colors.outlineVariant,
-            ),
-            _WeightGoalGroup(snapshot: weight),
           ],
         ),
       ),
@@ -199,14 +231,27 @@ class _DailyGoalGroup extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _GroupHeading(title: source.title),
+        _GroupHeader(
+          title: source.title,
+          action: !source.loading && manageAction != null
+              ? _GoalActionButton(
+                  icon: Icons.tune,
+                  label: source.manageLabel,
+                  onPressed: manageAction,
+                )
+              : null,
+        ),
         const SizedBox(height: AppSpacing.xs),
         if (source.loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
-            child: LinearProgressIndicator(
-              key: Key('goal_completion_source_loading'),
-              semanticsLabel: 'Loading goal completion data',
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              child: const LinearProgressIndicator(
+                key: Key('goal_completion_source_loading'),
+                minHeight: 6,
+                semanticsLabel: 'Loading goal completion data',
+              ),
             ),
           )
         else if (source.unavailable) ...[
@@ -226,27 +271,15 @@ class _DailyGoalGroup extends StatelessWidget {
                 ),
               ),
             ),
-          if (retryAction != null || manageAction != null) ...[
+          if (retryAction != null) ...[
             const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.xs,
-              children: [
-                if (retryAction != null)
-                  TextButton.icon(
-                    style: _goalActionButtonStyle(),
-                    onPressed: retryAction,
-                    icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
-                    label: const Text('Retry'),
-                  ),
-                if (manageAction != null)
-                  TextButton.icon(
-                    style: _goalActionButtonStyle(),
-                    onPressed: manageAction,
-                    icon: const ExcludeSemantics(child: Icon(Icons.tune)),
-                    label: Text(source.manageLabel),
-                  ),
-              ],
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _GoalActionButton(
+                icon: Icons.refresh,
+                label: 'Retry',
+                onPressed: retryAction,
+              ),
             ),
           ],
         ] else ...[
@@ -275,18 +308,6 @@ class _DailyGoalGroup extends StatelessWidget {
               icon: Icons.info_outline,
               iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
               text: 'Targets are comparisons, not upper limits.',
-            ),
-          ],
-          if (manageAction != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                style: _goalActionButtonStyle(),
-                onPressed: manageAction,
-                icon: const ExcludeSemantics(child: Icon(Icons.tune)),
-                label: Text(source.manageLabel),
-              ),
             ),
           ],
         ],
@@ -429,6 +450,21 @@ class _DailyGoalRow extends StatelessWidget {
     }
 
     final completedColor = semanticColors?.success ?? colors.primary;
+    final metaColor = isOverThresholdSensitive
+        ? (semanticColors?.warning ?? colors.onSurfaceVariant)
+        : isGenuineCompletion
+        ? completedColor
+        : colors.onSurfaceVariant;
+    final primaryValueStyle = ratio != null
+        ? AppTypography.metricSmall(theme.brightness).copyWith(
+            color: colors.onSurface,
+          )
+        : targetUnavailable || target == null
+        ? theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)
+        : AppTypography.metricSmall(theme.brightness).copyWith(
+            color: colors.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          );
 
     return Padding(
       key: Key('goal_completion_${metric.name}'),
@@ -472,25 +508,24 @@ class _DailyGoalRow extends StatelessWidget {
                   key: ratio != null
                       ? Key('goal_completion_${metric.name}_bar_label')
                       : null,
-                  style: targetUnavailable || target == null
-                      ? theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        )
-                      : theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                  style: primaryValueStyle,
                 ),
               ],
             ),
           ),
           if (ratio != null && latestPercent != null && semanticPercent != null) ...[
             const SizedBox(height: AppSpacing.xs),
-            LinearProgressIndicator(
-              key: Key('goal_completion_${metric.name}_indicator'),
-              value: ratio,
-              color: isGenuineCompletion ? completedColor : null,
-              semanticsLabel: '${metric.label} latest recorded day progress',
-              semanticsValue: '$semanticPercent%',
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              child: LinearProgressIndicator(
+                key: Key('goal_completion_${metric.name}_indicator'),
+                minHeight: 6,
+                value: ratio,
+                backgroundColor: colors.surfaceContainerHighest,
+                color: isGenuineCompletion ? completedColor : null,
+                semanticsLabel: '${metric.label} latest recorded day progress',
+                semanticsValue: '$semanticPercent%',
+              ),
             ),
           ],
           if (metaText != null) ...[
@@ -498,7 +533,10 @@ class _DailyGoalRow extends StatelessWidget {
             Text(
               metaText,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
+                color: metaColor,
+                fontWeight: isOverThresholdSensitive || isGenuineCompletion
+                    ? FontWeight.w600
+                    : null,
               ),
             ),
           ],
@@ -560,9 +598,6 @@ class _WeightGoalGroup extends StatelessWidget {
         : MaterialLocalizations.of(context).formatMediumDate(goalCreatedOn);
     final manageAction = snapshot.onManage;
     final retryAction = snapshot.onRetry;
-    final showRetry =
-        retryAction != null &&
-        (snapshot.historyUnavailable || snapshot.goalUnavailable);
     final completedColor = semanticColors?.success ?? colors.primary;
     final distinctLatestSinceGoalKg =
         latestKg != null &&
@@ -574,23 +609,32 @@ class _WeightGoalGroup extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _GroupHeading(title: 'Long-term weight goal'),
-        const SizedBox(height: AppSpacing.xs / 2),
-        Text(
-          goalDateLabel == null
+        _GroupHeader(
+          title: 'Long-term weight goal',
+          subtitle: goalDateLabel == null
               ? 'All loaded history'
               : 'Since $goalDateLabel · all loaded history',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
+          action: !snapshot.loading && manageAction != null
+              ? _GoalActionButton(
+                  icon: Icons.tune,
+                  label: snapshot.goalConfigured
+                      ? 'Edit weight target'
+                      : 'Set weight target',
+                  onPressed: manageAction,
+                )
+              : null,
         ),
         const SizedBox(height: AppSpacing.sm),
         if (snapshot.loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
-            child: LinearProgressIndicator(
-              key: Key('goal_completion_weight_loading'),
-              semanticsLabel: 'Loading long-term weight goal',
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              child: const LinearProgressIndicator(
+                key: Key('goal_completion_weight_loading'),
+                minHeight: 6,
+                semanticsLabel: 'Loading long-term weight goal',
+              ),
             ),
           )
         else ...[
@@ -622,7 +666,9 @@ class _WeightGoalGroup extends StatelessWidget {
                 padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
                 child: Text(
                   'Latest: ${latestRecordedKg.toStringAsFixed(2)} kg',
-                  style: theme.textTheme.bodyMedium,
+                  style: AppTypography.metricSmall(theme.brightness).copyWith(
+                    color: colors.onSurface,
+                  ),
                 ),
               )
             else if (!snapshot.historyUnavailable)
@@ -638,7 +684,9 @@ class _WeightGoalGroup extends StatelessWidget {
           ] else if (snapshot.goalUnavailable && latestRecordedKg != null) ...[
             Text(
               'Latest: ${latestRecordedKg.toStringAsFixed(2)} kg',
-              style: theme.textTheme.bodyMedium,
+              style: AppTypography.metricSmall(theme.brightness).copyWith(
+                color: colors.onSurface,
+              ),
             ),
           ] else if (snapshot.goalUnavailable && !snapshot.historyUnavailable) ...[
             Text(
@@ -655,7 +703,9 @@ class _WeightGoalGroup extends StatelessWidget {
                     : snapshot.historyUnavailable
                     ? 'Goal: ${targetKg.toStringAsFixed(2)} kg'
                     : 'Goal: ${targetKg.toStringAsFixed(2)} kg · No measurements',
-                style: theme.textTheme.bodyMedium,
+                style: AppTypography.metricSmall(theme.brightness).copyWith(
+                  color: colors.onSurface,
+                ),
               ),
             if (!snapshot.historyUnavailable) ...[
               if (progress.isPartial) ...[
@@ -680,7 +730,7 @@ class _WeightGoalGroup extends StatelessWidget {
               ],
               if (distinctLatestSinceGoalKg != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
                   child: Text(
                     'Latest since target date: ${distinctLatestSinceGoalKg.toStringAsFixed(2)} kg',
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -693,16 +743,19 @@ class _WeightGoalGroup extends StatelessWidget {
                   !progress.targetReached &&
                   remainingKg != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
                   child: Text(
                     'Start: ${startingKg.toStringAsFixed(2)} kg · Remaining: ${remainingKg.toStringAsFixed(2)} kg',
-                    style: theme.textTheme.bodySmall,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 )
               else ...[
                 if (startingKg != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
+                    padding: const EdgeInsets.only(top: AppSpacing.xs),
                     child: Text(
                       'Start: ${startingKg.toStringAsFixed(2)} kg',
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -714,10 +767,13 @@ class _WeightGoalGroup extends StatelessWidget {
                     !progress.targetReached &&
                     remainingKg != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
+                    padding: const EdgeInsets.only(top: AppSpacing.xs),
                     child: Text(
                       'Remaining: ${remainingKg.toStringAsFixed(2)} kg',
-                      style: theme.textTheme.bodySmall,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
               ],
@@ -759,21 +815,33 @@ class _WeightGoalGroup extends StatelessWidget {
                 ),
               if (progressFraction != null) ...[
                 const SizedBox(height: AppSpacing.sm),
-                LinearProgressIndicator(
-                  key: const Key('goal_completion_weight_indicator'),
-                  value: progressFraction,
-                  color: !progress.baselineUnavailable && progress.targetReached
-                      ? completedColor
-                      : null,
-                  semanticsLabel: 'Long-term weight goal progress',
-                  semanticsValue: '${(progressFraction * 100).round()}%',
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  child: LinearProgressIndicator(
+                    key: const Key('goal_completion_weight_indicator'),
+                    minHeight: 6,
+                    value: progressFraction,
+                    backgroundColor: colors.surfaceContainerHighest,
+                    color: !progress.baselineUnavailable && progress.targetReached
+                        ? completedColor
+                        : null,
+                    semanticsLabel: 'Long-term weight goal progress',
+                    semanticsValue: '${(progressFraction * 100).round()}%',
+                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.xs),
                   child: Text(
                     _weightProgressLabel(progressFraction, progress.direction),
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+                      color: !progress.baselineUnavailable &&
+                              progress.targetReached
+                          ? completedColor
+                          : colors.onSurfaceVariant,
+                      fontWeight: !progress.baselineUnavailable &&
+                              progress.targetReached
+                          ? FontWeight.w600
+                          : null,
                     ),
                   ),
                 ),
@@ -802,32 +870,52 @@ class _WeightGoalGroup extends StatelessWidget {
             ],
           ],
         ],
-        if (manageAction != null || showRetry) ...[
+        if (retryAction != null &&
+            (snapshot.historyUnavailable || snapshot.goalUnavailable)) ...[
           const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: [
-              if (manageAction != null)
-                TextButton.icon(
-                  style: _goalActionButtonStyle(),
-                  onPressed: manageAction,
-                  icon: const ExcludeSemantics(child: Icon(Icons.tune)),
-                  label: Text(
-                    snapshot.goalConfigured
-                        ? 'Edit weight target'
-                        : 'Set weight target',
-                  ),
-                ),
-              if (showRetry)
-                TextButton.icon(
-                  key: const Key('goal_completion_weight_retry'),
-                  style: _goalActionButtonStyle(),
-                  onPressed: retryAction,
-                  icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
-                  label: const Text('Retry weight progress'),
-                ),
-            ],
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _GoalActionButton(
+              buttonKey: const Key('goal_completion_weight_retry'),
+              icon: Icons.refresh,
+              label: 'Retry weight progress',
+              onPressed: retryAction,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader({required this.title, this.subtitle, this.action});
+
+  final String title;
+  final String? subtitle;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          children: [_GroupHeading(title: title), if (action != null) action!],
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: AppSpacing.xs / 2),
+          Text(
+            subtitle!,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
         ],
       ],
@@ -852,6 +940,35 @@ class _GroupHeading extends StatelessWidget {
       ),
     );
   }
+}
+
+class _GoalActionButton extends StatelessWidget {
+  const _GoalActionButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.buttonKey,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final Key? buttonKey;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    key: buttonKey,
+    style: _goalActionButtonStyle(),
+    onPressed: onPressed,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(child: Icon(icon, size: 18)),
+        const SizedBox(width: AppSpacing.xs),
+        Flexible(child: Text(label, softWrap: true)),
+      ],
+    ),
+  );
 }
 
 class _GoalNotice extends StatelessWidget {
@@ -895,6 +1012,7 @@ class _GoalNotice extends StatelessWidget {
 
 ButtonStyle _goalActionButtonStyle() => TextButton.styleFrom(
   minimumSize: const Size(AppSizes.minimumTapTarget, AppSizes.minimumTapTarget),
+  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
   tapTargetSize: MaterialTapTargetSize.padded,
 );
 

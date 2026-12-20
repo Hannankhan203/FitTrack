@@ -844,6 +844,342 @@ void main() {
     expect(find.text('Streak: 2 days · Best: 3 days'), findsOneWidget);
     expect(find.text('Best streak: 2 days'), findsOneWidget);
   });
+
+  testWidgets(
+    'groups daily goals separately from weight goal and places actions in group headers',
+    (tester) async {
+      final today = DateTime.now();
+      final date = DateTime.utc(today.year, today.month, today.day);
+      final goal = WeightGoal(
+        id: '123e4567-e89b-42d3-a456-426614174001',
+        ownerUserId: _owner,
+        targetWeightKg: 70,
+        goalCreatedOn: date.subtract(const Duration(days: 7)),
+        createdAt: _audit,
+        updatedAt: _audit,
+      );
+      final tracking = WeightGoalTrackingAnalytics.calculate(
+        goal: goal,
+        records: [
+          _weight(1, date.subtract(const Duration(days: 7)), 80),
+          _weight(2, date, 75),
+        ],
+        now: date,
+      );
+      var nutritionTaps = 0;
+      var hydrationTaps = 0;
+      var stepsTaps = 0;
+      var weightTaps = 0;
+
+      await tester.pumpWidget(
+        _app(
+          nutrition: _nutrition(
+            manageLabel: 'Manage nutrition goals',
+            onManage: () => nutritionTaps++,
+            targets: const {
+              DailyProgressGoalMetric.calories: 2000,
+              DailyProgressGoalMetric.protein: 100,
+              DailyProgressGoalMetric.carbohydrates: null,
+              DailyProgressGoalMetric.fat: null,
+            },
+            days: {
+              DailyProgressGoalMetric.calories: [
+                DailyGoalObservation(date: date, actual: 1800),
+              ],
+              DailyProgressGoalMetric.protein: [
+                DailyGoalObservation(date: date, actual: 90),
+              ],
+            },
+          ),
+          hydration: _source(
+            title: 'Hydration goal',
+            manageLabel: 'Manage hydration goal',
+            onManage: () => hydrationTaps++,
+            targets: const {DailyProgressGoalMetric.hydration: 2500},
+            days: {
+              DailyProgressGoalMetric.hydration: [
+                DailyGoalObservation(date: date, actual: 2000),
+              ],
+            },
+          ),
+          steps: _source(
+            title: 'Daily steps goal',
+            manageLabel: 'Manage step goal',
+            onManage: () => stepsTaps++,
+            targets: const {DailyProgressGoalMetric.steps: 8000},
+            days: {
+              DailyProgressGoalMetric.steps: [
+                DailyGoalObservation(date: date, actual: 8000),
+              ],
+            },
+          ),
+          weight: WeightGoalSourceSnapshot(
+            loading: false,
+            historyUnavailable: false,
+            goalUnavailable: false,
+            goalConfigured: true,
+            latestRecordedKg: tracking.latestRecordedKg,
+            goalCreatedOn: goal.goalCreatedOn,
+            analytics: tracking,
+            onRetry: () {},
+            onManage: () => weightTaps++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final dailyGroup = find.byKey(const Key('goal_completion_daily_group'));
+      final weightGroup = find.byKey(const Key('goal_completion_weight_group'));
+      expect(dailyGroup, findsOneWidget);
+      expect(weightGroup, findsOneWidget);
+      expect(
+        find.descendant(of: dailyGroup, matching: find.text('Nutrition goals')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dailyGroup, matching: find.text('Hydration goal')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dailyGroup,
+          matching: find.text('Daily steps goal'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: weightGroup,
+          matching: find.text('Long-term weight goal'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(AppCard), findsOneWidget);
+      expect(find.byType(Card), findsOneWidget);
+
+      // Group actions sit in their group headers above group metric rows.
+      expect(
+        tester.getTopLeft(_textButtonWithLabel('Manage nutrition goals')).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const Key('goal_completion_calories'))).dy,
+        ),
+      );
+      expect(
+        tester.getTopLeft(_textButtonWithLabel('Manage hydration goal')).dy,
+        lessThan(
+          tester
+              .getTopLeft(find.byKey(const Key('goal_completion_hydration')))
+              .dy,
+        ),
+      );
+      expect(
+        tester.getTopLeft(_textButtonWithLabel('Manage step goal')).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const Key('goal_completion_steps'))).dy,
+        ),
+      );
+      expect(
+        tester.getTopLeft(_textButtonWithLabel('Edit weight target')).dy,
+        lessThan(
+          tester
+              .getTopLeft(find.text('Goal: 70.00 kg · Latest: 75.00 kg'))
+              .dy,
+        ),
+      );
+
+      for (final key in const [
+        Key('goal_completion_calories_indicator'),
+        Key('goal_completion_hydration_indicator'),
+        Key('goal_completion_steps_indicator'),
+        Key('goal_completion_weight_indicator'),
+      ]) {
+        final indicatorFinder = find.byKey(key);
+        final indicator = tester.widget<LinearProgressIndicator>(indicatorFinder);
+        expect(indicator.minHeight, 6);
+        final clip = tester.widget<ClipRRect>(
+          find.ancestor(of: indicatorFinder, matching: find.byType(ClipRRect)).first,
+        );
+        expect(clip.borderRadius, BorderRadius.circular(AppRadii.pill));
+      }
+
+      for (final label in const [
+        'Manage nutrition goals',
+        'Manage hydration goal',
+        'Manage step goal',
+        'Edit weight target',
+      ]) {
+        final button = _textButtonWithLabel(label);
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+      expect(nutritionTaps, 1);
+      expect(hydrationTaps, 1);
+      expect(stepsTaps, 1);
+      expect(weightTaps, 1);
+
+      var setWeightTaps = 0;
+      await tester.pumpWidget(
+        _app(
+          weight: WeightGoalSourceSnapshot(
+            loading: false,
+            historyUnavailable: false,
+            goalUnavailable: false,
+            goalConfigured: false,
+            latestRecordedKg: 75,
+            analytics: WeightGoalTrackingAnalytics.calculate(
+              goal: null,
+              records: const [],
+            ),
+            onRetry: () {},
+            onManage: () => setWeightTaps++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final setButton = _textButtonWithLabel('Set weight target');
+      expect(setButton, findsOneWidget);
+      await tester.ensureVisible(setButton);
+      await tester.pumpAndSettle();
+      await tester.tap(setButton);
+      await tester.pumpAndSettle();
+      expect(setWeightTaps, 1);
+    },
+  );
+
+  testWidgets(
+    'hides manage actions while loading and keeps 320px 2.0x actions tappable',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        _app(
+          nutrition: _nutrition(
+            manageLabel: 'Manage nutrition goals',
+            loading: true,
+            targets: const {},
+            days: const {},
+          ),
+          hydration: _source(
+            title: 'Hydration goal',
+            manageLabel: 'Manage hydration goal',
+            loading: true,
+          ),
+          steps: _source(
+            title: 'Daily steps goal',
+            manageLabel: 'Manage step goal',
+            loading: true,
+          ),
+          weight: WeightGoalSourceSnapshot(
+            loading: true,
+            historyUnavailable: false,
+            goalUnavailable: false,
+            goalConfigured: true,
+            latestRecordedKg: null,
+            analytics: WeightGoalTrackingAnalytics.calculate(
+              goal: null,
+              records: const [],
+            ),
+            onRetry: () {},
+            onManage: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('goal_completion_source_loading')), findsNWidgets(3));
+      expect(find.byKey(const Key('goal_completion_weight_loading')), findsOneWidget);
+      expect(find.text('Manage nutrition goals'), findsNothing);
+      expect(find.text('Manage hydration goal'), findsNothing);
+      expect(find.text('Manage step goal'), findsNothing);
+      expect(find.text('Edit weight target'), findsNothing);
+      expect(find.text('Set weight target'), findsNothing);
+
+      final today = DateTime.now();
+      final date = DateTime.utc(today.year, today.month, today.day);
+      var nutritionTaps = 0;
+      var retryTaps = 0;
+      await tester.binding.setSurfaceSize(const Size(320, 900));
+      await tester.pumpWidget(
+        _app(
+          textScale: 2.0,
+          nutrition: _nutrition(
+            manageLabel: 'Manage nutrition goals',
+            onManage: () => nutritionTaps++,
+            targets: const {
+              DailyProgressGoalMetric.calories: 2000,
+              DailyProgressGoalMetric.protein: 100,
+              DailyProgressGoalMetric.carbohydrates: null,
+              DailyProgressGoalMetric.fat: null,
+            },
+            days: {
+              DailyProgressGoalMetric.calories: [
+                DailyGoalObservation(date: date, actual: 2200),
+              ],
+            },
+          ),
+          hydration: _source(
+            title: 'Hydration goal',
+            manageLabel: 'Manage hydration goal',
+            unavailable: true,
+            onManage: () {},
+          ),
+          steps: _source(
+            title: 'Daily steps goal',
+            manageLabel: 'Manage step goal',
+            onManage: () {},
+            targets: const {DailyProgressGoalMetric.steps: 8000},
+            days: {
+              DailyProgressGoalMetric.steps: [
+                DailyGoalObservation(date: date, actual: 8000),
+              ],
+            },
+          ),
+          weight: WeightGoalSourceSnapshot(
+            loading: false,
+            historyUnavailable: true,
+            goalUnavailable: false,
+            goalConfigured: true,
+            latestRecordedKg: 75,
+            analytics: WeightGoalTrackingAnalytics.calculate(
+              goal: null,
+              records: const [],
+            ),
+            onRetry: () => retryTaps++,
+            onManage: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final buttonFinder in [
+        _textButtonWithLabel('Manage nutrition goals'),
+        _textButtonWithLabel('Manage hydration goal'),
+        _textButtonWithLabel('Manage step goal'),
+        _textButtonWithLabel('Edit weight target'),
+        _textButtonWithLabel('Retry'),
+        find.byKey(const Key('goal_completion_weight_retry')),
+      ]) {
+        final size = tester.getSize(buttonFinder);
+        expect(size.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+        expect(size.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+      }
+
+      final manageNutrition = _textButtonWithLabel('Manage nutrition goals');
+      await tester.ensureVisible(manageNutrition);
+      await tester.pumpAndSettle();
+      await tester.tap(manageNutrition);
+      await tester.pumpAndSettle();
+      expect(nutritionTaps, 1);
+
+      final weightRetry = find.byKey(const Key('goal_completion_weight_retry'));
+      await tester.ensureVisible(weightRetry);
+      await tester.pumpAndSettle();
+      await tester.tap(weightRetry);
+      await tester.pumpAndSettle();
+      expect(retryTaps, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Widget _app({
@@ -912,11 +1248,15 @@ Widget _app({
 
 DailyGoalSourceSnapshot _nutrition({
   String manageLabel = 'Manage goals',
+  bool loading = false,
+  VoidCallback? onManage,
   required Map<DailyProgressGoalMetric, double?> targets,
   required Map<DailyProgressGoalMetric, Iterable<DailyGoalObservation>> days,
 }) => _source(
   title: 'Nutrition goals',
   manageLabel: manageLabel,
+  loading: loading,
+  onManage: onManage,
   targets: targets,
   days: days,
 );
@@ -931,20 +1271,22 @@ DailyGoalSourceSnapshot _source({
   String manageLabel = 'Manage goals',
   Map<DailyProgressGoalMetric, double?> targets = const {},
   Map<DailyProgressGoalMetric, Iterable<DailyGoalObservation>> days = const {},
+  bool loading = false,
   bool partial = false,
   bool unavailable = false,
   bool includeRetry = true,
+  VoidCallback? onManage,
 }) => DailyGoalSourceSnapshot(
   title: title,
   manageLabel: manageLabel,
-  loading: false,
+  loading: loading,
   unavailable: unavailable,
   targetUnavailable: false,
   partial: partial,
   targets: targets,
   days: days,
   onRetry: includeRetry ? () {} : null,
-  onManage: () {},
+  onManage: onManage ?? () {},
 );
 
 WeightRecord _weight(int id, DateTime date, double kg) => WeightRecord(
