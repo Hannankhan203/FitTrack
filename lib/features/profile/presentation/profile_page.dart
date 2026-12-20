@@ -470,10 +470,14 @@ class _ProfilePageState extends State<ProfilePage> {
         throw _ProfileUiFailure(account.failure.userMessage);
       }
       if (personal is ProfileDataFailure<PersonalProfile?>) {
-        throw _ProfileUiFailure(_failureMessage(personal.kind, 'personal profile'));
+        throw _ProfileUiFailure(
+          _failureMessage(personal.kind, 'personal profile'),
+        );
       }
       if (fitness is ProfileDataFailure<FitnessProfile?>) {
-        throw _ProfileUiFailure(_failureMessage(fitness.kind, 'fitness profile'));
+        throw _ProfileUiFailure(
+          _failureMessage(fitness.kind, 'fitness profile'),
+        );
       }
       if (account is! AuthAccountLoaded ||
           personal is! ProfileDataSuccess<PersonalProfile?> ||
@@ -515,8 +519,7 @@ class _ProfilePageState extends State<ProfilePage> {
       if (mounted) {
         setState(() {
           _reloading = false;
-          _error =
-              'We could not reload your profile. Your unsaved edits are still here.';
+          _error = 'We could not reload your profile. Your unsaved edits are still here.';
           _errorField = previousErrorField ?? 'general';
         });
       }
@@ -790,19 +793,18 @@ class _ProfilePageState extends State<ProfilePage> {
           FitnessGoalCategory.loseWeight => 'Lose weight',
           FitnessGoalCategory.gainMuscle => 'Gain muscle',
           FitnessGoalCategory.maintainWeight => 'Maintain weight',
-          FitnessGoalCategory.improveGeneralFitness => 'Improve general fitness',
+          FitnessGoalCategory.improveGeneralFitness =>
+            'Improve general fitness',
           _ => 'Not provided',
         };
 
-  String _goalLabel(FitnessGoalCategory? value) => value == null
-      ? 'Not set'
-      : _enumLabel(value);
+  String _goalLabel(FitnessGoalCategory? value) =>
+      value == null ? 'Not set' : _enumLabel(value);
 
   String? _formattedBirthDate(BuildContext context, DateTime? value) {
     if (value == null) return null;
-    return MaterialLocalizations.of(context).formatMediumDate(
-      DateTime(value.year, value.month, value.day),
-    );
+    return MaterialLocalizations.of(context)
+        .formatMediumDate(DateTime(value.year, value.month, value.day));
   }
 
   bool get _hasPersonalError =>
@@ -971,7 +973,8 @@ class _ProfilePageState extends State<ProfilePage> {
           keyName: 'profile_display_name',
           maxLength: 80,
           showCounter: true,
-          helperText: 'Required. 1 to 80 characters. Syncs with Account display name.',
+          helperText:
+              'Required. 1 to 80 characters. Syncs with Account display name.',
           onChanged: (_) => setState(() => _clearFieldError('full_name')),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -1132,8 +1135,7 @@ class _ProfilePageState extends State<ProfilePage> {
         children: [
           const _ProfileNoticeBox(
             key: Key('profile_weight_legacy_notice'),
-            message:
-                'Legacy Profile weight is stored separately from Weight management records and goals and is not synchronized.',
+            message: 'Legacy Profile weight is stored separately from Weight management records and goals and is not synchronized.',
           ),
           const SizedBox(height: AppSpacing.sm),
           _info('Current weight', _formattedWeight(_fitness)),
@@ -1157,8 +1159,7 @@ class _ProfilePageState extends State<ProfilePage> {
       children: [
         const _ProfileNoticeBox(
           key: Key('profile_weight_legacy_notice'),
-          message:
-              'This edits the legacy Profile weight value only. Use Weight management for tracked measurements and weight goals.',
+          message: 'This edits the legacy Profile weight value only. Use Weight management for tracked measurements and weight goals.',
         ),
         const SizedBox(height: AppSpacing.md),
         _select<WeightUnit>(
@@ -1361,9 +1362,7 @@ class _ProfilePageState extends State<ProfilePage> {
           children: [
             _ProfileErrorBanner(
               messageKey: const Key('profile_error'),
-              message:
-                  _error ??
-                  'We could not load your profile. Check your connection and retry.',
+              message: _error ?? 'We could not load your profile. Check your connection and retry.',
             ),
             const SizedBox(height: AppSpacing.md),
             AppActionButton(
@@ -1666,8 +1665,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           key: const Key('profile_open_nutrition_goals'),
                           icon: Icons.restaurant_outlined,
                           title: 'Daily nutrition goals',
-                          subtitle:
-                              'Calorie and macro targets for daily nutrition progress',
+                          subtitle: 'Calorie and macro targets for daily nutrition progress',
                           onTap: navigationLocked
                               ? null
                               : () => Navigator.of(context).push<void>(
@@ -1685,8 +1683,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           key: const Key('profile_open_weight_management'),
                           icon: Icons.monitor_weight_outlined,
                           title: 'Weight management',
-                          subtitle:
-                              'Weight records and target, separate from Profile weight',
+                          subtitle: 'Weight records and target, separate from Profile weight',
                           onTap: navigationLocked
                               ? null
                               : () => Navigator.of(context).push<void>(
@@ -1705,8 +1702,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           key: const Key('open_fitness_goals'),
                           icon: Icons.flag_outlined,
                           title: 'Fitness goals and targets',
-                          subtitle:
-                              'Fitness goal, weight, calorie, and macro targets',
+                          subtitle: 'Fitness goal, weight, calorie, and macro targets',
                           onTap: navigationLocked
                               ? null
                               : () => Navigator.of(context).push<void>(
@@ -1906,20 +1902,14 @@ class _ProfileNoticeBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.6),
-        ),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.sm),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.info_outline,
-              size: 16,
-              color: colors.onSurfaceVariant,
-            ),
+            Icon(Icons.info_outline, size: 16, color: colors.onSurfaceVariant),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
