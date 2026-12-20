@@ -16,11 +16,13 @@ import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.da
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/features/profile/domain/profile_data_repositories.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/features/settings/presentation/settings_page.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/weight/domain/weight_repository.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
@@ -107,14 +109,35 @@ void main() {
     );
     await _openProfile(tester, auth, data);
 
-    expect(find.byKey(const Key('open_fitness_goals')), findsOneWidget);
+    expect(find.byKey(const Key('profile_open_settings')), findsOneWidget);
     expect(
       find.byKey(const Key('profile_open_nutrition_goals')),
       findsOneWidget,
     );
-    expect(find.text('Fitness goals and targets'), findsOneWidget);
+    expect(
+      find.byKey(const Key('profile_open_weight_management')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('open_fitness_goals')), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Daily nutrition goals'), findsOneWidget);
-    expect(find.text('Manage daily nutrition goals'), findsOneWidget);
+    expect(find.text('Weight management'), findsOneWidget);
+    expect(find.text('Fitness goals and targets'), findsOneWidget);
+    expect(
+      find.text('Calorie and macro targets for daily nutrition progress'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Weight records and target, separate from Profile weight'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Fitness goal, weight, calorie, and macro targets'),
+      findsOneWidget,
+    );
+    expect(find.text('Manage daily nutrition goals'), findsNothing);
+    expect(find.text('Open Weight Management'), findsNothing);
+    expect(find.text('Weight Management'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -779,37 +802,41 @@ void main() {
 
       await _tapEdit(tester);
 
+      const navKeys = [
+        Key('profile_open_settings'),
+        Key('profile_open_nutrition_goals'),
+        Key('profile_open_weight_management'),
+        Key('open_fitness_goals'),
+      ];
+
+      void expectNavEnabled(bool expectedEnabled) {
+        final semantics = tester.ensureSemantics();
+        try {
+          for (final key in navKeys) {
+            final finder = find.byKey(key);
+            final tile = tester.widget<SettingsNavigationTile>(finder);
+            final listTile = tester.widget<ListTile>(
+              find.descendant(of: finder, matching: find.byType(ListTile)),
+            );
+            expect(tile.onTap != null, expectedEnabled);
+            expect(listTile.onTap != null, expectedEnabled);
+            expect(
+              tester
+                  .getSemantics(finder)
+                  .getSemanticsData()
+                  .flagsCollection
+                  .isEnabled
+                  .name,
+              expectedEnabled ? 'isTrue' : 'isFalse',
+            );
+          }
+        } finally {
+          semantics.dispose();
+        }
+      }
+
       void expectAllLocked() {
-        expect(
-          tester
-              .widget<ListTile>(find.byKey(const Key('profile_open_settings')))
-              .enabled,
-          isFalse,
-        );
-        expect(
-          tester
-              .widget<ButtonStyleButton>(
-                find.byKey(const Key('profile_open_nutrition_goals')),
-              )
-              .onPressed,
-          isNull,
-        );
-        expect(
-          tester
-              .widget<ButtonStyleButton>(
-                find.byKey(const Key('profile_open_weight_management')),
-              )
-              .onPressed,
-          isNull,
-        );
-        expect(
-          tester
-              .widget<ButtonStyleButton>(
-                find.byKey(const Key('open_fitness_goals')),
-              )
-              .onPressed,
-          isNull,
-        );
+        expectNavEnabled(false);
         expect(
           tester
               .widget<ButtonStyleButton>(
@@ -836,26 +863,11 @@ void main() {
         ProfileDataSuccess(existingPersonalProfile(fullName: 'Jordan Lee')),
       );
       await tester.pumpAndSettle();
+      expectNavEnabled(true);
       expect(
         tester
             .widget<ButtonStyleButton>(
               find.byKey(const Key('profile_sign_out')),
-            )
-            .onPressed,
-        isNotNull,
-      );
-      expect(
-        tester
-            .widget<ButtonStyleButton>(
-              find.byKey(const Key('profile_open_weight_management')),
-            )
-            .onPressed,
-        isNotNull,
-      );
-      expect(
-        tester
-            .widget<ButtonStyleButton>(
-              find.byKey(const Key('open_fitness_goals')),
             )
             .onPressed,
         isNotNull,
@@ -987,6 +999,394 @@ void main() {
       'Conflict Draft',
     );
   });
+
+  testWidgets(
+    'responsive profile header adapts across widths, text scales, and themes',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        accountProfile: const AuthAccountProfile(
+          email: 'alexandria.morgan@example.com',
+          fullName: 'Alexandria Morgan-Bennett',
+        ),
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(
+          fullName: 'Alexandria Morgan-Bennett',
+        ),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      const cases = <({
+        double width,
+        double scale,
+        bool dark,
+        bool expectStackedEdit,
+        bool expectAvatarStacked,
+      })>[
+        (
+          width: 320,
+          scale: 1.0,
+          dark: false,
+          expectStackedEdit: true,
+          expectAvatarStacked: false,
+        ),
+        (
+          width: 320,
+          scale: 1.5,
+          dark: false,
+          expectStackedEdit: true,
+          expectAvatarStacked: true,
+        ),
+        (
+          width: 320,
+          scale: 2.0,
+          dark: true,
+          expectStackedEdit: true,
+          expectAvatarStacked: true,
+        ),
+        (
+          width: 360,
+          scale: 1.0,
+          dark: true,
+          expectStackedEdit: true,
+          expectAvatarStacked: false,
+        ),
+        (
+          width: 360,
+          scale: 1.5,
+          dark: false,
+          expectStackedEdit: true,
+          expectAvatarStacked: true,
+        ),
+        (
+          width: 360,
+          scale: 2.0,
+          dark: true,
+          expectStackedEdit: true,
+          expectAvatarStacked: true,
+        ),
+        (
+          width: 400,
+          scale: 1.0,
+          dark: false,
+          expectStackedEdit: false,
+          expectAvatarStacked: false,
+        ),
+        (
+          width: 400,
+          scale: 1.5,
+          dark: true,
+          expectStackedEdit: true,
+          expectAvatarStacked: false,
+        ),
+        (
+          width: 400,
+          scale: 2.0,
+          dark: false,
+          expectStackedEdit: true,
+          expectAvatarStacked: false,
+        ),
+        (
+          width: 720,
+          scale: 1.0,
+          dark: true,
+          expectStackedEdit: false,
+          expectAvatarStacked: false,
+        ),
+      ];
+
+      for (final c in cases) {
+        final label = 'w=${c.width}, s=${c.scale}, dark=${c.dark}';
+        tester.view.physicalSize = Size(c.width, 900);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: c.dark ? AppTheme.dark : AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(c.scale)),
+              child: child!,
+            ),
+            home: AuthRepositoryScope(
+              repository: auth,
+              sessionController: controller,
+              child: ProfileRepositoryScope(
+                repositories: data.bundle,
+                child: Scaffold(body: ProfilePage(key: UniqueKey())),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: label);
+        expect(
+          find.byKey(const Key('profile_header_avatar')),
+          findsOneWidget,
+          reason: label,
+        );
+        expect(find.text('Alexandria Morgan-Bennett'), findsWidgets, reason: label);
+        expect(find.text('alexandria.morgan@example.com'), findsOneWidget, reason: label);
+        expect(find.byTooltip('Edit profile'), findsOneWidget, reason: label);
+
+        final editFinder = find.byKey(const Key('profile_edit'));
+        final editSize = tester.getSize(editFinder);
+        expect(editSize.width, greaterThanOrEqualTo(48), reason: label);
+        expect(editSize.height, greaterThanOrEqualTo(48), reason: label);
+
+        final avatarBottom = tester
+            .getBottomLeft(find.byKey(const Key('profile_header_avatar')))
+            .dy;
+        final nameTop = tester
+            .getTopLeft(find.byKey(const Key('profile_header_name')))
+            .dy;
+        final emailBottom = tester
+            .getBottomLeft(find.byKey(const Key('profile_header_email')))
+            .dy;
+        final editTop = tester.getTopLeft(editFinder).dy;
+
+        if (c.expectStackedEdit) {
+          expect(editTop, greaterThanOrEqualTo(emailBottom), reason: label);
+        } else {
+          expect(editTop, lessThan(emailBottom), reason: label);
+        }
+        if (c.expectAvatarStacked) {
+          expect(nameTop, greaterThanOrEqualTo(avatarBottom), reason: label);
+        } else {
+          expect(nameTop, lessThan(avatarBottom), reason: label);
+        }
+      }
+
+      // Edit action remains functional at narrow dark 2.0x configuration.
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: AuthRepositoryScope(
+            repository: auth,
+            sessionController: controller,
+            child: ProfileRepositoryScope(
+              repositories: data.bundle,
+              child: Scaffold(body: ProfilePage(key: UniqueKey())),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _tapEdit(tester);
+      expect(find.byKey(const Key('profile_display_name')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Profile orders user info before consolidated navigation group and Sign out',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+
+      double topY(Finder finder) => tester.getTopLeft(finder).dy;
+
+      final headerY = topY(find.byKey(const Key('profile_header_name')));
+      final personalY = topY(find.text('Personal information'));
+      final fitnessY = topY(find.text('Fitness details'));
+      final navHeaderY = topY(find.text('Goals and settings'));
+      final settingsY = topY(find.byKey(const Key('profile_open_settings')));
+      final nutritionY = topY(
+        find.byKey(const Key('profile_open_nutrition_goals')),
+      );
+      final weightY = topY(
+        find.byKey(const Key('profile_open_weight_management')),
+      );
+      final fitnessGoalsY = topY(find.byKey(const Key('open_fitness_goals')));
+      final accountY = topY(find.text('Account'));
+      final signOutY = topY(find.byKey(const Key('profile_sign_out')));
+
+      expect(headerY, lessThan(personalY));
+      expect(personalY, lessThan(fitnessY));
+      expect(fitnessY, lessThan(navHeaderY));
+      expect(navHeaderY, lessThan(settingsY));
+      expect(settingsY, lessThan(nutritionY));
+      expect(nutritionY, lessThan(weightY));
+      expect(weightY, lessThan(fitnessGoalsY));
+      expect(fitnessGoalsY, lessThan(accountY));
+      expect(accountY, lessThan(signOutY));
+
+      // All four navigation destinations share one single AppCard with dividers.
+      final navCardFinder = find.ancestor(
+        of: find.byKey(const Key('profile_open_settings')),
+        matching: find.byType(AppCard),
+      );
+      expect(navCardFinder, findsOneWidget);
+      final navCardElement = tester.element(navCardFinder);
+      for (final key in const [
+        Key('profile_open_nutrition_goals'),
+        Key('profile_open_weight_management'),
+        Key('open_fitness_goals'),
+      ]) {
+        expect(
+          tester.element(
+            find.ancestor(
+              of: find.byKey(key),
+              matching: find.byType(AppCard),
+            ),
+          ),
+          same(navCardElement),
+        );
+      }
+      expect(
+        find.descendant(of: navCardFinder, matching: find.byType(Divider)),
+        findsNWidgets(3),
+      );
+      // Sign out remains outside the navigation group.
+      expect(
+        find.descendant(
+          of: navCardFinder,
+          matching: find.byKey(const Key('profile_sign_out')),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'consolidated navigation tiles meet 48x48 targets and expose button semantics',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+
+      const expected = <({Key key, String title, String subtitle})>[
+        (
+          key: Key('profile_open_settings'),
+          title: 'Settings',
+          subtitle: 'Appearance, notifications, privacy, and account',
+        ),
+        (
+          key: Key('profile_open_nutrition_goals'),
+          title: 'Daily nutrition goals',
+          subtitle: 'Calorie and macro targets for daily nutrition progress',
+        ),
+        (
+          key: Key('profile_open_weight_management'),
+          title: 'Weight management',
+          subtitle: 'Weight records and target, separate from Profile weight',
+        ),
+        (
+          key: Key('open_fitness_goals'),
+          title: 'Fitness goals and targets',
+          subtitle: 'Fitness goal, weight, calorie, and macro targets',
+        ),
+      ];
+
+      final semantics = tester.ensureSemantics();
+      try {
+        for (final item in expected) {
+          final finder = find.byKey(item.key);
+          await tester.ensureVisible(finder);
+          final size = tester.getSize(finder);
+          expect(size.width, greaterThanOrEqualTo(48));
+          expect(size.height, greaterThanOrEqualTo(48));
+
+          final nodeData = tester.getSemantics(finder).getSemanticsData();
+          expect(nodeData.flagsCollection.isButton, isTrue);
+          expect(nodeData.flagsCollection.isEnabled.name, 'isTrue');
+          expect(nodeData.label, contains(item.title));
+          expect(nodeData.label, contains(item.subtitle));
+
+          // Avoid nested buttons or cards inside navigation rows.
+          expect(
+            find.descendant(
+              of: finder,
+              matching: find.byType(ButtonStyleButton),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.descendant(of: finder, matching: find.byType(Card)),
+            findsNothing,
+          );
+        }
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Weight management and Settings shortcuts open their destinations',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AuthRepositoryScope(
+            repository: auth,
+            sessionController: controller,
+            child: ProfileRepositoryScope(
+              repositories: data.bundle,
+              child: WeightRepositoryScope(
+                repositories: WeightRepositories(
+                  records: _TestWeightRecords(),
+                  goals: _TestWeightGoals(),
+                ),
+                child: const Scaffold(body: ProfilePage()),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_open_weight_management')),
+      );
+      await tester.tap(find.byKey(const Key('profile_open_weight_management')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeightManagementPage), findsOneWidget);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('profile_open_settings')));
+      await tester.tap(find.byKey(const Key('profile_open_settings')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsOneWidget);
+    },
+  );
 }
 
 void _expectLiveRegion(WidgetTester tester, Finder finder) {

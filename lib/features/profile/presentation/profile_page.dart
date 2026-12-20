@@ -1108,6 +1108,105 @@ class _ProfilePageState extends State<ProfilePage> {
     ],
   );
 
+  Widget _buildProfileHeader(BuildContext context, ThemeData theme) => AppCard(
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final scaledBody = MediaQuery.textScalerOf(context).scale(14);
+        final stackEditAction =
+            constraints.maxWidth < 310 ||
+            (scaledBody > 19 && constraints.maxWidth < 460);
+        final stackAvatarAboveText =
+            constraints.maxWidth < 310 && scaledBody >= 21;
+
+        final avatar = _ProfileAvatar(name: _profile?.fullName);
+        final identity = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _profile?.fullName.trim().isNotEmpty == true
+                  ? _profile!.fullName.trim()
+                  : 'Profile',
+              key: const Key('profile_header_name'),
+              style: theme.textTheme.headlineSmall,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              _email?.isNotEmpty == true
+                  ? _email!
+                  : 'Email address unavailable.',
+              key: const Key('profile_header_email'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        );
+
+        final editCallback = _saving || _loadFailed ? null : _beginEdit;
+
+        if (stackEditAction) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (stackAvatarAboveText) ...[
+                Align(alignment: Alignment.centerLeft, child: avatar),
+                const SizedBox(height: AppSpacing.md),
+                identity,
+              ] else
+                Row(
+                  children: [
+                    avatar,
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(child: identity),
+                  ],
+                ),
+              if (!_editing) ...[
+                const SizedBox(height: AppSpacing.md),
+                Tooltip(
+                  message: 'Edit profile',
+                  excludeFromSemantics: true,
+                  child: FilledButton.tonalIcon(
+                    key: const Key('profile_edit'),
+                    onPressed: editCallback,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(
+                        AppSizes.minimumTapTarget,
+                        AppSizes.buttonHeight,
+                      ),
+                    ),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Edit profile'),
+                  ),
+                ),
+              ],
+            ],
+          );
+        }
+
+        return Row(
+          children: [
+            avatar,
+            const SizedBox(width: AppSpacing.md),
+            Expanded(child: identity),
+            if (!_editing) ...[
+              const SizedBox(width: AppSpacing.sm),
+              IconButton.filledTonal(
+                key: const Key('profile_edit'),
+                tooltip: 'Edit profile',
+                constraints: const BoxConstraints(
+                  minWidth: AppSizes.iconButton,
+                  minHeight: AppSizes.iconButton,
+                ),
+                onPressed: editCallback,
+                icon: const Icon(Icons.edit_outlined),
+              ),
+            ],
+          ],
+        );
+      },
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final isStandaloneRoute = Scaffold.maybeOf(context) == null;
@@ -1115,6 +1214,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final canPop =
         _allowPop || (!_saving && (!_editing || !_hasUnsavedChanges()));
     final theme = Theme.of(context);
+    final disabledColor = theme.colorScheme.onSurface.withValues(alpha: 0.38);
 
     final Widget bodyContent = _loading
         ? const Padding(
@@ -1132,58 +1232,7 @@ class _ProfilePageState extends State<ProfilePage> {
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        _ProfileAvatar(name: _profile?.fullName),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _profile?.fullName.trim().isNotEmpty == true
-                                    ? _profile!.fullName.trim()
-                                    : 'Profile',
-                                key: const Key('profile_header_name'),
-                                style: theme.textTheme.headlineSmall,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text(
-                                _email?.isNotEmpty == true
-                                    ? _email!
-                                    : 'Email address unavailable.',
-                                key: const Key('profile_header_email'),
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (!_editing) ...[
-                          const SizedBox(width: AppSpacing.xs),
-                          IconButton.filledTonal(
-                            key: const Key('profile_edit'),
-                            tooltip: 'Edit profile',
-                            onPressed: _saving || _loadFailed
-                                ? null
-                                : _beginEdit,
-                            icon: const Icon(Icons.edit_outlined),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              _buildProfileHeader(context, theme),
               if (_loadFailed && _error != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 _ProfileErrorBanner(
@@ -1202,121 +1251,6 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ),
               ],
-              const SizedBox(height: AppSpacing.md),
-              const SectionHeader(
-                title: 'Goals and settings',
-                subtitle: 'Manage fitness goals, nutrition targets, weight, and app preferences.',
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              AppCard(
-                padding: EdgeInsets.zero,
-                child: ListTile(
-                  key: const Key('profile_open_settings'),
-                  enabled: !navigationLocked,
-                  leading: const Icon(Icons.settings_outlined),
-                  title: const Text('Settings'),
-                  subtitle: const Text(
-                    'Appearance, profile, goals, nutrition, and weight settings',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: navigationLocked ? null : _openSettings,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Daily nutrition goals',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    const Text(
-                      'Daily calorie and macro targets for nutrition progress. These remain separate from fitness and weight targets.',
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    OutlinedButton.icon(
-                      key: const Key('profile_open_nutrition_goals'),
-                      onPressed: navigationLocked
-                          ? null
-                          : () => Navigator.of(context).push<void>(
-                              MaterialPageRoute<void>(
-                                builder: (_) => NutritionGoalsPage(
-                                  repository: FoodRepositoryScope.goalsOf(
-                                    context,
-                                  ),
-                                ),
-                              ),
-                            ),
-                      icon: const Icon(Icons.restaurant_outlined),
-                      label: const Text('Manage daily nutrition goals'),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Weight Management',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    const Text(
-                      'Weight records and the weight target are managed separately from the legacy Profile weight fields.',
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    OutlinedButton.icon(
-                      key: const Key('profile_open_weight_management'),
-                      onPressed: navigationLocked
-                          ? null
-                          : () => Navigator.of(context).push<void>(
-                              MaterialPageRoute<void>(
-                                builder: (_) => WeightManagementPage(
-                                  repositories: WeightRepositoryScope.maybeOf(
-                                    context,
-                                  ),
-                                ),
-                              ),
-                            ),
-                      icon: const Icon(Icons.monitor_weight_outlined),
-                      label: const Text('Open Weight Management'),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Fitness goals and targets',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    const Text(
-                      'Fitness goal, weight, calorie, and macro targets. Daily nutrition goals are managed separately.',
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    OutlinedButton.icon(
-                      key: const Key('open_fitness_goals'),
-                      onPressed: navigationLocked
-                          ? null
-                          : () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const FitnessGoalsPage(),
-                              ),
-                            ),
-                      icon: const Icon(Icons.flag_outlined),
-                      label: const Text('Fitness goals & targets'),
-                    ),
-                  ],
-                ),
-              ),
               const SizedBox(height: AppSpacing.md),
               const SectionHeader(
                 title: 'Your profile',
@@ -1350,27 +1284,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('Account', style: theme.textTheme.titleLarge),
-                    const SizedBox(height: AppSpacing.sm),
-                    _info('Account display name', _originalAccountName),
-                    if ((_profile?.fullName.length ?? 0) > 80)
-                      const Padding(
-                        padding: EdgeInsets.only(top: AppSpacing.xs),
-                        child: Text(
-                          'This saved profile name is longer than the supported account display-name limit. Edit it to 80 characters or fewer to synchronize the account name.',
-                        ),
-                      ),
-                  ],
-                ),
-              ),
               if (_success != null)
                 Padding(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
                   child: Semantics(
                     key: const Key('profile_status_success'),
                     container: true,
@@ -1402,8 +1318,8 @@ class _ProfilePageState extends State<ProfilePage> {
                     label: const Text('Reload latest profile'),
                   ),
                 ),
-              const SizedBox(height: AppSpacing.md),
-              if (_editing)
+              if (_editing) ...[
+                const SizedBox(height: AppSpacing.md),
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final vertical =
@@ -1442,6 +1358,112 @@ class _ProfilePageState extends State<ProfilePage> {
                     );
                   },
                 ),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              const SectionHeader(
+                title: 'Goals and settings',
+                subtitle: 'Manage app preferences, nutrition, weight, and fitness targets.',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AppCard(
+                padding: EdgeInsets.zero,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadii.card),
+                  child: ListTileTheme.merge(
+                    iconColor: navigationLocked ? disabledColor : null,
+                    textColor: navigationLocked ? disabledColor : null,
+                    subtitleTextStyle: navigationLocked
+                        ? theme.textTheme.bodyMedium?.copyWith(
+                            color: disabledColor,
+                          )
+                        : null,
+                    child: Column(
+                      children: [
+                        SettingsNavigationTile(
+                          key: const Key('profile_open_settings'),
+                          icon: Icons.settings_outlined,
+                          title: 'Settings',
+                          subtitle:
+                              'Appearance, notifications, privacy, and account',
+                          onTap: navigationLocked ? null : _openSettings,
+                        ),
+                        const Divider(height: 1, indent: 72),
+                        SettingsNavigationTile(
+                          key: const Key('profile_open_nutrition_goals'),
+                          icon: Icons.restaurant_outlined,
+                          title: 'Daily nutrition goals',
+                          subtitle:
+                              'Calorie and macro targets for daily nutrition progress',
+                          onTap: navigationLocked
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => NutritionGoalsPage(
+                                      repository: FoodRepositoryScope.goalsOf(
+                                        context,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                        ),
+                        const Divider(height: 1, indent: 72),
+                        SettingsNavigationTile(
+                          key: const Key('profile_open_weight_management'),
+                          icon: Icons.monitor_weight_outlined,
+                          title: 'Weight management',
+                          subtitle:
+                              'Weight records and target, separate from Profile weight',
+                          onTap: navigationLocked
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => WeightManagementPage(
+                                      repositories:
+                                          WeightRepositoryScope.maybeOf(
+                                            context,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                        ),
+                        const Divider(height: 1, indent: 72),
+                        SettingsNavigationTile(
+                          key: const Key('open_fitness_goals'),
+                          icon: Icons.flag_outlined,
+                          title: 'Fitness goals and targets',
+                          subtitle:
+                              'Fitness goal, weight, calorie, and macro targets',
+                          onTap: navigationLocked
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const FitnessGoalsPage(),
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Account', style: theme.textTheme.titleLarge),
+                    const SizedBox(height: AppSpacing.sm),
+                    _info('Account display name', _originalAccountName),
+                    if ((_profile?.fullName.length ?? 0) > 80)
+                      const Padding(
+                        padding: EdgeInsets.only(top: AppSpacing.xs),
+                        child: Text(
+                          'This saved profile name is longer than the supported account display-name limit. Edit it to 80 characters or fewer to synchronize the account name.',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
               const SizedBox(height: AppSpacing.md),
               OutlinedButton.icon(
                 key: const Key('profile_sign_out'),
