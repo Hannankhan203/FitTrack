@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../cardio/domain/cardio_activity.dart';
 import '../data/progress_activity_history_repository.dart';
 import '../domain/activity_history.dart';
 import '../domain/progress_analytics_range.dart';
@@ -273,10 +274,13 @@ class _ProgressActivityHistorySectionState
                         top: index == 0 ? AppSpacing.xs : AppSpacing.md,
                         bottom: AppSpacing.xs,
                       ),
-                      child: Text(
-                        MaterialLocalizations.of(context)
-                            .formatMediumDate(displayed[index].calendarDate),
-                        style: theme.textTheme.titleSmall,
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          MaterialLocalizations.of(context)
+                              .formatMediumDate(displayed[index].calendarDate),
+                          style: theme.textTheme.titleSmall,
+                        ),
                       ),
                     )
                   else
@@ -297,8 +301,17 @@ class _ProgressActivityHistorySectionState
                       alignment: Alignment.center,
                       child: TextButton.icon(
                         key: const Key('progress_activity_load_more'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(
+                            AppSizes.minimumTapTarget,
+                            AppSizes.minimumTapTarget,
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.padded,
+                        ),
                         onPressed: () => setState(() => _visibleCount += 30),
-                        icon: const Icon(Icons.expand_more),
+                        icon: const ExcludeSemantics(
+                          child: Icon(Icons.expand_more),
+                        ),
                         label: Text(
                           'Show more (${items.length - displayed.length} remaining)',
                         ),
@@ -321,41 +334,61 @@ class _ActivityRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final localizations = MaterialLocalizations.of(context);
     final color = _categoryColor(context, activity.category);
     final time = activity.occurredAt == null
         ? null
-        : MaterialLocalizations.of(context).formatTimeOfDay(
+        : localizations.formatTimeOfDay(
             TimeOfDay.fromDateTime(activity.occurredAt!.toLocal()),
           );
     final subtitle = [
       ?time,
       activity.description,
     ].where((part) => part.isNotEmpty).join(' · ');
+    final semanticParts = [
+      activity.category.label,
+      activity.title,
+      localizations.formatFullDate(activity.calendarDate),
+      ?time,
+      if (activity.description.isNotEmpty) activity.description,
+    ];
     return Semantics(
+      container: true,
       button: true,
-      label:
-          '${activity.category.label}, ${activity.title}, ${activity.calendarDate.month}/${activity.calendarDate.day}/${activity.calendarDate.year}${time == null ? '' : ', $time'}, ${activity.description}. Open original history.',
+      excludeSemantics: true,
+      label: semanticParts.join(', '),
+      hint: _navigationHint(activity.category),
+      onTap: onTap,
       child: ListTile(
         key: Key('progress_activity_${activity.stableKey}'),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.xs,
           vertical: AppSpacing.xs,
         ),
-        leading: CircleAvatar(
-          backgroundColor: color.withValues(alpha: .14),
-          child: Icon(_categoryIcon(activity.category), color: color),
+        leading: ExcludeSemantics(
+          child: CircleAvatar(
+            backgroundColor: color.withValues(alpha: .14),
+            child: Icon(_activityIcon(activity), color: color),
+          ),
         ),
         title: Text(
           activity.title,
-          maxLines: 2,
+          softWrap: true,
+          maxLines: 3,
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: Text(
           subtitle,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          softWrap: true,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
         ),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: ExcludeSemantics(
+          child: Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
+        ),
         onTap: onTap,
       ),
     );
@@ -384,9 +417,14 @@ class _CategoryFilterChip extends StatelessWidget {
     final label = count == null
         ? category.label
         : '${category.label} ($count${isPartial ? '+' : ''})';
+    final semanticsLabel = count == null
+        ? category.label
+        : isPartial
+        ? '${category.label}, $count loaded, partial history'
+        : '${category.label}, $count loaded';
     return ChoiceChip(
       key: Key('activity_filter_${category.name}'),
-      label: Text(label),
+      label: Text(label, semanticsLabel: semanticsLabel),
       selected: selected,
       materialTapTargetSize: MaterialTapTargetSize.padded,
       selectedColor: colors.primaryContainer,
@@ -414,8 +452,15 @@ class _HistoryError extends StatelessWidget {
     children: [
       Text(message, key: const Key('progress_activity_error')),
       TextButton.icon(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(
+            AppSizes.minimumTapTarget,
+            AppSizes.minimumTapTarget,
+          ),
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
         onPressed: onRetry,
-        icon: const Icon(Icons.refresh),
+        icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
         label: const Text('Retry activity history'),
       ),
     ],
@@ -435,12 +480,14 @@ class _HistoryNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            size: 18,
-            color: theme.brightness == Brightness.dark
-                ? theme.colorScheme.tertiary
-                : AppColors.deepCoral,
+          ExcludeSemantics(
+            child: Icon(
+              icon,
+              size: 18,
+              color: theme.brightness == Brightness.dark
+                  ? theme.colorScheme.tertiary
+                  : AppColors.deepCoral,
+            ),
           ),
           const SizedBox(width: AppSpacing.xs),
           Expanded(
@@ -563,6 +610,38 @@ bool _sameDay(DateTime left, DateTime right) =>
     left.month == right.month &&
     left.day == right.day;
 
+String _navigationHint(ProgressActivityCategory category) => switch (category) {
+  ProgressActivityCategory.all => 'Open activity details',
+  ProgressActivityCategory.workouts => 'Open workout details',
+  ProgressActivityCategory.cardio => 'Open cardio activity details',
+  ProgressActivityCategory.steps => 'Open daily steps history',
+  ProgressActivityCategory.hydration => 'Open hydration history',
+  ProgressActivityCategory.nutrition => 'Open daily meals',
+  ProgressActivityCategory.weight => 'Open weight history',
+  ProgressActivityCategory.photos => 'Open progress photo details',
+};
+
+IconData _activityIcon(ProgressActivity activity) {
+  if (activity.category == ProgressActivityCategory.cardio) {
+    return switch (activity.cardioType) {
+      CardioActivityType.running => Icons.directions_run_rounded,
+      CardioActivityType.treadmill => Icons.directions_run_outlined,
+      CardioActivityType.walking => Icons.directions_walk_rounded,
+      CardioActivityType.outdoorCycling => Icons.pedal_bike_rounded,
+      CardioActivityType.stationaryCycling => Icons.directions_bike_rounded,
+      CardioActivityType.swimming => Icons.pool_rounded,
+      CardioActivityType.elliptical => Icons.directions_run_outlined,
+      CardioActivityType.rowing => Icons.rowing_rounded,
+      CardioActivityType.hiking => Icons.hiking_rounded,
+      CardioActivityType.stairClimbing => Icons.stairs_rounded,
+      CardioActivityType.jumpRope => Icons.sports_gymnastics_rounded,
+      CardioActivityType.other => Icons.favorite_outline_rounded,
+      null => Icons.directions_run,
+    };
+  }
+  return _categoryIcon(activity.category);
+}
+
 IconData _categoryIcon(ProgressActivityCategory category) => switch (category) {
   ProgressActivityCategory.all => Icons.timeline,
   ProgressActivityCategory.workouts => Icons.fitness_center,
@@ -587,7 +666,7 @@ Color _categoryColor(BuildContext context, ProgressActivityCategory category) {
     ProgressActivityCategory.steps => scheme.secondary,
     ProgressActivityCategory.hydration => coral,
     ProgressActivityCategory.nutrition => scheme.primary,
-    ProgressActivityCategory.weight => scheme.error,
+    ProgressActivityCategory.weight => scheme.onSurfaceVariant,
     ProgressActivityCategory.photos => scheme.secondary,
   };
 }

@@ -392,6 +392,165 @@ void main() {
     expect(item.description, 'Breakfast · 0 kcal · 240 g');
     expect(item.description, isNot(contains('Calories not recorded')));
   });
+
+  test(
+    'duration formatting handles sub-minute, exact minute, multi-minute, and hour durations',
+    () async {
+      final now = DateTime.now().toUtc();
+      final cardio = _Cardio([
+        CardioActivity(
+          id: _uuid(201),
+          ownerUserId: _owner,
+          activityType: CardioActivityType.jumpRope,
+          activityAt: now.subtract(const Duration(hours: 6)),
+          durationSeconds: 45,
+          createdAt: now.subtract(const Duration(hours: 6)),
+          updatedAt: now.subtract(const Duration(hours: 6)),
+        ),
+        CardioActivity(
+          id: _uuid(202),
+          ownerUserId: _owner,
+          activityType: CardioActivityType.walking,
+          activityAt: now.subtract(const Duration(hours: 5)),
+          durationSeconds: 60,
+          createdAt: now.subtract(const Duration(hours: 5)),
+          updatedAt: now.subtract(const Duration(hours: 5)),
+        ),
+        CardioActivity(
+          id: _uuid(203),
+          ownerUserId: _owner,
+          activityType: CardioActivityType.rowing,
+          activityAt: now.subtract(const Duration(hours: 4)),
+          durationSeconds: 90,
+          createdAt: now.subtract(const Duration(hours: 4)),
+          updatedAt: now.subtract(const Duration(hours: 4)),
+        ),
+        CardioActivity(
+          id: _uuid(204),
+          ownerUserId: _owner,
+          activityType: CardioActivityType.running,
+          activityAt: now.subtract(const Duration(hours: 3)),
+          durationSeconds: 1800,
+          createdAt: now.subtract(const Duration(hours: 3)),
+          updatedAt: now.subtract(const Duration(hours: 3)),
+        ),
+        CardioActivity(
+          id: _uuid(205),
+          ownerUserId: _owner,
+          activityType: CardioActivityType.hiking,
+          activityAt: now.subtract(const Duration(hours: 2)),
+          durationSeconds: 3675,
+          createdAt: now.subtract(const Duration(hours: 2)),
+          updatedAt: now.subtract(const Duration(hours: 2)),
+        ),
+        CardioActivity(
+          id: _uuid(206),
+          ownerUserId: _owner,
+          activityType: CardioActivityType.outdoorCycling,
+          activityAt: now.subtract(const Duration(hours: 1)),
+          durationSeconds: 3600,
+          createdAt: now.subtract(const Duration(hours: 1)),
+          updatedAt: now.subtract(const Duration(hours: 1)),
+        ),
+      ]);
+      final workouts = _Workouts([
+        WorkoutSession(
+          id: _uuid(207),
+          ownerId: _owner,
+          name: 'Quick core',
+          startedAt: now.subtract(const Duration(minutes: 30)),
+          completedAt: now.subtract(const Duration(minutes: 29)),
+          recordedDurationSeconds: 45,
+          durationSource: WorkoutDurationSource.activeTimer,
+          status: WorkoutSessionStatus.completed,
+        ),
+      ]);
+
+      final result = await _repository(
+        owner: () => _owner,
+        cardio: cardio,
+        workouts: workouts,
+      ).load(ProgressAnalyticsRange.sevenDays);
+
+      final cardioById = {
+        for (final item in result.forCategory(ProgressActivityCategory.cardio))
+          item.recordId: item,
+      };
+      expect(cardioById[_uuid(201)]!.description, '45s');
+      expect(cardioById[_uuid(201)]!.cardioType, CardioActivityType.jumpRope);
+      expect(cardioById[_uuid(202)]!.description, '1 min');
+      expect(cardioById[_uuid(203)]!.description, '1m 30s');
+      expect(cardioById[_uuid(204)]!.description, '30 min');
+      expect(cardioById[_uuid(205)]!.description, '1h 1m 15s');
+      expect(cardioById[_uuid(206)]!.description, '1h 0m');
+      expect(
+        cardioById[_uuid(206)]!.cardioType,
+        CardioActivityType.outdoorCycling,
+      );
+      expect(
+        result.forCategory(ProgressActivityCategory.workouts).single.description,
+        'Completed workout · recorded 45s',
+      );
+    },
+  );
+
+  test(
+    'cardio calorie provenance preserves manually recorded values, explicit zero, and omits null',
+    () async {
+      final now = DateTime.now().toUtc();
+      final cardio = _Cardio([
+        CardioActivity(
+          id: _uuid(211),
+          ownerUserId: _owner,
+          activityType: CardioActivityType.swimming,
+          activityAt: now.subtract(const Duration(hours: 3)),
+          durationSeconds: 1800,
+          caloriesBurnedKcal: 250,
+          createdAt: now.subtract(const Duration(hours: 3)),
+          updatedAt: now.subtract(const Duration(hours: 3)),
+        ),
+        CardioActivity(
+          id: _uuid(212),
+          ownerUserId: _owner,
+          activityType: CardioActivityType.stationaryCycling,
+          activityAt: now.subtract(const Duration(hours: 2)),
+          durationSeconds: 900,
+          caloriesBurnedKcal: 0,
+          createdAt: now.subtract(const Duration(hours: 2)),
+          updatedAt: now.subtract(const Duration(hours: 2)),
+        ),
+        CardioActivity(
+          id: _uuid(213),
+          ownerUserId: _owner,
+          activityType: CardioActivityType.walking,
+          activityAt: now.subtract(const Duration(hours: 1)),
+          durationSeconds: 600,
+          createdAt: now.subtract(const Duration(hours: 1)),
+          updatedAt: now.subtract(const Duration(hours: 1)),
+        ),
+      ]);
+
+      final result = await _repository(
+        owner: () => _owner,
+        cardio: cardio,
+      ).load(ProgressAnalyticsRange.sevenDays);
+
+      final byId = {
+        for (final item in result.forCategory(ProgressActivityCategory.cardio))
+          item.recordId: item,
+      };
+      expect(
+        byId[_uuid(211)]!.description,
+        '30 min · 250 kcal manually recorded',
+      );
+      expect(
+        byId[_uuid(212)]!.description,
+        '15 min · 0 kcal manually recorded',
+      );
+      expect(byId[_uuid(213)]!.description, '10 min');
+      expect(byId[_uuid(213)]!.description, isNot(contains('kcal')));
+    },
+  );
 }
 
 RepositoryProgressActivityHistory _repository({

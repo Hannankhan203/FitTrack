@@ -148,11 +148,11 @@ final class RepositoryProgressActivityHistory
             'Completed workout · duration not recorded',
           WorkoutDurationSource.activeTimer ||
           WorkoutDurationSource.userEntered =>
-            'Completed workout · recorded ${_duration(Duration(seconds: row.recordedDurationSeconds!))}',
+            _formatWorkoutDuration('recorded', row.recordedDurationSeconds),
           WorkoutDurationSource.estimated =>
-            'Completed workout · estimated ${_duration(Duration(seconds: row.recordedDurationSeconds!))}',
+            _formatWorkoutDuration('estimated', row.recordedDurationSeconds),
           WorkoutDurationSource.legacyUnspecified =>
-            'Completed workout · saved ${_duration(Duration(seconds: row.recordedDurationSeconds!))}',
+            _formatWorkoutDuration('saved', row.recordedDurationSeconds),
         },
       ),
       dates: dates,
@@ -195,11 +195,13 @@ final class RepositoryProgressActivityHistory
         calendarDate: _localDate(row.activityAt),
         occurredAt: row.activityAt,
         title: row.displayTitle,
+        cardioType: row.activityType,
         description: [
           ...row.displayMetadataTags,
           _duration(Duration(seconds: row.durationSeconds)),
           if (row.distanceKm != null) '${_number(row.distanceKm!)} km',
-          if (row.caloriesBurnedKcal != null) '${row.caloriesBurnedKcal} kcal',
+          if (row.caloriesBurnedKcal != null)
+            '${row.caloriesBurnedKcal} kcal manually recorded',
         ].join(' · '),
       ),
       dates: dates,
@@ -580,10 +582,26 @@ DateTime _localDate(DateTime timestamp) {
 DateTime _dateOnly(DateTime value) =>
     DateTime(value.year, value.month, value.day);
 
+String _formatWorkoutDuration(String qualifier, int? seconds) =>
+    seconds == null || seconds <= 0
+    ? 'Completed workout · duration not recorded'
+    : 'Completed workout · $qualifier ${_duration(Duration(seconds: seconds))}';
+
 String _duration(Duration duration) {
-  final hours = duration.inHours;
-  final minutes = duration.inMinutes.remainder(60);
-  return hours > 0 ? '${hours}h ${minutes}m' : '$minutes min';
+  final totalSeconds = duration.inSeconds;
+  if (totalSeconds <= 0) return '0s';
+  final hours = totalSeconds ~/ 3600;
+  final minutes = (totalSeconds % 3600) ~/ 60;
+  final seconds = totalSeconds % 60;
+  if (hours > 0) {
+    return seconds > 0
+        ? '${hours}h ${minutes}m ${seconds}s'
+        : '${hours}h ${minutes}m';
+  }
+  if (minutes > 0) {
+    return seconds > 0 ? '${minutes}m ${seconds}s' : '$minutes min';
+  }
+  return '${seconds}s';
 }
 
 String _number(double value) => value == value.roundToDouble()

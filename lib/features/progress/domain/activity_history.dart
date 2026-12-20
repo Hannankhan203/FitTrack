@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../cardio/domain/cardio_activity.dart';
+
 /// Categories exposed by the Progress activity timeline.
 enum ProgressActivityCategory {
   all('All activities'),
@@ -25,6 +27,7 @@ final class ProgressActivity {
     required this.title,
     required this.description,
     this.occurredAt,
+    this.cardioType,
   });
 
   final ProgressActivityCategory category;
@@ -37,6 +40,10 @@ final class ProgressActivity {
   final DateTime? occurredAt;
   final String title;
   final String description;
+
+  /// Underlying cardio subtype when [category] is [ProgressActivityCategory.cardio].
+  /// Null for non-cardio rows or when subtype information is unavailable.
+  final CardioActivityType? cardioType;
 
   String get stableKey => '${category.name}:$recordId';
 }

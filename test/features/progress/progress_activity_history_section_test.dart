@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/progress/domain/activity_history.dart';
 import 'package:fittrack/features/progress/domain/progress_analytics_range.dart';
 import 'package:fittrack/features/progress/presentation/progress_activity_history_section.dart';
@@ -331,6 +332,251 @@ void main() {
       expect(emptyText.style?.color, AppTheme.light.colorScheme.onSurfaceVariant);
     },
   );
+
+  testWidgets(
+    'cardio rows use subtype-specific icons with safe fallback when subtype is missing',
+    (tester) async {
+      final day = DateTime.utc(2026, 12, 9);
+      final repository = _HistoryRepository(
+        ActivityHistoryResult(
+          activities: [
+            ProgressActivity(
+              category: ProgressActivityCategory.cardio,
+              recordId: 'swim-1',
+              calendarDate: day,
+              occurredAt: DateTime.utc(2026, 12, 9, 10),
+              title: 'Pool laps',
+              description: '30 min · 1.5 km',
+              cardioType: CardioActivityType.swimming,
+            ),
+            ProgressActivity(
+              category: ProgressActivityCategory.cardio,
+              recordId: 'cycle-1',
+              calendarDate: day,
+              occurredAt: DateTime.utc(2026, 12, 9, 9),
+              title: 'Morning ride',
+              description: '45 min · 15 km',
+              cardioType: CardioActivityType.outdoorCycling,
+            ),
+            ProgressActivity(
+              category: ProgressActivityCategory.cardio,
+              recordId: 'other-1',
+              calendarDate: day,
+              occurredAt: DateTime.utc(2026, 12, 9, 8),
+              title: 'Agility drills',
+              description: '45s · 0 kcal manually recorded',
+              cardioType: CardioActivityType.other,
+            ),
+            ProgressActivity(
+              category: ProgressActivityCategory.cardio,
+              recordId: 'missing-type-1',
+              calendarDate: day,
+              occurredAt: DateTime.utc(2026, 12, 9, 7),
+              title: 'Legacy cardio',
+              description: '20 min',
+            ),
+          ],
+          sources: const {
+            ProgressActivityCategory.cardio: ActivitySourceState.loaded,
+          },
+        ),
+      );
+
+      await tester.pumpWidget(_app(repository));
+      await tester.pumpAndSettle();
+
+      Icon leadingIcon(String id) => tester.widget<Icon>(
+        find
+            .descendant(
+              of: find.byKey(Key('progress_activity_cardio:$id')),
+              matching: find.byType(Icon),
+            )
+            .first,
+      );
+
+      expect(leadingIcon('swim-1').icon, Icons.pool_rounded);
+      expect(leadingIcon('cycle-1').icon, Icons.pedal_bike_rounded);
+      expect(leadingIcon('other-1').icon, Icons.favorite_outline_rounded);
+      expect(leadingIcon('missing-type-1').icon, Icons.directions_run);
+    },
+  );
+
+  testWidgets(
+    'weight row uses neutral theme icon color in both light and dark themes',
+    (tester) async {
+      final day = DateTime.utc(2026, 12, 9);
+      final repository = _HistoryRepository(
+        ActivityHistoryResult(
+          activities: [
+            ProgressActivity(
+              category: ProgressActivityCategory.weight,
+              recordId: 'weight-1',
+              calendarDate: day,
+              title: 'Body weight',
+              description: '75.2 kg',
+            ),
+          ],
+          sources: const {
+            ProgressActivityCategory.weight: ActivitySourceState.loaded,
+          },
+        ),
+      );
+
+      await tester.pumpWidget(_app(repository, dark: false));
+      await tester.pumpAndSettle();
+      final lightIcon = tester.widget<Icon>(
+        find
+            .descendant(
+              of: find.byKey(const Key('progress_activity_weight:weight-1')),
+              matching: find.byType(Icon),
+            )
+            .first,
+      );
+      expect(lightIcon.icon, Icons.monitor_weight_outlined);
+      expect(lightIcon.color, AppTheme.light.colorScheme.onSurfaceVariant);
+      expect(lightIcon.color, isNot(AppTheme.light.colorScheme.error));
+
+      await tester.pumpWidget(_app(repository, dark: true));
+      await tester.pumpAndSettle();
+      final darkIcon = tester.widget<Icon>(
+        find
+            .descendant(
+              of: find.byKey(const Key('progress_activity_weight:weight-1')),
+              matching: find.byType(Icon),
+            )
+            .first,
+      );
+      expect(darkIcon.color, AppTheme.dark.colorScheme.onSurfaceVariant);
+      expect(darkIcon.color, isNot(AppTheme.dark.colorScheme.error));
+    },
+  );
+
+  testWidgets(
+    'filters, date headers, activity rows, and show more meet accessibility semantics and tap targets',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      addTearDown(semanticsHandle.dispose);
+
+      final day = DateTime.utc(2026, 12, 9);
+      final activities = [
+        ProgressActivity(
+          category: ProgressActivityCategory.cardio,
+          recordId: 'cardio-1',
+          calendarDate: day,
+          occurredAt: DateTime.utc(2026, 12, 9, 14),
+          title: 'Evening walk',
+          description: '30 min · 2 km · 120 kcal manually recorded',
+          cardioType: CardioActivityType.walking,
+        ),
+        for (var i = 0; i < 31; i++)
+          ProgressActivity(
+            category: ProgressActivityCategory.steps,
+            recordId: 'step-$i',
+            calendarDate: day.subtract(Duration(days: i + 1)),
+            title: 'Daily steps $i',
+            description: '8,000 steps',
+          ),
+      ];
+      final repository = _HistoryRepository(
+        ActivityHistoryResult(
+          activities: activities,
+          sources: const {
+            ProgressActivityCategory.cardio: ActivitySourceState.partial,
+            ProgressActivityCategory.steps: ActivitySourceState.loaded,
+          },
+        ),
+      );
+
+      await tester.pumpWidget(_app(repository));
+      await tester.pumpAndSettle();
+
+      // Category chip exposes selected state and partial count semantics.
+      final cardioFilter = find.byKey(const Key('activity_filter_cardio'));
+      await tester.tap(cardioFilter);
+      await tester.pumpAndSettle();
+      final chipSemantics = tester.getSemantics(cardioFilter);
+      expect(chipSemantics.flagsCollection.isButton, isTrue);
+      expect(chipSemantics.flagsCollection.isSelected.name, 'isTrue');
+      expect(
+        chipSemantics.label,
+        'Cardio activities, 1 loaded, partial history',
+      );
+
+      // Date heading exposes header semantics.
+      final headingSemantics = tester.getSemantics(find.text('Dec 9, 2026'));
+      expect(headingSemantics.flagsCollection.isHeader, isTrue);
+
+      // Activity row exposes single semantic button with full details and navigation hint.
+      final rowSemanticsFinder = find.bySemanticsLabel(RegExp('Evening walk'));
+      expect(rowSemanticsFinder, findsOneWidget);
+      final rowSemantics = tester.getSemantics(rowSemanticsFinder);
+      expect(rowSemantics.flagsCollection.isButton, isTrue);
+      expect(rowSemantics.label, contains('Cardio activities'));
+      expect(rowSemantics.label, contains('Evening walk'));
+      expect(
+        rowSemantics.label,
+        contains('30 min · 2 km · 120 kcal manually recorded'),
+      );
+      expect(rowSemantics.hint, 'Open cardio activity details');
+
+      // Show more meets 48x48 accessible tap target on All activities.
+      await tester.tap(find.byKey(const Key('activity_filter_all')));
+      await tester.pumpAndSettle();
+      final showMore = find.byKey(const Key('progress_activity_load_more'));
+      await tester.ensureVisible(showMore);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(showMore).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(showMore).width, greaterThanOrEqualTo(48));
+    },
+  );
+
+  testWidgets(
+    'activity rows wrap long metadata cleanly at 320px and 360px with 1.5x text scale',
+    (tester) async {
+      final day = DateTime.utc(2026, 12, 9);
+      const longTitle =
+          'Tempo progression trail running session with hill repeats';
+      const longDescription =
+          'Built-in · Running · 1h 12m 45s · 12.5 km · 640 kcal manually recorded';
+      final repository = _HistoryRepository(
+        ActivityHistoryResult(
+          activities: [
+            ProgressActivity(
+              category: ProgressActivityCategory.cardio,
+              recordId: 'long-1',
+              calendarDate: day,
+              occurredAt: DateTime.utc(2026, 12, 9, 17, 30),
+              title: longTitle,
+              description: longDescription,
+              cardioType: CardioActivityType.running,
+            ),
+          ],
+          sources: const {
+            ProgressActivityCategory.cardio: ActivitySourceState.loaded,
+          },
+        ),
+      );
+
+      for (final width in const [320.0, 360.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 900));
+        await tester.pumpWidget(
+          _app(repository, textScaler: const TextScaler.linear(1.5)),
+        );
+        await tester.pumpAndSettle();
+
+        final rowFinder = find.byKey(
+          const Key('progress_activity_cardio:long-1'),
+        );
+        final tile = tester.widget<ListTile>(rowFinder);
+        final subtitleText = tile.subtitle as Text;
+        expect(subtitleText.maxLines, isNull);
+        expect(subtitleText.softWrap, isTrue);
+        expect(find.textContaining(longDescription), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+    },
+  );
 }
 
 Widget _app(
@@ -338,10 +584,17 @@ Widget _app(
   ProgressAnalyticsRange range = ProgressAnalyticsRange.thirtyDays,
   ValueChanged<ProgressActivity>? onOpen,
   bool dark = false,
+  TextScaler? textScaler,
 }) => MaterialApp(
   theme: AppTheme.light,
   darkTheme: AppTheme.dark,
   themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(
+      textScaler: textScaler ?? MediaQuery.textScalerOf(context),
+    ),
+    child: child!,
+  ),
   home: Scaffold(
     body: SingleChildScrollView(
       child: ProgressActivityHistorySection(
