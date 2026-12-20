@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 Widget _app(Widget child, {ThemeData? theme, double textScale = 1}) =>
     MaterialApp(
+      key: UniqueKey(),
       theme: theme ?? AppTheme.light,
       home: MediaQuery(
         data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
@@ -582,9 +583,9 @@ void main() {
                 theme.colorScheme.onSurface.withValues(alpha: 0.38),
               );
               expect(
-                disabledButton.style?.side?.resolve(const <WidgetState>{
-                  WidgetState.disabled,
-                })?.color,
+                disabledButton.style?.side
+                    ?.resolve(const <WidgetState>{WidgetState.disabled})
+                    ?.color,
                 theme.colorScheme.onSurface.withValues(alpha: 0.12),
               );
             }
