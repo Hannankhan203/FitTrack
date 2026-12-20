@@ -48,6 +48,8 @@ const _tableColumns = <String, Map<String, String>>{
     'equipment': 'text[]',
     'difficulty': 'text',
     'exercise_type': 'text',
+    'default_load_type': 'text',
+    'default_load_basis': 'text',
     'created_at': 'timestamptz',
     'updated_at': 'timestamptz',
   },
@@ -70,6 +72,10 @@ const _tableColumns = <String, Map<String, String>>{
     'planned_sets': 'integer',
     'target_repetitions': 'integer',
     'target_weight_kg': 'numeric(9, 3)',
+    'target_load_type': 'text',
+    'target_load_value': 'numeric(9, 3)',
+    'target_load_unit': 'text',
+    'target_load_basis': 'text',
     'notes': 'text',
     'created_at': 'timestamptz',
     'updated_at': 'timestamptz',
@@ -84,6 +90,7 @@ const _tableColumns = <String, Map<String, String>>{
     'abandoned_at': 'timestamptz',
     'status': 'text',
     'recorded_duration_seconds': 'bigint',
+    'duration_source': 'text',
     'is_manual_log': 'boolean',
     'notes': 'text',
     'created_at': 'timestamptz',
@@ -100,6 +107,10 @@ const _tableColumns = <String, Map<String, String>>{
     'planned_sets': 'integer',
     'target_repetitions': 'integer',
     'target_weight_kg': 'numeric(9, 3)',
+    'target_load_type': 'text',
+    'target_load_value': 'numeric(9, 3)',
+    'target_load_unit': 'text',
+    'target_load_basis': 'text',
     'notes': 'text',
     'created_at': 'timestamptz',
     'updated_at': 'timestamptz',
@@ -111,6 +122,10 @@ const _tableColumns = <String, Map<String, String>>{
     'set_number': 'integer',
     'repetitions': 'integer',
     'weight_kg': 'numeric(9, 3)',
+    'load_type': 'text',
+    'load_value': 'numeric(9, 3)',
+    'load_unit': 'text',
+    'load_basis': 'text',
     'is_completed': 'boolean',
     'notes': 'text',
     'created_at': 'timestamptz',
@@ -311,6 +326,7 @@ const _requiredColumns = <String, Set<String>>{
     'workout_name',
     'started_at',
     'status',
+    'duration_source',
     'created_at',
     'updated_at',
   },
@@ -330,7 +346,10 @@ const _requiredColumns = <String, Set<String>>{
     'session_exercise_id',
     'set_number',
     'repetitions',
-    'weight_kg',
+    'load_type',
+    'load_value',
+    'load_unit',
+    'load_basis',
     'is_completed',
     'created_at',
     'updated_at',
@@ -447,11 +466,16 @@ const _nullableColumns = <String, Set<String>>{
     'daily_carbohydrate_target_grams',
     'daily_fat_target_grams',
   },
+  'custom_exercises': {'default_load_type', 'default_load_basis'},
   'workout_templates': {'description'},
   'workout_template_exercises': {
     'exercise_owner_id',
     'target_repetitions',
     'target_weight_kg',
+    'target_load_type',
+    'target_load_value',
+    'target_load_unit',
+    'target_load_basis',
     'notes',
   },
   'workout_sessions': {
@@ -465,9 +489,13 @@ const _nullableColumns = <String, Set<String>>{
     'exercise_owner_id',
     'target_repetitions',
     'target_weight_kg',
+    'target_load_type',
+    'target_load_value',
+    'target_load_unit',
+    'target_load_basis',
     'notes',
   },
-  'workout_sets': {'notes'},
+  'workout_sets': {'weight_kg', 'notes'},
   'cardio_activities': {
     'title',
     'distance_km',
@@ -515,21 +543,30 @@ const _rpcSignatures = <String, String>{
   'fittrack_update_active_workout':
       'p_session_id uuid,p_workout_name text,p_notes text',
   'fittrack_add_workout_session_exercise': 'p_session_id uuid,p_exercise_id text,p_exercise_source text,p_exercise_owner_id uuid,p_planned_sets integer,p_target_repetitions integer,p_target_weight_kg numeric,p_notes text',
+  'fittrack_add_workout_session_exercise_v2': 'p_session_id uuid,p_exercise_id text,p_exercise_source text,p_exercise_owner_id uuid,p_planned_sets integer,p_target_repetitions integer,p_target_weight_kg numeric,p_target_load_type text,p_target_load_value numeric,p_target_load_unit text,p_target_load_basis text,p_notes text',
   'fittrack_reorder_workout_session_exercises':
       'p_session_id uuid,p_exercise_ids uuid[]',
   'fittrack_remove_workout_session_exercise':
       'p_session_id uuid,p_exercise_id uuid',
   'fittrack_finish_workout_session': 'p_session_id uuid,p_status text',
+  'fittrack_finish_workout_session_v2':
+      'p_session_id uuid,p_status text,p_recorded_duration_seconds bigint,p_duration_source text',
   'fittrack_previous_workout_performance': 'p_session_id uuid',
   'fittrack_workout_analytics': 'p_from timestamptz default null,p_through timestamptz default null,p_after timestamptz default null,p_after_id uuid default null,p_limit integer default 50',
   'fittrack_save_workout_set': 'p_set_id uuid,p_session_exercise_id uuid,p_repetitions integer,p_weight_kg numeric,p_is_completed boolean,p_notes text',
+  'fittrack_save_workout_set_v2': 'p_set_id uuid,p_session_exercise_id uuid,p_repetitions integer,p_weight_kg numeric,p_load_type text,p_load_value numeric,p_load_unit text,p_load_basis text,p_is_completed boolean,p_notes text',
   'fittrack_delete_workout_set': 'p_set_id uuid',
   'fittrack_log_manual_strength_exercise': 'p_exercise_id text,p_exercise_source text,p_exercise_owner_id uuid,p_exercise_name text,p_recorded_duration_seconds bigint,p_sets jsonb',
+  'fittrack_log_manual_strength_exercise_v2': 'p_exercise_id text,p_exercise_source text,p_exercise_owner_id uuid,p_exercise_name text,p_recorded_duration_seconds bigint,p_duration_source text,p_sets jsonb',
   'fittrack_log_manual_strength_template':
       'p_template_id uuid,p_exercises jsonb,p_recorded_duration_seconds bigint',
+  'fittrack_log_manual_strength_template_v2':
+      'p_template_id uuid,p_exercises jsonb,p_recorded_duration_seconds bigint,p_duration_source text',
   'fittrack_delete_manual_strength_exercise': 'p_session_id uuid',
   'fittrack_cardio_analytics':
       'p_from timestamptz default null,p_through timestamptz default null',
+  'fittrack_normalize_mass_kg':
+      'p_load_value numeric,p_load_unit text,p_load_basis text',
 };
 
 void main() {
@@ -549,7 +586,7 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(21));
+    expect(migrationFiles, hasLength(23));
     expect(_tableColumns, hasLength(21));
     for (final table in _tableColumns.keys) {
       expect(
@@ -897,6 +934,386 @@ void main() {
       );
       expect(cardioOptionalFields, isNot(contains('grant insert')));
       expect(cardioOptionalFields, isNot(contains('grant update')));
+    },
+  );
+
+  test(
+    'workout load measurement and duration provenance migration maintains constraints, backfill, and RPC compatibility',
+    () {
+      final loadMigration =
+          migrationByName['202612200022_workout_load_and_duration_provenance.sql']!;
+
+      // Additive schema only, no deprecated terminology or privilege widening.
+      expect(loadMigration, isNot(contains("'per_side'")));
+      expect(loadMigration, isNot(contains('drop column')));
+      expect(loadMigration, isNot(contains('grant insert')));
+      expect(loadMigration, isNot(contains('grant update')));
+      expect(loadMigration, isNot(contains('grant delete')));
+      expect(loadMigration, isNot(contains('grant all on table')));
+
+      // custom_exercises optional defaults + consistency (no legacy backfill).
+      expect(loadMigration, contains('add column if not exists default_load_type text'));
+      expect(loadMigration, contains('add column if not exists default_load_basis text'));
+      expect(
+        loadMigration,
+        contains('add constraint custom_exercises_default_load_type_check'),
+      );
+      expect(
+        loadMigration,
+        contains('add constraint custom_exercises_default_load_basis_check'),
+      );
+      expect(
+        loadMigration,
+        contains('add constraint custom_exercises_default_load_consistency_check'),
+      );
+      expect(loadMigration, isNot(contains('update public.custom_exercises')));
+
+      // Target load columns, constraints, and deterministic legacy backfill.
+      for (final table in [
+        'workout_template_exercises',
+        'workout_session_exercises',
+      ]) {
+        expect(
+          loadMigration,
+          contains('alter table public.$table add column if not exists target_load_type text'),
+        );
+        expect(
+          loadMigration,
+          contains('add constraint ${table}_target_load_type_check'),
+        );
+        expect(
+          loadMigration,
+          contains('add constraint ${table}_target_load_unit_check'),
+        );
+        expect(
+          loadMigration,
+          contains('add constraint ${table}_target_load_basis_check'),
+        );
+        expect(
+          loadMigration,
+          contains('add constraint ${table}_target_load_consistency_check'),
+        );
+        expect(
+          loadMigration,
+          contains(
+            "update public.$table set target_load_type = 'mass', target_load_value = target_weight_kg, target_load_unit = 'kg', target_load_basis = 'legacy_unspecified' where target_weight_kg is not null and target_load_type is null",
+          ),
+        );
+      }
+
+      // workout_sets nullable weight_kg, non-null load metadata, constraints, index, backfill.
+      expect(
+        loadMigration,
+        contains('alter table public.workout_sets alter column weight_kg drop not null'),
+      );
+      expect(
+        loadMigration,
+        contains(
+          "update public.workout_sets set load_type = 'mass', load_value = weight_kg, load_unit = 'kg', load_basis = 'legacy_unspecified' where load_type is null",
+        ),
+      );
+      for (final col in ['load_type', 'load_value', 'load_unit', 'load_basis']) {
+        expect(loadMigration, contains('alter column $col set not null'));
+      }
+      expect(
+        loadMigration,
+        contains("load_type in ('mass', 'plate_count', 'resistance_level', 'bodyweight')"),
+      );
+      expect(
+        loadMigration,
+        contains("load_unit in ('kg', 'lb', 'plate', 'level', 'none')"),
+      );
+      expect(
+        loadMigration,
+        contains(
+          "load_basis in ('total', 'per_hand', 'not_applicable', 'legacy_unspecified')",
+        ),
+      );
+      expect(
+        loadMigration,
+        contains('add constraint workout_sets_load_consistency_check'),
+      );
+      expect(
+        loadMigration,
+        contains('index if not exists workout_sets_owner_load_type_idx'),
+      );
+
+      // workout_sessions duration_source, legacy backfill with trigger guard, constraints, index.
+      expect(
+        loadMigration,
+        contains("add column if not exists duration_source text not null default 'none'"),
+      );
+      expect(
+        loadMigration,
+        contains('alter table public.workout_sessions disable trigger workout_sessions_protect_lifecycle'),
+      );
+      expect(
+        loadMigration,
+        contains(
+          "update public.workout_sessions set duration_source = 'legacy_unspecified' where recorded_duration_seconds is not null and duration_source = 'none'",
+        ),
+      );
+      expect(
+        loadMigration,
+        contains('alter table public.workout_sessions enable trigger workout_sessions_protect_lifecycle'),
+      );
+      expect(
+        loadMigration,
+        contains('add constraint workout_sessions_duration_source_check'),
+      );
+      expect(
+        loadMigration,
+        contains('add constraint workout_sessions_duration_provenance_check'),
+      );
+      expect(
+        loadMigration,
+        contains('index if not exists workout_sessions_owner_duration_source_idx'),
+      );
+
+      // Lifecycle trigger & template snapshot preservation.
+      expect(
+        loadMigration,
+        contains('new.duration_source is distinct from old.duration_source'),
+      );
+      expect(
+        loadMigration,
+        contains("if new.duration_source = 'legacy_unspecified'"),
+      );
+      expect(
+        loadMigration,
+        contains('e.target_load_type, e.target_load_value, e.target_load_unit, e.target_load_basis'),
+      );
+
+      // Manual logging cardio exclusion & revoke/grant hardening on all new/updated RPCs.
+      expect(loadMigration, contains("and c.exercise_type <> 'cardio'"));
+      for (final fn in [
+        'fittrack_replace_workout_template_exercises',
+        'fittrack_start_workout_session',
+        'fittrack_add_workout_session_exercise',
+        'fittrack_add_workout_session_exercise_v2',
+        'fittrack_save_workout_set',
+        'fittrack_save_workout_set_v2',
+        'fittrack_finish_workout_session_v2',
+        'fittrack_log_manual_strength_exercise',
+        'fittrack_log_manual_strength_exercise_v2',
+        'fittrack_log_manual_strength_template',
+        'fittrack_log_manual_strength_template_v2',
+      ]) {
+        expect(
+          loadMigration,
+          contains('revoke all on function public.$fn('),
+          reason: '$fn must revoke public/anon execute',
+        );
+        expect(
+          loadMigration,
+          contains('grant execute on function public.$fn('),
+          reason: '$fn must grant execute to authenticated',
+        );
+      }
+    },
+  );
+
+  test(
+    'canonical mass normalization migration enforces 1 lb = 0.45359237 kg, three-decimal rounding, and caller weight validation',
+    () {
+      final normMigration =
+          migrationByName['202612200023_workout_canonical_mass_normalization.sql']!;
+
+      // No deprecated terminology, destructive column drops, or table grant widening.
+      expect(normMigration, isNot(contains("'per_side'")));
+      expect(normMigration, isNot(contains('drop column')));
+      expect(normMigration, isNot(contains('grant insert')));
+      expect(normMigration, isNot(contains('grant update')));
+      expect(normMigration, isNot(contains('grant delete')));
+      expect(normMigration, isNot(contains('grant all on table')));
+
+      // Canonical normalization helper: 1 lb = 0.45359237 kg, 3-decimal numeric rounding.
+      expect(
+        normMigration,
+        contains('create or replace function public.fittrack_normalize_mass_kg('),
+      );
+      expect(
+        normMigration,
+        contains('immutable strict set search_path = pg_catalog'),
+      );
+      expect(
+        normMigration,
+        contains("when p_load_unit = 'kg' and p_load_basis = 'total' then round(round(p_load_value, 3), 3)"),
+      );
+      expect(
+        normMigration,
+        contains("when p_load_unit = 'kg' and p_load_basis = 'per_hand' then round(round(p_load_value, 3) * 2::numeric, 3)"),
+      );
+      expect(
+        normMigration,
+        contains("when p_load_unit = 'lb' and p_load_basis = 'total' then round(round(p_load_value, 3) * 0.45359237::numeric, 3)"),
+      );
+      expect(
+        normMigration,
+        contains("when p_load_unit = 'lb' and p_load_basis = 'per_hand' then round(round(p_load_value, 3) * 2::numeric * 0.45359237::numeric, 3)"),
+      );
+
+      // Table CHECK constraints enforce kg/lb + total/per_hand, 3-decimal rounding,
+      // non-mass null weight_kg, and legacy_unspecified kg preservation.
+      expect(
+        normMigration,
+        contains('drop constraint if exists workout_sets_load_consistency_check'),
+      );
+      expect(
+        normMigration,
+        contains('add constraint workout_sets_load_consistency_check check'),
+      );
+      expect(
+        normMigration,
+        contains("load_unit = 'kg' and load_basis = 'legacy_unspecified' and weight_kg = load_value"),
+      );
+      expect(
+        normMigration,
+        contains("load_unit = 'kg' and load_basis = 'total' and weight_kg = round(load_value, 3)"),
+      );
+      expect(
+        normMigration,
+        contains("load_unit = 'kg' and load_basis = 'per_hand' and weight_kg = round(load_value * 2::numeric, 3)"),
+      );
+      expect(
+        normMigration,
+        contains("load_unit = 'lb' and load_basis = 'total' and weight_kg = round(load_value * 0.45359237::numeric, 3)"),
+      );
+      expect(
+        normMigration,
+        contains("load_unit = 'lb' and load_basis = 'per_hand' and weight_kg = round(load_value * 2::numeric * 0.45359237::numeric, 3)"),
+      );
+      expect(
+        normMigration,
+        contains("load_type = 'plate_count' and load_unit = 'plate' and load_basis = 'not_applicable' and weight_kg is null"),
+      );
+      expect(
+        normMigration,
+        contains("load_type = 'resistance_level' and load_unit = 'level' and load_basis = 'not_applicable' and weight_kg is null"),
+      );
+      expect(
+        normMigration,
+        contains("load_type = 'bodyweight' and load_unit = 'none' and load_basis = 'not_applicable' and load_value = 0 and weight_kg is null"),
+      );
+
+      for (final table in [
+        'workout_template_exercises',
+        'workout_session_exercises',
+      ]) {
+        expect(
+          normMigration,
+          contains('drop constraint if exists ${table}_target_load_consistency_check'),
+        );
+        expect(
+          normMigration,
+          contains('add constraint ${table}_target_load_consistency_check check'),
+        );
+        expect(
+          normMigration,
+          contains("target_load_unit = 'kg' and target_load_basis = 'legacy_unspecified' and target_weight_kg = target_load_value"),
+        );
+        expect(
+          normMigration,
+          contains("target_load_unit = 'kg' and target_load_basis = 'total' and target_weight_kg = round(target_load_value, 3)"),
+        );
+        expect(
+          normMigration,
+          contains("target_load_unit = 'kg' and target_load_basis = 'per_hand' and target_weight_kg = round(target_load_value * 2::numeric, 3)"),
+        );
+        expect(
+          normMigration,
+          contains("target_load_unit = 'lb' and target_load_basis = 'total' and target_weight_kg = round(target_load_value * 0.45359237::numeric, 3)"),
+        );
+        expect(
+          normMigration,
+          contains("target_load_unit = 'lb' and target_load_basis = 'per_hand' and target_weight_kg = round(target_load_value * 2::numeric * 0.45359237::numeric, 3)"),
+        );
+        // Backfill repair excludes legacy_unspecified rows.
+        expect(
+          normMigration,
+          contains("where target_load_type = 'mass' and target_load_basis in ('total', 'per_hand')"),
+        );
+      }
+      expect(
+        normMigration,
+        contains("where load_type = 'mass' and load_basis in ('total', 'per_hand')"),
+      );
+
+      // All v2 and target-load RPCs reject mismatched weight_kg / legacy_unspecified
+      // and store canonical normalized kg values.
+      expect(
+        normMigration,
+        contains('p_weight_kg is null or p_weight_kg is distinct from expected_weight_kg'),
+      );
+      expect(
+        normMigration,
+        contains('p_target_weight_kg is null or p_target_weight_kg is distinct from expected_target_weight_kg'),
+      );
+      expect(
+        normMigration,
+        contains('e.target_weight_kg = public.fittrack_normalize_mass_kg( e.target_load_value, e.target_load_unit, e.target_load_basis )'),
+      );
+      expect(
+        normMigration,
+        contains('s.weight_kg = public.fittrack_normalize_mass_kg( s.load_value, s.load_unit, s.load_basis )'),
+      );
+      expect(
+        normMigration,
+        contains("p_load_basis not in ('total', 'per_hand')"),
+      );
+      expect(
+        normMigration,
+        contains("p_target_load_basis not in ('total', 'per_hand')"),
+      );
+      expect(
+        normMigration,
+        contains("e.target_load_basis in ('total', 'per_hand')"),
+      );
+      expect(
+        normMigration,
+        contains("s.load_basis in ('total', 'per_hand')"),
+      );
+      expect(normMigration, contains("and c.exercise_type <> 'cardio'"));
+
+      // Legacy RPCs remain untouched by 023 and retain their signatures from 022.
+      expect(
+        normMigration,
+        isNot(contains('create or replace function public.fittrack_save_workout_set(')),
+      );
+      expect(
+        normMigration,
+        isNot(contains('create or replace function public.fittrack_add_workout_session_exercise(')),
+      );
+      expect(
+        normMigration,
+        isNot(contains('create or replace function public.fittrack_log_manual_strength_exercise(')),
+      );
+      expect(
+        normMigration,
+        isNot(contains('create or replace function public.fittrack_log_manual_strength_template(')),
+      );
+
+      // Revoke/grant hardening on helper and every updated RPC in 023.
+      for (final fn in [
+        'fittrack_normalize_mass_kg',
+        'fittrack_replace_workout_template_exercises',
+        'fittrack_start_workout_session',
+        'fittrack_add_workout_session_exercise_v2',
+        'fittrack_save_workout_set_v2',
+        'fittrack_log_manual_strength_exercise_v2',
+        'fittrack_log_manual_strength_template_v2',
+      ]) {
+        expect(
+          normMigration,
+          contains('revoke all on function public.$fn('),
+          reason: '$fn must revoke public/anon execute',
+        );
+        expect(
+          normMigration,
+          contains('grant execute on function public.$fn('),
+          reason: '$fn must grant execute to authenticated',
+        );
+      }
     },
   );
 
@@ -1304,7 +1721,7 @@ void main() {
 
   test('application RPC signatures, return structures, security, and grants are pinned', () {
     for (final signature in _rpcSignatures.entries) {
-      final functionStart = migrationSql.indexOf(
+      final functionStart = migrationSql.lastIndexOf(
         'create or replace function public.${signature.key}(',
       );
       expect(functionStart, greaterThanOrEqualTo(0), reason: signature.key);
@@ -1329,7 +1746,7 @@ void main() {
         contains('set search_path ='),
         reason: '${signature.key} search path',
       );
-      final grantStart = migrationSql.indexOf(
+      final grantStart = migrationSql.lastIndexOf(
         'grant execute on function public.${signature.key}(',
       );
       expect(
@@ -1404,12 +1821,37 @@ Map<String, String> _columnDefinitions(String sql, String table) {
   );
   for (final match in alterPattern.allMatches(sql)) {
     for (final part in _splitTopLevel(match.group(1)!)) {
+      final trimmedPart = part.trim();
       final alterColumn = RegExp(
         r'^add column if not exists ([a-z_][a-z0-9_]*)\s+(.+)$',
-      ).firstMatch(part.trim());
+      ).firstMatch(trimmedPart);
       if (alterColumn != null) {
         output[alterColumn.group(1)!] =
             '${alterColumn.group(1)} ${alterColumn.group(2)}';
+        continue;
+      }
+      final dropNotNull = RegExp(
+        r'^alter column ([a-z_][a-z0-9_]*) drop not null$',
+      ).firstMatch(trimmedPart);
+      if (dropNotNull != null) {
+        final col = dropNotNull.group(1)!;
+        final existing = output[col];
+        if (existing != null) {
+          output[col] = existing
+              .replaceAll(RegExp(r'\s+not null\b'), '')
+              .trim();
+        }
+        continue;
+      }
+      final setNotNull = RegExp(
+        r'^alter column ([a-z_][a-z0-9_]*) set not null$',
+      ).firstMatch(trimmedPart);
+      if (setNotNull != null) {
+        final col = setNotNull.group(1)!;
+        final existing = output[col];
+        if (existing != null && !existing.contains('not null')) {
+          output[col] = '$existing not null';
+        }
       }
     }
   }
