@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 enum ProgressActivityCategory {
   all('All activities'),
   workouts('Strength workouts'),
-  cardio('Cardio'),
+  cardio('Cardio activities'),
   steps('Steps'),
   hydration('Hydration'),
   nutrition('Nutrition'),

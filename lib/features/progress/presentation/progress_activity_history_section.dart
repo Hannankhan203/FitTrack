@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../data/progress_activity_history_repository.dart';
 import '../domain/activity_history.dart';
 import '../domain/progress_analytics_range.dart';
@@ -139,7 +140,11 @@ class _ProgressActivityHistorySectionState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final result = _result;
+    final counts = result == null
+        ? const <ProgressActivityCategory, int>{}
+        : _categoryCounts(result);
     final items = result?.forCategory(_category) ?? const <ProgressActivity>[];
     final displayed = items.take(_visibleCount).toList();
     final selectedSourceState = result?.sources[_category];
@@ -151,12 +156,20 @@ class _ProgressActivityHistorySectionState
                 ? null
                 : {_category: selectedSourceState},
           };
-    final hasUnavailable = visibleSources.values.contains(
-      ActivitySourceState.unavailable,
-    );
-    final isPartial = visibleSources.values.contains(
-      ActivitySourceState.partial,
-    );
+    final unavailableSources = [
+      for (final category in ProgressActivityCategory.values)
+        if (category != ProgressActivityCategory.all &&
+            visibleSources[category] == ActivitySourceState.unavailable)
+          category.label,
+    ];
+    final partialSources = [
+      for (final category in ProgressActivityCategory.values)
+        if (category != ProgressActivityCategory.all &&
+            visibleSources[category] == ActivitySourceState.partial)
+          category.label,
+    ];
+    final hasUnavailable = unavailableSources.isNotEmpty;
+    final isPartial = partialSources.isNotEmpty;
 
     return Card(
       key: const Key('progress_activity_history_section'),
@@ -166,31 +179,28 @@ class _ProgressActivityHistorySectionState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Activity history', style: theme.textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Recorded activity · ${widget.range.label}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+            SectionHeader(
+              title: 'Activity history',
+              subtitle: 'Recorded activity · ${widget.range.label}',
             ),
             const SizedBox(height: AppSpacing.sm),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
+            Semantics(
+              container: true,
+              label: 'Activity categories',
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
                 children: [
                   for (final category in ProgressActivityCategory.values)
-                    Padding(
-                      padding: const EdgeInsets.only(right: AppSpacing.xs),
-                      child: ChoiceChip(
-                        key: Key('activity_filter_${category.name}'),
-                        label: Text(category.label),
-                        selected: _category == category,
-                        onSelected: (_) => setState(() {
-                          _category = category;
-                          _visibleCount = 30;
-                        }),
-                      ),
+                    _CategoryFilterChip(
+                      category: category,
+                      selected: _category == category,
+                      count: _chipCount(result, counts, category),
+                      isPartial: _isCategoryPartial(result, category),
+                      onSelected: () => setState(() {
+                        _category = category;
+                        _visibleCount = 30;
+                      }),
                     ),
                 ],
               ),
@@ -205,28 +215,50 @@ class _ProgressActivityHistorySectionState
                 ),
               )
             else if (_error != null)
-              _HistoryError(message: _error!, onRetry: _load)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: _HistoryError(message: _error!, onRetry: _load),
+              )
             else if (result == null)
-              const Text('Activity history is unavailable.')
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.md),
+                child: Text(
+                  'Activity history is unavailable.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              )
             else ...[
               if (isPartial)
-                const _HistoryNotice(
-                  key: Key('progress_activity_partial'),
+                _HistoryNotice(
+                  key: const Key('progress_activity_partial'),
                   icon: Icons.incomplete_circle,
-                  text: 'Some sources returned partial history. Results are not globally complete.',
+                  text: _partialNoticeMessage(partialSources),
                 ),
               if (hasUnavailable)
-                const _HistoryNotice(
-                  key: Key('progress_activity_sources_unavailable'),
+                _HistoryNotice(
+                  key: const Key('progress_activity_sources_unavailable'),
                   icon: Icons.cloud_off_outlined,
-                  text: 'Some activity sources are unavailable; the displayed entries come only from readable sources.',
+                  text: _unavailableNoticeMessage(unavailableSources),
                 ),
               if (items.isEmpty)
-                Text(
-                  hasUnavailable
-                      ? 'No activities are available from this source right now.'
-                      : 'No activities recorded in this date range.',
-                  key: const Key('progress_activity_empty'),
+                Padding(
+                  padding: const EdgeInsets.only(
+                    top: AppSpacing.md,
+                    bottom: AppSpacing.xs,
+                  ),
+                  child: Text(
+                    _emptyMessage(
+                      _category,
+                      hasUnavailable: hasUnavailable,
+                      unavailableCount: unavailableSources.length,
+                    ),
+                    key: const Key('progress_activity_empty'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
                 )
               else ...[
                 const SizedBox(height: AppSpacing.sm),
@@ -237,8 +269,8 @@ class _ProgressActivityHistorySectionState
                         displayed[index].calendarDate,
                       ))
                     Padding(
-                      padding: const EdgeInsets.only(
-                        top: AppSpacing.sm,
+                      padding: EdgeInsets.only(
+                        top: index == 0 ? AppSpacing.xs : AppSpacing.md,
                         bottom: AppSpacing.xs,
                       ),
                       child: Text(
@@ -246,6 +278,12 @@ class _ProgressActivityHistorySectionState
                             .formatMediumDate(displayed[index].calendarDate),
                         style: theme.textTheme.titleSmall,
                       ),
+                    )
+                  else
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: colors.outlineVariant.withValues(alpha: 0.45),
                     ),
                   _ActivityRow(
                     activity: displayed[index],
@@ -253,14 +291,17 @@ class _ProgressActivityHistorySectionState
                   ),
                 ],
                 if (items.length > displayed.length)
-                  Align(
-                    alignment: Alignment.center,
-                    child: TextButton.icon(
-                      key: const Key('progress_activity_load_more'),
-                      onPressed: () => setState(() => _visibleCount += 30),
-                      icon: const Icon(Icons.expand_more),
-                      label: Text(
-                        'Show more (${items.length - displayed.length} remaining)',
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: Align(
+                      alignment: Alignment.center,
+                      child: TextButton.icon(
+                        key: const Key('progress_activity_load_more'),
+                        onPressed: () => setState(() => _visibleCount += 30),
+                        icon: const Icon(Icons.expand_more),
+                        label: Text(
+                          'Show more (${items.length - displayed.length} remaining)',
+                        ),
                       ),
                     ),
                   ),
@@ -294,29 +335,70 @@ class _ActivityRow extends StatelessWidget {
       button: true,
       label:
           '${activity.category.label}, ${activity.title}, ${activity.calendarDate.month}/${activity.calendarDate.day}/${activity.calendarDate.year}${time == null ? '' : ', $time'}, ${activity.description}. Open original history.',
-      child: Card(
-        margin: const EdgeInsets.only(bottom: 4),
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        child: ListTile(
-          key: Key('progress_activity_${activity.stableKey}'),
-          leading: CircleAvatar(
-            backgroundColor: color.withValues(alpha: .14),
-            child: Icon(_categoryIcon(activity.category), color: color),
-          ),
-          title: Text(
-            activity.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Text(
-            subtitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: onTap,
+      child: ListTile(
+        key: Key('progress_activity_${activity.stableKey}'),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xs,
+          vertical: AppSpacing.xs,
         ),
+        leading: CircleAvatar(
+          backgroundColor: color.withValues(alpha: .14),
+          child: Icon(_categoryIcon(activity.category), color: color),
+        ),
+        title: Text(
+          activity.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          subtitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
       ),
+    );
+  }
+}
+
+class _CategoryFilterChip extends StatelessWidget {
+  const _CategoryFilterChip({
+    required this.category,
+    required this.selected,
+    required this.count,
+    required this.isPartial,
+    required this.onSelected,
+  });
+
+  final ProgressActivityCategory category;
+  final bool selected;
+  final int? count;
+  final bool isPartial;
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final label = count == null
+        ? category.label
+        : '${category.label} ($count${isPartial ? '+' : ''})';
+    return ChoiceChip(
+      key: Key('activity_filter_${category.name}'),
+      label: Text(label),
+      selected: selected,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      selectedColor: colors.primaryContainer,
+      checkmarkColor: colors.onPrimaryContainer,
+      side: BorderSide(
+        color: selected ? colors.primary : colors.outlineVariant,
+      ),
+      labelStyle: theme.textTheme.labelLarge?.copyWith(
+        color: selected ? colors.onPrimaryContainer : colors.onSurface,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+      ),
+      onSelected: (_) => onSelected(),
     );
   }
 }
@@ -346,23 +428,134 @@ class _HistoryNotice extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: AppSpacing.sm),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          icon,
-          size: 18,
-          color: Theme.of(context).brightness == Brightness.dark
-              ? Theme.of(context).colorScheme.tertiary
-              : AppColors.deepCoral,
-        ),
-        const SizedBox(width: AppSpacing.xs),
-        Expanded(child: Text(text)),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icon,
+            size: 18,
+            color: theme.brightness == Brightness.dark
+                ? theme.colorScheme.tertiary
+                : AppColors.deepCoral,
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(
+              text,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+const int _dataSourceCount = 7;
+
+Map<ProgressActivityCategory, int> _categoryCounts(
+  ActivityHistoryResult result,
+) {
+  final counts = <ProgressActivityCategory, int>{
+    ProgressActivityCategory.all: result.activities.length,
+  };
+  for (final activity in result.activities) {
+    counts[activity.category] = (counts[activity.category] ?? 0) + 1;
+  }
+  return counts;
+}
+
+int? _chipCount(
+  ActivityHistoryResult? result,
+  Map<ProgressActivityCategory, int> counts,
+  ProgressActivityCategory category,
+) {
+  if (result == null) return null;
+  if (category != ProgressActivityCategory.all &&
+      result.sources[category] == ActivitySourceState.unavailable) {
+    return null;
+  }
+  return counts[category] ?? 0;
+}
+
+bool _isCategoryPartial(
+  ActivityHistoryResult? result,
+  ProgressActivityCategory category,
+) {
+  if (result == null) return false;
+  return category == ProgressActivityCategory.all
+      ? result.isPartial
+      : result.sources[category] == ActivitySourceState.partial;
+}
+
+String _partialNoticeMessage(List<String> sources) {
+  if (sources.isEmpty) {
+    return 'Partial history loaded. Results may be incomplete.';
+  }
+  if (sources.length == _dataSourceCount) {
+    return 'Partial history loaded across activity sources. Results may be incomplete.';
+  }
+  return 'Partial history loaded: ${sources.join(', ')}. Results may be incomplete.';
+}
+
+String _unavailableNoticeMessage(List<String> sources) {
+  if (sources.isEmpty) {
+    return 'Some activity sources could not be loaded.';
+  }
+  if (sources.length == _dataSourceCount) {
+    return 'Activity sources could not be loaded right now.';
+  }
+  return 'Unavailable right now: ${sources.join(', ')}.';
+}
+
+String _emptyMessage(
+  ProgressActivityCategory category, {
+  required bool hasUnavailable,
+  required int unavailableCount,
+}) {
+  if (hasUnavailable) {
+    return switch (category) {
+      ProgressActivityCategory.all =>
+        unavailableCount == _dataSourceCount
+            ? 'No activity sources are available right now.'
+            : 'No activities are available from readable sources right now.',
+      ProgressActivityCategory.workouts =>
+        'Strength workouts are unavailable right now.',
+      ProgressActivityCategory.cardio =>
+        'Cardio activities are unavailable right now.',
+      ProgressActivityCategory.steps => 'Steps are unavailable right now.',
+      ProgressActivityCategory.hydration =>
+        'Hydration history is unavailable right now.',
+      ProgressActivityCategory.nutrition =>
+        'Nutrition history is unavailable right now.',
+      ProgressActivityCategory.weight =>
+        'Weight history is unavailable right now.',
+      ProgressActivityCategory.photos =>
+        'Progress photos are unavailable right now.',
+    };
+  }
+  return switch (category) {
+    ProgressActivityCategory.all => 'No activities recorded in this date range.',
+    ProgressActivityCategory.workouts =>
+      'No strength workouts recorded in this date range.',
+    ProgressActivityCategory.cardio =>
+      'No cardio activities recorded in this date range.',
+    ProgressActivityCategory.steps => 'No steps recorded in this date range.',
+    ProgressActivityCategory.hydration =>
+      'No hydration entries recorded in this date range.',
+    ProgressActivityCategory.nutrition =>
+      'No meals recorded in this date range.',
+    ProgressActivityCategory.weight =>
+      'No weight entries recorded in this date range.',
+    ProgressActivityCategory.photos =>
+      'No progress photos recorded in this date range.',
+  };
 }
 
 bool _sameDay(DateTime left, DateTime right) =>
