@@ -342,7 +342,10 @@ void main() {
                 .isEmpty;
         i++
       ) {
-        await tester.drag(find.byType(ListView), const Offset(0, -500));
+        await tester.drag(
+          find.byKey(const Key('progress_analytics_list')),
+          const Offset(0, -500),
+        );
         await tester.pumpAndSettle();
       }
       expect(
@@ -487,28 +490,163 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('progress_analytics_list')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('progress_jump_to_section')));
+      final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+      expect(tester.getSize(jumpButton).height, greaterThanOrEqualTo(48));
+      await tester.tap(jumpButton);
       await tester.pumpAndSettle();
+      for (final key in const [
+        'progress_jump_weekly_progress',
+        'progress_jump_long-term_progress',
+        'progress_jump_workouts',
+        'progress_jump_nutrition',
+        'progress_jump_cardio',
+        'progress_jump_history',
+        'progress_jump_goal_completion',
+      ]) {
+        expect(find.byKey(Key(key)), findsOneWidget);
+      }
+      expect(find.byKey(const Key('progress_jump_weight')), findsNothing);
       expect(
-        find.byKey(const Key('progress_jump_goal_completion')),
-        findsOneWidget,
+        find.byKey(const Key('progress_jump_daily_activity')),
+        findsNothing,
       );
+      expect(find.byKey(const Key('progress_jump_photos')), findsNothing);
       expect(find.text('Fitness goals & targets'), findsNothing);
-      expect(find.byKey(const Key('progress_jump_workouts')), findsOneWidget);
       await tester.tap(find.byKey(const Key('progress_jump_workouts')));
       await tester.pumpAndSettle();
 
+      final pinnedRect = tester.getRect(jumpButton);
       final workoutHeading = tester.getRect(find.text('Workout analysis'));
-      expect(workoutHeading.top, greaterThanOrEqualTo(0));
+      expect(workoutHeading.top, greaterThanOrEqualTo(pinnedRect.bottom));
       expect(workoutHeading.top, lessThan(tester.view.physicalSize.height));
+
+      await _jumpToProgressSection(tester, 'Long-term progress');
+      final longTermRect = tester.getRect(find.text('Long-term progress'));
+      expect(
+        longTermRect.top,
+        greaterThanOrEqualTo(tester.getRect(jumpButton).bottom),
+      );
+      expect(
+        find.byKey(const Key('analytics_range_thirtyDays')),
+        findsOneWidget,
+      );
+
       await _jumpToProgressSection(tester, 'Goal completion');
       final goalSection = tester.getRect(
         find.byKey(const Key('progress_goal_completion')),
       );
-      expect(goalSection.top, greaterThanOrEqualTo(0));
+      expect(
+        goalSection.top,
+        greaterThanOrEqualTo(tester.getRect(jumpButton).bottom),
+      );
       expect(goalSection.top, lessThan(tester.view.physicalSize.height));
       expect(find.byKey(const Key('progress_analytics_list')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Progress heading exposes semantics, stays clean without intro prose, and pins navigation on scroll',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final hydration = FakeHydrationRepository();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: HydrationRepositoryScope(
+                entries: hydration.entryRepository,
+                goals: hydration.goalRepository,
+                child: ProgressPage(
+                  repository: _Analytics(const []),
+                  exercises: exercises,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final headingFinder = find.byKey(const Key('progress_page_heading'));
+        expect(headingFinder, findsOneWidget);
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel('Progress'))
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+        expect(
+          find.textContaining('Review this week’s activity'),
+          findsNothing,
+        );
+
+        final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+        expect(
+          find.descendant(
+            of: jumpButton,
+            matching: find.text('Weekly progress'),
+          ),
+          findsOneWidget,
+        );
+
+        // Conditional destination appears when hydration repository is present.
+        await tester.tap(jumpButton);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('progress_jump_daily_activity')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('progress_jump_weekly_progress')));
+        await tester.pumpAndSettle();
+
+        // Scroll past the heading and verify pinned navigation stays visible
+        // and updates the active section label during manual scrolling.
+        await tester.drag(
+          find.byKey(const Key('progress_analytics_list')),
+          const Offset(0, -1400),
+        );
+        await tester.pumpAndSettle();
+        expect(headingFinder, findsNothing);
+        final pinnedRect = tester.getRect(jumpButton);
+        expect(pinnedRect.top, greaterThanOrEqualTo(0));
+        expect(pinnedRect.top, lessThan(40));
+        expect(
+          find.descendant(
+            of: jumpButton,
+            matching: find.text('Weekly progress'),
+          ),
+          findsNothing,
+        );
+
+        // Scroll back to the top and confirm active label resets cleanly.
+        await tester.drag(
+          find.byKey(const Key('progress_analytics_list')),
+          const Offset(0, 4000),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: jumpButton,
+            matching: find.text('Weekly progress'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('progress_analytics_list')),
+            matching: find.byType(Scrollable),
+          ),
+          findsWidgets,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
     },
   );
 
@@ -536,7 +674,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('progress_jump_to_section')), findsOneWidget);
+    final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+    expect(jumpButton, findsOneWidget);
+    expect(tester.getSize(jumpButton).height, greaterThanOrEqualTo(48));
+    await tester.tap(jumpButton);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('progress_jump_long-term_progress')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -566,7 +712,10 @@ void main() {
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
-        await tester.drag(find.byType(ListView), const Offset(0, -300));
+        await tester.drag(
+          find.byKey(const Key('progress_analytics_list')),
+          const Offset(0, -300),
+        );
         await tester.pumpAndSettle();
       }
     },
@@ -749,7 +898,10 @@ void main() {
       await tester.tap(find.byKey(const Key('retry_cardio_progress')));
       await tester.pumpAndSettle();
       expect(find.text('No cardio activities in this range.'), findsOneWidget);
-      await tester.drag(find.byType(ListView), const Offset(0, 4000));
+      await tester.drag(
+        find.byKey(const Key('progress_analytics_list')),
+        const Offset(0, 4000),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
       await tester.pumpAndSettle();

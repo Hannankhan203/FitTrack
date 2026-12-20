@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/section_header.dart';
@@ -109,7 +110,9 @@ class ProgressPage extends StatefulWidget {
 
 class _ProgressPageState extends State<ProgressPage> {
   final _progressScrollController = ScrollController();
+  final _pinnedNavigationKey = GlobalKey();
   final _weeklySectionAnchor = GlobalKey();
+  final _longTermSectionAnchor = GlobalKey();
   final _weightSectionAnchor = GlobalKey();
   final _dailyActivitySectionAnchor = GlobalKey();
   final _workoutSectionAnchor = GlobalKey();
@@ -118,6 +121,10 @@ class _ProgressPageState extends State<ProgressPage> {
   final _historySectionAnchor = GlobalKey();
   final _goalsSectionAnchor = GlobalKey();
   final _photosSectionAnchor = GlobalKey();
+  _ProgressSectionId _activeSectionId = _ProgressSectionId.weekly;
+  bool _navigationScrolledUnder = false;
+  bool _programmaticScrollInProgress = false;
+  bool _activeSectionUpdateScheduled = false;
   AuthSessionController? _sessionController;
   WorkoutAnalyticsRepository? _repository;
   ExerciseRepository? _exercises;
@@ -269,6 +276,13 @@ class _ProgressPageState extends State<ProgressPage> {
     if (status == AuthSessionStatus.authenticated) {
       unawaited(_refreshAll());
     }
+    _scheduleActiveSectionUpdate();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _progressScrollController.addListener(_handleProgressScroll);
   }
 
   @override
@@ -376,6 +390,7 @@ class _ProgressPageState extends State<ProgressPage> {
     _weeklyRequest++;
     if (_ownsWeeklyRepository) _weeklyRepository?.dispose();
     _activityRefreshVersion++;
+    _progressScrollController.removeListener(_handleProgressScroll);
     _progressScrollController.dispose();
     super.dispose();
   }
@@ -1863,65 +1878,281 @@ class _ProgressPageState extends State<ProgressPage> {
     return entries.first.key;
   }
 
+  List<_ProgressSectionLink> _buildSectionLinks() => [
+    _ProgressSectionLink(
+      id: _ProgressSectionId.weekly,
+      label: 'Weekly progress',
+      anchor: _weeklySectionAnchor,
+    ),
+    _ProgressSectionLink(
+      id: _ProgressSectionId.longTerm,
+      label: 'Long-term progress',
+      anchor: _longTermSectionAnchor,
+    ),
+    if (_weightRepositories != null)
+      _ProgressSectionLink(
+        id: _ProgressSectionId.weight,
+        label: 'Weight',
+        anchor: _weightSectionAnchor,
+      ),
+    if (_stepsRepository != null || _hydrationRepository != null)
+      _ProgressSectionLink(
+        id: _ProgressSectionId.dailyActivity,
+        label: 'Daily activity',
+        anchor: _dailyActivitySectionAnchor,
+      ),
+    _ProgressSectionLink(
+      id: _ProgressSectionId.workouts,
+      label: 'Workouts',
+      anchor: _workoutSectionAnchor,
+    ),
+    _ProgressSectionLink(
+      id: _ProgressSectionId.nutrition,
+      label: 'Nutrition',
+      anchor: _nutritionSectionAnchor,
+    ),
+    _ProgressSectionLink(
+      id: _ProgressSectionId.cardio,
+      label: 'Cardio',
+      anchor: _cardioSectionAnchor,
+    ),
+    _ProgressSectionLink(
+      id: _ProgressSectionId.history,
+      label: 'History',
+      anchor: _historySectionAnchor,
+    ),
+    _ProgressSectionLink(
+      id: _ProgressSectionId.goalCompletion,
+      label: 'Goal completion',
+      anchor: _goalsSectionAnchor,
+    ),
+    if (_photoRepositories != null)
+      _ProgressSectionLink(
+        id: _ProgressSectionId.photos,
+        label: 'Photos',
+        anchor: _photosSectionAnchor,
+      ),
+  ];
+
+  _ProgressSectionId _resolvedActiveSectionId(
+    List<_ProgressSectionLink> sections,
+  ) {
+    if (sections.any((section) => section.id == _activeSectionId)) {
+      return _activeSectionId;
+    }
+    return sections.first.id;
+  }
+
+  double _pinnedNavigationHeight() {
+    final renderObject = _pinnedNavigationKey.currentContext?.findRenderObject();
+    if (renderObject is RenderBox && renderObject.hasSize) {
+      return renderObject.size.height;
+    }
+    return 0;
+  }
+
+  void _handleProgressScroll() {
+    if (!mounted) return;
+    _scheduleActiveSectionUpdate();
+  }
+
+  void _scheduleActiveSectionUpdate() {
+    if (_activeSectionUpdateScheduled || !mounted) return;
+    _activeSectionUpdateScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _activeSectionUpdateScheduled = false;
+      if (!mounted) return;
+      _updateNavigationStateFromScroll();
+    });
+  }
+
+  void _updateNavigationStateFromScroll() {
+    if (!_progressScrollController.hasClients) return;
+    final position = _progressScrollController.position;
+    final nextScrolledUnder = position.pixels > AppSpacing.lg;
+    final sections = _buildSectionLinks();
+    var nextActive = _resolvedActiveSectionId(sections);
+
+    if (!_programmaticScrollInProgress) {
+      nextActive = _computeActiveSectionId(position, sections, nextActive);
+    }
+
+    if (nextScrolledUnder != _navigationScrolledUnder ||
+        nextActive != _activeSectionId) {
+      setState(() {
+        _navigationScrolledUnder = nextScrolledUnder;
+        _activeSectionId = nextActive;
+      });
+    }
+  }
+
+  _ProgressSectionId _computeActiveSectionId(
+    ScrollPosition position,
+    List<_ProgressSectionLink> sections,
+    _ProgressSectionId currentActive,
+  ) {
+    if (sections.isEmpty) return currentActive;
+    if (position.pixels <= position.minScrollExtent + 1) {
+      return sections.first.id;
+    }
+
+    final activationLine = _pinnedNavigationHeight() + AppSpacing.md;
+    final mountedOffsets = <({int index, _ProgressSectionId id, double top})>[];
+
+    for (var index = 0; index < sections.length; index++) {
+      final section = sections[index];
+      final sectionContext = section.anchor.currentContext;
+      final renderObject = sectionContext?.findRenderObject();
+      if (renderObject == null || !renderObject.attached) continue;
+      final viewport = RenderAbstractViewport.maybeOf(renderObject);
+      if (viewport == null) continue;
+      final revealOffset = viewport.getOffsetToReveal(renderObject, 0).offset;
+      mountedOffsets.add((
+        index: index,
+        id: section.id,
+        top: revealOffset - position.pixels,
+      ));
+    }
+
+    if (mountedOffsets.isEmpty) return currentActive;
+
+    // Select the last mounted section that has reached or passed the reading
+    // line directly beneath the pinned navigation bar.
+    if (position.maxScrollExtent > 0 &&
+        position.pixels >= position.maxScrollExtent - 1) {
+      return mountedOffsets.last.id;
+    }
+
+    var candidate = mountedOffsets.first;
+    for (final entry in mountedOffsets) {
+      if (entry.top <= activationLine) {
+        candidate = entry;
+      } else {
+        break;
+      }
+    }
+
+    if (candidate.id == currentActive) return currentActive;
+
+    // Apply small hysteresis so adjacent headings near the activation line do
+    // not flicker rapidly during small scroll reversals.
+    const hysteresis = 20.0;
+    final currentIndex = sections.indexWhere((s) => s.id == currentActive);
+    if (currentIndex >= 0) {
+      final currentEntry = mountedOffsets
+          .where((entry) => entry.id == currentActive)
+          .firstOrNull;
+      if (currentEntry != null) {
+        if (candidate.index > currentIndex &&
+            candidate.top > activationLine - hysteresis) {
+          return currentActive;
+        }
+        if (candidate.index < currentIndex &&
+            currentEntry.top < activationLine + hysteresis) {
+          return currentActive;
+        }
+      }
+    }
+
+    return candidate.id;
+  }
+
   Future<void> _navigateToProgressSection(
     _ProgressSectionLink selected,
     List<_ProgressSectionLink> sections,
   ) async {
     if (!_progressScrollController.hasClients) return;
+    if (!sections.any((section) => section.id == selected.id)) return;
 
     final selectedIndex = sections.indexWhere(
-      (section) => section.anchor == selected.anchor,
+      (section) => section.id == selected.id,
     );
     if (selectedIndex < 0) return;
 
-    while (mounted && selected.anchor.currentContext == null) {
-      final position = _progressScrollController.position;
-      final viewportDimension = position.viewportDimension;
-      if (viewportDimension <= 0) return;
+    setState(() {
+      _activeSectionId = selected.id;
+    });
+    _programmaticScrollInProgress = true;
+    try {
+      const maxSearchSteps = 24;
+      for (
+        var step = 0;
+        step < maxSearchSteps && mounted && selected.anchor.currentContext == null;
+        step++
+      ) {
+        final position = _progressScrollController.position;
+        final viewportDimension = position.viewportDimension;
+        if (viewportDimension <= 0) return;
 
-      var nearestSectionIndex = -1;
-      var nearestDistance = double.infinity;
-      for (var index = 0; index < sections.length; index++) {
-        final sectionContext = sections[index].anchor.currentContext;
-        final renderObject = sectionContext?.findRenderObject();
-        final viewport = RenderAbstractViewport.maybeOf(renderObject);
-        if (renderObject == null || viewport == null) continue;
+        var nearestSectionIndex = -1;
+        var nearestDistance = double.infinity;
+        for (var index = 0; index < sections.length; index++) {
+          final sectionContext = sections[index].anchor.currentContext;
+          final renderObject = sectionContext?.findRenderObject();
+          final viewport = RenderAbstractViewport.maybeOf(renderObject);
+          if (renderObject == null || !renderObject.attached || viewport == null) {
+            continue;
+          }
 
-        final sectionOffset = viewport
-            .getOffsetToReveal(renderObject, 0)
-            .offset;
-        final distance = (sectionOffset - position.pixels).abs();
-        if (distance < nearestDistance) {
-          nearestDistance = distance;
-          nearestSectionIndex = index;
+          final sectionOffset = viewport
+              .getOffsetToReveal(renderObject, 0)
+              .offset;
+          final distance = (sectionOffset - position.pixels).abs();
+          if (distance < nearestDistance) {
+            nearestDistance = distance;
+            nearestSectionIndex = index;
+          }
         }
+        final direction = nearestSectionIndex < 0
+            ? (selectedIndex > 0 ? 1 : -1)
+            : selectedIndex.compareTo(nearestSectionIndex).sign;
+        if (direction == 0) return;
+
+        final nextOffset =
+            (position.pixels + direction * viewportDimension * 0.8)
+                .clamp(position.minScrollExtent, position.maxScrollExtent)
+                .toDouble();
+        if ((nextOffset - position.pixels).abs() < 0.5) return;
+
+        await _progressScrollController.animateTo(
+          nextOffset,
+          duration: const Duration(milliseconds: 80),
+          curve: Curves.linear,
+        );
+        await WidgetsBinding.instance.endOfFrame;
       }
-      if (nearestSectionIndex < 0) return;
 
-      final direction = selectedIndex.compareTo(nearestSectionIndex).sign;
-      if (direction == 0) return;
-      final nextOffset = (position.pixels + direction * viewportDimension * 0.8)
-          .clamp(position.minScrollExtent, position.maxScrollExtent)
-          .toDouble();
-      if ((nextOffset - position.pixels).abs() < 0.5) return;
+      if (!mounted || !_progressScrollController.hasClients) return;
+      final target = selected.anchor.currentContext;
+      if (target == null || !target.mounted) return;
+      final renderObject = target.findRenderObject();
+      final viewport = RenderAbstractViewport.maybeOf(renderObject);
+      if (renderObject == null || !renderObject.attached || viewport == null) {
+        await Scrollable.ensureVisible(
+          target,
+          alignment: 0.04,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+        );
+        return;
+      }
 
+      final position = _progressScrollController.position;
+      final desiredOffset =
+          (viewport.getOffsetToReveal(renderObject, 0).offset -
+                  _pinnedNavigationHeight() -
+                  AppSpacing.sm)
+              .clamp(position.minScrollExtent, position.maxScrollExtent)
+              .toDouble();
       await _progressScrollController.animateTo(
-        nextOffset,
-        duration: const Duration(milliseconds: 80),
-        curve: Curves.linear,
+        desiredOffset,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
       );
-      await WidgetsBinding.instance.endOfFrame;
+    } finally {
+      _programmaticScrollInProgress = false;
+      if (mounted) _scheduleActiveSectionUpdate();
     }
-
-    if (!mounted) return;
-    final target = selected.anchor.currentContext;
-    if (target == null || !target.mounted) return;
-    await Scrollable.ensureVisible(
-      target,
-      alignment: 0.04,
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOutCubic,
-    );
   }
 
   @override
@@ -2038,81 +2269,87 @@ class _ProgressPageState extends State<ProgressPage> {
         onManage: _weightRepositories == null ? null : _manageWeightGoal,
       ),
     );
-    final sectionLinks = [
-      _ProgressSectionLink('This week', _weeklySectionAnchor),
-      if (_weightRepositories != null)
-        _ProgressSectionLink('Weight', _weightSectionAnchor),
-      if (_stepsRepository != null || _hydrationRepository != null)
-        _ProgressSectionLink('Daily activity', _dailyActivitySectionAnchor),
-      _ProgressSectionLink('Workouts', _workoutSectionAnchor),
-      _ProgressSectionLink('Nutrition', _nutritionSectionAnchor),
-      _ProgressSectionLink('Cardio', _cardioSectionAnchor),
-      _ProgressSectionLink('History', _historySectionAnchor),
-      _ProgressSectionLink('Goal completion', _goalsSectionAnchor),
-      if (_photoRepositories != null)
-        _ProgressSectionLink('Photos', _photosSectionAnchor),
-    ];
+    final sectionLinks = _buildSectionLinks();
+    final activeSectionId = _resolvedActiveSectionId(sectionLinks);
     return RefreshIndicator(
       onRefresh: _refreshAll,
-      child: ListView(
-        key: const Key('progress_analytics_list'),
-        controller: _progressScrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          _constrainProgressWidth(
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  'Progress',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (notification) {
+          if (notification.depth == 0 &&
+              notification.metrics.axis == Axis.vertical) {
+            _scheduleActiveSectionUpdate();
+          }
+          return false;
+        },
+        child: CustomScrollView(
+          key: const Key('progress_analytics_list'),
+          controller: _progressScrollController,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                AppSpacing.xs,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: _constrainProgressWidth(
+                  const SectionHeader(
+                    key: Key('progress_page_heading'),
+                    title: 'Progress',
+                    prominent: true,
                   ),
                 ),
-                _ProgressSectionNavigation(
-                  sections: sectionLinks,
-                  onSelected: (section) => unawaited(
-                    _navigateToProgressSection(section, sectionLinks),
-                  ),
+              ),
+            ),
+            PinnedHeaderSliver(
+              child: _ProgressPinnedNavigationBar(
+                barKey: _pinnedNavigationKey,
+                scrolledUnder: _navigationScrolledUnder,
+                sections: sectionLinks,
+                activeSectionId: activeSectionId,
+                onSelected: (section) => unawaited(
+                  _navigateToProgressSection(section, sectionLinks),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          _constrainProgressWidth(
-            Text(
-              'Review this week’s activity and explore how your fitness trends change over time.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _constrainProgressWidth(
-            KeyedSubtree(
-              key: _weeklySectionAnchor,
-              child: WeeklyProgressSection(
-                key: const Key('progress_weekly_overview'),
-                analytics: _weeklyAnalytics,
-                selectedDate: _weeklySelectedDate,
-                currentWeekStart: currentWeekStart,
-                loading: _weeklyLoading,
-                error: _weeklyError,
-                onPrevious: () => _shiftWeekly(-7),
-                onNext: () => _shiftWeekly(7),
-                onRetry: _retryWeeklyProgress,
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.sm,
+                AppSpacing.lg,
+                AppSpacing.lg,
               ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _constrainProgressWidth(
-            const SectionHeader(
-              title: 'Long-term progress',
-              subtitle: 'Choose a calendar range for workout, cardio, nutrition, hydration, steps, weight, and goal history. Charts show recorded dates only.',
-            ),
-          ),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
+                  _constrainProgressWidth(
+                    KeyedSubtree(
+                      key: _weeklySectionAnchor,
+                      child: WeeklyProgressSection(
+                        key: const Key('progress_weekly_overview'),
+                        analytics: _weeklyAnalytics,
+                        selectedDate: _weeklySelectedDate,
+                        currentWeekStart: currentWeekStart,
+                        loading: _weeklyLoading,
+                        error: _weeklyError,
+                        onPrevious: () => _shiftWeekly(-7),
+                        onNext: () => _shiftWeekly(7),
+                        onRetry: _retryWeeklyProgress,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  _constrainProgressWidth(
+                    KeyedSubtree(
+                      key: _longTermSectionAnchor,
+                      child: const SectionHeader(
+                        title: 'Long-term progress',
+                        subtitle:
+                            'Choose a calendar range for workout, cardio, nutrition, hydration, steps, weight, and goal history. Charts show recorded dates only.',
+                      ),
+                    ),
+                  ),
           const SizedBox(height: AppSpacing.sm),
           _constrainProgressWidth(
             Wrap(
@@ -2401,7 +2638,11 @@ class _ProgressPageState extends State<ProgressPage> {
               ),
             ),
           ],
-        ],
+                ]),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2547,47 +2788,236 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 }
 
-class _ProgressSectionLink {
-  const _ProgressSectionLink(this.label, this.anchor);
+enum _ProgressSectionId {
+  weekly,
+  longTerm,
+  weight,
+  dailyActivity,
+  workouts,
+  nutrition,
+  cardio,
+  history,
+  goalCompletion,
+  photos,
+}
 
+class _ProgressSectionLink {
+  const _ProgressSectionLink({
+    required this.id,
+    required this.label,
+    required this.anchor,
+  });
+
+  final _ProgressSectionId id;
   final String label;
   final GlobalKey anchor;
+}
+
+class _ProgressPinnedNavigationBar extends StatelessWidget {
+  const _ProgressPinnedNavigationBar({
+    required this.barKey,
+    required this.scrolledUnder,
+    required this.sections,
+    required this.activeSectionId,
+    required this.onSelected,
+  });
+
+  final GlobalKey barKey;
+  final bool scrolledUnder;
+  final List<_ProgressSectionLink> sections;
+  final _ProgressSectionId activeSectionId;
+  final ValueChanged<_ProgressSectionLink> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dividerColor = colors.outlineVariant.withValues(alpha: 0.7);
+    return DecoratedBox(
+      key: barKey,
+      decoration: BoxDecoration(
+        color: theme.scaffoldBackgroundColor,
+        border: Border(
+          bottom: BorderSide(
+            color: scrolledUnder ? dividerColor : Colors.transparent,
+            width: 1,
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xs,
+          AppSpacing.lg,
+          AppSpacing.sm,
+        ),
+        child: _constrainProgressWidth(
+          _ProgressSectionNavigation(
+            sections: sections,
+            activeSectionId: activeSectionId,
+            onSelected: onSelected,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ProgressSectionNavigation extends StatelessWidget {
   const _ProgressSectionNavigation({
     required this.sections,
+    required this.activeSectionId,
     required this.onSelected,
   });
 
   final List<_ProgressSectionLink> sections;
+  final _ProgressSectionId activeSectionId;
   final ValueChanged<_ProgressSectionLink> onSelected;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<_ProgressSectionLink>(
-    key: const Key('progress_jump_to_section'),
-    tooltip: 'Jump to a progress section',
-    padding: const EdgeInsets.all(AppSpacing.xs),
-    onSelected: onSelected,
-    itemBuilder: (context) => [
-      for (final section in sections)
-        PopupMenuItem<_ProgressSectionLink>(
-          key: Key(
-            'progress_jump_${section.label.toLowerCase().replaceAll(' ', '_')}',
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final activeSection = sections
+        .where((section) => section.id == activeSectionId)
+        .firstOrNull ??
+        sections.first;
+    final maxMenuHeight = (MediaQuery.sizeOf(context).height * 0.55).clamp(
+      200.0,
+      480.0,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) => MenuAnchor(
+        alignmentOffset: const Offset(0, AppSpacing.xs),
+        style: MenuStyle(
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.control),
+            ),
           ),
-          value: section,
-          child: Text(section.label),
+          maximumSize: WidgetStatePropertyAll(
+            Size(constraints.maxWidth, maxMenuHeight),
+          ),
         ),
-    ],
-    child: const Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.tune_rounded),
-        SizedBox(width: AppSpacing.xs),
-        Text('Sections'),
-      ],
-    ),
-  );
+        menuChildren: [
+          for (final section in sections)
+            Builder(
+              builder: (context) {
+                final isActive = section.id == activeSection.id;
+                return Semantics(
+                  selected: isActive,
+                  child: MenuItemButton(
+                    key: Key(
+                      'progress_jump_${section.label.toLowerCase().replaceAll(' ', '_')}',
+                    ),
+                    leadingIcon: SizedBox(
+                      width: AppIconSizes.standard,
+                      child: Center(
+                        child: Icon(
+                          isActive
+                              ? Icons.check_rounded
+                              : Icons.circle_outlined,
+                          size: isActive ? AppIconSizes.standard : 8,
+                          color: isActive
+                              ? colors.primary
+                              : colors.onSurfaceVariant.withValues(alpha: 0.45),
+                        ),
+                      ),
+                    ),
+                    style: MenuItemButton.styleFrom(
+                      minimumSize: const Size(
+                        AppSizes.minimumTapTarget,
+                        AppSizes.minimumTapTarget,
+                      ),
+                      backgroundColor: isActive
+                          ? colors.primaryContainer.withValues(alpha: 0.45)
+                          : null,
+                      foregroundColor: isActive
+                          ? colors.onPrimaryContainer
+                          : colors.onSurface,
+                    ),
+                    onPressed: () => onSelected(section),
+                    child: Text(
+                      section.label,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: isActive
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
+        builder: (context, controller, _) => Semantics(
+          button: true,
+          expanded: controller.isOpen,
+          label: 'Jump to section, currently ${activeSection.label}',
+          child: OutlinedButton(
+            key: const Key('progress_jump_to_section'),
+            onPressed: () {
+              if (controller.isOpen) {
+                controller.close();
+              } else {
+                controller.open();
+              }
+            },
+            style: OutlinedButton.styleFrom(
+              alignment: AlignmentDirectional.centerStart,
+              minimumSize: const Size(
+                AppSizes.minimumTapTarget,
+                AppSizes.minimumTapTarget,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md - AppSpacing.xs,
+                vertical: AppSpacing.sm,
+              ),
+              backgroundColor: colors.surfaceContainerLow,
+              foregroundColor: colors.onSurface,
+              side: BorderSide(
+                color: controller.isOpen
+                    ? colors.primary
+                    : colors.outlineVariant,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+            ),
+            child: ExcludeSemantics(
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.format_list_bulleted_rounded,
+                    size: AppIconSizes.standard,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      activeSection.label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Icon(
+                    controller.isOpen
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: AppIconSizes.standard,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _DailyStepProgressSection extends StatelessWidget {
