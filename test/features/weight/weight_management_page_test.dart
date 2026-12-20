@@ -626,6 +626,63 @@ void main() {
       expect(find.text('18.8'), findsOneWidget);
     });
 
+    testWidgets(
+      'onOpenProfile callback delegates Open Profile without pushing a duplicate route',
+      (tester) async {
+        tester.view.physicalSize = const Size(420, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final auth = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+        );
+        final controller = AuthSessionController(auth);
+        await controller.start();
+        addTearDown(controller.dispose);
+        final profile = FakeProfileRepositories(
+          existingProfile: _personal(heightCm: null),
+          existingFitnessProfile: existingFitnessProfile(),
+        );
+        var openProfileCalls = 0;
+
+        await tester.pumpWidget(
+          AuthRepositoryScope(
+            repository: auth,
+            sessionController: controller,
+            child: ProfileRepositoryScope(
+              repositories: profile.bundle,
+              child: WeightRepositoryScope(
+                repositories: WeightRepositories(
+                  records: _FakeRecords()
+                    ..values.add(_record(kg: 75, day: _today)),
+                  goals: _FakeGoals(),
+                ),
+                child: MaterialApp(
+                  home: WeightManagementPage(
+                    onOpenProfile: () => openProfileCalls++,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _scrollDown(tester);
+        await tester.tap(find.text('Open Profile'));
+        await tester.pumpAndSettle();
+
+        expect(openProfileCalls, 1);
+        expect(find.byType(WeightManagementPage), findsOneWidget);
+        expect(find.byKey(const Key('profile_edit')), findsNothing);
+        expect(
+          Navigator.of(
+            tester.element(find.byType(WeightManagementPage)),
+          ).canPop(),
+          isFalse,
+        );
+      },
+    );
+
     testWidgets('BMI range indicator clamps marker and announces limitation', (
       tester,
     ) async {

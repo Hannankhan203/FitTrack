@@ -50,9 +50,11 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _reloadRequired = false;
   bool _allowPop = false;
   bool _handlingPop = false;
+  final _signOutSectionKey = GlobalKey();
   String? _email;
   String? _error;
   String? _errorField;
+  String? _signOutError;
   String? _success;
   PersonalProfile? _profile;
   FitnessProfile? _fitness;
@@ -124,6 +126,7 @@ class _ProfilePageState extends State<ProfilePage> {
         _profileVersion = null;
         _fitnessVersion = null;
         _originalAccountName = null;
+        _signOutError = null;
       }
     });
     try {
@@ -1518,28 +1521,40 @@ class _ProfilePageState extends State<ProfilePage> {
     if (approved != true || !mounted) return;
     setState(() {
       _signingOut = true;
-      _error = null;
+      _signOutError = null;
     });
     try {
       final result = await AuthRepositoryScope.controllerOf(context).signOut();
       if (result case AuthOperationFailed(:final failure)) {
         if (mounted) {
-          setState(() {
-            _error = failure.userMessage;
-            _errorField = 'general';
-          });
+          setState(() => _signOutError = failure.userMessage);
+          _revealSignOutSection();
         }
       }
     } catch (_) {
       if (mounted) {
-        setState(() {
-          _error = 'We could not sign you out. Please retry.';
-          _errorField = 'general';
-        });
+        setState(
+          () => _signOutError = 'We could not sign you out. Please retry.',
+        );
+        _revealSignOutSection();
       }
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
+  }
+
+  void _revealSignOutSection() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final target = _signOutSectionKey.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(
+          target,
+          alignment: 1.0,
+          duration: Duration.zero,
+        );
+      }
+    });
   }
 
   Future<void> _openSettings() async {
@@ -1577,6 +1592,44 @@ class _ProfilePageState extends State<ProfilePage> {
     await _load(preserveCurrent: true);
   }
 
+  Future<void> _openWeightManagement() async {
+    final navigator = Navigator.of(context);
+    var returnedToProfile = false;
+    await _openDestination(
+      WeightManagementPage(
+        repositories: WeightRepositoryScope.maybeOf(context),
+        onOpenProfile: () {
+          if (returnedToProfile || !mounted || !navigator.mounted) return;
+          returnedToProfile = true;
+          navigator.pop();
+        },
+      ),
+    );
+  }
+
+  Widget _buildSignOutSection({required bool disabled}) => Column(
+    key: _signOutSectionKey,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (_signOutError != null) ...[
+        _ProfileErrorBanner(
+          messageKey: const Key('profile_sign_out_error'),
+          message: _signOutError!,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ],
+      AppActionButton(
+        key: const Key('profile_sign_out'),
+        label: _signingOut ? 'Signing out…' : 'Sign out',
+        leadingIcon: Icons.logout_rounded,
+        variant: AppButtonVariant.destructive,
+        isLoading: _signingOut,
+        expand: true,
+        onPressed: disabled ? null : _confirmSignOut,
+      ),
+    ],
+  );
+
   bool get _hasLoadedData =>
       _profile != null || _fitness != null || _email != null;
 
@@ -1606,15 +1659,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       ),
       const SizedBox(height: AppSpacing.md),
-      AppActionButton(
-        key: const Key('profile_sign_out'),
-        label: _signingOut ? 'Signing out…' : 'Sign out',
-        leadingIcon: Icons.logout_rounded,
-        variant: AppButtonVariant.destructive,
-        isLoading: _signingOut,
-        expand: true,
-        onPressed: _signingOut ? null : _confirmSignOut,
-      ),
+      _buildSignOutSection(disabled: _signingOut),
     ],
   );
 
@@ -1973,12 +2018,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               'Weight records and target, separate from Profile weight',
                           onTap: navigationLocked
                               ? null
-                              : () => _openDestination(
-                                  WeightManagementPage(
-                                    repositories:
-                                        WeightRepositoryScope.maybeOf(context),
-                                  ),
-                                ),
+                              : _openWeightManagement,
                         ),
                         const Divider(height: 1, indent: 56),
                         SettingsNavigationTile(
@@ -2047,17 +2087,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              AppActionButton(
-                key: const Key('profile_sign_out'),
-                label: _signingOut ? 'Signing out…' : 'Sign out',
-                leadingIcon: Icons.logout_rounded,
-                variant: AppButtonVariant.destructive,
-                isLoading: _signingOut,
-                expand: true,
-                onPressed: _signingOut || navigationLocked
-                    ? null
-                    : _confirmSignOut,
-              ),
+              _buildSignOutSection(disabled: _signingOut || navigationLocked),
             ],
           );
 

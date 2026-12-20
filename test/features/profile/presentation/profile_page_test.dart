@@ -2800,6 +2800,328 @@ void main() {
       expect(find.text('79 kg'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Profile -> Weight management -> Open Profile pops back without duplicate ProfilePage stacking',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+      final data = FakeProfileRepositories(
+        existingProfile: PersonalProfile(
+          userId: fakeProfileUserId,
+          fullName: 'Alex Morgan',
+          preferredMeasurementUnit: MeasurementSystem.metric,
+          heightCm: null,
+        ),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final records = _TestWeightRecords()
+        ..values.add(
+          WeightRecord(
+            id: '123e4567-e89b-42d3-a456-426614174102',
+            ownerUserId: fakeProfileUserId,
+            weightKg: 75,
+            measuredOn: DateTime.utc(2026, 12, 1),
+            createdAt: DateTime.utc(2026, 12, 1),
+            updatedAt: DateTime.utc(2026, 12, 1),
+          ),
+        );
+
+      await tester.pumpWidget(
+        AuthRepositoryScope(
+          repository: auth,
+          sessionController: controller,
+          child: ProfileRepositoryScope(
+            repositories: data.bundle,
+            child: WeightRepositoryScope(
+              repositories: WeightRepositories(
+                records: records,
+                goals: _TestWeightGoals(),
+              ),
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: const Scaffold(body: ProfilePage()),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(data.profile.loadCalls, 1);
+      expect(data.fitness.loadCalls, 1);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_open_weight_management')),
+      );
+      await tester.tap(find.byKey(const Key('profile_open_weight_management')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeightManagementPage), findsOneWidget);
+
+      final openProfileFinder = find.text('Open Profile');
+      await tester.scrollUntilVisible(
+        openProfileFinder,
+        200,
+        scrollable: find.descendant(
+          of: find.byType(WeightManagementPage),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        ),
+      );
+      await tester.ensureVisible(openProfileFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(openProfileFinder);
+      await tester.pumpAndSettle();
+
+      // Returns directly to the existing ProfilePage instead of pushing another.
+      expect(find.byType(WeightManagementPage), findsNothing);
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(
+        find.byType(ProfilePage, skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(data.profile.loadCalls, 2);
+      expect(data.fitness.loadCalls, 2);
+
+      // Edits made on Profile are reflected when reopening Weight Management.
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_height')));
+      await tester.enterText(find.byKey(const Key('profile_height')), '200');
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(data.profile.existingProfile?.heightCm, 200);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_open_weight_management')),
+      );
+      await tester.tap(find.byKey(const Key('profile_open_weight_management')));
+      await tester.pumpAndSettle();
+      final bmiFinder = find.text('18.8');
+      await tester.scrollUntilVisible(
+        bmiFinder,
+        200,
+        scrollable: find.descendant(
+          of: find.byType(WeightManagementPage),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        ),
+      );
+      expect(bmiFinder, findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AppShell Profile tab refreshes after editing Profile from Home -> Weight management',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: PersonalProfile(
+          userId: fakeProfileUserId,
+          fullName: 'Alex Morgan',
+          preferredMeasurementUnit: MeasurementSystem.metric,
+          heightCm: null,
+        ),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final records = _TestWeightRecords()
+        ..values.add(
+          WeightRecord(
+            id: '123e4567-e89b-42d3-a456-426614174103',
+            ownerUserId: fakeProfileUserId,
+            weightKg: 75,
+            measuredOn: DateTime.utc(2026, 12, 1),
+            createdAt: DateTime.utc(2026, 12, 1),
+            updatedAt: DateTime.utc(2026, 12, 1),
+          ),
+        );
+
+      await tester.pumpWidget(
+        FitTrackApp(
+          authRepository: auth,
+          profileRepositories: data.bundle,
+          weightRepositories: WeightRepositories(
+            records: records,
+            goals: _TestWeightGoals(),
+          ),
+          appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+          notificationPreferencesRepository:
+              FakeNotificationPreferencesRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const Key('home_open_weight_management')),
+      );
+      await tester.tap(find.byKey(const Key('home_open_weight_management')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeightManagementPage), findsOneWidget);
+
+      final openProfileFinder = find.text('Open Profile');
+      await tester.scrollUntilVisible(
+        openProfileFinder,
+        200,
+        scrollable: find.descendant(
+          of: find.byType(WeightManagementPage),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        ),
+      );
+      await tester.tap(openProfileFinder);
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_height')));
+      await tester.enterText(find.byKey(const Key('profile_height')), '200');
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(data.profile.existingProfile?.heightCm, 200);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeightManagementPage), findsOneWidget);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('app_navigation_bar')),
+          matching: find.text('Profile'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(find.text('200 cm'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'sign-out failure displays accessible error banner near Sign out button when scrolled to bottom',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+
+      const failure = AuthFailure(AuthFailureKind.connectionUnavailable);
+      auth.logoutResult = const AuthOperationFailed(failure);
+
+      final signOutButton = find.byKey(const Key('profile_sign_out'));
+      await tester.ensureVisible(signOutButton);
+      await tester.pumpAndSettle();
+      await tester.tap(signOutButton);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Sign out'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final signOutError = find.byKey(const Key('profile_sign_out_error'));
+      expect(signOutError, findsOneWidget);
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+      expect(find.text(failure.userMessage), findsOneWidget);
+      _expectLiveRegion(tester, signOutError);
+
+      final errorRect = tester.getRect(signOutError);
+      final buttonRect = tester.getRect(signOutButton);
+      expect(errorRect.top, greaterThanOrEqualTo(0));
+      expect(errorRect.bottom, lessThanOrEqualTo(buttonRect.top));
+      expect(buttonRect.bottom, lessThanOrEqualTo(900));
+
+      auth.logoutResult = const AuthOperationSuccess();
+      await tester.tap(signOutButton);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Sign out'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(auth.logoutCalls, 2);
+    },
+  );
+
+  testWidgets(
+    'sign-out failure during initial load failure keeps load error separate from sign-out error',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      data.profile.loadOverride = const ProfileDataFailure(
+        ProfileFailureKind.unavailable,
+      );
+      const failure = AuthFailure(AuthFailureKind.connectionUnavailable);
+      auth.logoutResult = const AuthOperationFailed(failure);
+
+      await _openProfile(tester, auth, data);
+
+      final loadError = find.byKey(const Key('profile_error'));
+      final signOutButton = find.byKey(const Key('profile_sign_out'));
+      expect(loadError, findsOneWidget);
+      expect(signOutButton, findsOneWidget);
+
+      await tester.ensureVisible(signOutButton);
+      await tester.tap(signOutButton);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Sign out'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final signOutError = find.byKey(const Key('profile_sign_out_error'));
+      expect(loadError, findsOneWidget);
+      expect(signOutError, findsOneWidget);
+      expect(find.text(failure.userMessage), findsOneWidget);
+      _expectLiveRegion(tester, signOutError);
+
+      final errorRect = tester.getRect(signOutError);
+      final buttonRect = tester.getRect(signOutButton);
+      expect(errorRect.bottom, lessThanOrEqualTo(buttonRect.top));
+    },
+  );
 }
 
 void _expectLiveRegion(WidgetTester tester, Finder finder) {

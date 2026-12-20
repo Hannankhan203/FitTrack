@@ -27,9 +27,16 @@ import 'weight_repository_scope.dart';
 const _weightPageSize = 5;
 
 class WeightManagementPage extends StatefulWidget {
-  const WeightManagementPage({this.repositories, super.key});
+  const WeightManagementPage({
+    this.repositories,
+    this.onOpenProfile,
+    super.key,
+  });
 
   final WeightRepositories? repositories;
+
+  /// Overrides pushing a new ProfilePage when opened from an existing Profile route.
+  final VoidCallback? onOpenProfile;
 
   @override
   State<WeightManagementPage> createState() => _WeightManagementPageState();
@@ -346,6 +353,12 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
 
   Future<void> _openProfileEditor() async {
     if (_profileRepositories == null) return;
+    if (widget.onOpenProfile case final onOpenProfile?) {
+      if (ModalRoute.of(context)?.isCurrent ?? true) {
+        onOpenProfile();
+      }
+      return;
+    }
     await Navigator.of(
       context,
     ).push<void>(MaterialPageRoute<void>(builder: (_) => const ProfilePage()));

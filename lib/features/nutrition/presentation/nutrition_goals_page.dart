@@ -48,6 +48,9 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
   bool _saving = false;
   bool _reloading = false;
   bool _hasConflict = false;
+  bool _allowPop = false;
+  bool _handlingPop = false;
+  bool _hasDraftChanges = false;
   _BannerKind _bannerKind = _BannerKind.none;
   String? _message;
   String? _statusMessage;
@@ -94,6 +97,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
     _carbs.text = _formatTargetInput(goals?.dailyCarbohydratesG);
     _fat.text = _formatTargetInput(goals?.dailyFatG);
     _populated = true;
+    _hasDraftChanges = false;
   }
 
   Future<void> _reloadGoals() async {
@@ -215,6 +219,63 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
           ) !=
           null;
 
+  bool _targetFieldChanged(
+    TextEditingController controller,
+    double? baseline,
+  ) {
+    final trimmed = controller.text.trim();
+    if (trimmed.isEmpty) return baseline != null;
+    if (baseline == null) return true;
+    final parsed = double.tryParse(trimmed);
+    if (parsed == null || !parsed.isFinite) return true;
+    return (parsed - baseline).abs() > 1e-9;
+  }
+
+  bool _hasUnsavedChanges() {
+    if (!_populated) return false;
+    return _targetFieldChanged(_calories, _existing?.dailyCaloriesKcal) ||
+        _targetFieldChanged(_protein, _existing?.dailyProteinG) ||
+        _targetFieldChanged(_carbs, _existing?.dailyCarbohydratesG) ||
+        _targetFieldChanged(_fat, _existing?.dailyFatG);
+  }
+
+  Future<bool?> _confirmDiscardChanges() => showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Discard changes?'),
+      content: const Text(
+        'Your unsaved nutrition goal edits will be lost.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Keep editing'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Discard'),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _handlePop() async {
+    if (_isBusy || _handlingPop || _allowPop) return;
+    if (_hasUnsavedChanges()) {
+      _handlingPop = true;
+      final discard = await _confirmDiscardChanges();
+      _handlingPop = false;
+      if (discard != true || !mounted) return;
+    }
+    if (!mounted || !Navigator.of(context).canPop()) return;
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+      if (mounted) setState(() => _allowPop = false);
+    });
+  }
+
   void _onFieldChanged(String _) {
     String? nextMessage = _message;
     _BannerKind nextKind = _bannerKind;
@@ -254,10 +315,13 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
         break;
     }
 
-    if (nextMessage != _message ||
+    final nextDirty = _hasUnsavedChanges();
+    if (nextDirty != _hasDraftChanges ||
+        nextMessage != _message ||
         nextKind != _bannerKind ||
         nextStatus != _statusMessage) {
       setState(() {
+        _hasDraftChanges = nextDirty;
         _message = nextMessage;
         _bannerKind = nextKind;
         _statusMessage = nextStatus;
@@ -336,7 +400,10 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
       );
       if (!mounted) return;
       if (result case NutritionGoalsSuccess<NutritionGoals>(:final value)) {
+        _existing = value;
         _hasConflict = false;
+        _hasDraftChanges = false;
+        _allowPop = true;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Daily nutrition goals saved.')),
         );
@@ -404,8 +471,13 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
     final surfaces = theme.extension<AppSurfaceColors>();
     final canRetryLoad = widget.repository != null;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Daily nutrition goals')),
+    return PopScope(
+      canPop: _allowPop || (!_isBusy && !_hasUnsavedChanges()),
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handlePop();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Daily nutrition goals')),
       body: SafeArea(
         child: FutureBuilder<NutritionGoalsResult<NutritionGoals?>>(
           future: _load,
@@ -734,6 +806,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
             );
           },
         ),
+      ),
       ),
     );
   }

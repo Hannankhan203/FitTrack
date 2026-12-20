@@ -568,6 +568,228 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'exiting without genuine unsaved changes does not show discard confirmation',
+      (tester) async {
+        final repo = _FakeUiGoalsRepository(
+          current: _goals(
+            calories: 2000,
+            protein: 140,
+            carbs: 220,
+            fat: 65,
+            updatedAt: DateTime.utc(2026, 5, 1, 10),
+          ),
+        );
+        NutritionGoals? returned;
+        await tester.pumpWidget(
+          _pushedGoalsApp(repo, onResult: (value) => returned = value),
+        );
+        await tester.pumpAndSettle();
+
+        // Immediate back with untouched goals exits without prompting.
+        await tester.tap(find.byKey(const Key('open_nutrition_goals')));
+        await tester.pumpAndSettle();
+        expect(find.byType(NutritionGoalsPage), findsOneWidget);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.byType(NutritionGoalsPage), findsNothing);
+        expect(returned, isNull);
+        expect(repo.saveCalls, 0);
+
+        // Whitespace and equivalent numeric formatting do not trigger a prompt.
+        await tester.tap(find.byKey(const Key('open_nutrition_goals')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_calories_field')),
+          ' 2000.0 ',
+        );
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.byType(NutritionGoalsPage), findsNothing);
+        expect(repo.saveCalls, 0);
+
+        // Editing and reverting back to the saved baseline exits cleanly.
+        await tester.tap(find.byKey(const Key('open_nutrition_goals')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_calories_field')),
+          '2500',
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_calories_field')),
+          '2000',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.byType(NutritionGoalsPage), findsNothing);
+        expect(repo.saveCalls, 0);
+      },
+    );
+
+    testWidgets(
+      'unsaved edits prompt on back, keep editing preserves draft, and discard exits without saving',
+      (tester) async {
+        final repo = _FakeUiGoalsRepository(
+          current: _goals(
+            calories: 2000,
+            protein: 140,
+            carbs: 220,
+            fat: 65,
+            updatedAt: DateTime.utc(2026, 5, 1, 10),
+          ),
+        );
+        var popCompleted = false;
+        NutritionGoals? returned;
+        await tester.pumpWidget(
+          _pushedGoalsApp(
+            repo,
+            onResult: (value) {
+              popCompleted = true;
+              returned = value;
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('open_nutrition_goals')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_calories_field')),
+          '2400',
+        );
+        await tester.pumpAndSettle();
+
+        // System back triggers confirmation and Keep editing preserves edits.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+        expect(
+          find.text('Your unsaved nutrition goal edits will be lost.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Keep editing'));
+        await tester.pumpAndSettle();
+        expect(find.byType(NutritionGoalsPage), findsOneWidget);
+        expect(_fieldText(tester, 'nutrition_goals_calories_field'), '2400');
+        expect(popCompleted, isFalse);
+
+        // App-bar back also triggers confirmation and Discard exits without saving.
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        expect(find.byType(NutritionGoalsPage), findsNothing);
+        expect(popCompleted, isTrue);
+        expect(returned, isNull);
+        expect(repo.saveCalls, 0);
+        expect(repo.current?.dailyCaloriesKcal, 2000);
+      },
+    );
+
+    testWidgets(
+      'successful save exits without discard confirmation and returns saved goals',
+      (tester) async {
+        final repo = _FakeUiGoalsRepository(
+          current: _goals(
+            calories: 2000,
+            protein: 140,
+            carbs: 220,
+            fat: 65,
+            updatedAt: DateTime.utc(2026, 5, 1, 10),
+          ),
+        );
+        NutritionGoals? returned;
+        await tester.pumpWidget(
+          _pushedGoalsApp(repo, onResult: (value) => returned = value),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('open_nutrition_goals')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_calories_field')),
+          '2300',
+        );
+        await tester.pumpAndSettle();
+
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('nutrition_goals_save_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.byType(NutritionGoalsPage), findsNothing);
+        expect(repo.saveCalls, 1);
+        expect(returned?.dailyCaloriesKcal, 2300);
+      },
+    );
+
+    testWidgets(
+      'conflict reload resets unsaved draft state so back exits without confirmation',
+      (tester) async {
+        final repo =
+            _FakeUiGoalsRepository(
+                current: _goals(
+                  calories: 2000,
+                  protein: 140,
+                  carbs: 220,
+                  fat: 65,
+                  updatedAt: DateTime.utc(2026, 5, 1, 10),
+                ),
+              )
+              ..saveResult = const NutritionGoalsFailure(
+                NutritionGoalsFailureKind.conflict,
+              );
+        await tester.pumpWidget(_pushedGoalsApp(repo, onResult: (_) {}));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('open_nutrition_goals')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_calories_field')),
+          '2400',
+        );
+        await tester.pumpAndSettle();
+
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('nutrition_goals_save_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('nutrition_goals_reload_button')),
+          findsOneWidget,
+        );
+
+        repo.current = _goals(
+          calories: 2100,
+          protein: 145,
+          carbs: 225,
+          fat: 68,
+          updatedAt: DateTime.utc(2026, 5, 1, 11),
+        );
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('nutrition_goals_reload_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(_fieldText(tester, 'nutrition_goals_calories_field'), '2100');
+
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.byType(NutritionGoalsPage), findsNothing);
+      },
+    );
   });
 }
 
@@ -583,6 +805,31 @@ Widget _themedGoalsApp(
     child: child!,
   ),
   home: NutritionGoalsPage(repository: repo),
+);
+
+Widget _pushedGoalsApp(
+  NutritionGoalsRepository repo, {
+  required ValueSetter<NutritionGoals?> onResult,
+}) => MaterialApp(
+  theme: AppTheme.light,
+  home: Builder(
+    builder: (context) => Scaffold(
+      body: Center(
+        child: ElevatedButton(
+          key: const Key('open_nutrition_goals'),
+          onPressed: () async {
+            final result = await Navigator.of(context).push<NutritionGoals?>(
+              MaterialPageRoute<NutritionGoals?>(
+                builder: (_) => NutritionGoalsPage(repository: repo),
+              ),
+            );
+            onResult(result);
+          },
+          child: const Text('Open goals'),
+        ),
+      ),
+    ),
+  ),
 );
 
 String? _fieldText(WidgetTester tester, String key) =>
