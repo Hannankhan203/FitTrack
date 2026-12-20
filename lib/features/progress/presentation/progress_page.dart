@@ -1884,7 +1884,8 @@ class _ProgressPageState extends State<ProgressPage> {
 
   Route<void>? _nutritionActivityRoute(ProgressActivity activity) {
     final repository = _mealRepository;
-    final foodRepository = _foodRepository ?? FoodRepositoryScope.maybeOf(context);
+    final foodRepository =
+        _foodRepository ?? FoodRepositoryScope.maybeOf(context);
     if (repository == null || foodRepository == null) return null;
     return MaterialPageRoute<void>(
       builder: (_) => DailyMealsPage(

@@ -275,92 +275,86 @@ void main() {
     );
   });
 
-  test(
-    'same-day hydration entries retain records when UUID and consumedAt orders disagree',
-    () async {
-      final now = DateTime.now();
-      final day = DateTime(now.year, now.month, now.day - 1);
-      final consumedDate = DateTime.utc(day.year, day.month, day.day);
-      final earlier = DateTime(day.year, day.month, day.day, 8);
-      final later = DateTime(day.year, day.month, day.day, 12);
-      // Gateway orders consumedDate DESC, id DESC: _id2 precedes _id1 even
-      // though _id2 has the earlier consumedAt timestamp.
-      final hydration = _Hydration([
-        _hydration(_id1, _owner, consumedDate, later),
-        _hydration(_id2, _owner, consumedDate, earlier),
-      ]);
+  test('same-day hydration entries retain records when UUID and consumedAt orders disagree', () async {
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day - 1);
+    final consumedDate = DateTime.utc(day.year, day.month, day.day);
+    final earlier = DateTime(day.year, day.month, day.day, 8);
+    final later = DateTime(day.year, day.month, day.day, 12);
+    // Gateway orders consumedDate DESC, id DESC: _id2 precedes _id1 even
+    // though _id2 has the earlier consumedAt timestamp.
+    final hydration = _Hydration([
+      _hydration(_id1, _owner, consumedDate, later),
+      _hydration(_id2, _owner, consumedDate, earlier),
+    ]);
 
-      final result = await _repository(
-        owner: () => _owner,
-        hydration: hydration,
-      ).load(ProgressAnalyticsRange.sevenDays);
+    final result = await _repository(
+      owner: () => _owner,
+      hydration: hydration,
+    ).load(ProgressAnalyticsRange.sevenDays);
 
-      expect(
-        result.sources[ProgressActivityCategory.hydration],
-        ActivitySourceState.loaded,
-      );
-      final items = result.forCategory(ProgressActivityCategory.hydration);
-      expect(items, hasLength(2));
-      expect(items.map((item) => item.recordId).toList(), [_id1, _id2]);
-    },
-  );
+    expect(
+      result.sources[ProgressActivityCategory.hydration],
+      ActivitySourceState.loaded,
+    );
+    final items = result.forCategory(ProgressActivityCategory.hydration);
+    expect(items, hasLength(2));
+    expect(items.map((item) => item.recordId).toList(), [_id1, _id2]);
+  });
 
-  test(
-    'meal entries with null calories are preserved with available nutrition details',
-    () async {
-      final now = DateTime.now();
-      final today = DateTime.utc(now.year, now.month, now.day);
-      final created = DateTime.utc(today.year, today.month, today.day, 12);
-      final macroMeal = MealEntry(
-        id: _id1,
-        ownerUserId: _owner,
-        foodId: 'grilled-chicken',
-        foodName: 'Grilled chicken',
-        mealType: MealType.lunch,
-        calendarDate: today,
-        quantityGrams: 150,
-        nutrition: FoodNutrition(proteinG: 32, carbohydratesG: 0, fatG: 4),
-        createdAt: created,
-        updatedAt: created,
-      );
-      final fiberOnlyMeal = MealEntry(
-        id: _id2,
-        ownerUserId: _owner,
-        foodId: 'fiber-supplement',
-        foodName: 'Fiber drink',
-        mealType: MealType.snacks,
-        calendarDate: today,
-        quantityGrams: 10,
-        nutrition: FoodNutrition(fiberG: 6),
-        createdAt: created.add(const Duration(minutes: 5)),
-        updatedAt: created.add(const Duration(minutes: 5)),
-      );
+  test('meal entries with null calories are preserved with available nutrition details', () async {
+    final now = DateTime.now();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final created = DateTime.utc(today.year, today.month, today.day, 12);
+    final macroMeal = MealEntry(
+      id: _id1,
+      ownerUserId: _owner,
+      foodId: 'grilled-chicken',
+      foodName: 'Grilled chicken',
+      mealType: MealType.lunch,
+      calendarDate: today,
+      quantityGrams: 150,
+      nutrition: FoodNutrition(proteinG: 32, carbohydratesG: 0, fatG: 4),
+      createdAt: created,
+      updatedAt: created,
+    );
+    final fiberOnlyMeal = MealEntry(
+      id: _id2,
+      ownerUserId: _owner,
+      foodId: 'fiber-supplement',
+      foodName: 'Fiber drink',
+      mealType: MealType.snacks,
+      calendarDate: today,
+      quantityGrams: 10,
+      nutrition: FoodNutrition(fiberG: 6),
+      createdAt: created.add(const Duration(minutes: 5)),
+      updatedAt: created.add(const Duration(minutes: 5)),
+    );
 
-      final result = await _repository(
-        owner: () => _owner,
-        meals: _Meals(_owner, [macroMeal, fiberOnlyMeal]),
-      ).load(ProgressAnalyticsRange.sevenDays);
+    final result = await _repository(
+      owner: () => _owner,
+      meals: _Meals(_owner, [macroMeal, fiberOnlyMeal]),
+    ).load(ProgressAnalyticsRange.sevenDays);
 
-      expect(
-        result.sources[ProgressActivityCategory.nutrition],
-        ActivitySourceState.loaded,
-      );
-      final items = result.forCategory(ProgressActivityCategory.nutrition);
-      expect(items, hasLength(2));
-      final macroItem = items.singleWhere((item) => item.recordId == _id1);
-      final fiberItem = items.singleWhere((item) => item.recordId == _id2);
-      expect(
-        macroItem.description,
-        'Lunch · Calories not recorded · 32 g protein · 0 g carbs · 4 g fat · 150 g',
-      );
-      expect(macroItem.description, isNot(contains('0 kcal')));
-      expect(
-        fiberItem.description,
-        'Snacks · Calories not recorded · 6 g fiber · 10 g',
-      );
-      expect(fiberItem.description, isNot(contains('0 kcal')));
-    },
-  );
+    expect(
+      result.sources[ProgressActivityCategory.nutrition],
+      ActivitySourceState.loaded,
+    );
+    final items = result.forCategory(ProgressActivityCategory.nutrition);
+    expect(items, hasLength(2));
+    final macroItem = items.singleWhere((item) => item.recordId == _id1);
+    final fiberItem = items.singleWhere((item) => item.recordId == _id2);
+    expect(
+      macroItem.description,
+      'Lunch · Calories not recorded · 32 g protein · 0 g carbs · 4 g fat · 150 g',
+    );
+    expect(macroItem.description, isNot(contains('0 kcal')));
+    expect(
+      fiberItem.description,
+      'Snacks · Calories not recorded · 6 g fiber · 10 g',
+    );
+    expect(fiberItem.description, isNot(contains('0 kcal')));
+  });
 
   test('meal entry with explicit zero calories keeps 0 kcal label', () async {
     final now = DateTime.now();
@@ -393,164 +387,155 @@ void main() {
     expect(item.description, isNot(contains('Calories not recorded')));
   });
 
-  test(
-    'duration formatting handles sub-minute, exact minute, multi-minute, and hour durations',
-    () async {
-      final now = DateTime.now().toUtc();
-      final cardio = _Cardio([
-        CardioActivity(
-          id: _uuid(201),
-          ownerUserId: _owner,
-          activityType: CardioActivityType.jumpRope,
-          activityAt: now.subtract(const Duration(hours: 6)),
-          durationSeconds: 45,
-          createdAt: now.subtract(const Duration(hours: 6)),
-          updatedAt: now.subtract(const Duration(hours: 6)),
-        ),
-        CardioActivity(
-          id: _uuid(202),
-          ownerUserId: _owner,
-          activityType: CardioActivityType.walking,
-          activityAt: now.subtract(const Duration(hours: 5)),
-          durationSeconds: 60,
-          createdAt: now.subtract(const Duration(hours: 5)),
-          updatedAt: now.subtract(const Duration(hours: 5)),
-        ),
-        CardioActivity(
-          id: _uuid(203),
-          ownerUserId: _owner,
-          activityType: CardioActivityType.rowing,
-          activityAt: now.subtract(const Duration(hours: 4)),
-          durationSeconds: 90,
-          createdAt: now.subtract(const Duration(hours: 4)),
-          updatedAt: now.subtract(const Duration(hours: 4)),
-        ),
-        CardioActivity(
-          id: _uuid(204),
-          ownerUserId: _owner,
-          activityType: CardioActivityType.running,
-          activityAt: now.subtract(const Duration(hours: 3)),
-          durationSeconds: 1800,
-          createdAt: now.subtract(const Duration(hours: 3)),
-          updatedAt: now.subtract(const Duration(hours: 3)),
-        ),
-        CardioActivity(
-          id: _uuid(205),
-          ownerUserId: _owner,
-          activityType: CardioActivityType.hiking,
-          activityAt: now.subtract(const Duration(hours: 2)),
-          durationSeconds: 3675,
-          createdAt: now.subtract(const Duration(hours: 2)),
-          updatedAt: now.subtract(const Duration(hours: 2)),
-        ),
-        CardioActivity(
-          id: _uuid(206),
-          ownerUserId: _owner,
-          activityType: CardioActivityType.outdoorCycling,
-          activityAt: now.subtract(const Duration(hours: 1)),
-          durationSeconds: 3600,
-          createdAt: now.subtract(const Duration(hours: 1)),
-          updatedAt: now.subtract(const Duration(hours: 1)),
-        ),
-      ]);
-      final workouts = _Workouts([
-        WorkoutSession(
-          id: _uuid(207),
-          ownerId: _owner,
-          name: 'Quick core',
-          startedAt: now.subtract(const Duration(minutes: 30)),
-          completedAt: now.subtract(const Duration(minutes: 29)),
-          recordedDurationSeconds: 45,
-          durationSource: WorkoutDurationSource.activeTimer,
-          status: WorkoutSessionStatus.completed,
-        ),
-      ]);
+  test('duration formatting handles sub-minute, exact minute, multi-minute, and hour durations', () async {
+    final now = DateTime.now().toUtc();
+    final cardio = _Cardio([
+      CardioActivity(
+        id: _uuid(201),
+        ownerUserId: _owner,
+        activityType: CardioActivityType.jumpRope,
+        activityAt: now.subtract(const Duration(hours: 6)),
+        durationSeconds: 45,
+        createdAt: now.subtract(const Duration(hours: 6)),
+        updatedAt: now.subtract(const Duration(hours: 6)),
+      ),
+      CardioActivity(
+        id: _uuid(202),
+        ownerUserId: _owner,
+        activityType: CardioActivityType.walking,
+        activityAt: now.subtract(const Duration(hours: 5)),
+        durationSeconds: 60,
+        createdAt: now.subtract(const Duration(hours: 5)),
+        updatedAt: now.subtract(const Duration(hours: 5)),
+      ),
+      CardioActivity(
+        id: _uuid(203),
+        ownerUserId: _owner,
+        activityType: CardioActivityType.rowing,
+        activityAt: now.subtract(const Duration(hours: 4)),
+        durationSeconds: 90,
+        createdAt: now.subtract(const Duration(hours: 4)),
+        updatedAt: now.subtract(const Duration(hours: 4)),
+      ),
+      CardioActivity(
+        id: _uuid(204),
+        ownerUserId: _owner,
+        activityType: CardioActivityType.running,
+        activityAt: now.subtract(const Duration(hours: 3)),
+        durationSeconds: 1800,
+        createdAt: now.subtract(const Duration(hours: 3)),
+        updatedAt: now.subtract(const Duration(hours: 3)),
+      ),
+      CardioActivity(
+        id: _uuid(205),
+        ownerUserId: _owner,
+        activityType: CardioActivityType.hiking,
+        activityAt: now.subtract(const Duration(hours: 2)),
+        durationSeconds: 3675,
+        createdAt: now.subtract(const Duration(hours: 2)),
+        updatedAt: now.subtract(const Duration(hours: 2)),
+      ),
+      CardioActivity(
+        id: _uuid(206),
+        ownerUserId: _owner,
+        activityType: CardioActivityType.outdoorCycling,
+        activityAt: now.subtract(const Duration(hours: 1)),
+        durationSeconds: 3600,
+        createdAt: now.subtract(const Duration(hours: 1)),
+        updatedAt: now.subtract(const Duration(hours: 1)),
+      ),
+    ]);
+    final workouts = _Workouts([
+      WorkoutSession(
+        id: _uuid(207),
+        ownerId: _owner,
+        name: 'Quick core',
+        startedAt: now.subtract(const Duration(minutes: 30)),
+        completedAt: now.subtract(const Duration(minutes: 29)),
+        recordedDurationSeconds: 45,
+        durationSource: WorkoutDurationSource.activeTimer,
+        status: WorkoutSessionStatus.completed,
+      ),
+    ]);
 
-      final result = await _repository(
-        owner: () => _owner,
-        cardio: cardio,
-        workouts: workouts,
-      ).load(ProgressAnalyticsRange.sevenDays);
+    final result = await _repository(
+      owner: () => _owner,
+      cardio: cardio,
+      workouts: workouts,
+    ).load(ProgressAnalyticsRange.sevenDays);
 
-      final cardioById = {
-        for (final item in result.forCategory(ProgressActivityCategory.cardio))
-          item.recordId: item,
-      };
-      expect(cardioById[_uuid(201)]!.description, '45s');
-      expect(cardioById[_uuid(201)]!.cardioType, CardioActivityType.jumpRope);
-      expect(cardioById[_uuid(202)]!.description, '1 min');
-      expect(cardioById[_uuid(203)]!.description, '1m 30s');
-      expect(cardioById[_uuid(204)]!.description, '30 min');
-      expect(cardioById[_uuid(205)]!.description, '1h 1m 15s');
-      expect(cardioById[_uuid(206)]!.description, '1h 0m');
-      expect(
-        cardioById[_uuid(206)]!.cardioType,
-        CardioActivityType.outdoorCycling,
-      );
-      expect(
-        result.forCategory(ProgressActivityCategory.workouts).single.description,
-        'Completed workout · recorded 45s',
-      );
-    },
-  );
+    final cardioById = {
+      for (final item in result.forCategory(ProgressActivityCategory.cardio))
+        item.recordId: item,
+    };
+    expect(cardioById[_uuid(201)]!.description, '45s');
+    expect(cardioById[_uuid(201)]!.cardioType, CardioActivityType.jumpRope);
+    expect(cardioById[_uuid(202)]!.description, '1 min');
+    expect(cardioById[_uuid(203)]!.description, '1m 30s');
+    expect(cardioById[_uuid(204)]!.description, '30 min');
+    expect(cardioById[_uuid(205)]!.description, '1h 1m 15s');
+    expect(cardioById[_uuid(206)]!.description, '1h 0m');
+    expect(
+      cardioById[_uuid(206)]!.cardioType,
+      CardioActivityType.outdoorCycling,
+    );
+    expect(
+      result.forCategory(ProgressActivityCategory.workouts).single.description,
+      'Completed workout · recorded 45s',
+    );
+  });
 
-  test(
-    'cardio calorie provenance preserves manually recorded values, explicit zero, and omits null',
-    () async {
-      final now = DateTime.now().toUtc();
-      final cardio = _Cardio([
-        CardioActivity(
-          id: _uuid(211),
-          ownerUserId: _owner,
-          activityType: CardioActivityType.swimming,
-          activityAt: now.subtract(const Duration(hours: 3)),
-          durationSeconds: 1800,
-          caloriesBurnedKcal: 250,
-          createdAt: now.subtract(const Duration(hours: 3)),
-          updatedAt: now.subtract(const Duration(hours: 3)),
-        ),
-        CardioActivity(
-          id: _uuid(212),
-          ownerUserId: _owner,
-          activityType: CardioActivityType.stationaryCycling,
-          activityAt: now.subtract(const Duration(hours: 2)),
-          durationSeconds: 900,
-          caloriesBurnedKcal: 0,
-          createdAt: now.subtract(const Duration(hours: 2)),
-          updatedAt: now.subtract(const Duration(hours: 2)),
-        ),
-        CardioActivity(
-          id: _uuid(213),
-          ownerUserId: _owner,
-          activityType: CardioActivityType.walking,
-          activityAt: now.subtract(const Duration(hours: 1)),
-          durationSeconds: 600,
-          createdAt: now.subtract(const Duration(hours: 1)),
-          updatedAt: now.subtract(const Duration(hours: 1)),
-        ),
-      ]);
+  test('cardio calorie provenance preserves manually recorded values, explicit zero, and omits null', () async {
+    final now = DateTime.now().toUtc();
+    final cardio = _Cardio([
+      CardioActivity(
+        id: _uuid(211),
+        ownerUserId: _owner,
+        activityType: CardioActivityType.swimming,
+        activityAt: now.subtract(const Duration(hours: 3)),
+        durationSeconds: 1800,
+        caloriesBurnedKcal: 250,
+        createdAt: now.subtract(const Duration(hours: 3)),
+        updatedAt: now.subtract(const Duration(hours: 3)),
+      ),
+      CardioActivity(
+        id: _uuid(212),
+        ownerUserId: _owner,
+        activityType: CardioActivityType.stationaryCycling,
+        activityAt: now.subtract(const Duration(hours: 2)),
+        durationSeconds: 900,
+        caloriesBurnedKcal: 0,
+        createdAt: now.subtract(const Duration(hours: 2)),
+        updatedAt: now.subtract(const Duration(hours: 2)),
+      ),
+      CardioActivity(
+        id: _uuid(213),
+        ownerUserId: _owner,
+        activityType: CardioActivityType.walking,
+        activityAt: now.subtract(const Duration(hours: 1)),
+        durationSeconds: 600,
+        createdAt: now.subtract(const Duration(hours: 1)),
+        updatedAt: now.subtract(const Duration(hours: 1)),
+      ),
+    ]);
 
-      final result = await _repository(
-        owner: () => _owner,
-        cardio: cardio,
-      ).load(ProgressAnalyticsRange.sevenDays);
+    final result = await _repository(
+      owner: () => _owner,
+      cardio: cardio,
+    ).load(ProgressAnalyticsRange.sevenDays);
 
-      final byId = {
-        for (final item in result.forCategory(ProgressActivityCategory.cardio))
-          item.recordId: item,
-      };
-      expect(
-        byId[_uuid(211)]!.description,
-        '30 min · 250 kcal manually recorded',
-      );
-      expect(
-        byId[_uuid(212)]!.description,
-        '15 min · 0 kcal manually recorded',
-      );
-      expect(byId[_uuid(213)]!.description, '10 min');
-      expect(byId[_uuid(213)]!.description, isNot(contains('kcal')));
-    },
-  );
+    final byId = {
+      for (final item in result.forCategory(ProgressActivityCategory.cardio))
+        item.recordId: item,
+    };
+    expect(
+      byId[_uuid(211)]!.description,
+      '30 min · 250 kcal manually recorded',
+    );
+    expect(byId[_uuid(212)]!.description, '15 min · 0 kcal manually recorded');
+    expect(byId[_uuid(213)]!.description, '10 min');
+    expect(byId[_uuid(213)]!.description, isNot(contains('kcal')));
+  });
 }
 
 RepositoryProgressActivityHistory _repository({
@@ -721,17 +706,18 @@ class _Hydration implements HydrationEntryRepository {
             )
             .toList()
           ..sort((a, b) {
-            final date = DateTime(
-              b.consumedDate.year,
-              b.consumedDate.month,
-              b.consumedDate.day,
-            ).compareTo(
-              DateTime(
-                a.consumedDate.year,
-                a.consumedDate.month,
-                a.consumedDate.day,
-              ),
-            );
+            final date =
+                DateTime(
+                  b.consumedDate.year,
+                  b.consumedDate.month,
+                  b.consumedDate.day,
+                ).compareTo(
+                  DateTime(
+                    a.consumedDate.year,
+                    a.consumedDate.month,
+                    a.consumedDate.day,
+                  ),
+                );
             return date != 0 ? date : b.id.compareTo(a.id);
           }))
         .take(limit)

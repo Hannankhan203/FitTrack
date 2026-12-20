@@ -147,12 +147,18 @@ final class RepositoryProgressActivityHistory
           WorkoutDurationSource.none =>
             'Completed workout · duration not recorded',
           WorkoutDurationSource.activeTimer ||
-          WorkoutDurationSource.userEntered =>
-            _formatWorkoutDuration('recorded', row.recordedDurationSeconds),
-          WorkoutDurationSource.estimated =>
-            _formatWorkoutDuration('estimated', row.recordedDurationSeconds),
-          WorkoutDurationSource.legacyUnspecified =>
-            _formatWorkoutDuration('saved', row.recordedDurationSeconds),
+          WorkoutDurationSource.userEntered => _formatWorkoutDuration(
+            'recorded',
+            row.recordedDurationSeconds,
+          ),
+          WorkoutDurationSource.estimated => _formatWorkoutDuration(
+            'estimated',
+            row.recordedDurationSeconds,
+          ),
+          WorkoutDurationSource.legacyUnspecified => _formatWorkoutDuration(
+            'saved',
+            row.recordedDurationSeconds,
+          ),
         },
       ),
       dates: dates,

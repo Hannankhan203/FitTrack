@@ -588,7 +588,8 @@ String _emptyMessage(
     };
   }
   return switch (category) {
-    ProgressActivityCategory.all => 'No activities recorded in this date range.',
+    ProgressActivityCategory.all =>
+      'No activities recorded in this date range.',
     ProgressActivityCategory.workouts =>
       'No strength workouts recorded in this date range.',
     ProgressActivityCategory.cardio =>

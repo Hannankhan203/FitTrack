@@ -79,10 +79,8 @@ class _ProgressAuthRepository implements AuthRepository {
   @override
   Stream<AuthSession> get authStateChanges => events;
   @override
-  Future<AuthSession> restoreSession() async => AuthSession(
-    AuthSessionStatus.authenticated,
-    userId: initialUserId,
-  );
+  Future<AuthSession> restoreSession() async =>
+      AuthSession(AuthSessionStatus.authenticated, userId: initialUserId);
   @override
   Future<RegistrationResult> register(RegistrationRequest request) async =>
       const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired);
@@ -3112,10 +3110,7 @@ void main() {
                   sessions: workouts,
                   sets: _ActivitySets(exerciseSets),
                 ),
-                child: ProgressPage(
-                  repository: workouts,
-                  exercises: exercises,
-                ),
+                child: ProgressPage(repository: workouts, exercises: exercises),
               ),
             ),
           ),

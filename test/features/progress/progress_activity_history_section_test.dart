@@ -87,7 +87,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('No activities recorded in this date range.'), findsOneWidget);
+      expect(
+        find.text('No activities recorded in this date range.'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -130,13 +133,10 @@ void main() {
           )
           .toList();
       expect(chips, hasLength(8));
-      expect(
-        chips.map((chip) => chip.key).toList(),
-        [
-          for (final category in ProgressActivityCategory.values)
-            Key('activity_filter_${category.name}'),
-        ],
-      );
+      expect(chips.map((chip) => chip.key).toList(), [
+        for (final category in ProgressActivityCategory.values)
+          Key('activity_filter_${category.name}'),
+      ]);
       expect(chips[0].key, const Key('activity_filter_all'));
       expect(chips[1].key, const Key('activity_filter_workouts'));
       expect(chips[2].key, const Key('activity_filter_cardio'));
@@ -329,7 +329,10 @@ void main() {
         findsOneWidget,
       );
       final emptyText = tester.widget<Text>(emptyFinder);
-      expect(emptyText.style?.color, AppTheme.light.colorScheme.onSurfaceVariant);
+      expect(
+        emptyText.style?.color,
+        AppTheme.light.colorScheme.onSurfaceVariant,
+      );
     },
   );
 
@@ -590,9 +593,8 @@ Widget _app(
   darkTheme: AppTheme.dark,
   themeMode: dark ? ThemeMode.dark : ThemeMode.light,
   builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(context).copyWith(
-      textScaler: textScaler ?? MediaQuery.textScalerOf(context),
-    ),
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: textScaler ?? MediaQuery.textScalerOf(context)),
     child: child!,
   ),
   home: Scaffold(
