@@ -1117,6 +1117,23 @@ class _PopulatedDaySummaryCard extends StatelessWidget {
   final int entryCount;
   final double totalCalories;
 
+  static double _measureWidth(
+    String text,
+    TextStyle style,
+    TextDirection textDirection,
+    TextScaler textScaler,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1124,14 +1141,16 @@ class _PopulatedDaySummaryCard extends StatelessWidget {
     final entryLabel =
         '$entryCount ${entryCount == 1 ? 'meal entry' : 'meal entries'}';
     final caloriesLabel = _formatKcal(totalCalories);
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final countText = Text(entryLabel, style: theme.textTheme.titleMedium);
-    final caloriesText = Text(
-      caloriesLabel,
-      style: AppTypography.metricSmall(
-        theme.brightness,
-      ).copyWith(color: colors.primary),
-    );
+    final textDirection = Directionality.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final countStyle =
+        theme.textTheme.titleMedium ??
+        const TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+    final caloriesStyle = AppTypography.metricSmall(
+      theme.brightness,
+    ).copyWith(color: colors.primary);
+    final countText = Text(entryLabel, style: countStyle);
+    final caloriesText = Text(caloriesLabel, style: caloriesStyle);
 
     return Semantics(
       container: true,
@@ -1147,7 +1166,26 @@ class _PopulatedDaySummaryCard extends StatelessWidget {
                 color: colors.primary,
                 size: AppIconSizes.navigation,
               );
-              if (constraints.maxWidth < 280 && textScale >= 1.6) {
+              final countWidth = _measureWidth(
+                entryLabel,
+                countStyle,
+                textDirection,
+                textScaler,
+              );
+              final caloriesWidth = _measureWidth(
+                caloriesLabel,
+                caloriesStyle,
+                textDirection,
+                textScaler,
+              );
+              final requiredInlineWidth =
+                  AppIconSizes.navigation +
+                  AppSpacing.sm +
+                  AppSpacing.xs +
+                  countWidth +
+                  AppSpacing.sm +
+                  caloriesWidth;
+              if (requiredInlineWidth > constraints.maxWidth) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

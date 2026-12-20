@@ -4610,17 +4610,25 @@ void main() {
         matching: find.byWidgetPredicate(
           (widget) =>
               widget is Semantics &&
-              (widget.properties.container ?? false) &&
+              widget.container &&
               (widget.properties.liveRegion ?? false),
         ),
       );
       expect(unavailableLiveRegion, findsOneWidget);
+      final unavailableSemantics = tester.widget<Semantics>(
+        unavailableLiveRegion,
+      );
+      expect(unavailableSemantics.container, isTrue);
+      expect(unavailableSemantics.properties.liveRegion, isTrue);
       expect(
         tester.getSemantics(unavailableLiveRegion).flagsCollection.isLiveRegion,
         isTrue,
       );
 
-      await tester.tap(find.text('Retry'));
+      final retryButton = find.text('Retry');
+      await tester.ensureVisible(retryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(retryButton);
       await tester.pumpAndSettle();
       expect(find.text('Nothing logged for this day'), findsOneWidget);
       expect(find.text('Log a food'), findsNothing);
@@ -5127,16 +5135,23 @@ void main() {
         emptyBreakfastCard.color,
         AppTheme.light.extension<AppSurfaceColors>()!.raised,
       );
+      final snacksCardFinder = find.descendant(
+        of: find.byKey(const ValueKey('daily_meals_group_snacks')),
+        matching: find.byType(Card),
+      );
+      expect(snacksCardFinder, findsOneWidget);
+      final snacksCard = tester.widget<Card>(snacksCardFinder);
+      final effectiveSnacksMargin =
+          snacksCard.margin ??
+          CardTheme.of(tester.element(snacksCardFinder)).margin;
+      expect(effectiveSnacksMargin, EdgeInsets.zero);
       expect(
-        tester
-            .widget<Card>(
-              find.descendant(
-                of: find.byKey(const ValueKey('daily_meals_group_snacks')),
-                matching: find.byType(Card),
-              ),
-            )
-            .margin,
-        EdgeInsets.zero,
+        tester.getRect(
+          find
+              .descendant(of: snacksCardFinder, matching: find.byType(Material))
+              .first,
+        ),
+        tester.getRect(snacksCardFinder),
       );
       expect(find.text('No foods logged for this meal.'), findsNWidgets(3));
 
