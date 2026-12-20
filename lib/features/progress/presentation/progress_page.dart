@@ -4372,16 +4372,16 @@ class _RecentCardioRow extends StatelessWidget {
       ...activity.displayMetadataTags,
       dateLabel,
       durationLabel,
-      if (distanceLabel != null) distanceLabel,
-      if (caloriesLabel != null) caloriesLabel,
+      ?distanceLabel,
+      ?caloriesLabel,
     ].join(' · ');
     final semanticLabel = <String>[
       activity.displayTitle,
       ...activity.displayMetadataTags,
       localizations.formatFullDate(localDate),
       durationLabel,
-      if (distanceLabel != null) distanceLabel,
-      if (caloriesLabel != null) caloriesLabel,
+      ?distanceLabel,
+      ?caloriesLabel,
       'Open activity details',
     ].join(', ');
 
