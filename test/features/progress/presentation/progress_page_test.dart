@@ -34,6 +34,9 @@ import '../../cardio/support/fake_cardio_activity_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
+import 'package:fittrack/features/weight/domain/weight_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_record.dart';
+import 'package:fittrack/features/weight/domain/weight_repository.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
@@ -79,8 +82,10 @@ class _ProgressAuthRepository implements AuthRepository {
   @override
   Stream<AuthSession> get authStateChanges => events;
   @override
-  Future<AuthSession> restoreSession() async =>
-      AuthSession(AuthSessionStatus.authenticated, userId: initialUserId);
+  Future<AuthSession> restoreSession() async => AuthSession(
+    AuthSessionStatus.authenticated,
+    userId: initialUserId,
+  );
   @override
   Future<RegistrationResult> register(RegistrationRequest request) async =>
       const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired);
@@ -3110,7 +3115,10 @@ void main() {
                   sessions: workouts,
                   sets: _ActivitySets(exerciseSets),
                 ),
-                child: ProgressPage(repository: workouts, exercises: exercises),
+                child: ProgressPage(
+                  repository: workouts,
+                  exercises: exercises,
+                ),
               ),
             ),
           ),
@@ -3207,6 +3215,289 @@ void main() {
       await events.close();
     },
   );
+
+  testWidgets(
+    'goal completion loads all-history weight goal even when ranged history fails',
+    (tester) async {
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      final startDay = today.subtract(const Duration(days: 60));
+      final audit = DateTime.utc(startDay.year, startDay.month, startDay.day, 9);
+      final goal = WeightGoal(
+        id: '123e4567-e89b-42d3-a456-426614174900',
+        ownerUserId: owner,
+        targetWeightKg: 70,
+        goalCreatedOn: startDay,
+        createdAt: audit,
+        updatedAt: audit,
+      );
+      final records = _GoalTestWeightRecords(
+        records: [
+          WeightRecord(
+            id: '123e4567-e89b-42d3-a456-426614174901',
+            ownerUserId: owner,
+            weightKg: 80,
+            measuredOn: startDay,
+            createdAt: audit,
+            updatedAt: audit,
+          ),
+          WeightRecord(
+            id: '123e4567-e89b-42d3-a456-426614174902',
+            ownerUserId: owner,
+            weightKg: 75,
+            measuredOn: today,
+            createdAt: audit,
+            updatedAt: audit,
+          ),
+        ],
+        failRangedHistory: true,
+      );
+      final weightRepositories = WeightRepositories(
+        records: records,
+        goals: _GoalTestWeightGoals(goal),
+        authenticatedUserId: () => owner,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: ProgressPage(weightRepositories: weightRepositories),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _jumpToProgressSection(tester, 'Goal completion');
+      expect(find.text('Explicit target: 70.00 kg'), findsOneWidget);
+      expect(find.text('Starting recorded weight: 80.00 kg'), findsOneWidget);
+      expect(find.text('5.00 kg remaining to target.'), findsOneWidget);
+      expect(find.text('Moved toward target: +5.00 kg'), findsOneWidget);
+      expect(
+        find.text(
+          'Weight history is unavailable; long-term progress cannot be verified.',
+        ),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'sign-out clears stale weight goal tracking and marks goal state unavailable',
+    (tester) async {
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: owner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      final startDay = today.subtract(const Duration(days: 7));
+      final audit = DateTime.utc(startDay.year, startDay.month, startDay.day, 9);
+      final weightRepositories = WeightRepositories(
+        records: _GoalTestWeightRecords(
+          records: [
+            WeightRecord(
+              id: '123e4567-e89b-42d3-a456-426614174911',
+              ownerUserId: owner,
+              weightKg: 80,
+              measuredOn: startDay,
+              createdAt: audit,
+              updatedAt: audit,
+            ),
+            WeightRecord(
+              id: '123e4567-e89b-42d3-a456-426614174912',
+              ownerUserId: owner,
+              weightKg: 75,
+              measuredOn: today,
+              createdAt: audit,
+              updatedAt: audit,
+            ),
+          ],
+        ),
+        goals: _GoalTestWeightGoals(
+          WeightGoal(
+            id: '123e4567-e89b-42d3-a456-426614174910',
+            ownerUserId: owner,
+            targetWeightKg: 70,
+            goalCreatedOn: startDay,
+            createdAt: audit,
+            updatedAt: audit,
+          ),
+        ),
+        authenticatedUserId: () => owner,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: AuthRepositoryScope(
+              repository: authRepository,
+              sessionController: controller,
+              child: ProgressPage(weightRepositories: weightRepositories),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _jumpToProgressSection(tester, 'Goal completion');
+      expect(find.text('Explicit target: 70.00 kg'), findsOneWidget);
+      expect(find.text('Starting recorded weight: 80.00 kg'), findsOneWidget);
+
+      events.add(const AuthSession(AuthSessionStatus.unauthenticated));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Explicit target: 70.00 kg'), findsNothing);
+      expect(find.text('Starting recorded weight: 80.00 kg'), findsNothing);
+      expect(
+        find.text('Weight target is unavailable. Retry to check it.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Weight history is unavailable; long-term progress cannot be verified.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await events.close();
+    },
+  );
+
+  testWidgets(
+    'goal completion hides retry buttons when source repositories are null',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: ProgressPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _jumpToProgressSection(tester, 'Goal completion');
+      final section = find.byKey(const Key('progress_goal_completion'));
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.textContaining('History is unavailable'),
+        ),
+        findsNWidgets(3),
+      );
+      expect(
+        find.descendant(of: section, matching: find.text('Retry')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('goal_completion_weight_retry')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _GoalTestWeightRecords implements WeightRecordRepository {
+  _GoalTestWeightRecords({
+    required this.records,
+    this.failRangedHistory = false,
+  });
+
+  final List<WeightRecord> records;
+  final bool failRangedHistory;
+
+  @override
+  Future<WeightResult<List<WeightRecord>>> listHistory({
+    DateTime? from,
+    DateTime? through,
+    DateTime? beforeDate,
+    String? beforeId,
+    int limit = 30,
+  }) async {
+    final isRanged = from != null && from != DateTime.utc(1);
+    if (isRanged && failRangedHistory) {
+      return const WeightFailure(WeightFailureKind.unavailable);
+    }
+    final filtered = records.where((record) {
+      if (from != null && record.measuredOn.isBefore(from)) return false;
+      if (through != null && record.measuredOn.isAfter(through)) return false;
+      if (beforeDate != null) {
+        final dateComparison = record.measuredOn.compareTo(beforeDate);
+        if (dateComparison > 0) return false;
+        if (dateComparison == 0 &&
+            beforeId != null &&
+            record.id.compareTo(beforeId) >= 0) {
+          return false;
+        }
+      }
+      return true;
+    }).toList()
+      ..sort((a, b) {
+        final date = b.measuredOn.compareTo(a.measuredOn);
+        return date != 0 ? date : b.id.compareTo(a.id);
+      });
+    return WeightSuccess(filtered.take(limit).toList());
+  }
+
+  @override
+  Future<WeightResult<WeightRecord?>> getLatest() async {
+    if (records.isEmpty) return const WeightSuccess(null);
+    final sorted = records.toList()
+      ..sort((a, b) {
+        final date = b.measuredOn.compareTo(a.measuredOn);
+        return date != 0 ? date : b.id.compareTo(a.id);
+      });
+    return WeightSuccess(sorted.first);
+  }
+
+  @override
+  Future<WeightResult<WeightRecord>> create(WeightRecordDraft draft) async =>
+      const WeightFailure(WeightFailureKind.unexpected);
+
+  @override
+  Future<WeightResult<void>> delete(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) async => const WeightFailure(WeightFailureKind.unexpected);
+
+  @override
+  Future<WeightResult<WeightRecord?>> get(String id) async =>
+      const WeightFailure(WeightFailureKind.unexpected);
+
+  @override
+  Future<WeightResult<WeightRecord>> update(
+    String id,
+    WeightRecordDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) async => const WeightFailure(WeightFailureKind.unexpected);
+}
+
+class _GoalTestWeightGoals implements WeightGoalRepository {
+  _GoalTestWeightGoals(this.goal);
+
+  final WeightGoal? goal;
+
+  @override
+  Future<WeightResult<WeightGoal?>> getCurrent() async => WeightSuccess(goal);
+
+  @override
+  Future<WeightResult<WeightGoal>> create(WeightGoalDraft draft) async =>
+      const WeightFailure(WeightFailureKind.unexpected);
+
+  @override
+  Future<WeightResult<WeightGoal>> update(
+    String id,
+    WeightGoalDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) async => const WeightFailure(WeightFailureKind.unexpected);
 }
 
 class _ActivityTemplates implements WorkoutTemplateRepository {

@@ -331,7 +331,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               Semantics(
                 label:
-                    'Progress from the first saved measurement in the selected period toward the chosen weight target: ${(progress.fraction! * 100).round()} percent.',
+                    'Progress from the first saved measurement in the selected $rangeLabel period toward the chosen weight target (distinct from long-term goal completion since your target date): ${(progress.fraction! * 100).round()} percent.',
                 child: LinearProgressIndicator(
                   key: const Key('progress_weight_goal_indicator'),
                   value: progress.fraction,
@@ -339,7 +339,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Progress from the first saved measurement in the selected period.',
+                'Progress from the first saved measurement in the selected $rangeLabel period (distinct from long-term goal completion since your target date).',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),

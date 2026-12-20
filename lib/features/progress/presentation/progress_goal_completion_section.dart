@@ -31,7 +31,7 @@ final class DailyGoalSourceSnapshot {
   final bool partial;
   final Map<DailyProgressGoalMetric, double?> targets;
   final Map<DailyProgressGoalMetric, List<DailyGoalObservation>> days;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
   final VoidCallback? onManage;
 }
 
@@ -45,6 +45,7 @@ final class WeightGoalSourceSnapshot {
     required this.analytics,
     required this.onRetry,
     required this.onManage,
+    this.goalCreatedOn,
   });
 
   final bool loading;
@@ -53,7 +54,8 @@ final class WeightGoalSourceSnapshot {
   final WeightGoalTrackingAnalytics analytics;
   final bool goalConfigured;
   final double? latestRecordedKg;
-  final VoidCallback onRetry;
+  final DateTime? goalCreatedOn;
+  final VoidCallback? onRetry;
   final VoidCallback? onManage;
 }
 
@@ -77,6 +79,8 @@ class ProgressGoalCompletionSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final now = DateTime.now();
+    final bounds = range.calendarBounds(now: now);
     return Card(
       key: const Key('progress_goal_completion'),
       margin: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -88,7 +92,7 @@ class ProgressGoalCompletionSection extends StatelessWidget {
             Text('Goal completion', style: theme.textTheme.titleLarge),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Daily goals · ${range.label}. Historical comparisons use current configured targets; past target changes are not stored.',
+              'Daily goals · ${range.label}. Historical comparisons use current configured targets; past target changes are not stored. Long-term weight goal tracks from your target date across loaded history.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -97,6 +101,9 @@ class ProgressGoalCompletionSection extends StatelessWidget {
             _DailyGoalGroup(
               source: nutrition,
               range: range,
+              now: now,
+              from: bounds.from,
+              through: bounds.through,
               metrics: const [
                 DailyProgressGoalMetric.calories,
                 DailyProgressGoalMetric.protein,
@@ -107,14 +114,20 @@ class ProgressGoalCompletionSection extends StatelessWidget {
             _DailyGoalGroup(
               source: hydration,
               range: range,
+              now: now,
+              from: bounds.from,
+              through: bounds.through,
               metrics: const [DailyProgressGoalMetric.hydration],
             ),
             _DailyGoalGroup(
               source: steps,
               range: range,
+              now: now,
+              from: bounds.from,
+              through: bounds.through,
               metrics: const [DailyProgressGoalMetric.steps],
             ),
-            _WeightGoalGroup(snapshot: weight),
+            _WeightGoalGroup(snapshot: weight, range: range),
           ],
         ),
       ),
@@ -126,10 +139,16 @@ class _DailyGoalGroup extends StatelessWidget {
   const _DailyGoalGroup({
     required this.source,
     required this.range,
+    required this.now,
+    required this.from,
+    required this.through,
     required this.metrics,
   });
   final DailyGoalSourceSnapshot source;
   final ProgressAnalyticsRange range;
+  final DateTime now;
+  final DateTime from;
+  final DateTime through;
   final List<DailyProgressGoalMetric> metrics;
 
   @override
@@ -160,11 +179,12 @@ class _DailyGoalGroup extends StatelessWidget {
                     ? '${metric.label} goal is not configured; history is unavailable.'
                     : '${metric.label} target: ${_format(source.targets[metric]!)} ${metric.unit}; history is unavailable.',
               ),
-            TextButton.icon(
-              onPressed: source.onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
-            ),
+            if (source.onRetry != null)
+              TextButton.icon(
+                onPressed: source.onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
+              ),
           ] else ...[
             if (source.targetUnavailable)
               const Text(
@@ -174,6 +194,9 @@ class _DailyGoalGroup extends StatelessWidget {
               _DailyGoalRow(
                 source: source,
                 range: range,
+                now: now,
+                from: from,
+                through: through,
                 metric: metric,
                 targetUnavailable: source.targetUnavailable,
               ),
@@ -194,37 +217,63 @@ class _DailyGoalRow extends StatelessWidget {
   const _DailyGoalRow({
     required this.source,
     required this.range,
+    required this.now,
+    required this.from,
+    required this.through,
     required this.metric,
     required this.targetUnavailable,
   });
   final DailyGoalSourceSnapshot source;
   final ProgressAnalyticsRange range;
+  final DateTime now;
+  final DateTime from;
+  final DateTime through;
   final DailyProgressGoalMetric metric;
   final bool targetUnavailable;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final localizations = MaterialLocalizations.of(context);
     final target = source.targets[metric];
     final observations = source.days[metric] ?? const <DailyGoalObservation>[];
     final summary = DailyGoalCompletionAnalytics.calculate(
       target: target,
       observations: observations,
-      from: range.calendarBounds().from,
-      through: range.calendarBounds().through,
-      now: DateTime.now(),
+      from: from,
+      through: through,
+      now: now,
       isPartial: source.partial,
     );
     final latest = summary.latest;
     final completed =
         target != null && latest != null && latest.actual >= target;
+    final thresholdSensitive = _isThresholdSensitiveNutritionMetric(metric);
+    final isOverThresholdSensitive =
+        thresholdSensitive &&
+        target != null &&
+        latest != null &&
+        latest.actual > target;
     final ratio = target == null || latest == null
         ? null
         : (latest.actual / target).clamp(0.0, 1.0).toDouble();
+    final latestPercent = target == null || latest == null
+        ? null
+        : (latest.actual / target * 100).round();
     final number = target == null ? null : _format(target);
+    final latestDateText = latest == null
+        ? null
+        : localizations.formatMediumDate(latest.date);
     final actualText = latest == null
         ? 'No eligible recorded days.'
-        : 'Latest recorded: ${_format(latest.actual)} ${metric.unit} · ${MaterialLocalizations.of(context).formatMediumDate(latest.date)}';
+        : 'Latest recorded: ${_format(latest.actual)} ${metric.unit} · $latestDateText';
+    final latestBarLabel = latest == null || ratio == null
+        ? null
+        : 'Latest recorded day ($latestDateText): ${_format(latest.actual)} / $number ${metric.unit} ($latestPercent%)'
+              '${isOverThresholdSensitive ? ' · Above target' : ''}';
+    final comparisonPhrase = thresholdSensitive
+        ? 'were at or above the current target'
+        : 'met the current target';
     final statusText = targetUnavailable
         ? 'Target unavailable.${source.partial ? ' Source history is partial.' : ''}'
         : target == null
@@ -234,8 +283,8 @@ class _DailyGoalRow extends StatelessWidget {
               ? 'No eligible recorded days were confirmed; source history is partial.'
               : 'No eligible recorded days.'
         : source.partial
-        ? 'At least ${summary.completedDays} of ${summary.eligibleDays} eligible recorded days met the current target. History is partial; rate and streak are unavailable.'
-        : '${summary.completedDays} of ${summary.eligibleDays} eligible recorded days met the current target (${(summary.completionRate! * 100).round()}%).';
+        ? 'Range summary (${range.label}): At least ${summary.completedDays} of ${summary.eligibleDays} eligible recorded days $comparisonPhrase. History is partial; rate and streak are unavailable.'
+        : 'Range summary (${range.label}): ${summary.completedDays} of ${summary.eligibleDays} eligible recorded days $comparisonPhrase (${(summary.completionRate! * 100).round()}%).';
     return Semantics(
       container: true,
       label:
@@ -269,19 +318,37 @@ class _DailyGoalRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(actualText),
-                if (ratio != null) ...[
+                if (ratio != null && latestBarLabel != null) ...[
                   const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    latestBarLabel,
+                    key: Key('goal_completion_${metric.name}_bar_label'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
                   LinearProgressIndicator(
                     key: Key('goal_completion_${metric.name}_indicator'),
                     value: ratio,
-                    color: completed
+                    color: completed && !isOverThresholdSensitive
                         ? (theme.brightness == Brightness.dark
                               ? theme.colorScheme.tertiary
                               : AppColors.deepCoral)
                         : null,
-                    semanticsLabel: '${metric.label} progress',
-                    semanticsValue: _format(ratio * 100),
+                    semanticsLabel:
+                        '${metric.label} latest recorded day progress',
+                    semanticsValue: '$latestPercent%',
                   ),
+                  if (isOverThresholdSensitive) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Threshold comparison only: exceeding this target does not confirm an upper limit.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 4),
                 Text(statusText, style: theme.textTheme.bodySmall),
@@ -304,19 +371,34 @@ class _DailyGoalRow extends StatelessWidget {
 }
 
 class _WeightGoalGroup extends StatelessWidget {
-  const _WeightGoalGroup({required this.snapshot});
+  const _WeightGoalGroup({required this.snapshot, required this.range});
   final WeightGoalSourceSnapshot snapshot;
+  final ProgressAnalyticsRange range;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final progress = snapshot.analytics;
+    final targetKg = progress.targetKg;
+    final goalCreatedOn = snapshot.goalCreatedOn;
+    final goalDateLabel = goalCreatedOn == null
+        ? null
+        : MaterialLocalizations.of(context).formatMediumDate(goalCreatedOn);
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('Long-term weight goal', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 2),
+          Text(
+            goalDateLabel == null
+                ? 'Tracked from your target date across all loaded history (independent of the ${range.label} range).'
+                : 'Tracked since $goalDateLabel across all loaded history (independent of the ${range.label} range).',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
           if (snapshot.loading)
             const Padding(
               padding: EdgeInsets.all(AppSpacing.sm),
@@ -333,10 +415,8 @@ class _WeightGoalGroup extends StatelessWidget {
               const Text('Weight target is unavailable. Retry to check it.')
             else if (!snapshot.goalConfigured)
               const Text('No weight target is configured.')
-            else
-              Text(
-                'Explicit target: ${progress.targetKg!.toStringAsFixed(2)} kg',
-              ),
+            else if (targetKg != null)
+              Text('Explicit target: ${targetKg.toStringAsFixed(2)} kg'),
             if (snapshot.latestRecordedKg != null)
               Text(
                 'Latest recorded weight: ${snapshot.latestRecordedKg!.toStringAsFixed(2)} kg',
@@ -353,7 +433,8 @@ class _WeightGoalGroup extends StatelessWidget {
                 ),
               if (progress.baselineUnavailable)
                 const Text(
-                  'Starting weight is unavailable within the loaded history.',
+                  'Starting weight is unavailable within the loaded history. Target completion and remaining distance cannot be verified.',
+                  key: Key('goal_completion_weight_baseline_unavailable'),
                 ),
               if (progress.startingKg != null)
                 Text(
@@ -367,16 +448,17 @@ class _WeightGoalGroup extends StatelessWidget {
                 Text(
                   'Direction from recorded baseline: ${progress.direction == WeightGoalDirection.gain ? 'gain' : 'loss'}',
                 ),
-              if (progress.targetReached)
+              if (!progress.baselineUnavailable && progress.targetReached)
                 const Text('Target reached from recorded measurements.'),
-              if (!progress.targetReached && progress.remainingKg != null)
+              if (!progress.baselineUnavailable &&
+                  !progress.targetReached &&
+                  progress.remainingKg != null)
                 Text(
                   '${progress.remainingKg!.toStringAsFixed(2)} kg remaining to target.',
                 ),
-              if (progress.amountAchievedKg != null)
-                Text(
-                  'Change toward target: ${progress.amountAchievedKg! > 0 ? '+' : ''}${progress.amountAchievedKg!.toStringAsFixed(2)} kg',
-                ),
+              if (!progress.baselineUnavailable &&
+                  progress.amountAchievedKg != null)
+                Text(_weightMovementText(progress.amountAchievedKg!)),
               if (progress.progressFraction != null)
                 Semantics(
                   label:
@@ -410,8 +492,10 @@ class _WeightGoalGroup extends StatelessWidget {
                     : 'Set weight target',
               ),
             ),
-          if (snapshot.historyUnavailable)
+          if (snapshot.onRetry != null &&
+              (snapshot.historyUnavailable || snapshot.goalUnavailable))
             TextButton.icon(
+              key: const Key('goal_completion_weight_retry'),
               onPressed: snapshot.onRetry,
               icon: const Icon(Icons.refresh),
               label: const Text('Retry weight progress'),
@@ -420,6 +504,26 @@ class _WeightGoalGroup extends StatelessWidget {
       ),
     );
   }
+}
+
+bool _isThresholdSensitiveNutritionMetric(DailyProgressGoalMetric metric) =>
+    switch (metric) {
+      DailyProgressGoalMetric.calories ||
+      DailyProgressGoalMetric.carbohydrates ||
+      DailyProgressGoalMetric.fat => true,
+      DailyProgressGoalMetric.protein ||
+      DailyProgressGoalMetric.hydration ||
+      DailyProgressGoalMetric.steps => false,
+    };
+
+String _weightMovementText(double amountAchievedKg) {
+  if (amountAchievedKg.abs() < 0.005) {
+    return 'No measurable change from starting recorded weight (0.00 kg).';
+  }
+  if (amountAchievedKg > 0) {
+    return 'Moved toward target: +${amountAchievedKg.toStringAsFixed(2)} kg';
+  }
+  return 'Moved away from target: ${amountAchievedKg.toStringAsFixed(2)} kg';
 }
 
 String _format(double value) => value == value.roundToDouble()

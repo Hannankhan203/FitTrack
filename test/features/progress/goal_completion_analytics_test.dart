@@ -6,13 +6,18 @@ import 'package:flutter_test/flutter_test.dart';
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
 final _audit = DateTime.utc(2026, 1, 1);
 
-WeightRecord _weight(int id, DateTime date, double kg) => WeightRecord(
+WeightRecord _weight(
+  int id,
+  DateTime date,
+  double kg, {
+  DateTime? createdAt,
+}) => WeightRecord(
   id: '123e4567-e89b-42d3-a456-${id.toString().padLeft(12, '0')}',
   ownerUserId: _owner,
   weightKg: kg,
   measuredOn: date,
-  createdAt: _audit,
-  updatedAt: _audit,
+  createdAt: createdAt ?? _audit,
+  updatedAt: createdAt ?? _audit,
 );
 
 WeightGoal _goal(double target, DateTime createdOn) => WeightGoal(
@@ -224,7 +229,94 @@ void main() {
         expect(summary.baselineUnavailable, isTrue);
         expect(summary.startingKg, isNull);
         expect(summary.progressFraction, isNull);
+        expect(summary.remainingKg, isNull);
+        expect(summary.targetReached, isFalse);
       },
     );
+
+    test(
+      'partial history with unseen baseline does not mark latest target hit as verified',
+      () {
+        final summary = WeightGoalTrackingAnalytics.calculate(
+          goal: _goal(70, today.subtract(const Duration(days: 30))),
+          records: [_weight(1, today, 70)],
+          isPartial: true,
+          now: today,
+        );
+        expect(summary.baselineUnavailable, isTrue);
+        expect(summary.startingKg, isNull);
+        expect(summary.latestKg, 70);
+        expect(summary.latestRecordedKg, 70);
+        expect(summary.amountAchievedKg, isNull);
+        expect(summary.remainingKg, isNull);
+        expect(summary.progressFraction, isNull);
+        expect(summary.targetReached, isFalse);
+      },
+    );
+
+    test('tracks positive, negative, and zero movement for loss and gain', () {
+      final lossAway = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(70, goalDate),
+        records: [_weight(1, goalDate, 80), _weight(2, today, 82)],
+        now: today,
+      );
+      expect(lossAway.direction, WeightGoalDirection.loss);
+      expect(lossAway.amountAchievedKg, -2);
+      expect(lossAway.remainingKg, 12);
+      expect(lossAway.progressFraction, 0);
+      expect(lossAway.targetReached, isFalse);
+
+      final gainAway = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(80, goalDate),
+        records: [_weight(1, goalDate, 70), _weight(2, today, 68)],
+        now: today,
+      );
+      expect(gainAway.direction, WeightGoalDirection.gain);
+      expect(gainAway.amountAchievedKg, -2);
+      expect(gainAway.remainingKg, 12);
+      expect(gainAway.progressFraction, 0);
+      expect(gainAway.targetReached, isFalse);
+
+      final noChange = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(70, goalDate),
+        records: [_weight(1, goalDate, 80), _weight(2, today, 80)],
+        now: today,
+      );
+      expect(noChange.direction, WeightGoalDirection.loss);
+      expect(noChange.amountAchievedKg, 0);
+      expect(noChange.remainingKg, 10);
+      expect(noChange.progressFraction, 0);
+      expect(noChange.targetReached, isFalse);
+    });
+
+    test('same-day measurements tie-break by createdAt before id', () {
+      final earlierAudit = DateTime.utc(2026, 12, 7, 8);
+      final laterAudit = DateTime.utc(2026, 12, 7, 20);
+      final byCreatedAt = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(70, goalDate),
+        records: [
+          _weight(1, goalDate, 75, createdAt: laterAudit),
+          _weight(20, goalDate, 80, createdAt: earlierAudit),
+        ],
+        now: today,
+      );
+      expect(byCreatedAt.startingKg, 80);
+      expect(byCreatedAt.latestKg, 75);
+      expect(byCreatedAt.latestRecordedKg, 75);
+      expect(byCreatedAt.amountAchievedKg, 5);
+      expect(byCreatedAt.remainingKg, 5);
+      expect(byCreatedAt.progressFraction, .5);
+
+      final sameCreatedAt = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(70, goalDate),
+        records: [
+          _weight(20, goalDate, 75, createdAt: earlierAudit),
+          _weight(1, goalDate, 80, createdAt: earlierAudit),
+        ],
+        now: today,
+      );
+      expect(sameCreatedAt.startingKg, 80);
+      expect(sameCreatedAt.latestKg, 75);
+    });
   });
 }

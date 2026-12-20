@@ -243,12 +243,13 @@ class _ProgressPageState extends State<ProgressPage> {
       _stepsRecords = const [];
       _stepsGoal = null;
       _stepsPartial = false;
-      _stepsGoalUnavailable = false;
+      final unavailableAfterReset = status != AuthSessionStatus.authenticated;
+      _stepsGoalUnavailable = unavailableAfterReset;
       _stepsError = null;
       _stepsLoading = false;
       _hydrationSummary = null;
       _hydrationGoal = null;
-      _hydrationGoalUnavailable = false;
+      _hydrationGoalUnavailable = unavailableAfterReset;
       _hydrationError = null;
       _hydrationPartial = false;
       _hydrationLoading = false;
@@ -258,12 +259,12 @@ class _ProgressPageState extends State<ProgressPage> {
         goal: null,
         records: const [],
       );
-      _weightGoalHistoryUnavailable = false;
+      _weightGoalHistoryUnavailable = unavailableAfterReset;
       _latestWeightKg = null;
       _latestWeightMeasuredOn = null;
       _weightError = null;
       _weightLoading = false;
-      _weightGoalUnavailable = false;
+      _weightGoalUnavailable = unavailableAfterReset;
       _latestWeightUnavailable = false;
       _weightOwner = null;
       _nutritionAnalytics = null;
@@ -271,7 +272,7 @@ class _ProgressPageState extends State<ProgressPage> {
       _nutritionError = null;
       _nutritionOwner = null;
       _nutritionPartial = false;
-      _nutritionGoalsUnavailable = true;
+      _nutritionGoalsUnavailable = unavailableAfterReset;
       _nutritionLoading = false;
       _weeklyAnalytics = null;
       _weeklyCache.clear();
@@ -1136,10 +1137,15 @@ class _ProgressPageState extends State<ProgressPage> {
       setState(() {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
+          goal: null,
+          records: const [],
+        );
+        _weightGoalHistoryUnavailable = true;
         _latestWeightKg = null;
         _latestWeightMeasuredOn = null;
         _weightLoading = false;
-        _weightGoalUnavailable = false;
+        _weightGoalUnavailable = true;
         _latestWeightUnavailable = false;
         _weightError = 'Your account changed while weight data was loading.';
         _weightOwner = null;
@@ -1152,17 +1158,22 @@ class _ProgressPageState extends State<ProgressPage> {
         ? history.value
         : null;
     final latestResult = analytics?.latestWeightKg == null
-        ? await repositories.records.getLatest()
+        ? await _readLatestWeight(repositories.records)
         : null;
     if (!mounted || request != _weightRequest) return;
     if (repositories.currentUserId != owner) {
       setState(() {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
+          goal: null,
+          records: const [],
+        );
+        _weightGoalHistoryUnavailable = true;
         _latestWeightKg = null;
         _latestWeightMeasuredOn = null;
         _weightLoading = false;
-        _weightGoalUnavailable = false;
+        _weightGoalUnavailable = true;
         _latestWeightUnavailable = false;
         _weightError = 'Your account changed while weight data was loading.';
         _weightOwner = null;
@@ -1202,7 +1213,10 @@ class _ProgressPageState extends State<ProgressPage> {
     var goalHistory = _weightRange == WeightHistoryRange.allHistory
         ? analytics
         : null;
-    var goalHistoryUnavailable = goalValue != null && analytics == null;
+    var goalHistoryUnavailable =
+        goalValue != null &&
+        _weightRange == WeightHistoryRange.allHistory &&
+        analytics == null;
     if (goalValue != null && _weightRange != WeightHistoryRange.allHistory) {
       goalHistoryUnavailable = true;
       WeightResult<WeightHistoryAnalytics> allHistory;
@@ -1223,11 +1237,11 @@ class _ProgressPageState extends State<ProgressPage> {
             goal: null,
             records: const [],
           );
-          _weightGoalHistoryUnavailable = false;
+          _weightGoalHistoryUnavailable = true;
           _latestWeightKg = null;
           _latestWeightMeasuredOn = null;
           _weightLoading = false;
-          _weightGoalUnavailable = false;
+          _weightGoalUnavailable = true;
           _latestWeightUnavailable = false;
           _weightError = 'Your account changed while weight data was loading.';
           _weightOwner = null;
@@ -1272,6 +1286,16 @@ class _ProgressPageState extends State<ProgressPage> {
           ? _weightFailureMessage(history.kind)
           : null;
     });
+  }
+
+  Future<WeightResult<WeightRecord?>> _readLatestWeight(
+    WeightRecordRepository repository,
+  ) async {
+    try {
+      return await repository.getLatest();
+    } on Object {
+      return const WeightFailure(WeightFailureKind.unexpected);
+    }
   }
 
   String _weightFailureMessage(WeightFailureKind kind) => switch (kind) {
@@ -1884,8 +1908,7 @@ class _ProgressPageState extends State<ProgressPage> {
 
   Route<void>? _nutritionActivityRoute(ProgressActivity activity) {
     final repository = _mealRepository;
-    final foodRepository =
-        _foodRepository ?? FoodRepositoryScope.maybeOf(context);
+    final foodRepository = _foodRepository ?? FoodRepositoryScope.maybeOf(context);
     if (repository == null || foodRepository == null) return null;
     return MaterialPageRoute<void>(
       builder: (_) => DailyMealsPage(
@@ -2206,7 +2229,7 @@ class _ProgressPageState extends State<ProgressPage> {
                 ),
             ],
         },
-        onRetry: _loadNutrition,
+        onRetry: _mealRepository == null ? null : _loadNutrition,
         onManage: _nutritionGoalsRepository == null
             ? null
             : _manageNutritionGoals,
@@ -2232,7 +2255,7 @@ class _ProgressPageState extends State<ProgressPage> {
               ),
           ],
         },
-        onRetry: _loadHydration,
+        onRetry: _hydrationRepository == null ? null : _loadHydration,
         onManage:
             _hydrationRepository == null || _hydrationGoalRepository == null
             ? null
@@ -2257,7 +2280,7 @@ class _ProgressPageState extends State<ProgressPage> {
               ),
           ],
         },
-        onRetry: _loadSteps,
+        onRetry: _stepsRepository == null ? null : _loadSteps,
         onManage: _stepsRepository == null ? null : _manageStepsGoal,
       ),
       weight: WeightGoalSourceSnapshot(
@@ -2267,8 +2290,9 @@ class _ProgressPageState extends State<ProgressPage> {
         goalUnavailable: _weightGoalUnavailable,
         goalConfigured: _weightGoal != null,
         latestRecordedKg: _latestWeightKg,
+        goalCreatedOn: _weightGoal?.goalCreatedOn,
         analytics: _weightGoalTracking,
-        onRetry: _loadWeight,
+        onRetry: _weightRepositories == null ? null : _loadWeight,
         onManage: _weightRepositories == null ? null : _manageWeightGoal,
       ),
     );

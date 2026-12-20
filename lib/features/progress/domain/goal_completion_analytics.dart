@@ -174,10 +174,7 @@ final class WeightGoalTrackingAnalytics {
     if (goal == null) {
       final latest =
           records.where((record) => !record.measuredOn.isAfter(today)).toList()
-            ..sort((a, b) {
-              final date = a.measuredOn.compareTo(b.measuredOn);
-              return date != 0 ? date : a.id.compareTo(b.id);
-            });
+            ..sort(_compareWeightChronological);
       return WeightGoalTrackingAnalytics(
         targetKg: null,
         startingKg: null,
@@ -198,11 +195,7 @@ final class WeightGoalTrackingAnalytics {
         unique.putIfAbsent(record.id, () => record);
       }
     }
-    final all = unique.values.toList()
-      ..sort((a, b) {
-        final date = a.measuredOn.compareTo(b.measuredOn);
-        return date != 0 ? date : a.id.compareTo(b.id);
-      });
+    final all = unique.values.toList()..sort(_compareWeightChronological);
     final goalDate = _calendarDate(goal.goalCreatedOn);
     final baselineUnknown =
         isPartial && (all.isEmpty || all.first.measuredOn.isAfter(goalDate));
@@ -222,6 +215,7 @@ final class WeightGoalTrackingAnalytics {
         ? WeightGoalDirection.gain
         : WeightGoalDirection.loss;
     final reached =
+        !baselineUnknown &&
         latest != null &&
         ((latest - target).abs() < .005 ||
             (direction == WeightGoalDirection.gain && latest >= target) ||
@@ -229,7 +223,7 @@ final class WeightGoalTrackingAnalytics {
     final achieved = start == null || latest == null || delta == null
         ? null
         : (latest - start) * (delta > 0 ? 1 : -1);
-    final remaining = latest == null
+    final remaining = baselineUnknown || latest == null
         ? null
         : reached
         ? 0.0
@@ -266,6 +260,13 @@ final class WeightGoalTrackingAnalytics {
   final bool targetReached;
   final bool baselineUnavailable;
   final bool isPartial;
+}
+
+int _compareWeightChronological(WeightRecord a, WeightRecord b) {
+  final date = a.measuredOn.compareTo(b.measuredOn);
+  if (date != 0) return date;
+  final created = a.createdAt.compareTo(b.createdAt);
+  return created != 0 ? created : a.id.compareTo(b.id);
 }
 
 DateTime _calendarDate(DateTime value) =>
