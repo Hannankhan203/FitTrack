@@ -25,6 +25,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
     required this.goalsRepository,
     required this.onViewMeals,
     this.refreshVersion = 0,
+    this.sectionSwitcher,
     this.pageHeading,
     super.key,
   });
@@ -34,6 +35,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
   final NutritionGoalsRepository? goalsRepository;
   final VoidCallback onViewMeals;
   final int refreshVersion;
+  final Widget? sectionSwitcher;
   final Widget? pageHeading;
 
   @override
@@ -215,13 +217,17 @@ class _DailyNutritionDashboardPageState
       };
 
       return ListView(
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppSpacing.lg,
-          AppSpacing.sm,
+          widget.sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
           AppSpacing.lg,
           AppSpacing.lg,
         ),
         children: [
+          if (widget.sectionSwitcher != null) ...[
+            _constrainDashboardWidth(widget.sectionSwitcher!),
+            const SizedBox(height: AppSpacing.md),
+          ],
           if (widget.pageHeading != null) ...[
             _constrainDashboardWidth(widget.pageHeading!),
             const SizedBox(height: AppSpacing.md),

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/section_switcher.dart';
@@ -54,6 +55,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   bool _started = false;
   int _selectedSection = 0;
   int _customRequest = 0;
+  final List<bool> _scrolledUnder = [false, false, false];
   bool _loggingVisited = false;
   bool _templatesVisited = false;
   bool _libraryNeedsRefresh = false;
@@ -263,89 +265,234 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     }
   }
 
+  bool _shouldPinSwitcher(
+    BuildContext context,
+    BoxConstraints constraints,
+  ) {
+    final availableWidth = math.min(
+      math.max(0.0, constraints.maxWidth - AppSpacing.lg * 2),
+      AppSizes.pageContentWide,
+    );
+    final isCompactViewport = availableWidth < 540;
+    final trackMaxWidth = isCompactViewport
+        ? availableWidth
+        : math.min(availableWidth, 460.0);
+    final horizontalChrome = AppSpacing.xs * (_sections.length + 1) + 2;
+    final innerAvailableWidth = trackMaxWidth - horizontalChrome;
+
+    final theme = Theme.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final selectedStyle =
+        (theme.textTheme.labelLarge ??
+                const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))
+            .copyWith(fontWeight: FontWeight.w700);
+    var totalLabelWidth = 0.0;
+    for (final item in _sections) {
+      final painter = TextPainter(
+        text: TextSpan(text: item.label, style: selectedStyle),
+        textDirection: textDirection,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      totalLabelWidth += painter.width.ceilToDouble();
+      painter.dispose();
+    }
+    const minHorizontalPaddingPerSide = 7.0;
+    final minRequiredSingleRowWidth =
+        totalLabelWidth + _sections.length * minHorizontalPaddingPerSide * 2;
+    if (minRequiredSingleRowWidth > innerAvailableWidth) return false;
+
+    const pinnedHeaderHeight =
+        AppSpacing.md + AppSizes.minimumTapTarget + 2 + AppSpacing.sm;
+    const minComfortableBodyHeight = pinnedHeaderHeight * 4.5;
+    if (constraints.hasBoundedHeight &&
+        constraints.maxHeight < minComfortableBodyHeight) {
+      return false;
+    }
+    return true;
+  }
+
+  bool _handleScrollNotification(int sectionIndex, Notification notification) {
+    final ScrollMetrics metrics;
+    final int depth;
+    if (notification is ScrollNotification) {
+      metrics = notification.metrics;
+      depth = notification.depth;
+    } else if (notification is ScrollMetricsNotification) {
+      metrics = notification.metrics;
+      depth = notification.depth;
+    } else {
+      return false;
+    }
+    if (depth != 0 || metrics.axis != Axis.vertical) return false;
+    final next = metrics.pixels > 0.5;
+    if (_scrolledUnder[sectionIndex] == next) return false;
+    _scrolledUnder[sectionIndex] = next;
+    if (sectionIndex == _selectedSection && mounted) {
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() {});
+        });
+      } else {
+        setState(() {});
+      }
+    }
+    return false;
+  }
+
+  Widget _wrapSection(int index, Widget child) =>
+      NotificationListener<Notification>(
+        onNotification: (notification) =>
+            _handleScrollNotification(index, notification),
+        child: child,
+      );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final visibleExercises = _visibleExercises;
     final repositories = WorkoutRepositoryScope.maybeOf(context);
     final sessions = repositories?.sessions;
+    final showDivider = _scrolledUnder[_selectedSection];
+    final dividerColor = theme.colorScheme.outlineVariant.withValues(
+      alpha: 0.7,
+    );
+    final switcher = SectionSwitcher(
+      key: const Key('workout_section_switcher'),
+      items: _sections,
+      selectedValue: _selectedSection,
+      onSelected: (value) => _selectSection(value),
+    );
     return Material(
       type: MaterialType.transparency,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              AppSpacing.sm,
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppSizes.pageContentWide,
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SectionSwitcher(
-                    key: const Key('workout_section_switcher'),
-                    items: _sections,
-                    selectedValue: _selectedSection,
-                    onSelected: (value) => _selectSection(value),
-                  ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final pinSwitcher = _shouldPinSwitcher(context, constraints);
+          return Column(
+            children: [
+              pinSwitcher
+                  ? Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            AppSpacing.md,
+                            AppSpacing.lg,
+                            AppSpacing.sm,
+                          ),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: AppSizes.pageContentWide,
+                              ),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: switcher,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (showDivider)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: IgnorePointer(
+                              child: ExcludeSemantics(
+                                child: Divider(
+                                  key: const Key(
+                                    'workout_section_switcher_divider',
+                                  ),
+                                  height: 1,
+                                  thickness: 1,
+                                  color: dividerColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    )
+                  : const SizedBox.shrink(),
+              Expanded(
+                child: IndexedStack(
+                  index: _selectedSection,
+                  children: [
+                    _wrapSection(
+                      0,
+                      _buildLibraryView(
+                        theme,
+                        visibleExercises,
+                        sectionSwitcher: !pinSwitcher && _selectedSection == 0
+                            ? switcher
+                            : null,
+                      ),
+                    ),
+                    _wrapSection(
+                      1,
+                      _loggingVisited
+                          ? WorkoutLoggingPage(
+                              refreshVersion: _loggingRefreshVersion,
+                              template: _templateForLogging,
+                              exercises: _repository!,
+                              sessions: sessions,
+                              sets: repositories?.sets,
+                              history: sessions is WorkoutHistoryRepository
+                                  ? sessions as WorkoutHistoryRepository
+                                  : null,
+                              cardio: CardioRepositoryScope.maybeOf(context),
+                              dashboard: HomeDashboardRepositoryScope.maybeOf(
+                                context,
+                              ),
+                              sectionSwitcher:
+                                  !pinSwitcher && _selectedSection == 1
+                                      ? switcher
+                                      : null,
+                              onLibraryPressed: () => _selectSection(0),
+                              onTemplatesPressed: () => _selectSection(2),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    _wrapSection(
+                      2,
+                      _templatesVisited
+                          ? WorkoutTemplatesPage(
+                              refreshVersion: _templatesRefreshVersion,
+                              sectionSwitcher:
+                                  !pinSwitcher && _selectedSection == 2
+                                      ? switcher
+                                      : null,
+                              onLibraryPressed: () => _selectSection(0),
+                              onLogPressed: () => _selectSection(1),
+                              onLogTemplate: (template) =>
+                                  _selectSection(1, template: template),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ),
-          Expanded(
-            child: IndexedStack(
-              index: _selectedSection,
-              children: [
-                _buildLibraryView(theme, visibleExercises),
-                _loggingVisited
-                    ? WorkoutLoggingPage(
-                        refreshVersion: _loggingRefreshVersion,
-                        template: _templateForLogging,
-                        exercises: _repository!,
-                        sessions: sessions,
-                        sets: repositories?.sets,
-                        history: sessions is WorkoutHistoryRepository
-                            ? sessions as WorkoutHistoryRepository
-                            : null,
-                        cardio: CardioRepositoryScope.maybeOf(context),
-                        dashboard: HomeDashboardRepositoryScope.maybeOf(
-                          context,
-                        ),
-                        onLibraryPressed: () => _selectSection(0),
-                        onTemplatesPressed: () => _selectSection(2),
-                      )
-                    : const SizedBox.shrink(),
-                _templatesVisited
-                    ? WorkoutTemplatesPage(
-                        refreshVersion: _templatesRefreshVersion,
-                        onLibraryPressed: () => _selectSection(0),
-                        onLogPressed: () => _selectSection(1),
-                        onLogTemplate: (template) =>
-                            _selectSection(1, template: template),
-                      )
-                    : const SizedBox.shrink(),
-              ],
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _buildLibraryView(ThemeData theme, List<Exercise> visibleExercises) {
+  Widget _buildLibraryView(
+    ThemeData theme,
+    List<Exercise> visibleExercises, {
+    Widget? sectionSwitcher,
+  }) {
     return CustomScrollView(
       key: const Key('exercise_library_scroll'),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppSpacing.lg,
-            AppSpacing.sm,
+            sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
             AppSpacing.lg,
             AppSpacing.sm,
           ),
@@ -358,6 +505,10 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (sectionSwitcher != null) ...[
+                      sectionSwitcher,
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     _ExerciseLibraryHeader(
                       key: const Key('exercise_library_heading'),
                       title: 'Exercise Library',

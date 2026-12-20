@@ -25,6 +25,7 @@ class DailyMealsPage extends StatefulWidget {
     this.date,
     this.onDateChanged,
     this.onMealsChanged,
+    this.sectionSwitcher,
     this.pageHeading,
   });
   final int refreshVersion;
@@ -33,6 +34,7 @@ class DailyMealsPage extends StatefulWidget {
   final DateTime? date;
   final ValueChanged<DateTime>? onDateChanged;
   final VoidCallback? onMealsChanged;
+  final Widget? sectionSwitcher;
   final Widget? pageHeading;
   @override
   State<DailyMealsPage> createState() => _DailyMealsPageState();
@@ -213,9 +215,9 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
         _date.month == today.month &&
         _date.day == today.day;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.lg,
-        AppSpacing.sm,
+        widget.sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
         AppSpacing.lg,
         AppSpacing.lg,
       ),
@@ -228,6 +230,10 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.sectionSwitcher != null) ...[
+                  widget.sectionSwitcher!,
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 if (widget.pageHeading != null) ...[
                   widget.pageHeading!,
                   const SizedBox(height: AppSpacing.md),

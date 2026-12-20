@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_iconography.dart';
@@ -61,6 +63,7 @@ class _NutritionPageState extends State<NutritionPage> {
 
   int _section = 0;
   int _childRefreshVersion = 0;
+  final List<bool> _scrolledUnder = [false, false, false];
   late DateTime _selectedDate = stepsCalendarDate(_today());
   static DateTime _today() {
     final now = DateTime.now();
@@ -105,71 +108,205 @@ class _NutritionPageState extends State<NutritionPage> {
     ),
   );
 
+  bool _shouldPinSwitcher(
+    BuildContext context,
+    BoxConstraints constraints,
+  ) {
+    final availableWidth = math.min(
+      math.max(0.0, constraints.maxWidth - AppSpacing.lg * 2),
+      AppSizes.pageContentWide,
+    );
+    final isCompactViewport = availableWidth < 540;
+    final trackMaxWidth = isCompactViewport
+        ? availableWidth
+        : math.min(availableWidth, 460.0);
+    final horizontalChrome = AppSpacing.xs * (_sections.length + 1) + 2;
+    final innerAvailableWidth = trackMaxWidth - horizontalChrome;
+
+    final theme = Theme.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final selectedStyle =
+        (theme.textTheme.labelLarge ??
+                const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))
+            .copyWith(fontWeight: FontWeight.w700);
+    var totalLabelWidth = 0.0;
+    for (final item in _sections) {
+      final painter = TextPainter(
+        text: TextSpan(text: item.label, style: selectedStyle),
+        textDirection: textDirection,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      totalLabelWidth += painter.width.ceilToDouble();
+      painter.dispose();
+    }
+    const minHorizontalPaddingPerSide = 7.0;
+    final minRequiredSingleRowWidth =
+        totalLabelWidth + _sections.length * minHorizontalPaddingPerSide * 2;
+    if (minRequiredSingleRowWidth > innerAvailableWidth) return false;
+
+    const pinnedHeaderHeight =
+        AppSpacing.md + AppSizes.minimumTapTarget + 2 + AppSpacing.sm;
+    const minComfortableBodyHeight = pinnedHeaderHeight * 4.5;
+    if (constraints.hasBoundedHeight &&
+        constraints.maxHeight < minComfortableBodyHeight) {
+      return false;
+    }
+    return true;
+  }
+
+  bool _handleScrollNotification(int sectionIndex, Notification notification) {
+    final ScrollMetrics metrics;
+    final int depth;
+    if (notification is ScrollNotification) {
+      metrics = notification.metrics;
+      depth = notification.depth;
+    } else if (notification is ScrollMetricsNotification) {
+      metrics = notification.metrics;
+      depth = notification.depth;
+    } else {
+      return false;
+    }
+    if (depth != 0 || metrics.axis != Axis.vertical) return false;
+    final next = metrics.pixels > 0.5;
+    if (_scrolledUnder[sectionIndex] == next) return false;
+    _scrolledUnder[sectionIndex] = next;
+    if (sectionIndex == _section && mounted) {
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() {});
+        });
+      } else {
+        setState(() {});
+      }
+    }
+    return false;
+  }
+
+  Widget _wrapSection(int index, Widget child) =>
+      NotificationListener<Notification>(
+        onNotification: (notification) =>
+            _handleScrollNotification(index, notification),
+        child: child,
+      );
+
   @override
   Widget build(BuildContext context) {
     final pageHeading = _buildNutritionHeading(context);
+    final showDivider = _scrolledUnder[_section];
+    final dividerColor = Theme.of(
+      context,
+    ).colorScheme.outlineVariant.withValues(alpha: 0.7);
+    final switcher = SectionSwitcher(
+      key: const Key('nutrition_section_switcher'),
+      items: _sections,
+      selectedValue: _section,
+      onSelected: (value) => setState(() => _section = value),
+    );
     return Material(
       type: MaterialType.transparency,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              AppSpacing.sm,
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppSizes.pageContentWide,
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SectionSwitcher(
-                    key: const Key('nutrition_section_switcher'),
-                    items: _sections,
-                    selectedValue: _section,
-                    onSelected: (value) => setState(() => _section = value),
-                  ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final pinSwitcher = _shouldPinSwitcher(context, constraints);
+          return Column(
+            children: [
+              pinSwitcher
+                  ? Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            AppSpacing.md,
+                            AppSpacing.lg,
+                            AppSpacing.sm,
+                          ),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: AppSizes.pageContentWide,
+                              ),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: switcher,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (showDivider)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: IgnorePointer(
+                              child: ExcludeSemantics(
+                                child: Divider(
+                                  key: const Key(
+                                    'nutrition_section_switcher_divider',
+                                  ),
+                                  height: 1,
+                                  thickness: 1,
+                                  color: dividerColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    )
+                  : const SizedBox.shrink(),
+              Expanded(
+                child: IndexedStack(
+                  index: _section,
+                  children: [
+                    _wrapSection(
+                      0,
+                      DailyNutritionDashboardPage(
+                        refreshVersion: _childRefreshVersion,
+                        date: _selectedDate,
+                        onDateChanged: _selectDate,
+                        mealRepository: _mealRepository,
+                        goalsRepository: _goalsRepository,
+                        onViewMeals: () => setState(() => _section = 2),
+                        sectionSwitcher:
+                            !pinSwitcher && _section == 0 ? switcher : null,
+                        pageHeading: pageHeading,
+                      ),
+                    ),
+                    _wrapSection(
+                      1,
+                      _FoodLibraryView(
+                        repository: _repository,
+                        refreshVersion: widget.refreshVersion,
+                        date: _selectedDate,
+                        mealRepository: _mealRepository,
+                        onMealLogged: _onMealLogged,
+                        sectionSwitcher:
+                            !pinSwitcher && _section == 1 ? switcher : null,
+                        pageHeading: pageHeading,
+                      ),
+                    ),
+                    _wrapSection(
+                      2,
+                      DailyMealsPage(
+                        refreshVersion: _childRefreshVersion,
+                        date: _selectedDate,
+                        onDateChanged: _selectDate,
+                        repository: _mealRepository,
+                        foodRepository: _repository,
+                        onMealsChanged: () =>
+                            setState(() => _childRefreshVersion++),
+                        sectionSwitcher:
+                            !pinSwitcher && _section == 2 ? switcher : null,
+                        pageHeading: pageHeading,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ),
-          Expanded(
-            child: IndexedStack(
-              index: _section,
-              children: [
-                DailyNutritionDashboardPage(
-                  refreshVersion: _childRefreshVersion,
-                  date: _selectedDate,
-                  onDateChanged: _selectDate,
-                  mealRepository: _mealRepository,
-                  goalsRepository: _goalsRepository,
-                  onViewMeals: () => setState(() => _section = 2),
-                  pageHeading: pageHeading,
-                ),
-                _FoodLibraryView(
-                  repository: _repository,
-                  refreshVersion: widget.refreshVersion,
-                  date: _selectedDate,
-                  mealRepository: _mealRepository,
-                  onMealLogged: _onMealLogged,
-                  pageHeading: pageHeading,
-                ),
-                DailyMealsPage(
-                  refreshVersion: _childRefreshVersion,
-                  date: _selectedDate,
-                  onDateChanged: _selectDate,
-                  repository: _mealRepository,
-                  foodRepository: _repository,
-                  onMealsChanged: () => setState(() => _childRefreshVersion++),
-                  pageHeading: pageHeading,
-                ),
-              ],
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -182,6 +319,7 @@ class _FoodLibraryView extends StatefulWidget {
     required this.mealRepository,
     this.onMealLogged,
     this.refreshVersion = 0,
+    this.sectionSwitcher,
     this.pageHeading,
   });
   final FoodRepository repository;
@@ -189,6 +327,7 @@ class _FoodLibraryView extends StatefulWidget {
   final MealRepository? mealRepository;
   final ValueChanged<MealEntry>? onMealLogged;
   final int refreshVersion;
+  final Widget? sectionSwitcher;
   final Widget? pageHeading;
   @override
   State<_FoodLibraryView> createState() => _FoodLibraryViewState();
@@ -422,9 +561,9 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
     final colors = theme.colorScheme;
     final hasPagination = _foods.length < _totalCount;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.lg,
-        AppSpacing.sm,
+        widget.sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
         AppSpacing.lg,
         AppSpacing.lg,
       ),
@@ -437,6 +576,10 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.sectionSwitcher != null) ...[
+                  widget.sectionSwitcher!,
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 if (widget.pageHeading != null) ...[
                   widget.pageHeading!,
                   const SizedBox(height: AppSpacing.md),

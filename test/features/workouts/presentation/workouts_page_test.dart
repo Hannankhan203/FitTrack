@@ -5094,6 +5094,453 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Workouts scroll-under divider tracks active section and ignores inactive sections',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+
+      final created = DateTime.utc(2026, 4, 1);
+      final templates = _CountingTemplateRepository([
+        for (var i = 0; i < 6; i++)
+          WorkoutTemplate(
+            id: '123e4567-e89b-42d3-a456-42661417451$i',
+            ownerId: cardioTestOwner,
+            name: 'Divider Template $i',
+            createdAt: created,
+            updatedAt: created,
+            exercises: [
+              WorkoutTemplateExercise(
+                id: '123e4567-e89b-42d3-a456-42661417461$i',
+                templateId: '123e4567-e89b-42d3-a456-42661417451$i',
+                exercise: const WorkoutExerciseReference(
+                  exerciseId: 'barbell_bench_press',
+                  isCustom: false,
+                ),
+                order: 1,
+                plannedSets: 3,
+                targetRepetitions: 8,
+                targetWeightKg: 40,
+              ),
+            ],
+          ),
+      ]);
+      final sessions = _UnifiedWorkoutLogRepository();
+      await tester.pumpWidget(
+        ExerciseRepositoryScope(
+          repository: const LocalExerciseRepository(),
+          child: WorkoutRepositoryScope(
+            repositories: WorkoutRepositories(
+              templates: templates,
+              sessions: sessions,
+            ),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const Scaffold(body: WorkoutsPage()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final switcher = find.byKey(const Key('workout_section_switcher'));
+      final divider = find.byKey(const Key('workout_section_switcher_divider'));
+      final initialSwitcherRect = tester.getRect(switcher);
+      expect(divider, findsNothing);
+
+      // Scrolling Library displays divider without moving SectionSwitcher.
+      await tester.drag(
+        find.byKey(const Key('exercise_library_scroll')),
+        const Offset(0, -320),
+      );
+      await tester.pumpAndSettle();
+      expect(divider, findsOneWidget);
+      expect(tester.getRect(switcher), initialSwitcherRect);
+
+      // Switching to Log Workout (at top) hides divider immediately.
+      await _openManualStrengthLogger(tester);
+      expect(divider, findsNothing);
+
+      // Scrolling inactive Library programmatically does not affect Log Workout's divider.
+      final libraryScrollable = find.descendant(
+        of: find.byKey(
+          const Key('exercise_library_scroll'),
+          skipOffstage: false,
+        ),
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          skipOffstage: false,
+        ),
+      );
+      tester.state<ScrollableState>(libraryScrollable.first).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(divider, findsNothing);
+
+      // Scrolling Log Workout shows divider; returning to top hides it.
+      await tester.drag(
+        find.byKey(const Key('workout_logging_scroll')),
+        const Offset(0, -320),
+      );
+      await tester.pumpAndSettle();
+      expect(divider, findsOneWidget);
+      tester.state<ScrollableState>(_loggingScrollable().first).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(divider, findsNothing);
+
+      // Switching to Templates reflects its own scroll position independently.
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Templates')),
+      );
+      await tester.pumpAndSettle();
+      expect(divider, findsNothing);
+      await tester.drag(
+        find.byKey(const Key('workout_templates_scroll')),
+        const Offset(0, -320),
+      );
+      await tester.pumpAndSettle();
+      expect(divider, findsOneWidget);
+
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Library')),
+      );
+      await tester.pumpAndSettle();
+      expect(divider, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Workouts falls back to scrolling SectionSwitcher on wrapped width and short height while preserving tab state',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+
+      final textScale = ValueNotifier<double>(1.0);
+      addTearDown(textScale.dispose);
+
+      final created = DateTime.utc(2026, 4, 1);
+      final templates = _CountingTemplateRepository([
+        for (var i = 0; i < 6; i++)
+          WorkoutTemplate(
+            id: '123e4567-e89b-42d3-a456-42661417471$i',
+            ownerId: cardioTestOwner,
+            name: 'Fallback Template $i',
+            createdAt: created,
+            updatedAt: created,
+            exercises: [
+              WorkoutTemplateExercise(
+                id: '123e4567-e89b-42d3-a456-42661417481$i',
+                templateId: '123e4567-e89b-42d3-a456-42661417471$i',
+                exercise: const WorkoutExerciseReference(
+                  exerciseId: 'barbell_bench_press',
+                  isCustom: false,
+                ),
+                order: 1,
+                plannedSets: 3,
+                targetRepetitions: 8,
+                targetWeightKg: 40,
+              ),
+            ],
+          ),
+      ]);
+      final sessions = _UnifiedWorkoutLogRepository();
+      await tester.pumpWidget(
+        ValueListenableBuilder<double>(
+          valueListenable: textScale,
+          builder: (context, scale, _) => ExerciseRepositoryScope(
+            repository: const LocalExerciseRepository(),
+            child: WorkoutRepositoryScope(
+              repositories: WorkoutRepositories(
+                templates: templates,
+                sessions: sessions,
+              ),
+              child: MaterialApp(
+                theme: AppTheme.light,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.linear(scale),
+                  ),
+                  child: child!,
+                ),
+                home: const Scaffold(body: WorkoutsPage()),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Seed state in all three sections while pinned.
+      await tester.enterText(
+        find.byKey(const Key('exercise_search_field')),
+        'press',
+      );
+      await tester.pumpAndSettle();
+      await _openManualStrengthLogger(tester);
+      final repsField = find.byKey(const Key('manual_set_reps_0'));
+      await tester.enterText(repsField, '15');
+      await tester.pumpAndSettle();
+      final switcher = find.byKey(const Key('workout_section_switcher'));
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Templates')),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const Key('workout_templates_scroll')),
+        const Offset(0, -240),
+      );
+      await tester.pumpAndSettle();
+      final templatesScrollable = find.descendant(
+        of: find.byKey(const Key('workout_templates_scroll')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      );
+      final savedTemplatesOffset = tester
+          .state<ScrollableState>(templatesScrollable)
+          .position
+          .pixels;
+      expect(savedTemplatesOffset, greaterThan(0));
+
+      // Switch to Library and force wrapped width (320px at 2.0x text scale).
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Library')),
+      );
+      await tester.pumpAndSettle();
+      final divider = find.byKey(const Key('workout_section_switcher_divider'));
+      tester.view.physicalSize = const Size(320, 900);
+      textScale.value = 2.0;
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(divider, findsNothing);
+      expect(
+        find.ancestor(
+          of: switcher,
+          matching: find.byKey(const Key('exercise_library_scroll')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('exercise_library_heading'))).top,
+        greaterThan(tester.getRect(switcher).bottom),
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('exercise_search_field')))
+            .controller
+            ?.text,
+        'press',
+      );
+
+      // Force constrained height (1280x280 at 1.0x text scale) -> fallback mode.
+      tester.view.physicalSize = const Size(1280, 280);
+      textScale.value = 1.0;
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(divider, findsNothing);
+      expect(
+        find.ancestor(
+          of: switcher,
+          matching: find.byKey(const Key('exercise_library_scroll')),
+        ),
+        findsOneWidget,
+      );
+
+      // Resize back to 1280x900 -> pinned mode restored with all tab state intact.
+      tester.view.physicalSize = const Size(1280, 900);
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: switcher,
+          matching: find.byKey(const Key('exercise_library_scroll')),
+        ),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('exercise_search_field')))
+            .controller
+            ?.text,
+        'press',
+      );
+
+      await _openManualStrengthLogger(tester);
+      expect(
+        tester.widget<TextFormField>(repsField).controller?.text,
+        '15',
+      );
+
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Templates')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.state<ScrollableState>(templatesScrollable).position.pixels,
+        closeTo(savedTemplatesOffset, 0.01),
+      );
+      expect(divider, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Workouts viewport-height fallback uses bounded body height around 333px and preserves state across short-tall-short resizes',
+    (tester) async {
+      // With a 56px AppBar, physical heights 388 and 389 yield 332px and 333px body heights.
+      tester.view.physicalSize = const Size(1280, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ExerciseRepositoryScope(
+          repository: const LocalExerciseRepository(),
+          child: WorkoutRepositoryScope(
+            repositories: WorkoutRepositories(
+              templates: _UnusedTemplateRepository(),
+              sessions: _UnifiedWorkoutLogRepository(),
+            ),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                appBar: AppBar(title: const Text('FitTrack')),
+                body: const WorkoutsPage(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final switcher = find.byKey(const Key('workout_section_switcher'));
+      final divider = find.byKey(const Key('workout_section_switcher_divider'));
+
+      // Tall viewport (544px body) keeps single-row switcher pinned.
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: switcher,
+          matching: find.byKey(const Key('exercise_library_scroll')),
+        ),
+        findsNothing,
+      );
+      expect(tester.getSize(switcher).height, closeTo(50, 0.5));
+
+      // Seed Library search + scroll offset and Log Workout unsaved form input.
+      await tester.enterText(
+        find.byKey(const Key('exercise_search_field')),
+        'press',
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const Key('exercise_library_scroll')),
+        const Offset(0, -120),
+      );
+      await tester.pumpAndSettle();
+      final libraryScrollable = find.descendant(
+        of: find.byKey(const Key('exercise_library_scroll')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      );
+      final savedLibraryOffset = tester
+          .state<ScrollableState>(libraryScrollable.first)
+          .position
+          .pixels;
+      expect(savedLibraryOffset, greaterThan(0));
+
+      await _openManualStrengthLogger(tester);
+      final repsField = find.byKey(const Key('manual_set_reps_0'));
+      await tester.enterText(repsField, '11');
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('Library')),
+      );
+      await tester.pumpAndSettle();
+
+      // Short bounded body (332px < 333px) activates normal-scrolling fallback.
+      tester.view.physicalSize = const Size(1280, 388);
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: switcher,
+          matching: find.byKey(const Key('exercise_library_scroll')),
+        ),
+        findsOneWidget,
+      );
+      expect(divider, findsNothing);
+      expect(
+        tester.state<ScrollableState>(libraryScrollable.first).position.pixels,
+        closeTo(savedLibraryOffset, 0.5),
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('exercise_search_field')))
+            .controller
+            ?.text,
+        'press',
+      );
+
+      // Resize short -> tall (333px body height == threshold) restores pinned single-row bar.
+      tester.view.physicalSize = const Size(1280, 389);
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: switcher,
+          matching: find.byKey(const Key('exercise_library_scroll')),
+        ),
+        findsNothing,
+      );
+      expect(tester.getSize(switcher).height, closeTo(50, 0.5));
+      expect(divider, findsOneWidget);
+      expect(
+        tester.state<ScrollableState>(libraryScrollable.first).position.pixels,
+        closeTo(savedLibraryOffset, 0.5),
+      );
+
+      // Resize tall -> short (332px body height) returns to fallback with all state preserved.
+      tester.view.physicalSize = const Size(1280, 388);
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: switcher,
+          matching: find.byKey(const Key('exercise_library_scroll')),
+        ),
+        findsOneWidget,
+      );
+      expect(divider, findsNothing);
+      expect(
+        tester.state<ScrollableState>(libraryScrollable.first).position.pixels,
+        closeTo(savedLibraryOffset, 0.5),
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('exercise_search_field')))
+            .controller
+            ?.text,
+        'press',
+      );
+
+      // Unsaved Log Workout input survives all height transitions.
+      await tester.ensureVisible(switcher);
+      await tester.pumpAndSettle();
+      await _openManualStrengthLogger(tester);
+      expect(
+        tester.widget<TextFormField>(repsField).controller?.text,
+        '11',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 void _expectSwitcherSegmentSemantics(

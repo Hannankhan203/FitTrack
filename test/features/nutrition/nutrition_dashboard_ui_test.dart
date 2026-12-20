@@ -551,6 +551,264 @@ void main() {
   );
 
   testWidgets(
+    'Nutrition scroll-under divider tracks active tab scroll position and ignores inactive tabs',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            appBar: AppBar(title: const Text('FitTrack')),
+            body: NutritionPage(
+              repository: const BuiltInFoodRepository(),
+              mealRepository: _Meals(),
+              nutritionGoalsRepository: _Goals(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final switcher = find.byKey(const Key('nutrition_section_switcher'));
+      final divider = find.byKey(const Key('nutrition_section_switcher_divider'));
+      final initialSwitcherRect = tester.getRect(switcher);
+      expect(divider, findsNothing);
+
+      // Scrolling Overview shows divider without shifting SectionSwitcher.
+      final overviewList = find.byType(ListView).hitTestable().first;
+      await tester.drag(overviewList, const Offset(0, -240));
+      await tester.pumpAndSettle();
+      expect(divider, findsOneWidget);
+      expect(tester.getRect(switcher), initialSwitcherRect);
+
+      // Switching to Foods (at top) hides divider immediately.
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+      await tester.pumpAndSettle();
+      expect(divider, findsNothing);
+
+      // Scrolling inactive Overview programmatically does not disturb Foods' divider.
+      final overviewScrollable = find.descendant(
+        of: find.byType(DailyNutritionDashboardPage, skipOffstage: false),
+        matching: find.byType(Scrollable, skipOffstage: false),
+      );
+      tester.state<ScrollableState>(overviewScrollable.first).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(divider, findsNothing);
+
+      // Scrolling Foods shows divider; returning to top hides it.
+      final foodsList = find.byType(ListView).hitTestable().first;
+      final foodsScrollable = find.descendant(
+        of: foodsList,
+        matching: find.byType(Scrollable),
+      );
+      await tester.drag(foodsList, const Offset(0, -240));
+      await tester.pumpAndSettle();
+      expect(divider, findsOneWidget);
+      tester.state<ScrollableState>(foodsScrollable.first).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(divider, findsNothing);
+
+      // Returning to Overview (now at 0) keeps divider absent.
+      await tester.tap(find.byKey(const Key('nutrition_section_overview')));
+      await tester.pumpAndSettle();
+      expect(divider, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Nutrition falls back to scrolling SectionSwitcher on wrapped width and short height without losing state',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final textScale = ValueNotifier<double>(1.0);
+      addTearDown(textScale.dispose);
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<double>(
+          valueListenable: textScale,
+          builder: (context, scale, _) => MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: child!,
+            ),
+            home: Scaffold(
+              appBar: AppBar(title: const Text('FitTrack')),
+              body: NutritionPage(
+                repository: const BuiltInFoodRepository(),
+                mealRepository: _Meals(),
+                nutritionGoalsRepository: _Goals(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final switcher = find.byKey(const Key('nutrition_section_switcher'));
+      final heading = find.byKey(const Key('nutrition_page_heading'));
+      final divider = find.byKey(const Key('nutrition_section_switcher_divider'));
+
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      final foodsList = find.byType(ListView).hitTestable().first;
+      await tester.drag(foodsList, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      expect(divider, findsOneWidget);
+
+      // Wrapped width (320px at 2.0x text scale) moves switcher inside active scrollable.
+      tester.view.physicalSize = const Size(320, 640);
+      textScale.value = 2.0;
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(divider, findsNothing);
+      expect(find.text('Food Library'), findsOneWidget);
+      final wrappedFoodsList = find.byType(ListView).hitTestable().first;
+      final wrappedScrollable = find.descendant(
+        of: wrappedFoodsList,
+        matching: find.byType(Scrollable),
+      );
+      tester.state<ScrollableState>(wrappedScrollable.first).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(switcher, findsOneWidget);
+      expect(
+        tester.getRect(heading).top,
+        greaterThan(tester.getRect(switcher).bottom),
+      );
+      expect(
+        find.ancestor(of: switcher, matching: find.byType(ListView)),
+        findsOneWidget,
+      );
+
+      // Constrained height (390x300 at 1.0x) also uses normal-scrolling fallback.
+      tester.view.physicalSize = const Size(390, 300);
+      textScale.value = 1.0;
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(divider, findsNothing);
+      expect(
+        find.ancestor(of: switcher, matching: find.byType(ListView)),
+        findsOneWidget,
+      );
+      final shortList = find.byType(ListView).hitTestable().first;
+      final shortListTop = tester.getRect(shortList).top;
+      await tester.drag(shortList, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      if (switcher.evaluate().isNotEmpty) {
+        expect(tester.getRect(switcher).bottom, lessThanOrEqualTo(shortListTop + 0.5));
+      }
+
+      // Resizing back to normal pinned dimensions restores pinned bar + divider + tab state.
+      tester.view.physicalSize = const Size(390, 640);
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(
+        find.ancestor(of: switcher, matching: find.byType(ListView)),
+        findsNothing,
+      );
+      expect(find.text('Food Library'), findsOneWidget);
+      expect(divider, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Nutrition viewport-height fallback uses bounded body height around 333px and preserves state across short-tall-short resizes',
+    (tester) async {
+      // With a 56px AppBar, physical heights 388 and 389 yield 332px and 333px body heights.
+      tester.view.physicalSize = const Size(390, 388);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            appBar: AppBar(title: const Text('FitTrack')),
+            body: NutritionPage(
+              repository: const BuiltInFoodRepository(),
+              mealRepository: _Meals(),
+              nutritionGoalsRepository: _Goals(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final switcher = find.byKey(const Key('nutrition_section_switcher'));
+      final divider = find.byKey(const Key('nutrition_section_switcher_divider'));
+
+      // Short bounded body (332px < 333px) uses normal-scrolling fallback.
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(
+        find.ancestor(of: switcher, matching: find.byType(ListView)),
+        findsOneWidget,
+      );
+      expect(divider, findsNothing);
+
+      // Select Foods and scroll while in fallback mode.
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+      await tester.pumpAndSettle();
+      final foodsList = find.byType(ListView).hitTestable().first;
+      await tester.drag(foodsList, const Offset(0, -120));
+      await tester.pumpAndSettle();
+      final foodsScrollable = find.descendant(
+        of: find.byType(ListView).hitTestable().first,
+        matching: find.byType(Scrollable),
+      );
+      final savedOffset = tester
+          .state<ScrollableState>(foodsScrollable.first)
+          .position
+          .pixels;
+      expect(savedOffset, greaterThan(0));
+
+      // Exactly 333px body height (389 - 56 AppBar) retains pinned single-row navigation.
+      tester.view.physicalSize = const Size(390, 389);
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(
+        find.ancestor(of: switcher, matching: find.byType(ListView)),
+        findsNothing,
+      );
+      expect(tester.getSize(switcher).height, closeTo(50, 0.5));
+      expect(find.text('Food Library'), findsOneWidget);
+      expect(
+        tester.state<ScrollableState>(foodsScrollable.first).position.pixels,
+        closeTo(savedOffset, 0.5),
+      );
+      expect(divider, findsOneWidget);
+
+      // Resizing back to 332px body height restores fallback while keeping selection & offset.
+      tester.view.physicalSize = const Size(390, 388);
+      await tester.pumpAndSettle();
+      expect(find.byType(SectionSwitcher, skipOffstage: false), findsOneWidget);
+      expect(
+        find.ancestor(of: switcher, matching: find.byType(ListView)),
+        findsOneWidget,
+      );
+      expect(divider, findsNothing);
+      expect(find.text('Food Library'), findsOneWidget);
+      expect(
+        tester.state<ScrollableState>(foodsScrollable.first).position.pixels,
+        closeTo(savedOffset, 0.5),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'date card avoids Manage daily goals loading flash, shows Today with date, keeps Choose date labeled, and spaces Overview sections',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);
