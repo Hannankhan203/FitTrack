@@ -15,7 +15,6 @@ import '../../cardio/domain/cardio_analytics.dart';
 import '../../cardio/presentation/cardio_activity_details_page.dart';
 import '../../home/domain/home_dashboard.dart';
 import '../../home/domain/home_dashboard_repository.dart';
-import '../../profile/domain/profile_values.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
@@ -23,6 +22,7 @@ import '../domain/strength_duration_estimator.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
 import 'workout_history_page.dart';
+import 'workout_load_formatting.dart';
 
 enum _WorkoutLogMode { strength, cardio }
 
@@ -83,7 +83,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   String? _categoryId;
   String? _selectedStrengthExerciseKey;
   String _cardioSelectionKey = _defaultCardioSelectionKey;
-  WeightUnit _unit = WeightUnit.kg;
+  WorkoutLoadType _manualLoadType = WorkoutLoadType.mass;
+  WorkoutLoadUnit _manualLoadUnit = WorkoutLoadUnit.kg;
+  WorkoutLoadBasis? _manualLoadBasis;
   int _strengthBodyPartResetCount = 0;
   int _strengthExerciseResetCount = 0;
   int _cardioResetCount = 0;
@@ -468,7 +470,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         nextError ??=
             'This template includes cardio. Log cardio through the Cardio workflow in Log Workout; batch template logging supports strength and bodyweight exercises only.';
       }
-      entries.add(_TemplateLogEntry(planned, exercise));
+      entries.add(_TemplateLogEntry.fromPlan(planned, exercise));
     }
     if (template.exercises.isEmpty) {
       nextError = 'This template has no exercises to log.';
@@ -785,20 +787,40 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     });
   }
 
+  void _applyManualExerciseDefaults(Exercise? exercise) {
+    final defaults = resolveDefaultLoadForExercise(exercise);
+    if (defaults != null) {
+      _manualLoadType = defaults.loadType;
+      _manualLoadUnit = defaults.loadUnit;
+      _manualLoadBasis = defaults.loadBasis;
+      if (defaults.loadType == WorkoutLoadType.bodyweight) {
+        _updatingManualSetControllers = true;
+        try {
+          for (final set in _sets) {
+            set.weight.clear();
+          }
+        } finally {
+          _updatingManualSetControllers = false;
+        }
+      }
+    } else {
+      _manualLoadType = WorkoutLoadType.mass;
+      _manualLoadUnit = WorkoutLoadUnit.kg;
+      _manualLoadBasis = null;
+    }
+  }
+
   int? _estimateManualDurationSeconds() {
-    final weightMultiplier = _unit == WeightUnit.kg ? 1.0 : 1 / 2.2046226218;
     final inputs = <StrengthSetDurationInput>[];
     for (final set in _sets) {
       final reps = int.tryParse(set.repetitions.text.trim());
       if (reps == null || reps < 1) continue;
-      final weightText = set.weight.text.trim();
-      final parsedWeight = weightText.isEmpty
-          ? null
-          : double.tryParse(weightText);
-      final weightKg =
-          parsedWeight == null || !parsedWeight.isFinite || parsedWeight < 0
-          ? null
-          : _canonicalKg(parsedWeight * weightMultiplier);
+      final weightKg = previewCanonicalTotalMassKg(
+        rawValue: set.weight.text,
+        loadType: _manualLoadType,
+        loadUnit: _manualLoadUnit,
+        loadBasis: _manualLoadBasis,
+      );
       inputs.add(
         StrengthSetDurationInput(repetitions: reps, weightKg: weightKg),
       );
@@ -806,33 +828,28 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     return estimateStrengthDurationSeconds(inputs);
   }
 
-  void _changeUnit(WeightUnit? value) {
-    if (value == null || value == _unit) return;
+  void _changeManualLoadType(WorkoutLoadType? next) {
+    if (next == null || next == _manualLoadType) return;
     setState(() {
-      _updatingManualSetControllers = true;
-      try {
-        for (final set in _sets) {
-          final old = double.tryParse(set.weight.text);
-          if (old != null) {
-            final kg = _unit == WeightUnit.kg ? old : old / 2.2046226218;
-            set.weight.text = (value == WeightUnit.kg ? kg : kg * 2.2046226218)
-                .toStringAsFixed(2);
+      _manualLoadType = next;
+      _manualLoadUnit = defaultUnitForLoadType(
+        next,
+        currentMassUnit: _manualLoadUnit,
+      );
+      _manualLoadBasis = defaultBasisForLoadType(
+        next,
+        currentMassBasis: _manualLoadBasis,
+      );
+      if (next == WorkoutLoadType.bodyweight) {
+        _updatingManualSetControllers = true;
+        try {
+          for (final set in _sets) {
+            set.weight.clear();
           }
-        }
-      } finally {
-        _updatingManualSetControllers = false;
-      }
-      for (final entry in _templateEntries) {
-        for (final set in entry.sets) {
-          final old = double.tryParse(set.weight.text);
-          if (old != null) {
-            final kg = _unit == WeightUnit.kg ? old : old / 2.2046226218;
-            set.weight.text = (value == WeightUnit.kg ? kg : kg * 2.2046226218)
-                .toStringAsFixed(2);
-          }
+        } finally {
+          _updatingManualSetControllers = false;
         }
       }
-      _unit = value;
     });
   }
 
@@ -870,33 +887,64 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       }
       return;
     }
-    final weightMultiplier = _unit == WeightUnit.kg ? 1.0 : 1 / 2.2046226218;
-    final sets = [
-      for (final set in _sets)
-        WorkoutSetDraft(
-          repetitions: int.parse(set.repetitions.text.trim()),
-          weightKg: _canonicalKg(
-            double.parse(set.weight.text.trim()) * weightMultiplier,
-          ),
-          isCompleted: true,
-        ),
-    ];
+    final sets = <WorkoutSetDraft>[];
+    for (final set in _sets) {
+      final validation = validateAndResolveLoadInput(
+        loadType: _manualLoadType,
+        rawValue: set.weight.text,
+        loadUnit: _manualLoadUnit,
+        loadBasis: _manualLoadBasis,
+        optional: false,
+      );
+      switch (validation) {
+        case WorkoutLoadInputInvalid(:final message):
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(message)));
+          return;
+        case WorkoutLoadInputValid(:final load):
+          if (load == null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Check the entered load values.')),
+            );
+            return;
+          }
+          sets.add(
+            WorkoutSetDraft(
+              repetitions: int.parse(set.repetitions.text.trim()),
+              weightKg: load.weightKg,
+              loadType: load.loadType,
+              loadValue: load.loadValue,
+              loadUnit: load.loadUnit,
+              loadBasis: load.loadBasis,
+              isCompleted: true,
+            ),
+          );
+      }
+    }
     final estimatedDurationSeconds = estimateStrengthDurationSecondsFromDrafts(
       sets,
     );
-    final draft = WorkoutManualExerciseDraft(
-      exercise: WorkoutExerciseReference(
-        exerciseId: _exercise!.id,
-        isCustom: _exercise!.source == ExerciseSource.custom,
-        ownerUserId: _exercise!.ownerUserId,
-      ),
-      exerciseName: _exercise!.name,
-      recordedDurationSeconds: estimatedDurationSeconds,
-      durationSource: estimatedDurationSeconds == null
-          ? WorkoutDurationSource.none
-          : WorkoutDurationSource.estimated,
-      sets: sets,
-    );
+    late final WorkoutManualExerciseDraft draft;
+    try {
+      draft = WorkoutManualExerciseDraft(
+        exercise: WorkoutExerciseReference(
+          exerciseId: _exercise!.id,
+          isCustom: _exercise!.source == ExerciseSource.custom,
+          ownerUserId: _exercise!.ownerUserId,
+        ),
+        exerciseName: _exercise!.name,
+        recordedDurationSeconds: estimatedDurationSeconds,
+        durationSource: estimatedDurationSeconds == null
+            ? WorkoutDurationSource.none
+            : WorkoutDurationSource.estimated,
+        sets: sets,
+      );
+    } on WorkoutValidationException {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Review the set values and try again.')),
+      );
+      return;
+    }
     setState(() => _saving = true);
     final result = await repository.logManualExercise(draft);
     if (!mounted) return;
@@ -911,6 +959,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         setState(() {
           _selectedStrengthExerciseKey = null;
           _categoryId = null;
+          _manualLoadType = WorkoutLoadType.mass;
+          _manualLoadUnit = WorkoutLoadUnit.kg;
+          _manualLoadBasis = null;
           _strengthBodyPartResetCount++;
           _strengthExerciseResetCount++;
           _durationMinutes.clear();
@@ -955,31 +1006,78 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       return;
     }
     if (!_formKey.currentState!.validate()) return;
-    final multiplier = _unit == WeightUnit.kg ? 1.0 : 1 / 2.2046226218;
+    final recordedSeconds = _durationSecondsFromMinutes(_durationMinutes.text);
+    final exerciseDrafts = <WorkoutManualExerciseDraft>[];
+    try {
+      for (final entry in _templateEntries) {
+        final sets = <WorkoutSetDraft>[];
+        for (final set in entry.sets) {
+          final validation = validateAndResolveLoadInput(
+            loadType: entry.loadType,
+            rawValue: set.weight.text,
+            loadUnit: entry.loadUnit,
+            loadBasis: entry.loadBasis,
+            optional: false,
+          );
+          switch (validation) {
+            case WorkoutLoadInputInvalid(:final message):
+              setState(() => entry.loadError = message);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    '${entry.exercise?.name ?? 'Exercise'}: $message',
+                  ),
+                ),
+              );
+              return;
+            case WorkoutLoadInputValid(:final load):
+              if (load == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Review the actual set values and retry.'),
+                  ),
+                );
+                return;
+              }
+              entry.loadError = null;
+              sets.add(
+                WorkoutSetDraft(
+                  repetitions: int.parse(set.repetitions.text.trim()),
+                  weightKg: load.weightKg,
+                  loadType: load.loadType,
+                  loadValue: load.loadValue,
+                  loadUnit: load.loadUnit,
+                  loadBasis: load.loadBasis,
+                  isCompleted: true,
+                ),
+              );
+          }
+        }
+        exerciseDrafts.add(
+          WorkoutManualExerciseDraft(
+            exercise: entry.planned.exercise,
+            exerciseName: entry.exercise!.name,
+            sets: sets,
+          ),
+        );
+      }
+    } on WorkoutValidationException {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Review the actual set values and retry.'),
+        ),
+      );
+      return;
+    }
     late final WorkoutManualTemplateDraft draft;
     try {
       draft = WorkoutManualTemplateDraft(
         templateId: widget.template!.id,
-        recordedDurationSeconds: _durationSecondsFromMinutes(
-          _durationMinutes.text,
-        ),
-        exercises: [
-          for (final entry in _templateEntries)
-            WorkoutManualExerciseDraft(
-              exercise: entry.planned.exercise,
-              exerciseName: entry.exercise!.name,
-              sets: [
-                for (final set in entry.sets)
-                  WorkoutSetDraft(
-                    repetitions: int.parse(set.repetitions.text.trim()),
-                    weightKg: _canonicalKg(
-                      double.parse(set.weight.text.trim()) * multiplier,
-                    ),
-                    isCompleted: true,
-                  ),
-              ],
-            ),
-        ],
+        recordedDurationSeconds: recordedSeconds,
+        durationSource: recordedSeconds == null
+            ? WorkoutDurationSource.none
+            : WorkoutDurationSource.userEntered,
+        exercises: exerciseDrafts,
       );
     } on WorkoutValidationException {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1128,8 +1226,10 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                   child: _ExerciseDropdownOption(exercise: exercise),
                 ),
             ],
-            onChanged: (value) =>
-                setState(() => _selectedStrengthExerciseKey = value),
+            onChanged: (value) => setState(() {
+              _selectedStrengthExerciseKey = value;
+              _applyManualExerciseDefaults(_exercise);
+            }),
           ),
         ),
         if (!_loadingExercises && _customExercisesError != null) ...[
@@ -1156,20 +1256,125 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         const SizedBox(height: AppSpacing.lg),
         const SectionHeader(
           title: 'Completed sets',
-          subtitle: 'Enter the actual repetitions and weight for each set.',
+          subtitle: 'Enter the actual repetitions and load for each set.',
         ),
         const SizedBox(height: AppSpacing.sm),
-        DropdownButtonFormField<WeightUnit>(
-          key: const Key('manual_weight_unit'),
-          isExpanded: true,
-          initialValue: _unit,
-          decoration: const InputDecoration(labelText: 'Weight unit'),
-          items: const [
-            DropdownMenuItem(value: WeightUnit.kg, child: Text('kg')),
-            DropdownMenuItem(value: WeightUnit.lb, child: Text('lb')),
-          ],
-          onChanged: _changeUnit,
+        KeyedSubtree(
+          key: ValueKey('manual_load_type_state_${_manualLoadType.storageValue}'),
+          child: DropdownButtonFormField<WorkoutLoadType>(
+            key: const Key('manual_load_type'),
+            isExpanded: true,
+            initialValue: _manualLoadType,
+            decoration: const InputDecoration(labelText: 'Load type'),
+            items: [
+              for (final type in WorkoutLoadType.values)
+                DropdownMenuItem(
+                  value: type,
+                  child: Text(formatWorkoutLoadType(type)),
+                ),
+            ],
+            onChanged: _changeManualLoadType,
+          ),
         ),
+        if (_manualLoadType == WorkoutLoadType.mass) ...[
+          const SizedBox(height: AppSpacing.sm),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stacked = constraints.maxWidth < 340;
+              final unitField = KeyedSubtree(
+                key: ValueKey(
+                  'manual_weight_unit_state_${_manualLoadUnit.storageValue}',
+                ),
+                child: DropdownButtonFormField<WorkoutLoadUnit>(
+                  key: const Key('manual_weight_unit'),
+                  isExpanded: true,
+                  initialValue:
+                      (_manualLoadUnit == WorkoutLoadUnit.kg ||
+                              _manualLoadUnit == WorkoutLoadUnit.lb)
+                          ? _manualLoadUnit
+                          : WorkoutLoadUnit.kg,
+                  decoration: const InputDecoration(labelText: 'Weight unit'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: WorkoutLoadUnit.kg,
+                      child: Text('kg'),
+                    ),
+                    DropdownMenuItem(
+                      value: WorkoutLoadUnit.lb,
+                      child: Text('lb'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _manualLoadUnit = value);
+                    }
+                  },
+                ),
+              );
+              final basisField = KeyedSubtree(
+                key: ValueKey(
+                  'manual_load_basis_state_${_manualLoadBasis?.storageValue ?? 'unset'}',
+                ),
+                child: DropdownButtonFormField<WorkoutLoadBasis>(
+                  key: const Key('manual_load_basis'),
+                  isExpanded: true,
+                  initialValue:
+                      (_manualLoadBasis == WorkoutLoadBasis.total ||
+                              _manualLoadBasis == WorkoutLoadBasis.perHand)
+                          ? _manualLoadBasis
+                          : null,
+                  decoration: const InputDecoration(labelText: 'Load basis'),
+                  hint: const Text('Select basis'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: WorkoutLoadBasis.total,
+                      child: Text('Total'),
+                    ),
+                    DropdownMenuItem(
+                      value: WorkoutLoadBasis.perHand,
+                      child: Text('Per hand'),
+                    ),
+                  ],
+                  onChanged: (value) => setState(() => _manualLoadBasis = value),
+                ),
+              );
+              if (stacked) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    unitField,
+                    const SizedBox(height: AppSpacing.sm),
+                    basisField,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: unitField),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: basisField),
+                ],
+              );
+            },
+          ),
+        ] else if (_manualLoadType == WorkoutLoadType.plateCount) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Plate count is stored as plates only and is not converted to kg.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ] else if (_manualLoadType == WorkoutLoadType.resistanceLevel) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Resistance level is stored as level only and is not converted to kg.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.sm),
         Form(
           key: _formKey,
@@ -1185,7 +1390,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                     index: index,
                     repetitions: _sets[index].repetitions,
                     weight: _sets[index].weight,
-                    unit: _unit,
+                    loadType: _manualLoadType,
+                    loadUnit: _manualLoadUnit,
+                    loadBasis: _manualLoadBasis,
                     onRemove: _sets.length > 1 ? () => _removeSet(index) : null,
                   ),
                 ),
@@ -1251,7 +1458,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Approximate estimate based on your sets, repetitions, and weights — not an actual timer measurement.',
+                            'Approximate estimate based on your sets, repetitions, and mass loads — not an active timer or user-entered duration. Non-mass sets exclude weight from the estimate.',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
@@ -1797,17 +2004,6 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                   '${template.exercises.length} ${template.exercises.length == 1 ? 'exercise' : 'exercises'} · plan only',
             ),
             const SizedBox(height: AppSpacing.sm),
-            DropdownButtonFormField<WeightUnit>(
-              key: const Key('template_log_weight_unit'),
-              isExpanded: true,
-              initialValue: _unit,
-              decoration: const InputDecoration(labelText: 'Weight unit'),
-              items: const [
-                DropdownMenuItem(value: WeightUnit.kg, child: Text('kg')),
-                DropdownMenuItem(value: WeightUnit.lb, child: Text('lb')),
-              ],
-              onChanged: _changeUnit,
-            ),
             if (_loadingExercises ||
                 _templateEntries.isEmpty && template.exercises.isNotEmpty)
               const Padding(
@@ -1838,7 +2034,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                     _templateExerciseCard(index, theme),
                   _durationField(
                     key: const Key('template_actual_duration_minutes'),
-                    helper: 'Optional total recorded duration for this completed template workout. Leave blank if unknown.',
+                    helper: 'Optional user-entered duration for this completed template workout. Leave blank if unknown.',
                   ),
                 ],
               ),
@@ -1873,12 +2069,18 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   Widget _templateExerciseCard(int index, ThemeData theme) {
     final entry = _templateEntries[index];
     final plan = entry.planned;
+    final targetLoad = formatWorkoutTargetLoad(
+      targetWeightKg: plan.targetWeightKg,
+      targetLoadType: plan.targetLoadType,
+      targetLoadValue: plan.targetLoadValue,
+      targetLoadUnit: plan.targetLoadUnit,
+      targetLoadBasis: plan.targetLoadBasis,
+    );
     final plannedDetails = [
       '${plan.plannedSets} planned ${plan.plannedSets == 1 ? 'set' : 'sets'}',
       if (plan.targetRepetitions != null)
         '${plan.targetRepetitions} target reps',
-      if (plan.targetWeightKg != null)
-        '${_displayWeight(plan.targetWeightKg!, _unit).toStringAsFixed(2)} ${_unit.name} target weight',
+      if (targetLoad != null) '$targetLoad target',
     ].join(' · ');
     return Card(
       key: Key('template_log_exercise_$index'),
@@ -1934,6 +2136,160 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 ),
               ),
             ],
+            if (entry.exercise?.type != ExerciseType.cardio) ...[
+              const SizedBox(height: AppSpacing.sm),
+              if (entry.isLegacyUnspecified && entry.loadBasis == null) ...[
+                Text(
+                  'Historical target basis is unspecified. Select Total or Per hand for your logged sets.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+              ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final stacked = constraints.maxWidth < 360;
+                  final typeField = KeyedSubtree(
+                    key: ValueKey(
+                      'template_load_type_state_${index}_${entry.loadType.storageValue}',
+                    ),
+                    child: DropdownButtonFormField<WorkoutLoadType>(
+                      key: Key('template_load_type_$index'),
+                      isExpanded: true,
+                      initialValue: entry.loadType,
+                      decoration: const InputDecoration(labelText: 'Load type'),
+                      items: [
+                        for (final type in WorkoutLoadType.values)
+                          DropdownMenuItem(
+                            value: type,
+                            child: Text(formatWorkoutLoadType(type)),
+                          ),
+                      ],
+                      onChanged: (next) {
+                        if (next == null) return;
+                        setState(() {
+                          entry.loadType = next;
+                          entry.loadUnit = defaultUnitForLoadType(
+                            next,
+                            currentMassUnit: entry.loadUnit,
+                          );
+                          entry.loadBasis = defaultBasisForLoadType(
+                            next,
+                            currentMassBasis: entry.loadBasis,
+                          );
+                          if (next == WorkoutLoadType.bodyweight) {
+                            for (final set in entry.sets) {
+                              set.weight.clear();
+                            }
+                          }
+                          entry.loadError = null;
+                        });
+                      },
+                    ),
+                  );
+                  if (entry.loadType != WorkoutLoadType.mass) return typeField;
+                  final unitField = KeyedSubtree(
+                    key: ValueKey(
+                      'template_load_unit_state_${index}_${entry.loadUnit.storageValue}',
+                    ),
+                    child: DropdownButtonFormField<WorkoutLoadUnit>(
+                      key: Key('template_load_unit_$index'),
+                      isExpanded: true,
+                      initialValue:
+                          (entry.loadUnit == WorkoutLoadUnit.kg ||
+                                  entry.loadUnit == WorkoutLoadUnit.lb)
+                              ? entry.loadUnit
+                              : WorkoutLoadUnit.kg,
+                      decoration: const InputDecoration(labelText: 'Unit'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: WorkoutLoadUnit.kg,
+                          child: Text('kg'),
+                        ),
+                        DropdownMenuItem(
+                          value: WorkoutLoadUnit.lb,
+                          child: Text('lb'),
+                        ),
+                      ],
+                      onChanged: (unit) {
+                        if (unit == null) return;
+                        setState(() {
+                          entry.loadUnit = unit;
+                          entry.loadError = null;
+                        });
+                      },
+                    ),
+                  );
+                  final basisField = KeyedSubtree(
+                    key: ValueKey(
+                      'template_load_basis_state_${index}_${entry.loadBasis?.storageValue ?? 'unset'}',
+                    ),
+                    child: DropdownButtonFormField<WorkoutLoadBasis>(
+                      key: Key('template_load_basis_$index'),
+                      isExpanded: true,
+                      initialValue:
+                          (entry.loadBasis == WorkoutLoadBasis.total ||
+                                  entry.loadBasis == WorkoutLoadBasis.perHand)
+                              ? entry.loadBasis
+                              : null,
+                      decoration: const InputDecoration(labelText: 'Basis'),
+                      hint: const Text('Select basis'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: WorkoutLoadBasis.total,
+                          child: Text('Total'),
+                        ),
+                        DropdownMenuItem(
+                          value: WorkoutLoadBasis.perHand,
+                          child: Text('Per hand'),
+                        ),
+                      ],
+                      onChanged: (basis) => setState(() {
+                        entry.loadBasis = basis;
+                        entry.loadError = null;
+                      }),
+                    ),
+                  );
+                  if (stacked) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        typeField,
+                        const SizedBox(height: AppSpacing.xs),
+                        unitField,
+                        const SizedBox(height: AppSpacing.xs),
+                        basisField,
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      typeField,
+                      const SizedBox(height: AppSpacing.xs),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: unitField),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(child: basisField),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              ),
+              if (entry.loadError != null) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  entry.loadError!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ],
+            ],
             const SizedBox(height: AppSpacing.sm),
             for (var setIndex = 0; setIndex < entry.sets.length; setIndex++)
               Padding(
@@ -1941,6 +2297,24 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final set = entry.sets[setIndex];
+                    final isBodyweight =
+                        entry.loadType == WorkoutLoadType.bodyweight;
+                    final valueLabel = switch (entry.loadType) {
+                      WorkoutLoadType.mass => 'Actual weight',
+                      WorkoutLoadType.plateCount => 'Actual plates',
+                      WorkoutLoadType.resistanceLevel => 'Actual level',
+                      WorkoutLoadType.bodyweight => '',
+                    };
+                    final suffixText = switch (entry.loadType) {
+                      WorkoutLoadType.mass => formatWorkoutLoadUnit(
+                        entry.loadUnit == WorkoutLoadUnit.lb
+                            ? WorkoutLoadUnit.lb
+                            : WorkoutLoadUnit.kg,
+                      ),
+                      WorkoutLoadType.plateCount => 'plates',
+                      WorkoutLoadType.resistanceLevel => 'level',
+                      WorkoutLoadType.bodyweight => '',
+                    };
                     final fields = Row(
                       children: [
                         Expanded(
@@ -1955,22 +2329,41 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                             validator: _positiveInteger,
                           ),
                         ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: TextFormField(
-                            key: Key('template_set_weight_${index}_$setIndex'),
-                            controller: set.weight,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
+                        if (!isBodyweight) ...[
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: TextFormField(
+                              key: Key(
+                                'template_set_weight_${index}_$setIndex',
+                              ),
+                              controller: set.weight,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: InputDecoration(
+                                labelText: valueLabel,
+                                suffixText: suffixText,
+                              ),
+                              validator: (value) => _loadValueValidator(
+                                value,
+                                loadType: entry.loadType,
+                                loadUnit: entry.loadUnit,
+                                loadBasis: entry.loadBasis,
+                              ),
                             ),
-                            decoration: InputDecoration(
-                              labelText: 'Actual weight',
-                              suffixText: _unit.name,
-                            ),
-                            validator: (value) =>
-                                _weightValidator(value, unit: _unit),
                           ),
-                        ),
+                        ] else ...[
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              'Bodyweight',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
                         IconButton(
                           tooltip: 'Remove actual set ${setIndex + 1}',
                           onPressed: () =>
@@ -3139,7 +3532,9 @@ class _ManualSetFields extends StatelessWidget {
     required this.index,
     required this.repetitions,
     required this.weight,
-    required this.unit,
+    required this.loadType,
+    required this.loadUnit,
+    required this.loadBasis,
     this.onRemove,
     super.key,
   });
@@ -3147,37 +3542,78 @@ class _ManualSetFields extends StatelessWidget {
   final int index;
   final TextEditingController repetitions;
   final TextEditingController weight;
-  final WeightUnit unit;
+  final WorkoutLoadType loadType;
+  final WorkoutLoadUnit loadUnit;
+  final WorkoutLoadBasis? loadBasis;
   final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isBodyweight = loadType == WorkoutLoadType.bodyweight;
+    final canonicalKg = previewCanonicalTotalMassKg(
+      rawValue: weight.text,
+      loadType: loadType,
+      loadUnit: loadUnit,
+      loadBasis: loadBasis,
+    );
+    final valueLabel = switch (loadType) {
+      WorkoutLoadType.mass => 'Weight',
+      WorkoutLoadType.plateCount => 'Plates',
+      WorkoutLoadType.resistanceLevel => 'Level',
+      WorkoutLoadType.bodyweight => '',
+    };
+    final suffixText = switch (loadType) {
+      WorkoutLoadType.mass => formatWorkoutLoadUnit(
+        loadUnit == WorkoutLoadUnit.lb
+            ? WorkoutLoadUnit.lb
+            : WorkoutLoadUnit.kg,
+      ),
+      WorkoutLoadType.plateCount => 'plates',
+      WorkoutLoadType.resistanceLevel => 'level',
+      WorkoutLoadType.bodyweight => '',
+    };
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 340;
-        final fields = [
-          TextFormField(
-            key: Key('manual_set_reps_$index'),
-            controller: repetitions,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Repetitions',
-              suffixText: 'reps',
-            ),
-            validator: _positiveInteger,
+        final repsField = TextFormField(
+          key: Key('manual_set_reps_$index'),
+          controller: repetitions,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Repetitions',
+            suffixText: 'reps',
           ),
-          TextFormField(
-            key: Key('manual_set_weight_$index'),
-            controller: weight,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Weight',
-              suffixText: unit.name,
-            ),
-            validator: (value) => _weightValidator(value, unit: unit),
-          ),
-        ];
+          validator: _positiveInteger,
+        );
+        final loadField = isBodyweight
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                child: Text(
+                  'Bodyweight — no external mass recorded.',
+                  key: Key('manual_set_bodyweight_$index'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            : TextFormField(
+                key: Key('manual_set_weight_$index'),
+                controller: weight,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: valueLabel,
+                  suffixText: suffixText,
+                ),
+                validator: (value) => _loadValueValidator(
+                  value,
+                  loadType: loadType,
+                  loadUnit: loadUnit,
+                  loadBasis: loadBasis,
+                ),
+              );
         return Container(
           padding: const EdgeInsets.all(AppSpacing.sm),
           decoration: BoxDecoration(
@@ -3207,19 +3643,32 @@ class _ManualSetFields extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.xs),
-              if (narrow) ...[
-                fields[0],
+              if (narrow || isBodyweight) ...[
+                repsField,
                 const SizedBox(height: AppSpacing.sm),
-                fields[1],
+                loadField,
               ] else
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: fields[0]),
+                    Expanded(child: repsField),
                     const SizedBox(width: AppSpacing.sm),
-                    Expanded(child: fields[1]),
+                    Expanded(child: loadField),
                   ],
                 ),
+              if (canonicalKg != null &&
+                  loadType == WorkoutLoadType.mass &&
+                  (loadUnit == WorkoutLoadUnit.lb ||
+                      loadBasis == WorkoutLoadBasis.perHand)) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Canonical total external mass: ${formatCompactWorkoutNumber(canonicalKg)} kg',
+                  key: Key('manual_set_canonical_$index'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ],
           ),
         );
@@ -3238,11 +3687,70 @@ class _SetControllers {
 }
 
 class _TemplateLogEntry {
-  _TemplateLogEntry(this.planned, this.exercise);
+  _TemplateLogEntry(
+    this.planned,
+    this.exercise, {
+    required this.loadType,
+    required this.loadUnit,
+    required this.loadBasis,
+    this.isLegacyUnspecified = false,
+  });
+
+  factory _TemplateLogEntry.fromPlan(
+    WorkoutTemplateExercise planned,
+    Exercise? exercise,
+  ) {
+    final targetType = planned.targetLoadType;
+    if (targetType != null) {
+      final isLegacy =
+          targetType == WorkoutLoadType.mass &&
+          planned.targetLoadBasis == WorkoutLoadBasis.legacyUnspecified;
+      return _TemplateLogEntry(
+        planned,
+        exercise,
+        loadType: targetType,
+        loadUnit: planned.targetLoadUnit ?? defaultUnitForLoadType(targetType),
+        loadBasis: isLegacy ? null : planned.targetLoadBasis,
+        isLegacyUnspecified: isLegacy,
+      );
+    }
+    if (planned.targetWeightKg != null) {
+      return _TemplateLogEntry(
+        planned,
+        exercise,
+        loadType: WorkoutLoadType.mass,
+        loadUnit: WorkoutLoadUnit.kg,
+        loadBasis: null,
+        isLegacyUnspecified: true,
+      );
+    }
+    final catalogDefault = resolveDefaultLoadForExercise(exercise);
+    if (catalogDefault != null) {
+      return _TemplateLogEntry(
+        planned,
+        exercise,
+        loadType: catalogDefault.loadType,
+        loadUnit: catalogDefault.loadUnit,
+        loadBasis: catalogDefault.loadBasis,
+      );
+    }
+    return _TemplateLogEntry(
+      planned,
+      exercise,
+      loadType: WorkoutLoadType.mass,
+      loadUnit: WorkoutLoadUnit.kg,
+      loadBasis: null,
+    );
+  }
 
   final WorkoutTemplateExercise planned;
   final Exercise? exercise;
   final List<_SetControllers> sets = [];
+  WorkoutLoadType loadType;
+  WorkoutLoadUnit loadUnit;
+  WorkoutLoadBasis? loadBasis;
+  bool isLegacyUnspecified;
+  String? loadError;
 
   void addSet() => sets.add(_SetControllers());
 
@@ -3263,22 +3771,24 @@ String? _positiveInteger(String? value) {
   return parsed == null || parsed < 1 ? 'Enter a positive whole number.' : null;
 }
 
-String? _weightValidator(String? value, {required WeightUnit unit}) {
-  final parsed = double.tryParse(value?.trim() ?? '');
-  final kg = parsed == null
-      ? null
-      : unit == WeightUnit.kg
-      ? parsed
-      : parsed / 2.2046226218;
-  return kg == null || !kg.isFinite || kg < 0 || kg > 999999.999
-      ? 'Enter a valid non-negative weight.'
-      : null;
+String? _loadValueValidator(
+  String? value, {
+  required WorkoutLoadType loadType,
+  required WorkoutLoadUnit loadUnit,
+  required WorkoutLoadBasis? loadBasis,
+}) {
+  final result = validateAndResolveLoadInput(
+    loadType: loadType,
+    rawValue: value ?? '',
+    loadUnit: loadUnit,
+    loadBasis: loadBasis,
+    optional: false,
+  );
+  return switch (result) {
+    WorkoutLoadInputValid() => null,
+    WorkoutLoadInputInvalid(:final message) => message,
+  };
 }
-
-double _canonicalKg(double value) => (value * 1000).roundToDouble() / 1000;
-
-double _displayWeight(double kg, WeightUnit unit) =>
-    unit == WeightUnit.kg ? kg : kg * 2.2046226218;
 
 String _duration(int seconds) {
   final minutes = seconds ~/ 60;
@@ -3286,12 +3796,8 @@ String _duration(int seconds) {
   return '${minutes ~/ 60}h ${minutes % 60}m';
 }
 
-String _recordedDurationLabel(WorkoutSession session) {
-  final seconds = session.recordedDurationSeconds;
-  return seconds == null
-      ? 'Duration not recorded'
-      : 'Recorded ${_duration(seconds)}';
-}
+String _recordedDurationLabel(WorkoutSession session) =>
+    formatWorkoutSessionDuration(session);
 
 String? _optionalDurationMinutes(String? value) {
   final text = value?.trim() ?? '';
@@ -3809,29 +4315,8 @@ String _strengthRepsLabel(List<WorkoutSet> sets) {
   return '$minReps–$maxReps reps ($total total)';
 }
 
-String _strengthWeightLabel(List<WorkoutSet> sets) {
-  final weights = [
-    for (final set in sets)
-      if (set.weightKg != null) set.weightKg!,
-  ];
-  if (weights.isNotEmpty) {
-    final minKg = weights.reduce((a, b) => a < b ? a : b);
-    final maxKg = weights.reduce((a, b) => a > b ? a : b);
-    if (minKg == maxKg) {
-      return '${_formatDecimal(minKg)} kg';
-    }
-    return '${_formatDecimal(minKg)}–${_formatDecimal(maxKg)} kg';
-  }
-  if (sets.isEmpty) return '';
-  return switch (sets.first.loadType) {
-    WorkoutLoadType.bodyweight => 'Bodyweight',
-    WorkoutLoadType.plateCount =>
-      '${_formatDecimal(sets.first.loadValue)} plates',
-    WorkoutLoadType.resistanceLevel =>
-      'Level ${_formatDecimal(sets.first.loadValue)}',
-    WorkoutLoadType.mass => '',
-  };
-}
+String _strengthWeightLabel(List<WorkoutSet> sets) =>
+    summarizeStrengthSetsLoad(sets);
 
 String _cardioDuration(int seconds) {
   final hours = seconds ~/ 3600;

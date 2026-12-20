@@ -47,6 +47,10 @@ class _TemplateRepository implements WorkoutTemplateRepository {
             plannedSets: draft.exercises[i].plannedSets,
             targetRepetitions: draft.exercises[i].targetRepetitions,
             targetWeightKg: draft.exercises[i].targetWeightKg,
+            targetLoadType: draft.exercises[i].targetLoadType,
+            targetLoadValue: draft.exercises[i].targetLoadValue,
+            targetLoadUnit: draft.exercises[i].targetLoadUnit,
+            targetLoadBasis: draft.exercises[i].targetLoadBasis,
             notes: draft.exercises[i].notes,
           ),
       ],
@@ -117,6 +121,7 @@ class _ManualSessionRepository
       startedAt: now,
       completedAt: now,
       recordedDurationSeconds: draft.recordedDurationSeconds,
+      durationSource: draft.durationSource,
       isManualLog: true,
       status: WorkoutSessionStatus.completed,
     );
@@ -2373,6 +2378,93 @@ void main() {
       );
       expect(removeButton.color, AppTheme.dark.colorScheme.error);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'template editor saves and restores per-hand lb targets, plate targets, and nullable targets',
+    (tester) async {
+      const library = LocalExerciseRepository();
+      final dumbbell = library.getAllBuiltInExercises().firstWhere(
+        (item) => item.id == 'incline_dumbbell_chest_press',
+      );
+      final cable = library.getAllBuiltInExercises().firstWhere(
+        (item) => item.id == 'cable_chest_fly',
+      );
+      final seeded = WorkoutTemplate(
+        id: templateKey,
+        ownerId: ownerId,
+        name: 'Target Metadata Plan',
+        createdAt: created,
+        updatedAt: created,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: exerciseKey,
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: dumbbell.id,
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 3,
+            targetRepetitions: 10,
+            targetLoadType: WorkoutLoadType.mass,
+            targetLoadValue: 20,
+            targetLoadUnit: WorkoutLoadUnit.lb,
+            targetLoadBasis: WorkoutLoadBasis.perHand,
+          ),
+          WorkoutTemplateExercise(
+            id: '123e4567-e89b-42d3-a456-426614174019',
+            templateId: templateKey,
+            exercise: WorkoutExerciseReference(
+              exerciseId: cable.id,
+              isCustom: false,
+            ),
+            order: 2,
+            plannedSets: 3,
+            targetRepetitions: 12,
+            targetLoadType: WorkoutLoadType.plateCount,
+            targetLoadValue: 5,
+            targetLoadUnit: WorkoutLoadUnit.plate,
+            targetLoadBasis: WorkoutLoadBasis.notApplicable,
+          ),
+        ],
+      );
+      final repository = _TemplateRepository()..values = [seeded];
+      await _pump(tester, repository);
+      await _openTemplates(tester);
+
+      expect(
+        find.textContaining('20 lb per hand (18.144 kg total) target'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('5 plates target'), findsOneWidget);
+
+      await _scrollTemplatesAndTap(
+        tester,
+        find.byKey(Key('edit_workout_template_$templateKey')),
+      );
+      final canonicalPreview = find.byKey(
+        const Key('template_target_load_0_canonical_preview'),
+      );
+      await _scrollEditorUntilBuilt(tester, canonicalPreview);
+      expect(canonicalPreview, findsOneWidget);
+      await _scrollEditorToEnd(tester);
+      await tester.tap(find.byKey(const Key('save_workout_template')));
+      await tester.pumpAndSettle();
+
+      final savedDb = repository.values.single.exercises[0];
+      expect(savedDb.targetLoadType, WorkoutLoadType.mass);
+      expect(savedDb.targetLoadValue, 20);
+      expect(savedDb.targetLoadUnit, WorkoutLoadUnit.lb);
+      expect(savedDb.targetLoadBasis, WorkoutLoadBasis.perHand);
+      expect(savedDb.targetWeightKg, 18.144);
+      final savedCable = repository.values.single.exercises[1];
+      expect(savedCable.targetLoadType, WorkoutLoadType.plateCount);
+      expect(savedCable.targetLoadValue, 5);
+      expect(savedCable.targetLoadUnit, WorkoutLoadUnit.plate);
+      expect(savedCable.targetLoadBasis, WorkoutLoadBasis.notApplicable);
+      expect(savedCable.targetWeightKg, isNull);
     },
   );
 }

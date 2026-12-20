@@ -6,7 +6,9 @@ import 'nutrition_goals.dart';
 enum NutritionMetric { calories, protein, carbohydrates, fat }
 
 /// Target comparison uses the user's currently configured targets.
-/// Counts are null when the source is partial or there are no recorded days.
+/// Counts are mutually exclusive: [achievedDays] counts days equal to the
+/// target, [underTargetDays] counts days below it, and [overTargetDays] counts
+/// days above it. All counts are null when the source is partial or empty.
 final class NutritionTargetSummary {
   const NutritionTargetSummary({
     required this.target,
@@ -23,6 +25,13 @@ final class NutritionTargetSummary {
   final int? achievedDays;
   final int? underTargetDays;
   final int? overTargetDays;
+
+  int? get totalComparedDays =>
+      (achievedDays == null ||
+          underTargetDays == null ||
+          overTargetDays == null)
+      ? null
+      : achievedDays! + underTargetDays! + overTargetDays!;
 }
 
 /// Range aggregate over immutable saved meal-entry nutrient snapshots.
@@ -139,7 +148,7 @@ final class NutritionRangeAnalytics {
           averagePercent: average == null ? null : average / target * 100,
           achievedDays: isPartial || count == 0
               ? null
-              : values.where((value) => value >= target).length,
+              : values.where((value) => value == target).length,
           underTargetDays: isPartial || count == 0
               ? null
               : values.where((value) => value < target).length,

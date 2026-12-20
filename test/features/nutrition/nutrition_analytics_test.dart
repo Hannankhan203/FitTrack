@@ -125,15 +125,93 @@ void main() {
 
     final calories = analytics.goals[NutritionMetric.calories]!;
     expect(calories.target, 500);
-    expect(calories.achievedDays, 2);
+    expect(calories.achievedDays, 1);
     expect(calories.underTargetDays, 0);
     expect(calories.overTargetDays, 1);
+    expect(calories.totalComparedDays, 2);
     expect(calories.averageIntake, 600);
     expect(calories.averagePercent, 120);
     final protein = analytics.goals[NutritionMetric.protein]!;
-    expect(protein.achievedDays, 1);
+    expect(protein.achievedDays, 0);
     expect(protein.underTargetDays, 1);
+    expect(protein.overTargetDays, 1);
+    expect(protein.totalComparedDays, 2);
     expect(analytics.goals.containsKey(NutritionMetric.fat), isFalse);
+  });
+
+  test('over-target days never count as on-target days across metrics', () {
+    final day3 = _day2.subtract(const Duration(days: 1));
+    final analytics = NutritionRangeAnalytics.calculate(
+      entries: [
+        _entry(
+          id: '123e4567-e89b-42d3-a456-426614174060',
+          date: day3,
+          meal: MealType.breakfast,
+          kcal: 1800,
+          protein: 100,
+          carbs: 150,
+          fat: 40,
+        ),
+        _entry(
+          id: '123e4567-e89b-42d3-a456-426614174061',
+          date: _day2,
+          meal: MealType.lunch,
+          kcal: 2000,
+          protein: 120,
+          carbs: 200,
+          fat: 60,
+        ),
+        _entry(
+          id: '123e4567-e89b-42d3-a456-426614174062',
+          date: _day1,
+          meal: MealType.dinner,
+          kcal: 2400,
+          protein: 145,
+          carbs: 230,
+          fat: 75,
+        ),
+      ],
+      from: day3,
+      through: _day1,
+      currentGoals: _goal(
+        calories: 2000,
+        protein: 120,
+        carbs: 200,
+        fat: 60,
+      ),
+      now: _today,
+    );
+
+    for (final metric in NutritionMetric.values) {
+      final summary = analytics.goals[metric]!;
+      expect(summary.achievedDays, 1);
+      expect(summary.underTargetDays, 1);
+      expect(summary.overTargetDays, 1);
+      expect(summary.totalComparedDays, analytics.recordedDays);
+    }
+
+    final onlyOver = NutritionRangeAnalytics.calculate(
+      entries: [
+        _entry(
+          id: '123e4567-e89b-42d3-a456-426614174063',
+          date: _day1,
+          meal: MealType.dinner,
+          kcal: 2500,
+          protein: 160,
+          carbs: 280,
+          fat: 90,
+        ),
+      ],
+      from: _day1,
+      through: _day1,
+      currentGoals: _goal(calories: 2000, protein: 120),
+      now: _today,
+    );
+    expect(onlyOver.goals[NutritionMetric.calories]!.achievedDays, 0);
+    expect(onlyOver.goals[NutritionMetric.calories]!.underTargetDays, 0);
+    expect(onlyOver.goals[NutritionMetric.calories]!.overTargetDays, 1);
+    expect(onlyOver.goals[NutritionMetric.protein]!.achievedDays, 0);
+    expect(onlyOver.goals[NutritionMetric.protein]!.overTargetDays, 1);
   });
 
   test('partial history suppresses day-goal achievement counts', () {
@@ -160,6 +238,7 @@ void main() {
     expect(calorie.achievedDays, isNull);
     expect(calorie.underTargetDays, isNull);
     expect(calorie.overTargetDays, isNull);
+    expect(calorie.totalComparedDays, isNull);
   });
 
   test('future meal dates are excluded from all-history analysis', () {
@@ -215,14 +294,19 @@ MealEntry _entry({
   );
 }
 
-NutritionGoals _goal({double? calories, double? protein}) {
+NutritionGoals _goal({
+  double? calories,
+  double? protein,
+  double? carbs,
+  double? fat,
+}) {
   final timestamp = DateTime.now().toUtc();
   return NutritionGoals(
     userId: _owner,
     dailyCaloriesKcal: calories,
     dailyProteinG: protein,
-    dailyCarbohydratesG: null,
-    dailyFatG: null,
+    dailyCarbohydratesG: carbs,
+    dailyFatG: fat,
     createdAt: timestamp,
     updatedAt: timestamp,
   );

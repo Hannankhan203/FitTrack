@@ -715,10 +715,10 @@ class _ActivityPanel extends StatelessWidget {
     final semanticLabel = [
       title,
       display.text,
-      if (averageText != null) averageText!,
-      if (coverageText != null) coverageText!,
-      if (goalText != null) goalText!,
-      if (bestText != null) bestText!,
+      ?averageText,
+      ?coverageText,
+      ?goalText,
+      ?bestText,
       comparisonText,
       if (partial) 'Partial subtotal',
     ].join(', ');
@@ -891,9 +891,9 @@ class _WeightGroup extends StatelessWidget {
       'Weight',
       trailingCount,
       progressionDisplay.text,
-      if (latestLabel != null) latestLabel,
-      if (netChangeLabel != null) netChangeLabel,
-      if (rangeLabel != null) rangeLabel,
+      ?latestLabel,
+      ?netChangeLabel,
+      ?rangeLabel,
       _comparisonText(measurements, 'records', integer: true),
     ].join(', ');
 
@@ -1051,7 +1051,7 @@ class _WeeklyMiniBars extends StatelessWidget {
 
     final semanticParts = <String>[
       title,
-      if (partialNotice != null) partialNotice!,
+      ?partialNotice,
       for (var i = 0; i < values.length; i++)
         '${_fullWeekday(_calendarDate(startDate).add(Duration(days: i)).weekday - 1)}: '
             '${values[i] == null ? missingLabel : '${_exactChartValue(values[i]!)} $unitLabel'}',
@@ -1330,8 +1330,8 @@ class _WeeklyWeightPointStrip extends StatelessWidget {
                           child: Text(
                             _weekdayShort(
                               _calendarDate(startDate)
-                                  .add(Duration(days: i))
-                                  .weekday -
+                                      .add(Duration(days: i))
+                                      .weekday -
                                   1,
                             ),
                             maxLines: 1,
@@ -1576,7 +1576,7 @@ class _StatBlock extends StatelessWidget {
     final semanticLabel = [
       label,
       display.text,
-      if (supportingText != null) supportingText!,
+      ?supportingText,
       if (partial) 'Partial subtotal',
     ].join(', ');
 

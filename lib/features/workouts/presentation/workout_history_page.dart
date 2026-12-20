@@ -10,6 +10,7 @@ import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
+import 'workout_load_formatting.dart';
 
 /// Bounded read-only history. All persistence calls remain behind repositories.
 class WorkoutHistoryPage extends StatefulWidget {
@@ -567,8 +568,14 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                         SizedBox(
                           width: width,
                           child: MetricTile(
-                            label: 'Recorded duration',
-                            value: _duration(_session!),
+                            label: formatWorkoutDurationTileLabel(_session!),
+                            value: _session!.recordedDurationSeconds == null ||
+                                    _session!.durationSource ==
+                                        WorkoutDurationSource.none
+                                ? 'Not recorded'
+                                : formatWorkoutDurationValue(
+                                    _session!.recordedDurationSeconds!,
+                                  ),
                           ),
                         ),
                       ],
@@ -631,7 +638,7 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                     : 'This custom exercise was removed from the Library. Logged workout data and name are preserved.',
               ),
             Text(
-              'Planned: ${entry.plannedSets} sets${entry.targetRepetitions == null ? '' : ' × ${entry.targetRepetitions} target reps'}${entry.targetWeightKg == null ? '' : ' at ${_kg(entry.targetWeightKg!)} kg target weight'}',
+              _plannedLabel(entry),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -645,7 +652,7 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                 TimelineRow(
                   title: 'Set ${set.setNumber}',
                   metadata:
-                      '${set.repetitions} ${set.repetitions == 1 ? 'rep' : 'reps'} · ${_setLoadText(set)}${set.notes == null ? '' : ' · ${set.notes}'}',
+                      '${set.repetitions} ${set.repetitions == 1 ? 'rep' : 'reps'} · ${formatWorkoutSetLoad(set)}${set.notes == null ? '' : ' · ${set.notes}'}',
                   trailing: Text(
                     set.isCompleted ? 'Completed' : 'Not completed',
                     style: theme.textTheme.labelSmall?.copyWith(
@@ -675,7 +682,7 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                   in (_previousSets[previous.previousExercise!.id] ??
                       const <WorkoutSet>[]))
                 Text(
-                  'Set ${priorSet.setNumber}: ${_setLoadText(priorSet)} × ${priorSet.repetitions} reps${priorSet.isCompleted ? '' : ' · Not completed'}',
+                  'Set ${priorSet.setNumber}: ${formatWorkoutSetLoad(priorSet)} × ${priorSet.repetitions} reps${priorSet.isCompleted ? '' : ' · Not completed'}',
                 ),
               const Text(
                 'Compare the logged values above; no improvement is inferred.',
@@ -763,12 +770,20 @@ String _time(DateTime value) {
   return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }
 
-String _duration(WorkoutSession session) {
-  final seconds = session.recordedDurationSeconds;
-  if (seconds == null) return 'Duration not recorded';
-  final minutes = seconds ~/ 60;
-  final value = '${minutes ~/ 60}h ${minutes % 60}m';
-  return 'Recorded $value';
+String _duration(WorkoutSession session) =>
+    formatWorkoutSessionDuration(session);
+
+String _plannedLabel(WorkoutSessionExercise entry) {
+  final targetLoad = formatWorkoutTargetLoad(
+    targetWeightKg: entry.targetWeightKg,
+    targetLoadType: entry.targetLoadType,
+    targetLoadValue: entry.targetLoadValue,
+    targetLoadUnit: entry.targetLoadUnit,
+    targetLoadBasis: entry.targetLoadBasis,
+  );
+  return 'Planned: ${entry.plannedSets} sets'
+      '${entry.targetRepetitions == null ? '' : ' × ${entry.targetRepetitions} target reps'}'
+      '${targetLoad == null ? '' : ' at $targetLoad target'}';
 }
 
 String _endTime(WorkoutSession session) {
@@ -781,14 +796,3 @@ String _endTime(WorkoutSession session) {
 String _historyTiming(WorkoutSession session) => session.isManualLog
     ? 'Manually logged'
     : 'Started ${_time(session.startedAt)} · ${_endTime(session)}';
-
-String _setLoadText(WorkoutSet set) => switch (set.loadType) {
-  WorkoutLoadType.mass => '${_kg(set.weightKg!)} kg',
-  WorkoutLoadType.plateCount =>
-    '${_kg(set.loadValue)} ${set.loadValue == 1 ? 'plate' : 'plates'}',
-  WorkoutLoadType.resistanceLevel => 'Level ${_kg(set.loadValue)}',
-  WorkoutLoadType.bodyweight => 'Bodyweight',
-};
-
-String _kg(double value) =>
-    value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');

@@ -11,6 +11,7 @@ import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
+import 'workout_load_formatting.dart';
 import 'exercise_repository_scope.dart';
 import 'workout_repository_scope.dart';
 import 'workout_template_editor_page.dart';
@@ -166,14 +167,20 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
 
   String _plannedDetails(WorkoutTemplateExercise exercise) {
     final resolved = _resolvedExercise(exercise);
+    final targetLoad = formatWorkoutTargetLoad(
+      targetWeightKg: exercise.targetWeightKg,
+      targetLoadType: exercise.targetLoadType,
+      targetLoadValue: exercise.targetLoadValue,
+      targetLoadUnit: exercise.targetLoadUnit,
+      targetLoadBasis: exercise.targetLoadBasis,
+    );
     return [
       if (resolved?.type == ExerciseType.cardio) 'Cardio',
       if (resolved?.source == ExerciseSource.custom) 'Custom',
       '${exercise.plannedSets} planned ${exercise.plannedSets == 1 ? 'set' : 'sets'}',
       if (exercise.targetRepetitions != null)
         '${exercise.targetRepetitions} target ${exercise.targetRepetitions == 1 ? 'rep' : 'reps'}',
-      if (exercise.targetWeightKg != null)
-        '${exercise.targetWeightKg} kg target weight',
+      if (targetLoad != null) '$targetLoad target',
     ].join(' · ');
   }
 

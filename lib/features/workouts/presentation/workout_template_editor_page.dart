@@ -10,6 +10,8 @@ import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
+import 'workout_load_formatting.dart';
+import 'workout_load_input.dart';
 
 class WorkoutTemplateEditorPage extends StatefulWidget {
   const WorkoutTemplateEditorPage({
@@ -115,8 +117,7 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
       case ExerciseRepositoryFailure<List<Exercise>>():
         customLoadFailed = true;
         nextLibrary = builtIns;
-        nextExerciseError =
-            'Custom exercises could not be loaded. Built-in exercises remain available.';
+        nextExerciseError = 'Custom exercises could not be loaded. Built-in exercises remain available.';
     }
 
     var nextMissingReferences = false;
@@ -182,12 +183,10 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
             hasUnavailableCustom &&
             !hasUnavailableBuiltIn) {
           nextUnloadedCustomReferences = true;
-          nextExerciseError =
-              'Custom exercises could not be loaded. Retry to restore saved custom exercises before saving.';
+          nextExerciseError = 'Custom exercises could not be loaded. Retry to restore saved custom exercises before saving.';
         } else {
           nextMissingReferences = true;
-          nextExerciseError =
-              'One or more saved exercises are no longer available. The template is read-only so those entries are not silently removed.';
+          nextExerciseError = 'One or more saved exercises are no longer available. The template is read-only so those entries are not silently removed.';
         }
       }
     }
@@ -311,10 +310,17 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
         _formError = _validationMessage(error.field);
         _saving = false;
       });
-    } on FormatException {
+    } on FormatException catch (error) {
       setState(() {
+        final loadMessage = _entries
+            .map((entry) => entry.loadError)
+            .whereType<String>()
+            .firstOrNull;
         _formError =
-            'Check sets, repetitions, and target weight. Use whole numbers for sets and repetitions.';
+            loadMessage ??
+            (error.message.isNotEmpty && error.message != 'invalid numbers'
+                ? error.message
+                : 'Check sets, repetitions, and target load. Use whole numbers for sets and repetitions.');
         _saving = false;
       });
     }
@@ -448,8 +454,7 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
                                     child: DestinationEmptyState(
                                       icon: Icons.fitness_center_outlined,
                                       title: 'No planned exercises yet',
-                                      message:
-                                          'Choose exercises from your library to build this template.',
+                                      message: 'Choose exercises from your library to build this template.',
                                     ),
                                   ),
                                 for (final item in displayItems)
@@ -471,6 +476,9 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
                                       onMoveUp: () => _move(index, -1),
                                       onMoveDown: () => _move(index, 1),
                                       onRemove: () => _remove(index),
+                                      onTargetChanged: () => setState(() {
+                                        _formError = null;
+                                      }),
                                     )
                                   else if (item.unavailableModel
                                       case final unavailable?)
@@ -832,6 +840,7 @@ class _TemplateExerciseCard extends StatelessWidget {
     required this.onMoveUp,
     required this.onMoveDown,
     required this.onRemove,
+    required this.onTargetChanged,
   });
 
   final _TemplateEntry entry;
@@ -845,6 +854,7 @@ class _TemplateExerciseCard extends StatelessWidget {
   final VoidCallback onMoveUp;
   final VoidCallback onMoveDown;
   final VoidCallback onRemove;
+  final VoidCallback onTargetChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1079,52 +1089,19 @@ class _TemplateExerciseCard extends StatelessWidget {
                   enabled: !readOnly,
                   validator: _validateTargetReps,
                 );
-                final weight = _numberField(
-                  controller: entry.weight,
-                  label: 'Target weight (kg, optional)',
-                  hint: 'e.g. 40',
-                  allowDecimal: true,
-                  enabled: !readOnly,
-                  validator: _validateTargetWeight,
-                );
-
                 final collapseColumns = textScale >= 1.3;
-                final useThreeColumns =
-                    !collapseColumns &&
-                    viewportWidth >= 600 &&
-                    constraints.maxWidth >= 480;
                 final useTwoColumns =
                     !collapseColumns &&
                     viewportWidth >= 440 &&
                     constraints.maxWidth >= 340;
 
-                if (useThreeColumns) {
+                if (useTwoColumns) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(child: sets),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(child: repetitions),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(child: weight),
-                    ],
-                  );
-                }
-
-                if (useTwoColumns) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: sets),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(child: repetitions),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      weight,
                     ],
                   );
                 }
@@ -1135,10 +1112,66 @@ class _TemplateExerciseCard extends StatelessWidget {
                     sets,
                     const SizedBox(height: AppSpacing.sm),
                     repetitions,
-                    const SizedBox(height: AppSpacing.sm),
-                    weight,
                   ],
                 );
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            WorkoutLoadFields(
+              keyPrefix: 'template_target_load_$index',
+              loadType: entry.targetLoadType,
+              loadUnit: entry.targetLoadUnit,
+              loadBasis: entry.targetLoadBasis,
+              valueController: entry.weight,
+              allowNone: true,
+              enabled: !readOnly,
+              isLegacyUnspecified: entry.isLegacyUnspecified,
+              valueLabel: switch (entry.targetLoadType) {
+                WorkoutLoadType.mass =>
+                  'Target weight (${formatWorkoutLoadUnit(entry.targetLoadUnit == WorkoutLoadUnit.lb ? WorkoutLoadUnit.lb : WorkoutLoadUnit.kg)}, optional)',
+                WorkoutLoadType.plateCount => 'Target plates (optional)',
+                WorkoutLoadType.resistanceLevel =>
+                  'Target resistance level (optional)',
+                WorkoutLoadType.bodyweight || null => null,
+              },
+              errorText: entry.loadError,
+              onLoadTypeChanged: (next) {
+                entry.targetLoadType = next;
+                if (next == null) {
+                  entry.targetLoadUnit = WorkoutLoadUnit.kg;
+                  entry.targetLoadBasis = null;
+                  entry.weight.clear();
+                  entry.isLegacyUnspecified = false;
+                } else {
+                  entry.targetLoadUnit = defaultUnitForLoadType(
+                    next,
+                    currentMassUnit: entry.targetLoadUnit,
+                  );
+                  entry.targetLoadBasis = defaultBasisForLoadType(
+                    next,
+                    currentMassBasis: entry.targetLoadBasis,
+                  );
+                  if (next == WorkoutLoadType.bodyweight) {
+                    entry.weight.clear();
+                    entry.isLegacyUnspecified = false;
+                  }
+                }
+                entry.loadError = null;
+                onTargetChanged();
+              },
+              onLoadUnitChanged: (unit) {
+                entry.targetLoadUnit = unit;
+                entry.loadError = null;
+                onTargetChanged();
+              },
+              onLoadBasisChanged: (basis) {
+                entry.targetLoadBasis = basis;
+                entry.loadError = null;
+                onTargetChanged();
+              },
+              onValueChanged: (_) {
+                entry.loadError = null;
+                onTargetChanged();
               },
             ),
             const SizedBox(height: AppSpacing.md),
@@ -1210,11 +1243,20 @@ class _UnavailableExerciseCard extends StatelessWidget {
     final title = isMissingReference
         ? 'Unavailable saved exercise'
         : 'Custom exercise (could not load)';
+    final targetLoad = formatWorkoutTargetLoad(
+      targetWeightKg: item.targetWeightKg,
+      targetLoadType: item.targetLoadType,
+      targetLoadValue: item.targetLoadValue,
+      targetLoadUnit: item.targetLoadUnit,
+      targetLoadBasis: item.targetLoadBasis,
+    );
+    final targetRepetitionsLabel = item.targetRepetitions == null
+        ? null
+        : '${item.targetRepetitions} target reps';
     final summaryParts = <String>[
       '${item.plannedSets} planned ${item.plannedSets == 1 ? 'set' : 'sets'}',
-      if (item.targetRepetitions case final reps?) '$reps target reps',
-      if (item.targetWeightKg case final weight?)
-        '${_formatWeightKg(weight)} kg',
+      ?targetRepetitionsLabel,
+      ?targetLoad,
     ];
 
     return Card(
@@ -1389,12 +1431,20 @@ class _TemplateEditorFooter extends StatelessWidget {
         if (stack) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [save, const SizedBox(height: AppSpacing.sm), cancel],
+            children: [
+              save,
+              const SizedBox(height: AppSpacing.sm),
+              cancel,
+            ],
           );
         }
         return Row(
           mainAxisAlignment: MainAxisAlignment.end,
-          children: [cancel, const SizedBox(width: AppSpacing.sm), save],
+          children: [
+            cancel,
+            const SizedBox(width: AppSpacing.sm),
+            save,
+          ],
         );
       },
     );
@@ -1402,11 +1452,9 @@ class _TemplateEditorFooter extends StatelessWidget {
 }
 
 class _PlanDisplayItem {
-  const _PlanDisplayItem.resolved({
-    required int index,
-    required this.sortOrder,
-  }) : resolvedIndex = index,
-       unavailableModel = null;
+  const _PlanDisplayItem.resolved({required int index, required this.sortOrder})
+    : resolvedIndex = index,
+      unavailableModel = null;
 
   const _PlanDisplayItem.unavailable({
     required WorkoutTemplateExercise model,
@@ -1425,7 +1473,20 @@ class _TemplateEntry {
       sets = TextEditingController(),
       repetitions = TextEditingController(),
       weight = TextEditingController(),
-      notes = TextEditingController();
+      notes = TextEditingController() {
+    final catalogDefault = resolveDefaultLoadForExercise(exercise);
+    if (catalogDefault != null &&
+        catalogDefault.loadType == WorkoutLoadType.mass) {
+      targetLoadType = WorkoutLoadType.mass;
+      targetLoadUnit = catalogDefault.loadUnit;
+      targetLoadBasis = catalogDefault.loadBasis;
+    } else {
+      targetLoadType = null;
+      targetLoadUnit = WorkoutLoadUnit.kg;
+      targetLoadBasis = null;
+    }
+    isLegacyUnspecified = false;
+  }
 
   _TemplateEntry.fromModel(
     this.exercise,
@@ -1436,9 +1497,39 @@ class _TemplateEntry {
          text: value.targetRepetitions?.toString() ?? '',
        ),
        weight = TextEditingController(
-         text: value.targetWeightKg?.toString() ?? '',
+         text: value.targetLoadType == WorkoutLoadType.bodyweight
+             ? ''
+             : value.targetLoadValue != null
+             ? formatCompactWorkoutNumber(value.targetLoadValue!)
+             : value.targetWeightKg != null
+             ? formatCompactWorkoutNumber(value.targetWeightKg!)
+             : '',
        ),
-       notes = TextEditingController(text: value.notes ?? '');
+       notes = TextEditingController(text: value.notes ?? '') {
+    if (value.targetLoadType != null) {
+      targetLoadType = value.targetLoadType;
+      targetLoadUnit =
+          value.targetLoadUnit ?? defaultUnitForLoadType(value.targetLoadType!);
+      if (value.targetLoadType == WorkoutLoadType.mass &&
+          value.targetLoadBasis == WorkoutLoadBasis.legacyUnspecified) {
+        isLegacyUnspecified = true;
+        targetLoadBasis = null;
+      } else {
+        isLegacyUnspecified = false;
+        targetLoadBasis = value.targetLoadBasis;
+      }
+    } else if (value.targetWeightKg != null) {
+      targetLoadType = WorkoutLoadType.mass;
+      targetLoadUnit = WorkoutLoadUnit.kg;
+      isLegacyUnspecified = true;
+      targetLoadBasis = null;
+    } else {
+      targetLoadType = null;
+      targetLoadUnit = WorkoutLoadUnit.kg;
+      isLegacyUnspecified = false;
+      targetLoadBasis = null;
+    }
+  }
 
   final Exercise exercise;
   final int? sourceOrder;
@@ -1446,19 +1537,36 @@ class _TemplateEntry {
   final TextEditingController repetitions;
   final TextEditingController weight;
   final TextEditingController notes;
+  WorkoutLoadType? targetLoadType;
+  WorkoutLoadUnit targetLoadUnit = WorkoutLoadUnit.kg;
+  WorkoutLoadBasis? targetLoadBasis;
+  bool isLegacyUnspecified = false;
+  String? loadError;
 
   WorkoutTemplateExerciseDraft toDraft(int order) {
     final parsedSets = int.tryParse(sets.text.trim());
     final parsedReps = repetitions.text.trim().isEmpty
         ? null
         : int.tryParse(repetitions.text.trim());
-    final parsedWeight = weight.text.trim().isEmpty
-        ? null
-        : double.tryParse(weight.text.trim());
     if (parsedSets == null ||
-        (repetitions.text.trim().isNotEmpty && parsedReps == null) ||
-        (weight.text.trim().isNotEmpty && parsedWeight == null)) {
+        (repetitions.text.trim().isNotEmpty && parsedReps == null)) {
       throw const FormatException('invalid numbers');
+    }
+    final validation = validateAndResolveLoadInput(
+      loadType: targetLoadType,
+      rawValue: weight.text,
+      loadUnit: targetLoadUnit,
+      loadBasis: targetLoadBasis,
+      optional: true,
+    );
+    final ResolvedWorkoutLoad? resolved;
+    switch (validation) {
+      case WorkoutLoadInputInvalid(:final message):
+        loadError = message;
+        throw FormatException(message);
+      case WorkoutLoadInputValid(:final load):
+        loadError = null;
+        resolved = load;
     }
     return WorkoutTemplateExerciseDraft(
       exercise: WorkoutExerciseReference(
@@ -1469,7 +1577,11 @@ class _TemplateEntry {
       order: order,
       plannedSets: parsedSets,
       targetRepetitions: parsedReps,
-      targetWeightKg: parsedWeight,
+      targetWeightKg: resolved?.weightKg,
+      targetLoadType: resolved?.loadType,
+      targetLoadValue: resolved?.loadValue,
+      targetLoadUnit: resolved?.loadUnit,
+      targetLoadBasis: resolved?.loadBasis,
       notes: notes.text,
     );
   }
@@ -1535,7 +1647,10 @@ class _ExercisePickerState extends State<_ExercisePicker> {
     final mediaQuery = MediaQuery.of(context);
     final viewportSize = mediaQuery.size;
     final keyboardInset = mediaQuery.viewInsets.bottom;
-    final availableHeight = math.max(220.0, viewportSize.height - keyboardInset);
+    final availableHeight = math.max(
+      220.0,
+      viewportSize.height - keyboardInset,
+    );
 
     final categoryNamesById = {
       for (final category in widget.categories)
@@ -1941,39 +2056,22 @@ String? _validateTargetReps(String? value) {
   return null;
 }
 
-String? _validateTargetWeight(String? value) {
-  final trimmed = (value ?? '').trim();
-  if (trimmed.isEmpty) return null;
-  final parsed = double.tryParse(trimmed);
-  if (parsed == null || !parsed.isFinite) {
-    return 'Enter a valid number.';
-  }
-  if (parsed < 0) {
-    return 'Weight must be 0 or more.';
-  }
-  return null;
-}
-
-String _formatWeightKg(double value) =>
-    value == value.truncateToDouble() ? '${value.toInt()}' : '$value';
-
 String _editorFailureMessage(WorkoutFailureKind kind) => switch (kind) {
   WorkoutFailureKind.unauthenticated => 'Sign in to manage workout templates.',
   WorkoutFailureKind.permissionDenied || WorkoutFailureKind.ownershipMismatch =>
     'This template is not available to the current account.',
   WorkoutFailureKind.notFound =>
     'The template could not be found. Refresh and try again.',
-  WorkoutFailureKind.invalidData =>
-    'Some template information or exercise references are invalid. Check the entries and retry.',
+  WorkoutFailureKind.invalidData => 'Some template information or exercise references are invalid. Check the entries and retry.',
   WorkoutFailureKind.conflict =>
     'A conflicting template update occurred. Reload and try again.',
-  WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected =>
-    'Workout templates are temporarily unavailable. Your edits are still here; retry when connected.',
+  WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected => 'Workout templates are temporarily unavailable. Your edits are still here; retry when connected.',
 };
 
 String _validationMessage(String field) => switch (field) {
   'duplicate_exercise' => 'Each exercise can be added only once.',
   'target_weight_kg' =>
     'Target weight must be a finite, non-negative value in kilograms.',
+  'target_load' => 'Check the target load type, value, unit, and basis. Legacy unspecified loads cannot be saved.',
   _ => 'Check the template name and exercise settings.',
 };

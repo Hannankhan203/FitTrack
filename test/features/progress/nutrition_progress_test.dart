@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
+import 'package:fittrack/features/nutrition/domain/nutrition_analytics.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
+import 'package:fittrack/features/nutrition/presentation/nutrition_progress_section.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
+import 'package:fittrack/shared/widgets/section_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,7 +40,24 @@ void main() {
       400,
       scrollable: _progressScrollable(),
     );
-    expect(find.byKey(const Key('progress_nutrition_section')), findsOneWidget);
+    final nutritionSection = find.byKey(const Key('progress_nutrition_section'));
+    expect(nutritionSection, findsOneWidget);
+    expect(find.byType(AppCard), findsWidgets);
+    expect(
+      find.descendant(
+        of: nutritionSection,
+        matching: find.byType(SectionHeader),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: nutritionSection, matching: find.byType(Chip)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: nutritionSection, matching: find.byType(Card)),
+      findsOneWidget,
+    );
     expect(
       find.textContaining('7 days · saved meal snapshots'),
       findsOneWidget,
@@ -63,6 +84,14 @@ void main() {
     );
     expect(
       find.byKey(const Key('progress_nutrition_goal_calories')),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('1/2 on target · 1 over'),
+      findsNothing,
+    );
+    expect(
+      find.textContaining('0/2 on target · 1 under · 1 over'),
       findsOneWidget,
     );
     final caloriesLegend = find.byKey(
@@ -200,8 +229,141 @@ void main() {
         find.byKey(const Key('progress_nutrition_partial')),
         findsOneWidget,
       );
+      expect(find.text('Loaded calories (partial)'), findsOneWidget);
+      expect(find.text('Avg loaded kcal/day'), findsOneWidget);
+      expect(find.text('Loaded days (partial)'), findsOneWidget);
+      expect(find.text('Loaded entries (partial)'), findsOneWidget);
+      expect(find.text('Recorded calories'), findsNothing);
       expect(find.textContaining('day counts unavailable'), findsOneWidget);
       expect(find.text('50000 kcal'), findsOneWidget);
+    },
+  );
+
+  test('NutritionChartAxis preserves precision and unique ticks across scales', () {
+    final zero = NutritionChartAxis.fromMaximum(0);
+    expect(zero.labels, ['1', '0.75', '0.5', '0.25', '0']);
+    expect(zero.labels.toSet(), hasLength(zero.labels.length));
+
+    final tiny = NutritionChartAxis.fromMaximum(0.05);
+    expect(tiny.labels, ['0.06', '0.04', '0.02', '0']);
+    expect(tiny.labels.toSet(), hasLength(tiny.labels.length));
+    expect(tiny.max, greaterThanOrEqualTo(0.05));
+
+    final halfGram = NutritionChartAxis.fromMaximum(0.5);
+    expect(halfGram.labels, ['0.6', '0.4', '0.2', '0']);
+    expect(halfGram.labels.toSet(), hasLength(halfGram.labels.length));
+
+    final oneGram = NutritionChartAxis.fromMaximum(1.0);
+    expect(oneGram.labels, ['1.5', '1', '0.5', '0']);
+    expect(oneGram.labels.toSet(), hasLength(oneGram.labels.length));
+
+    final twoGrams = NutritionChartAxis.fromMaximum(2.0);
+    expect(twoGrams.labels, ['3', '2', '1', '0']);
+    expect(twoGrams.labels.toSet(), hasLength(twoGrams.labels.length));
+
+    final calories = NutritionChartAxis.fromMaximum(1850);
+    expect(calories.labels, ['2000', '1500', '1000', '500', '0']);
+    expect(calories.labels.toSet(), hasLength(calories.labels.length));
+    expect(calories.max, greaterThanOrEqualTo(1850));
+
+    final sanitized = NutritionChartAxis.forSeries(
+      values: const [double.nan, double.infinity, -5, 0.3],
+      target: null,
+    );
+    expect(sanitized.labels, ['0.4', '0.3', '0.2', '0.1', '0']);
+    expect(sanitized.labels.toSet(), hasLength(sanitized.labels.length));
+  });
+
+  testWidgets(
+    'meal distribution renders share percentages, singular/plural counts, and target-day copy responsively',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final analytics = NutritionRangeAnalytics.calculate(
+        entries: [
+          _entryWithMeal(1, _today.subtract(const Duration(days: 2)), 400, MealType.breakfast),
+          _entryWithMeal(2, _today.subtract(const Duration(days: 1)), 500, MealType.lunch),
+          _entryWithMeal(3, _today.subtract(const Duration(days: 1)), 100, MealType.lunch),
+          _entryWithMeal(4, _today, 1000, MealType.dinner),
+        ],
+        from: _today.subtract(const Duration(days: 2)),
+        through: _today,
+        currentGoals: _goal(_ownerA, calories: 600),
+        now: _today,
+      );
+
+      for (final size in const [Size(320, 800), Size(720, 800)]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              colorSchemeSeed: Colors.teal,
+              brightness: size.width > 500 ? Brightness.dark : Brightness.light,
+              useMaterial3: true,
+            ),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: NutritionProgressSection(
+                  loading: false,
+                  rangeLabel: '7 days',
+                  error: null,
+                  analytics: analytics,
+                  partial: false,
+                  goalsUnavailable: false,
+                  onRetry: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppCard), findsOneWidget);
+        expect(find.byType(SectionHeader), findsOneWidget);
+        expect(find.byType(Chip), findsNothing);
+        expect(
+          find.byKey(const Key('progress_nutrition_goal_calories')),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('1/3 on target · 1 under · 1 over'),
+          findsOneWidget,
+        );
+
+        final breakfast = find.byKey(
+          const Key('progress_meal_distribution_breakfast'),
+        );
+        expect(
+          find.descendant(of: breakfast, matching: find.text('400 kcal · 20%')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: breakfast, matching: find.text('1 entry')),
+          findsOneWidget,
+        );
+
+        final lunch = find.byKey(const Key('progress_meal_distribution_lunch'));
+        expect(
+          find.descendant(of: lunch, matching: find.text('600 kcal · 30%')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: lunch, matching: find.text('2 entries')),
+          findsOneWidget,
+        );
+
+        final snacks = find.byKey(
+          const Key('progress_meal_distribution_snacks'),
+        );
+        expect(
+          find.descendant(of: snacks, matching: find.text('0 kcal · 0%')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: snacks, matching: find.text('0 entries')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
     },
   );
 }
@@ -241,14 +403,22 @@ int _compareDateOnly(DateTime left, DateTime right) {
   return month != 0 ? month : left.day.compareTo(right.day);
 }
 
-MealEntry _entry(int number, DateTime day, double kcal) {
+MealEntry _entry(int number, DateTime day, double kcal) =>
+    _entryWithMeal(number, day, kcal, MealType.lunch);
+
+MealEntry _entryWithMeal(
+  int number,
+  DateTime day,
+  double kcal,
+  MealType mealType,
+) {
   final timestamp = DateTime.utc(day.year, day.month, day.day, 12, number % 60);
   return MealEntry(
     id: '123e4567-e89b-42d3-a456-426614174${number.toString().padLeft(3, '0')}',
     ownerUserId: _ownerA,
     foodId: 'naan-plain',
     foodName: 'Snapshot food',
-    mealType: MealType.lunch,
+    mealType: mealType,
     calendarDate: day,
     quantityGrams: 100,
     nutrition: FoodNutrition(

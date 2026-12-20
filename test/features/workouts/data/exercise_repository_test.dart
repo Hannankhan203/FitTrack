@@ -259,133 +259,129 @@ void main() {
     );
   });
 
-  test(
-    'creates, reads, and updates cardio custom exercise without optional muscles, equipment, or instructions',
-    () async {
-      final gateway = _FakeCustomExerciseGateway(_userId);
-      final repository = LocalExerciseRepository(customGateway: gateway);
+  test('creates, reads, and updates cardio custom exercise without optional muscles, equipment, or instructions', () async {
+    final gateway = _FakeCustomExerciseGateway(_userId);
+    final repository = LocalExerciseRepository(customGateway: gateway);
 
-      final createResult = await repository.createCustomExercise(
-        const ExerciseDraft(
-          name: 'Recovery Walk',
-          categoryId: 'cardio',
-          description: 'Low-intensity outdoor recovery walk.',
-          instructions: [],
-          primaryMuscles: [],
-          secondaryMuscles: [],
-          equipment: [],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.cardio,
-        ),
-      );
+    final createResult = await repository.createCustomExercise(
+      const ExerciseDraft(
+        name: 'Recovery Walk',
+        categoryId: 'cardio',
+        description: 'Low-intensity outdoor recovery walk.',
+        instructions: [],
+        primaryMuscles: [],
+        secondaryMuscles: [],
+        equipment: [],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+      ),
+    );
 
-      expect(createResult, isA<ExerciseRepositorySuccess<Exercise>>());
-      final created = (createResult as ExerciseRepositorySuccess<Exercise>).value;
-      expect(created.categoryId, 'cardio');
-      expect(created.primaryMuscles, isEmpty);
-      expect(created.secondaryMuscles, isEmpty);
-      expect(created.equipment, isEmpty);
-      expect(created.instructions, isEmpty);
+    expect(createResult, isA<ExerciseRepositorySuccess<Exercise>>());
+    final created = (createResult as ExerciseRepositorySuccess<Exercise>).value;
+    expect(created.categoryId, 'cardio');
+    expect(created.primaryMuscles, isEmpty);
+    expect(created.secondaryMuscles, isEmpty);
+    expect(created.equipment, isEmpty);
+    expect(created.instructions, isEmpty);
 
-      final updatedResult = await repository.updateCustomExercise(
-        Exercise(
-          id: created.id,
-          name: 'Recovery Walk',
-          categoryId: 'cardio',
-          description: 'Updated recovery walk.',
-          instructions: const ['Walk at an easy pace for 30 minutes.'],
-          primaryMuscles: const ['Legs'],
-          secondaryMuscles: const [],
-          equipment: const [],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.cardio,
-          source: ExerciseSource.custom,
-          ownerUserId: _userId,
-          createdAt: created.createdAt,
-          updatedAt: created.updatedAt,
-        ),
-      );
-      expect(updatedResult, isA<ExerciseRepositorySuccess<Exercise>>());
-      final updated =
-          (updatedResult as ExerciseRepositorySuccess<Exercise>).value;
-      expect(updated.instructions, ['Walk at an easy pace for 30 minutes.']);
-      expect(updated.primaryMuscles, ['Legs']);
+    final updatedResult = await repository.updateCustomExercise(
+      Exercise(
+        id: created.id,
+        name: 'Recovery Walk',
+        categoryId: 'cardio',
+        description: 'Updated recovery walk.',
+        instructions: const ['Walk at an easy pace for 30 minutes.'],
+        primaryMuscles: const ['Legs'],
+        secondaryMuscles: const [],
+        equipment: const [],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+        source: ExerciseSource.custom,
+        ownerUserId: _userId,
+        createdAt: created.createdAt,
+        updatedAt: created.updatedAt,
+      ),
+    );
+    expect(updatedResult, isA<ExerciseRepositorySuccess<Exercise>>());
+    final updated =
+        (updatedResult as ExerciseRepositorySuccess<Exercise>).value;
+    expect(updated.instructions, ['Walk at an easy pace for 30 minutes.']);
+    expect(updated.primaryMuscles, ['Legs']);
 
-      // Existing Cardio rows with null/omitted optional arrays also load cleanly.
-      gateway.rows.add({
-        'id': '223e4567-e89b-42d3-a456-426614174055',
-        'user_id': _userId,
-        'name': 'Hill Sprints',
-        'category_id': 'cardio',
-        'description': 'Short uphill sprint efforts.',
-        'instructions': null,
-        'primary_muscles': null,
-        'secondary_muscles': null,
-        'equipment': null,
-        'difficulty': 'advanced',
-        'exercise_type': 'cardio',
-        'created_at': _time,
-        'updated_at': _time,
-      });
-      final loadedResult = await repository.getCustomExercises();
-      expect(loadedResult, isA<ExerciseRepositorySuccess<List<Exercise>>>());
-      final loaded =
-          (loadedResult as ExerciseRepositorySuccess<List<Exercise>>).value;
-      final sprints = loaded.firstWhere((e) => e.name == 'Hill Sprints');
-      expect(sprints.instructions, isEmpty);
-      expect(sprints.primaryMuscles, isEmpty);
-      expect(sprints.secondaryMuscles, isEmpty);
-      expect(sprints.equipment, isEmpty);
-    },
-  );
+    // Existing Cardio rows with null/omitted optional arrays also load cleanly.
+    gateway.rows.add({
+      'id': '223e4567-e89b-42d3-a456-426614174055',
+      'user_id': _userId,
+      'name': 'Hill Sprints',
+      'category_id': 'cardio',
+      'description': 'Short uphill sprint efforts.',
+      'instructions': null,
+      'primary_muscles': null,
+      'secondary_muscles': null,
+      'equipment': null,
+      'difficulty': 'advanced',
+      'exercise_type': 'cardio',
+      'created_at': _time,
+      'updated_at': _time,
+    });
+    final loadedResult = await repository.getCustomExercises();
+    expect(loadedResult, isA<ExerciseRepositorySuccess<List<Exercise>>>());
+    final loaded =
+        (loadedResult as ExerciseRepositorySuccess<List<Exercise>>).value;
+    final sprints = loaded.firstWhere((e) => e.name == 'Hill Sprints');
+    expect(sprints.instructions, isEmpty);
+    expect(sprints.primaryMuscles, isEmpty);
+    expect(sprints.secondaryMuscles, isEmpty);
+    expect(sprints.equipment, isEmpty);
+  });
 
-  test(
-    'creates and reads custom exercise with defaultLoadType and defaultLoadBasis',
-    () async {
-      final gateway = _FakeCustomExerciseGateway(_userId);
-      final repository = LocalExerciseRepository(customGateway: gateway);
+  test('creates and reads custom exercise with defaultLoadType and defaultLoadBasis', () async {
+    final gateway = _FakeCustomExerciseGateway(_userId);
+    final repository = LocalExerciseRepository(customGateway: gateway);
 
-      final result = await repository.createCustomExercise(
-        const ExerciseDraft(
-          name: 'Incline DB Row',
-          categoryId: 'back',
-          description: 'Chest-supported dumbbell row.',
-          instructions: ['Set bench to 30 degrees.', 'Row both dumbbells up.'],
-          primaryMuscles: ['Lats'],
-          equipment: [Equipment.dumbbell, Equipment.bench],
-          difficulty: ExerciseDifficulty.intermediate,
-          type: ExerciseType.strength,
-          defaultLoadType: WorkoutLoadType.mass,
-          defaultLoadBasis: WorkoutLoadBasis.perHand,
-        ),
-      );
-      expect(result, isA<ExerciseRepositorySuccess<Exercise>>());
-      final created = (result as ExerciseRepositorySuccess<Exercise>).value;
-      expect(created.defaultLoadType, WorkoutLoadType.mass);
-      expect(created.defaultLoadBasis, WorkoutLoadBasis.perHand);
-      expect(gateway.insertedRow?['default_load_type'], 'mass');
-      expect(gateway.insertedRow?['default_load_basis'], 'per_hand');
+    final result = await repository.createCustomExercise(
+      const ExerciseDraft(
+        name: 'Incline DB Row',
+        categoryId: 'back',
+        description: 'Chest-supported dumbbell row.',
+        instructions: ['Set bench to 30 degrees.', 'Row both dumbbells up.'],
+        primaryMuscles: ['Lats'],
+        secondaryMuscles: [],
+        equipment: [Equipment.dumbbell, Equipment.bench],
+        difficulty: ExerciseDifficulty.intermediate,
+        type: ExerciseType.strength,
+        defaultLoadType: WorkoutLoadType.mass,
+        defaultLoadBasis: WorkoutLoadBasis.perHand,
+      ),
+    );
+    expect(result, isA<ExerciseRepositorySuccess<Exercise>>());
+    final created = (result as ExerciseRepositorySuccess<Exercise>).value;
+    expect(created.defaultLoadType, WorkoutLoadType.mass);
+    expect(created.defaultLoadBasis, WorkoutLoadBasis.perHand);
+    expect(gateway.insertedRow?['default_load_type'], 'mass');
+    expect(gateway.insertedRow?['default_load_basis'], 'per_hand');
 
-      final invalidResult = await repository.createCustomExercise(
-        const ExerciseDraft(
-          name: 'Bad Default Load',
-          categoryId: 'back',
-          description: 'Invalid default load metadata.',
-          instructions: ['Step 1', 'Step 2'],
-          primaryMuscles: ['Lats'],
-          equipment: [Equipment.machine],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          defaultLoadType: WorkoutLoadType.plateCount,
-          defaultLoadBasis: WorkoutLoadBasis.perHand,
-        ),
-      );
-      expect(
-        (invalidResult as ExerciseRepositoryFailure<Exercise>).kind,
-        ExerciseRepositoryFailureKind.invalidData,
-      );
-    },
-  );
+    final invalidResult = await repository.createCustomExercise(
+      const ExerciseDraft(
+        name: 'Bad Default Load',
+        categoryId: 'back',
+        description: 'Invalid default load metadata.',
+        instructions: ['Step 1', 'Step 2'],
+        primaryMuscles: ['Lats'],
+        secondaryMuscles: [],
+        equipment: [Equipment.machine],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        defaultLoadType: WorkoutLoadType.plateCount,
+        defaultLoadBasis: WorkoutLoadBasis.perHand,
+      ),
+    );
+    expect(
+      (invalidResult as ExerciseRepositoryFailure<Exercise>).kind,
+      ExerciseRepositoryFailureKind.invalidData,
+    );
+  });
 }
 
 Map<String, dynamic> _customRow(String owner) => {

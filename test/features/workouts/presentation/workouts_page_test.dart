@@ -117,7 +117,11 @@ void main() {
         10,
       ]);
       expect(sessions.savedDraft?.recordedDurationSeconds, 221);
-      expect(find.text('Exercise logged · Recorded 0h 3m'), findsOneWidget);
+      expect(
+        sessions.savedDraft?.durationSource,
+        WorkoutDurationSource.estimated,
+      );
+      expect(find.text('Exercise logged · Estimated 0h 3m'), findsOneWidget);
 
       expect(find.text('Set 1'), findsOneWidget);
       expect(find.text('Set 2'), findsNothing);
@@ -3983,11 +3987,11 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: card, matching: find.text('42.5–45 kg')),
+        find.descendant(of: card, matching: find.text('42.5–45 kg total')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: card, matching: find.text('Recorded 0h 3m')),
+        find.descendant(of: card, matching: find.text('User-entered 0h 3m')),
         findsOneWidget,
       );
 
@@ -5544,6 +5548,203 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'manual logger applies explicit catalog defaults, previews lb per-hand kg total, and refuses inferred basis',
+    (tester) async {
+      final sessions = _ManualSessionRepository();
+      await _open(tester, sessions: sessions);
+      await _openManualStrengthLogger(tester);
+
+      // Select Chest -> Cable Chest Fly (no catalog load default — basis must stay unset).
+      final bodyPart = find.byKey(const Key('manual_body_part'));
+      await tester.ensureVisible(bodyPart);
+      await tester.pumpAndSettle();
+      await tester.tap(bodyPart);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chest').last);
+      await tester.pumpAndSettle();
+
+      final exerciseField = find.byKey(const Key('manual_exercise'));
+      await tester.ensureVisible(exerciseField);
+      await tester.pumpAndSettle();
+      await tester.tap(exerciseField);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cable Chest Fly').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<DropdownButtonFormField<WorkoutLoadBasis>>(
+              find.byKey(const Key('manual_load_basis')),
+            )
+            .initialValue,
+        isNull,
+      );
+      await tester.enterText(find.byKey(const Key('manual_set_reps_0')), '10');
+      await tester.enterText(find.byKey(const Key('manual_set_weight_0')), '15');
+      final saveButton = find.byKey(const Key('save_manual_workout'));
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+      expect(sessions.saveCalls, 0);
+      expect(find.text('Select Total or Per hand load basis.'), findsOneWidget);
+
+      // Select Incline Dumbbell Chest Press (catalog default: mass, perHand).
+      await tester.ensureVisible(exerciseField);
+      await tester.pumpAndSettle();
+      await tester.tap(exerciseField);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Incline Dumbbell Chest Press').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<DropdownButtonFormField<WorkoutLoadBasis>>(
+              find.byKey(const Key('manual_load_basis')),
+            )
+            .initialValue,
+        WorkoutLoadBasis.perHand,
+      );
+
+      // Switch unit to lb and verify canonical total external mass preview.
+      final unitField = find.byKey(const Key('manual_weight_unit'));
+      await tester.ensureVisible(unitField);
+      await tester.pumpAndSettle();
+      await tester.tap(unitField);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('lb').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('manual_set_weight_0')), '25');
+      await tester.pump();
+      expect(
+        find.text('Canonical total external mass: 22.68 kg'),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(sessions.saveCalls, 1);
+      final savedSet = sessions.savedDraft!.sets.single;
+      expect(savedSet.loadType, WorkoutLoadType.mass);
+      expect(savedSet.loadValue, 25);
+      expect(savedSet.loadUnit, WorkoutLoadUnit.lb);
+      expect(savedSet.loadBasis, WorkoutLoadBasis.perHand);
+      expect(savedSet.weightKg, 22.68);
+      expect(
+        sessions.savedDraft?.durationSource,
+        WorkoutDurationSource.estimated,
+      );
+    },
+  );
+
+  testWidgets(
+    'manual logger saves plate count, resistance level, and bodyweight without fabricated kg',
+    (tester) async {
+      final sessions = _ManualSessionRepository();
+      await _open(tester, sessions: sessions);
+      await _openManualStrengthLogger(tester);
+      await _chooseManualExercise(tester);
+
+      // Switch to Plate count and save.
+      final loadType = find.byKey(const Key('manual_load_type'));
+      await tester.ensureVisible(loadType);
+      await tester.pumpAndSettle();
+      await tester.tap(loadType);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Plate count').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('manual_set_reps_0')), '12');
+      await tester.enterText(find.byKey(const Key('manual_set_weight_0')), '4');
+      final saveButton = find.byKey(const Key('save_manual_workout'));
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(sessions.saveCalls, 1);
+      final plateSet = sessions.savedDraft!.sets.single;
+      expect(plateSet.loadType, WorkoutLoadType.plateCount);
+      expect(plateSet.loadValue, 4);
+      expect(plateSet.loadUnit, WorkoutLoadUnit.plate);
+      expect(plateSet.loadBasis, WorkoutLoadBasis.notApplicable);
+      expect(plateSet.weightKg, isNull);
+
+      // Select Push-Up (catalog default: bodyweight) and save without external mass.
+      final bodyPart = find.byKey(const Key('manual_body_part'));
+      await tester.ensureVisible(bodyPart);
+      await tester.pumpAndSettle();
+      await tester.tap(bodyPart);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chest').last);
+      await tester.pumpAndSettle();
+
+      final exerciseField = find.byKey(const Key('manual_exercise'));
+      await tester.ensureVisible(exerciseField);
+      await tester.pumpAndSettle();
+      await tester.tap(exerciseField);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Push-Up').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('manual_set_bodyweight_0')), findsOneWidget);
+      expect(find.byKey(const Key('manual_set_weight_0')), findsNothing);
+      await tester.enterText(find.byKey(const Key('manual_set_reps_0')), '15');
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(sessions.saveCalls, 2);
+      final bwSet = sessions.savedDraft!.sets.single;
+      expect(bwSet.loadType, WorkoutLoadType.bodyweight);
+      expect(bwSet.loadUnit, WorkoutLoadUnit.none);
+      expect(bwSet.loadBasis, WorkoutLoadBasis.notApplicable);
+      expect(bwSet.weightKg, isNull);
+
+      // Switch to Resistance level and save without kg.
+      await tester.ensureVisible(bodyPart);
+      await tester.pumpAndSettle();
+      await tester.tap(bodyPart);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chest').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(exerciseField);
+      await tester.pumpAndSettle();
+      await tester.tap(exerciseField);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cable Chest Fly').last);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(loadType);
+      await tester.pumpAndSettle();
+      await tester.tap(loadType);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Resistance level').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('manual_set_reps_0')), '10');
+      await tester.enterText(find.byKey(const Key('manual_set_weight_0')), '7');
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(sessions.saveCalls, 3);
+      final levelSet = sessions.savedDraft!.sets.single;
+      expect(levelSet.loadType, WorkoutLoadType.resistanceLevel);
+      expect(levelSet.loadValue, 7);
+      expect(levelSet.loadUnit, WorkoutLoadUnit.level);
+      expect(levelSet.loadBasis, WorkoutLoadBasis.notApplicable);
+      expect(levelSet.weightKg, isNull);
+    },
+  );
 }
 
 void _expectSwitcherSegmentSemantics(
@@ -5790,6 +5991,7 @@ class _ManualSessionRepository implements WorkoutSessionRepository {
         startedAt: now,
         completedAt: now,
         recordedDurationSeconds: draft.recordedDurationSeconds,
+        durationSource: draft.durationSource,
         isManualLog: true,
         status: WorkoutSessionStatus.completed,
       ),
@@ -6054,6 +6256,7 @@ class _UnifiedWorkoutLogRepository
       startedAt: now,
       completedAt: now,
       recordedDurationSeconds: draft.recordedDurationSeconds,
+      durationSource: draft.durationSource,
       isManualLog: true,
       status: WorkoutSessionStatus.completed,
     );

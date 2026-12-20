@@ -18,6 +18,7 @@ const exerciseRow1 = '123e4567-e89b-42d3-a456-426614174101';
 const exerciseRow2 = '123e4567-e89b-42d3-a456-426614174102';
 const setId1 = '123e4567-e89b-42d3-a456-426614174103';
 const templateId = '123e4567-e89b-42d3-a456-426614174104';
+const setId2 = '123e4567-e89b-42d3-a456-426614174105';
 final now = DateTime.utc(2026, 12, 8, 10);
 
 WorkoutSession _session({
@@ -102,6 +103,10 @@ class _SessionRepository
     int plannedSets = 3,
     int? repetitions,
     double? weight,
+    WorkoutLoadType? targetLoadType,
+    double? targetLoadValue,
+    WorkoutLoadUnit? targetLoadUnit,
+    WorkoutLoadBasis? targetLoadBasis,
     String? notes,
   }) => WorkoutSessionExercise(
     id: id,
@@ -111,6 +116,10 @@ class _SessionRepository
     plannedSets: plannedSets,
     targetRepetitions: repetitions,
     targetWeightKg: weight,
+    targetLoadType: targetLoadType,
+    targetLoadValue: targetLoadValue,
+    targetLoadUnit: targetLoadUnit,
+    targetLoadBasis: targetLoadBasis,
     notes: notes,
   );
 
@@ -142,6 +151,10 @@ class _SessionRepository
           plannedSets: item.plannedSets,
           repetitions: item.targetRepetitions,
           weight: item.targetWeightKg,
+          targetLoadType: item.targetLoadType,
+          targetLoadValue: item.targetLoadValue,
+          targetLoadUnit: item.targetLoadUnit,
+          targetLoadBasis: item.targetLoadBasis,
           notes: item.notes,
         ),
     ];
@@ -250,6 +263,10 @@ class _SessionRepository
       plannedSets: draft.plannedSets,
       repetitions: draft.targetRepetitions,
       weight: draft.targetWeightKg,
+      targetLoadType: draft.targetLoadType,
+      targetLoadValue: draft.targetLoadValue,
+      targetLoadUnit: draft.targetLoadUnit,
+      targetLoadBasis: draft.targetLoadBasis,
       notes: draft.notes,
     );
     exercises = [...exercises, entry];
@@ -296,6 +313,10 @@ class _SessionRepository
                 plannedSets: item.plannedSets,
                 repetitions: item.targetRepetitions,
                 weight: item.targetWeightKg,
+                targetLoadType: item.targetLoadType,
+                targetLoadValue: item.targetLoadValue,
+                targetLoadUnit: item.targetLoadUnit,
+                targetLoadBasis: item.targetLoadBasis,
                 notes: item.notes,
               ),
             ),
@@ -337,6 +358,10 @@ class _SetRepository
       setNumber: existing?.setNumber ?? old.length + 1,
       repetitions: draft.repetitions,
       weightKg: draft.weightKg,
+      loadType: draft.loadType,
+      loadValue: draft.loadValue,
+      loadUnit: draft.loadUnit,
+      loadBasis: draft.loadBasis,
       isCompleted: draft.isCompleted,
       notes: draft.notes,
       createdAt: existing?.createdAt ?? now,
@@ -504,7 +529,7 @@ void main() {
     );
     expect(find.textContaining(exercise.name), findsOneWidget);
     expect(find.textContaining('Elapsed'), findsOneWidget);
-    expect(find.text('Set 1: 20.0 kg × 8 reps'), findsOneWidget);
+    expect(find.text('Set 1: 20 kg total × 8 reps'), findsOneWidget);
     await tester.ensureVisible(find.textContaining('Set 1:'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Edit set 1'));
@@ -512,7 +537,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Weight (kg)'), '25');
     await tester.tap(find.text('Save set'));
     await tester.pumpAndSettle();
-    expect(find.text('Set 1: 25.0 kg × 8 reps'), findsOneWidget);
+    expect(find.text('Set 1: 25 kg total × 8 reps'), findsOneWidget);
     await tester.tap(find.byType(Checkbox).first);
     await tester.pumpAndSettle();
     expect(find.textContaining('1 of 1 logged sets completed'), findsOneWidget);
@@ -579,7 +604,7 @@ void main() {
     sets.failSave = false;
     await tester.tap(find.text('Save set'));
     await tester.pumpAndSettle();
-    expect(find.text('Set 1: 12.5 kg × 6 reps'), findsOneWidget);
+    expect(find.text('Set 1: 12.5 kg total × 6 reps'), findsOneWidget);
   });
 
   testWidgets('adds, reorders and removes exercises in the active session', (
@@ -665,7 +690,10 @@ void main() {
     expect(find.byKey(Key('start_template_$templateId')), findsNothing);
     expect(find.text('Start'), findsNothing);
     expect(find.text('Resume'), findsNothing);
-    expect(find.byKey(Key('edit_workout_template_$templateId')), findsOneWidget);
+    expect(
+      find.byKey(Key('edit_workout_template_$templateId')),
+      findsOneWidget,
+    );
     expect(find.text('Edit'), findsOneWidget);
     expect(find.text('Duplicate'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
@@ -792,8 +820,8 @@ void main() {
       expect(find.text('Exercises'), findsOneWidget);
       expect(find.text('Completed sets'), findsOneWidget);
       expect(find.text('Repetitions'), findsOneWidget);
-      expect(find.text('Recorded duration'), findsOneWidget);
-      expect(find.text('Duration not recorded'), findsOneWidget);
+      expect(find.text('Duration'), findsOneWidget);
+      expect(find.text('Not recorded'), findsOneWidget);
       expect(find.textContaining('Felt strong'), findsOneWidget);
       expect(
         find.textContaining(
@@ -801,7 +829,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('8 reps · 42.5 kg'), findsOneWidget);
+      expect(find.textContaining('8 reps · 42.5 kg total'), findsOneWidget);
       expect(
         find.text('No earlier completed performance for this exact exercise.'),
         findsOneWidget,
@@ -958,7 +986,338 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Unavailable custom exercise'), findsNothing);
-      expect(find.textContaining('10 reps · 24 kg'), findsOneWidget);
+      expect(find.textContaining('10 reps · 24 kg total'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'active workout seeds catalog defaults, supports lb/per-hand canonical preview, non-mass loads, and bodyweight',
+    (tester) async {
+      const repository = LocalExerciseRepository();
+      final dumbbell = repository.getAllBuiltInExercises().firstWhere(
+        (item) => item.id == 'incline_dumbbell_chest_press',
+      );
+      final unspecified = repository.getAllBuiltInExercises().firstWhere(
+        (item) => item.id == 'cable_chest_fly',
+      );
+      final dbEntry = WorkoutSessionExercise(
+        id: exerciseRow1,
+        sessionId: sessionId,
+        exercise: WorkoutExerciseReference(
+          exerciseId: dumbbell.id,
+          isCustom: false,
+        ),
+        order: 1,
+      );
+      final cableEntry = WorkoutSessionExercise(
+        id: exerciseRow2,
+        sessionId: sessionId,
+        exercise: WorkoutExerciseReference(
+          exerciseId: unspecified.id,
+          isCustom: false,
+        ),
+        order: 2,
+      );
+      final sessions = _SessionRepository(
+        session: _session(),
+        exercises: [dbEntry, cableEntry],
+      );
+      final sets = _SetRepository();
+
+      await _pumpActive(
+        tester,
+        session: _session(),
+        sessions: sessions,
+        sets: sets,
+        exercises: repository,
+      );
+
+      // Dumbbell exercise uses explicit catalog per-hand default and supports lb preview.
+      await tester.ensureVisible(find.byKey(Key('log_set_${dbEntry.id}')));
+      await tester.tap(find.byKey(Key('log_set_${dbEntry.id}')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<DropdownButtonFormField<WorkoutLoadBasis>>(
+              find.byKey(const Key('active_set_load_basis')),
+            )
+            .initialValue,
+        WorkoutLoadBasis.perHand,
+      );
+      await tester.tap(find.byKey(const Key('active_set_load_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('lb').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('active_set_load_value')),
+        '25',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Canonical total external mass: 22.68 kg'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Repetitions'),
+        '10',
+      );
+      await tester.tap(find.text('Save set'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Set 1: 25 lb per hand (22.68 kg total) × 10 reps'),
+        findsOneWidget,
+      );
+
+      // Unspecified cable exercise does NOT infer a mass basis from its name.
+      await tester.ensureVisible(find.byKey(Key('log_set_${cableEntry.id}')));
+      await tester.tap(find.byKey(Key('log_set_${cableEntry.id}')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<DropdownButtonFormField<WorkoutLoadBasis>>(
+              find.byKey(const Key('active_set_load_basis')),
+            )
+            .initialValue,
+        isNull,
+      );
+
+      // Switch to Plate count (no kg stored).
+      await tester.tap(find.byKey(const Key('active_set_load_type')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Plate count').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('active_set_load_value')),
+        '4',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Repetitions'),
+        '12',
+      );
+      await tester.tap(find.text('Save set'));
+      await tester.pumpAndSettle();
+      expect(find.text('Set 1: 4 plates × 12 reps'), findsOneWidget);
+      expect(sets.values[cableEntry.id]!.single.weightKg, isNull);
+    },
+  );
+
+  testWidgets(
+    'active workout supports resistance level and bodyweight sets without fabricated kg',
+    (tester) async {
+      const repository = LocalExerciseRepository();
+      final pushUp = repository.getAllBuiltInExercises().firstWhere(
+        (item) => item.id == 'push_up',
+      );
+      final cable = repository.getAllBuiltInExercises().firstWhere(
+        (item) => item.id == 'cable_chest_fly',
+      );
+      final bwEntry = WorkoutSessionExercise(
+        id: exerciseRow1,
+        sessionId: sessionId,
+        exercise: WorkoutExerciseReference(
+          exerciseId: pushUp.id,
+          isCustom: false,
+        ),
+        order: 1,
+      );
+      final lvlEntry = WorkoutSessionExercise(
+        id: exerciseRow2,
+        sessionId: sessionId,
+        exercise: WorkoutExerciseReference(
+          exerciseId: cable.id,
+          isCustom: false,
+        ),
+        order: 2,
+      );
+      final sessions = _SessionRepository(
+        session: _session(),
+        exercises: [bwEntry, lvlEntry],
+      );
+      final sets = _SetRepository();
+
+      await _pumpActive(
+        tester,
+        session: _session(),
+        sessions: sessions,
+        sets: sets,
+        exercises: repository,
+      );
+
+      // Push-Up defaults to bodyweight with no external mass.
+      await tester.ensureVisible(find.byKey(Key('log_set_${bwEntry.id}')));
+      await tester.tap(find.byKey(Key('log_set_${bwEntry.id}')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('active_set_load_bodyweight_note')),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Repetitions'),
+        '15',
+      );
+      await tester.tap(find.text('Save set'));
+      await tester.pumpAndSettle();
+      expect(find.text('Set 1: Bodyweight × 15 reps'), findsOneWidget);
+      expect(sets.values[bwEntry.id]!.single.weightKg, isNull);
+
+      // Resistance level stores level only with null weightKg.
+      await tester.ensureVisible(find.byKey(Key('log_set_${lvlEntry.id}')));
+      await tester.tap(find.byKey(Key('log_set_${lvlEntry.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('active_set_load_type')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Resistance level').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('active_set_load_value')),
+        '7',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Repetitions'),
+        '10',
+      );
+      await tester.tap(find.text('Save set'));
+      await tester.pumpAndSettle();
+      expect(find.text('Set 1: Level 7 × 10 reps'), findsOneWidget);
+      expect(sets.values[lvlEntry.id]!.single.weightKg, isNull);
+    },
+  );
+
+  testWidgets(
+    'active workout blocks silent relabeling of legacy_unspecified sets on toggle',
+    (tester) async {
+      const repository = LocalExerciseRepository();
+      final exercise = repository.getAllBuiltInExercises().first;
+      final entry = _fixtureExercise(exercise, exerciseRow1, 1);
+      final legacySet = WorkoutSet.fromJson({
+        'id': setId1,
+        'owner_user_id': ownerId,
+        'session_exercise_id': exerciseRow1,
+        'set_number': 1,
+        'repetitions': 8,
+        'weight_kg': 30,
+        'is_completed': false,
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+      });
+      final sessions = _SessionRepository(
+        session: _session(),
+        exercises: [entry],
+      );
+      final sets = _SetRepository()
+        ..values = {
+          exerciseRow1: [legacySet],
+        };
+
+      await _pumpActive(
+        tester,
+        session: _session(),
+        sessions: sessions,
+        sets: sets,
+        exercises: repository,
+      );
+      expect(
+        find.text('Set 1: 30 kg (legacy unspecified) × 8 reps'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('select Total or Per hand before updating'),
+        findsOneWidget,
+      );
+      expect(
+        sets.values[exerciseRow1]!.single.loadBasis,
+        WorkoutLoadBasis.legacyUnspecified,
+      );
+    },
+  );
+
+  testWidgets(
+    'history distinguishes active-timer, user-entered, estimated, and legacy durations plus legacy and non-mass loads',
+    (tester) async {
+      const repository = LocalExerciseRepository();
+      final exercise = repository.getAllBuiltInExercises().first;
+      final entry = WorkoutSessionExercise(
+        id: exerciseRow1,
+        sessionId: sessionId,
+        exercise: WorkoutExerciseReference(
+          exerciseId: exercise.id,
+          isCustom: false,
+        ),
+        order: 1,
+        plannedSets: 3,
+      );
+      final legacySession = WorkoutSession.fromJson({
+        'id': sessionId,
+        'owner_user_id': ownerId,
+        'workout_name': 'Legacy History Day',
+        'started_at': now.toIso8601String(),
+        'completed_at': now.add(const Duration(minutes: 45)).toIso8601String(),
+        'recorded_duration_seconds': 2700,
+        'is_manual_log': false,
+        'status': 'completed',
+      });
+      final sessions = _SessionRepository(
+        session: legacySession,
+        exercises: [entry],
+      );
+      final sets = _SetRepository()
+        ..values = {
+          exerciseRow1: [
+            WorkoutSet.fromJson({
+              'id': setId1,
+              'owner_user_id': ownerId,
+              'session_exercise_id': exerciseRow1,
+              'set_number': 1,
+              'repetitions': 8,
+              'weight_kg': 40,
+              'is_completed': true,
+              'created_at': now.toIso8601String(),
+              'updated_at': now.toIso8601String(),
+            }),
+            WorkoutSet(
+              id: setId2,
+              ownerId: ownerId,
+              sessionExerciseId: exerciseRow1,
+              setNumber: 2,
+              repetitions: 12,
+              loadType: WorkoutLoadType.plateCount,
+              loadValue: 3,
+              loadUnit: WorkoutLoadUnit.plate,
+              loadBasis: WorkoutLoadBasis.notApplicable,
+              isCompleted: true,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+        };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: WorkoutHistoryPage(
+            sessions: sessions,
+            sets: sets,
+            exercises: repository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Legacy (unspecified) 0h 45m'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(Key('history_$sessionId')));
+      await tester.pumpAndSettle();
+      expect(find.text('Legacy duration'), findsOneWidget);
+      expect(find.text('0h 45m'), findsOneWidget);
+      expect(
+        find.textContaining('8 reps · 40 kg (legacy unspecified)'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('12 reps · 3 plates'), findsOneWidget);
     },
   );
 }

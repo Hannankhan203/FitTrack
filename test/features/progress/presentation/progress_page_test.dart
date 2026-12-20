@@ -1537,6 +1537,243 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'Workout Analysis surfaces duration provenance exclusions, non-mass volume semantics, and load notes',
+    (tester) async {
+      final dumbbell = exercises.getBuiltInExerciseById(
+        'incline_dumbbell_chest_press',
+      )!;
+      final t1 = DateTime.utc(2026, 12, 1, 9);
+      final t2 = DateTime.utc(2026, 12, 2, 9);
+      final t3 = DateTime.utc(2026, 12, 3, 9);
+      final t4 = DateTime.utc(2026, 12, 4, 9);
+      final t5 = DateTime.utc(2026, 12, 5, 9);
+
+      WorkoutAnalyticsRecord buildRecord({
+        required String sessionId,
+        required String entryId,
+        required String setRecordId,
+        required String name,
+        required DateTime at,
+        int? durationSeconds,
+        required WorkoutDurationSource durationSource,
+        required WorkoutLoadType loadType,
+        required double loadValue,
+        required WorkoutLoadUnit loadUnit,
+        required WorkoutLoadBasis loadBasis,
+        double? weightKg,
+      }) {
+        final workout = WorkoutSession(
+          id: sessionId,
+          ownerId: owner,
+          name: name,
+          startedAt: at,
+          completedAt: at.add(const Duration(minutes: 30)),
+          recordedDurationSeconds: durationSeconds,
+          durationSource: durationSource,
+          status: WorkoutSessionStatus.completed,
+        );
+        final workoutExercise = WorkoutSessionExercise(
+          id: entryId,
+          sessionId: sessionId,
+          exercise: WorkoutExerciseReference(
+            exerciseId: dumbbell.id,
+            isCustom: false,
+          ),
+          order: 1,
+          plannedSets: 1,
+        );
+        final workoutSet = WorkoutSet(
+          id: setRecordId,
+          ownerId: owner,
+          sessionExerciseId: entryId,
+          setNumber: 1,
+          repetitions: 10,
+          weightKg: weightKg,
+          loadType: loadType,
+          loadValue: loadValue,
+          loadUnit: loadUnit,
+          loadBasis: loadBasis,
+          isCompleted: true,
+          createdAt: at,
+          updatedAt: at,
+        );
+        return WorkoutAnalyticsRecord(
+          session: workout,
+          exercise: workoutExercise,
+          set: workoutSet,
+          categoryId: dumbbell.categoryId,
+        );
+      }
+
+      final repository = _Analytics([
+        buildRecord(
+          sessionId: '123e4567-e89b-42d3-a456-426614175001',
+          entryId: '123e4567-e89b-42d3-a456-426614175101',
+          setRecordId: '123e4567-e89b-42d3-a456-426614175201',
+          name: 'Timer Press',
+          at: t1,
+          durationSeconds: 1800,
+          durationSource: WorkoutDurationSource.activeTimer,
+          loadType: WorkoutLoadType.mass,
+          loadValue: 20,
+          loadUnit: WorkoutLoadUnit.kg,
+          loadBasis: WorkoutLoadBasis.perHand,
+          weightKg: 40,
+        ),
+        buildRecord(
+          sessionId: '123e4567-e89b-42d3-a456-426614175002',
+          entryId: '123e4567-e89b-42d3-a456-426614175102',
+          setRecordId: '123e4567-e89b-42d3-a456-426614175202',
+          name: 'User Press',
+          at: t2,
+          durationSeconds: 1200,
+          durationSource: WorkoutDurationSource.userEntered,
+          loadType: WorkoutLoadType.plateCount,
+          loadValue: 4,
+          loadUnit: WorkoutLoadUnit.plate,
+          loadBasis: WorkoutLoadBasis.notApplicable,
+          weightKg: null,
+        ),
+        buildRecord(
+          sessionId: '123e4567-e89b-42d3-a456-426614175003',
+          entryId: '123e4567-e89b-42d3-a456-426614175103',
+          setRecordId: '123e4567-e89b-42d3-a456-426614175203',
+          name: 'Estimated Press',
+          at: t3,
+          durationSeconds: 600,
+          durationSource: WorkoutDurationSource.estimated,
+          loadType: WorkoutLoadType.mass,
+          loadValue: 30,
+          loadUnit: WorkoutLoadUnit.kg,
+          loadBasis: WorkoutLoadBasis.legacyUnspecified,
+          weightKg: 30,
+        ),
+        buildRecord(
+          sessionId: '123e4567-e89b-42d3-a456-426614175004',
+          entryId: '123e4567-e89b-42d3-a456-426614175104',
+          setRecordId: '123e4567-e89b-42d3-a456-426614175204',
+          name: 'Legacy Press',
+          at: t4,
+          durationSeconds: 900,
+          durationSource: WorkoutDurationSource.legacyUnspecified,
+          loadType: WorkoutLoadType.bodyweight,
+          loadValue: 0,
+          loadUnit: WorkoutLoadUnit.none,
+          loadBasis: WorkoutLoadBasis.notApplicable,
+          weightKg: null,
+        ),
+        buildRecord(
+          sessionId: '123e4567-e89b-42d3-a456-426614175005',
+          entryId: '123e4567-e89b-42d3-a456-426614175105',
+          setRecordId: '123e4567-e89b-42d3-a456-426614175205',
+          name: 'No Duration Press',
+          at: t5,
+          durationSeconds: null,
+          durationSource: WorkoutDurationSource.none,
+          loadType: WorkoutLoadType.resistanceLevel,
+          loadValue: 5,
+          loadUnit: WorkoutLoadUnit.level,
+          loadBasis: WorkoutLoadBasis.notApplicable,
+          weightKg: null,
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProgressPage(repository: repository, exercises: exercises),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _jumpToProgressSection(tester, 'Workouts');
+
+      expect(
+        find.byKey(const Key('analytics_duration_semantics_note')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('analytics_duration_breakdown')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('1 active timer (0h 30m)'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('1 user-entered (0h 20m)'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('1 estimated (0h 10m, excluded from recorded duration)'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          '1 legacy unspecified (0h 15m, excluded from recorded duration)',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('1 not recorded'), findsOneWidget);
+      expect(
+        find.byKey(const Key('analytics_volume_semantics_note')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('excludes 3 non-mass sets'),
+        findsOneWidget,
+      );
+      expect(find.text('2 of 5'), findsOneWidget);
+
+      for (
+        var i = 0;
+        i < 12 &&
+            find
+                .byKey(const Key('analytics_exercise_per_hand_note'))
+                .evaluate()
+                .isEmpty;
+        i++
+      ) {
+        await tester.drag(
+          find.byKey(const Key('progress_analytics_list')),
+          const Offset(0, -500),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(
+        find.byKey(const Key('analytics_exercise_per_hand_note')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('analytics_exercise_non_mass_note')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('analytics_exercise_legacy_load_note')),
+        findsOneWidget,
+      );
+
+      for (
+        var i = 0;
+        i < 8 && find.text('Active timer 0h 30m').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.drag(
+          find.byKey(const Key('progress_analytics_list')),
+          const Offset(0, -500),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Active timer 0h 30m'), findsOneWidget);
+      expect(find.text('User-entered 0h 20m'), findsOneWidget);
+      expect(find.text('Estimated 0h 10m'), findsOneWidget);
+      expect(find.text('Legacy (unspecified) 0h 15m'), findsOneWidget);
+      expect(find.text('Duration not recorded'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 class _GatedHydrationEntryRepository implements HydrationEntryRepository {

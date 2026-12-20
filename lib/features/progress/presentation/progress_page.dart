@@ -65,6 +65,7 @@ import '../../workouts/domain/workout_repositories.dart';
 import '../../workouts/presentation/exercise_repository_scope.dart';
 import '../../workouts/presentation/workout_repository_scope.dart';
 import '../../workouts/presentation/workout_history_page.dart';
+import '../../workouts/presentation/workout_load_formatting.dart';
 import '../../progress_photos/presentation/progress_photo_repository_scope.dart';
 import '../../progress_photos/presentation/progress_photo_section.dart';
 import '../../progress_photos/presentation/progress_photo_detail_page.dart';
@@ -2565,7 +2566,8 @@ class _ProgressPageState extends State<ProgressPage> {
             _constrainProgressWidth(
               _ChartCard(
                 title: 'Training volume',
-                subtitle: 'Completed weighted sets only · kg × reps; zero-weight sets excluded',
+                subtitle:
+                    'Completed mass-loaded sets only · total external kg × reps; excludes plate count, resistance level, bodyweight, and zero-mass sets',
                 child: _TrendChart(
                   points: summary.volume,
                   color: theme.brightness == Brightness.dark
@@ -2769,13 +2771,46 @@ class _ProgressPageState extends State<ProgressPage> {
               ),
               if (selected.bestEstimatedOneRepMax != null)
                 Text(
-                  'Estimate only; calculated from completed weighted sets of 1–12 reps. It is not a tested maximum.',
+                  'Estimate only; calculated from completed mass-loaded sets of 1–12 reps. It is not a tested maximum.',
                   style: theme.textTheme.bodySmall,
+                ),
+              if (selected.hasPerHandMassSets)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Per-hand dumbbell entries are normalized to total external mass (2× per-hand) in kg for bests and estimated 1RM.',
+                    key: const Key('analytics_exercise_per_hand_note'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              if (selected.hasNonMassSets)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Non-mass sets (plate count, resistance level, or bodyweight) are excluded from kg bests and estimated 1RM. They are still counted in sets and reps.',
+                    key: const Key('analytics_exercise_non_mass_note'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              if (selected.hasLegacyUnspecifiedLoad)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Includes legacy records with unspecified load basis; their original total vs. per-hand convention is unknown.',
+                    key: const Key('analytics_exercise_legacy_load_note'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
               if (selected.trend.isNotEmpty)
                 _ChartCard(
                   title: '${exercise?.name ?? 'Exercise'} performance trend',
-                  subtitle: 'Estimated 1RM in kg · Epley estimate',
+                  subtitle: 'Estimated 1RM in total external kg · Epley estimate',
                   child: _TrendChart(
                     points: selected.trend,
                     color: theme.colorScheme.secondary,
@@ -2787,7 +2822,7 @@ class _ProgressPageState extends State<ProgressPage> {
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 16),
                   child: Text(
-                    'No eligible weighted sets for an estimated 1RM trend.',
+                    'No eligible mass-loaded sets for an estimated 1RM trend.',
                   ),
                 ),
               const SizedBox(height: AppSpacing.sm),
@@ -4787,35 +4822,76 @@ class _MetricGrid extends StatelessWidget {
           summary.averageWorkoutsPerWeek?.toStringAsFixed(1) ?? 'Partial',
         ),
       ];
-      return Wrap(
-        spacing: 10,
-        runSpacing: 10,
+      final theme = Theme.of(context);
+      final mutedStyle = theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      );
+      final provenanceParts = <String>[
+        if (summary.activeTimerDurationRecords > 0)
+          '${summary.activeTimerDurationRecords} active timer (${_durationTotal(summary.activeTimerDuration)})',
+        if (summary.userEnteredDurationRecords > 0)
+          '${summary.userEnteredDurationRecords} user-entered (${_durationTotal(summary.userEnteredDuration)})',
+        if (summary.estimatedDurationRecords > 0)
+          '${summary.estimatedDurationRecords} estimated (${_durationTotal(summary.estimatedDuration)}, excluded from recorded duration)',
+        if (summary.legacyUnspecifiedDurationRecords > 0)
+          '${summary.legacyUnspecifiedDurationRecords} legacy unspecified (${_durationTotal(summary.legacyUnspecifiedDuration)}, excluded from recorded duration)',
+        if (summary.unrecordedDurationRecords > 0)
+          '${summary.unrecordedDurationRecords} not recorded',
+      ];
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final item in items)
-            SizedBox(
-              width: width,
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.$1,
-                        style: Theme.of(context).textTheme.labelMedium,
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final item in items)
+                SizedBox(
+                  width: width,
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.$1,
+                            style: theme.textTheme.labelMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.$2,
+                            style: AppTypography.metricMedium(theme.brightness),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.$2,
-                        style: AppTypography.metricMedium(
-                          Theme.of(context).brightness,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Recorded duration, average recorded duration, and sessions with duration include only active-timer and user-entered durations.',
+            key: const Key('analytics_duration_semantics_note'),
+            style: mutedStyle,
+          ),
+          if (provenanceParts.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              'Duration breakdown: ${provenanceParts.join(' · ')}.',
+              key: const Key('analytics_duration_breakdown'),
+              style: mutedStyle,
             ),
+          ],
+          const SizedBox(height: 2),
+          Text(
+            summary.nonMassCompletedSets > 0
+                ? 'Weighted volume (kg × reps) uses total external mass from ${summary.massCompletedSets} mass-loaded sets and excludes ${summary.nonMassCompletedSets} non-mass sets (plate count, resistance level, or bodyweight) and zero-mass sets.'
+                : 'Weighted volume (kg × reps) uses total external mass from mass-loaded sets only and excludes plate count, resistance level, bodyweight, and zero-mass sets.',
+            key: const Key('analytics_volume_semantics_note'),
+            style: mutedStyle,
+          ),
         ],
       );
     },
@@ -5224,12 +5300,8 @@ String _failure(WorkoutFailureKind kind) => switch (kind) {
 };
 String _date(DateTime d) =>
     '${d.toLocal().year}-${d.toLocal().month.toString().padLeft(2, '0')}-${d.toLocal().day.toString().padLeft(2, '0')}';
-String _duration(WorkoutSession session) {
-  final seconds = session.recordedDurationSeconds;
-  if (seconds == null) return 'Duration not recorded';
-  final minutes = seconds ~/ 60;
-  return 'Recorded ${minutes ~/ 60}h ${minutes % 60}m';
-}
+String _duration(WorkoutSession session) =>
+    formatWorkoutSessionDuration(session);
 
 String _durationTotal(Duration d) =>
     '${d.inHours}h ${d.inMinutes.remainder(60)}m';

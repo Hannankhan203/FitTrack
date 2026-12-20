@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/constants/safe_integer.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
+import 'workout_load_formatting.dart';
+import 'workout_load_input.dart';
 
 class ActiveWorkoutPage extends StatefulWidget {
   const ActiveWorkoutPage({
@@ -36,6 +39,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
   List<WorkoutSessionExercise> _exercises = const [];
   Map<String, List<WorkoutSet>> _sets = const {};
   Map<String, String> _exerciseNames = const {};
+  Map<String, Exercise> _exerciseCatalog = const {};
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -113,10 +117,10 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
               loaded[item.id] = value;
           }
         }
-        final names = {
+        final catalog = <String, Exercise>{
           for (final exercise
               in widget.exerciseRepository.getAllBuiltInExercises())
-            '${exercise.source.name}:${exercise.id}': exercise.name,
+            '${exercise.source.name}:${exercise.id}': exercise,
         };
         if (value.any((item) => item.exercise.isCustom)) {
           final custom = await widget.exerciseRepository.getCustomExercises();
@@ -124,16 +128,19 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
           if (custom case ExerciseRepositorySuccess<List<Exercise>>(
             :final value,
           )) {
-            names.addAll({
+            catalog.addAll({
               for (final exercise in value)
-                '${exercise.source.name}:${exercise.id}': exercise.name,
+                '${exercise.source.name}:${exercise.id}': exercise,
             });
           }
         }
         setState(() {
           _exercises = value;
           _sets = loaded;
-          _exerciseNames = names;
+          _exerciseCatalog = catalog;
+          _exerciseNames = {
+            for (final entry in catalog.entries) entry.key: entry.value.name,
+          };
           _loading = false;
         });
     }
@@ -267,11 +274,14 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
     WorkoutSessionExercise exercise, [
     WorkoutSet? set,
   ]) async {
+    final key =
+        '${exercise.exercise.isCustom ? 'custom' : 'builtIn'}:${exercise.exercise.exerciseId}';
     final saved = await showDialog<bool>(
       context: context,
       builder: (context) => _WorkoutSetDialog(
         set: set,
         exercise: exercise,
+        catalogExercise: _exerciseCatalog[key],
         repository: widget.setRepository,
       ),
     );
@@ -279,6 +289,12 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
   }
 
   Future<void> _toggleSet(WorkoutSet set) async {
+    if (set.loadBasis == WorkoutLoadBasis.legacyUnspecified) {
+      _message(
+        'Edit set ${set.setNumber} to select Total or Per hand before updating it.',
+      );
+      return;
+    }
     final result = await widget.setRepository.saveSet(
       set.sessionExerciseId,
       WorkoutSetDraft(
@@ -288,9 +304,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
         loadType: set.loadType,
         loadValue: set.loadValue,
         loadUnit: set.loadUnit,
-        loadBasis: set.loadBasis == WorkoutLoadBasis.legacyUnspecified
-            ? WorkoutLoadBasis.total
-            : set.loadBasis,
+        loadBasis: set.loadBasis,
         isCompleted: !set.isCompleted,
         notes: set.notes,
       ),
@@ -357,8 +371,20 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
     );
     if (confirmed != true || !mounted) return;
     setState(() => _saving = true);
+    final elapsedSeconds = DateTime.now()
+        .toUtc()
+        .difference(_session.startedAt)
+        .inSeconds;
+    final hasValidTimer =
+        elapsedSeconds > 0 && elapsedSeconds <= maxSafeJavaScriptInteger;
     final result = complete
-        ? await widget.sessionRepository.completeSession(_session.id)
+        ? await widget.sessionRepository.completeSession(
+            _session.id,
+            recordedDurationSeconds: hasValidTimer ? elapsedSeconds : null,
+            durationSource: hasValidTimer
+                ? WorkoutDurationSource.activeTimer
+                : WorkoutDurationSource.none,
+          )
         : await widget.sessionRepository.abandonSession(_session.id);
     if (!mounted) return;
     switch (result) {
@@ -431,7 +457,11 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                         Text(_statusLabel, style: theme.textTheme.titleMedium),
                         const SizedBox(height: AppSpacing.xs),
                         Text('Started ${_session.startedAt.toLocal()}'),
-                        if (_active) Text('Elapsed $_elapsed'),
+                        if (_active)
+                          Text('Elapsed $_elapsed')
+                        else if (_session.status ==
+                            WorkoutSessionStatus.completed)
+                          Text(formatWorkoutSessionDuration(_session)),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
                           '$_completedSets of $_totalSets logged sets completed',
@@ -560,9 +590,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                 ],
               ],
             ),
-            Text(
-              'Plan: ${item.plannedSets} sets${item.targetRepetitions == null ? '' : ' · ${item.targetRepetitions} reps'}${item.targetWeightKg == null ? '' : ' · ${item.targetWeightKg} kg'}',
-            ),
+            Text(_planLabel(item)),
             Text(
               '${sets.where((set) => set.isCompleted).length}/${item.plannedSets} planned sets complete · ${sets.length} logged',
             ),
@@ -576,7 +604,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                   semanticLabel: 'Set ${set.setNumber} complete',
                 ),
                 title: Text(
-                  'Set ${set.setNumber}: ${_setLoadLabel(set)} × ${set.repetitions} reps',
+                  'Set ${set.setNumber}: ${formatWorkoutSetLoad(set)} × ${set.repetitions} reps',
                 ),
                 subtitle: set.notes == null ? null : Text(set.notes!),
                 trailing: _active
@@ -631,10 +659,12 @@ class _WorkoutSetDialog extends StatefulWidget {
   const _WorkoutSetDialog({
     required this.exercise,
     required this.repository,
+    this.catalogExercise,
     this.set,
   });
   final WorkoutSessionExercise exercise;
   final WorkoutSetRepository repository;
+  final Exercise? catalogExercise;
   final WorkoutSet? set;
 
   @override
@@ -642,20 +672,13 @@ class _WorkoutSetDialog extends StatefulWidget {
 }
 
 class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
-  late final TextEditingController _weight = TextEditingController(
-    text:
-        (widget.set?.weightKg ?? widget.exercise.targetWeightKg)?.toString() ??
-        '',
-  );
-  late final TextEditingController _repetitions = TextEditingController(
-    text:
-        (widget.set?.repetitions ?? widget.exercise.targetRepetitions)
-            ?.toString() ??
-        '',
-  );
-  late final TextEditingController _notes = TextEditingController(
-    text: widget.set?.notes ?? '',
-  );
+  late final TextEditingController _loadValue;
+  late final TextEditingController _repetitions;
+  late final TextEditingController _notes;
+  late WorkoutLoadType _loadType;
+  late WorkoutLoadUnit _loadUnit;
+  WorkoutLoadBasis? _loadBasis;
+  bool _isLegacyUnspecified = false;
   bool _completed = true;
   bool _saving = false;
   String? _error;
@@ -663,29 +686,125 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
   @override
   void initState() {
     super.initState();
-    _completed = widget.set?.isCompleted ?? false;
+    final existing = widget.set;
+    if (existing != null) {
+      _loadType = existing.loadType;
+      _loadUnit = existing.loadUnit;
+      if (existing.loadType == WorkoutLoadType.mass &&
+          existing.loadBasis == WorkoutLoadBasis.legacyUnspecified) {
+        _isLegacyUnspecified = true;
+        _loadBasis = null;
+      } else {
+        _loadBasis = existing.loadBasis;
+      }
+      _loadValue = TextEditingController(
+        text: existing.loadType == WorkoutLoadType.bodyweight
+            ? ''
+            : formatCompactWorkoutNumber(existing.loadValue),
+      );
+      _completed = existing.isCompleted;
+    } else {
+      final targetType = widget.exercise.targetLoadType;
+      final catalogDefault = resolveDefaultLoadForExercise(
+        widget.catalogExercise,
+      );
+      if (targetType != null) {
+        _loadType = targetType;
+        _loadUnit =
+            widget.exercise.targetLoadUnit ??
+            defaultUnitForLoadType(targetType);
+        if (targetType == WorkoutLoadType.mass &&
+            widget.exercise.targetLoadBasis ==
+                WorkoutLoadBasis.legacyUnspecified) {
+          _isLegacyUnspecified = true;
+          _loadBasis = null;
+        } else {
+          _loadBasis = widget.exercise.targetLoadBasis;
+        }
+        _loadValue = TextEditingController(
+          text:
+              (targetType == WorkoutLoadType.bodyweight ||
+                  widget.exercise.targetLoadValue == null)
+              ? ''
+              : formatCompactWorkoutNumber(widget.exercise.targetLoadValue!),
+        );
+      } else if (widget.exercise.targetWeightKg != null) {
+        _loadType = WorkoutLoadType.mass;
+        _loadUnit = WorkoutLoadUnit.kg;
+        _isLegacyUnspecified = true;
+        _loadBasis = null;
+        _loadValue = TextEditingController(
+          text: formatCompactWorkoutNumber(widget.exercise.targetWeightKg!),
+        );
+      } else if (catalogDefault != null) {
+        _loadType = catalogDefault.loadType;
+        _loadUnit = catalogDefault.loadUnit;
+        _loadBasis = catalogDefault.loadBasis;
+        _loadValue = TextEditingController();
+      } else {
+        _loadType = WorkoutLoadType.mass;
+        _loadUnit = WorkoutLoadUnit.kg;
+        _loadBasis = null;
+        _loadValue = TextEditingController();
+      }
+      _completed = false;
+    }
+    _repetitions = TextEditingController(
+      text:
+          (existing?.repetitions ?? widget.exercise.targetRepetitions)
+              ?.toString() ??
+          '',
+    );
+    _notes = TextEditingController(text: existing?.notes ?? '');
   }
 
   @override
   void dispose() {
-    _weight.dispose();
+    _loadValue.dispose();
     _repetitions.dispose();
     _notes.dispose();
     super.dispose();
   }
 
+  void _onLoadTypeChanged(WorkoutLoadType? next) {
+    if (next == null) return;
+    setState(() {
+      _loadType = next;
+      _loadUnit = defaultUnitForLoadType(next, currentMassUnit: _loadUnit);
+      _loadBasis = defaultBasisForLoadType(next, currentMassBasis: _loadBasis);
+      if (next == WorkoutLoadType.bodyweight) {
+        _loadValue.clear();
+      }
+      _error = null;
+    });
+  }
+
   Future<void> _save() async {
     final reps = int.tryParse(_repetitions.text.trim());
-    final weight = double.tryParse(_weight.text.trim());
-    if (reps == null ||
-        reps < 1 ||
-        weight == null ||
-        !weight.isFinite ||
-        weight < 0) {
+    if (reps == null || reps < 1) {
       setState(
-        () => _error = 'Enter positive whole-number repetitions and a non-negative weight in kg.',
+        () => _error = 'Enter positive whole-number repetitions.',
       );
       return;
+    }
+    final validation = validateAndResolveLoadInput(
+      loadType: _loadType,
+      rawValue: _loadValue.text,
+      loadUnit: _loadUnit,
+      loadBasis: _loadBasis,
+      optional: false,
+    );
+    final ResolvedWorkoutLoad resolved;
+    switch (validation) {
+      case WorkoutLoadInputInvalid(:final message):
+        setState(() => _error = message);
+        return;
+      case WorkoutLoadInputValid(:final load):
+        if (load == null) {
+          setState(() => _error = 'Check the entered load values.');
+          return;
+        }
+        resolved = load;
     }
     setState(() {
       _saving = true;
@@ -697,7 +816,11 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
         WorkoutSetDraft(
           id: widget.set?.id,
           repetitions: reps,
-          weightKg: weight,
+          weightKg: resolved.weightKg,
+          loadType: resolved.loadType,
+          loadValue: resolved.loadValue,
+          loadUnit: resolved.loadUnit,
+          loadBasis: resolved.loadBasis,
           isCompleted: _completed,
           notes: _notes.text,
         ),
@@ -728,28 +851,45 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            controller: _weight,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Weight (kg)',
-              suffixText: 'kg',
-            ),
+          WorkoutLoadFields(
+            keyPrefix: 'active_set_load',
+            loadType: _loadType,
+            loadUnit: _loadUnit,
+            loadBasis: _loadBasis,
+            valueController: _loadValue,
+            enabled: !_saving,
+            isLegacyUnspecified: _isLegacyUnspecified,
+            onLoadTypeChanged: _onLoadTypeChanged,
+            onLoadUnitChanged: (unit) => setState(() {
+              _loadUnit = unit;
+              _error = null;
+            }),
+            onLoadBasisChanged: (basis) => setState(() {
+              _loadBasis = basis;
+              _error = null;
+            }),
+            onValueChanged: (_) => setState(() => _error = null),
           ),
+          const SizedBox(height: AppSpacing.sm),
           TextField(
             controller: _repetitions,
+            enabled: !_saving,
             keyboardType: TextInputType.number,
             decoration: const InputDecoration(labelText: 'Repetitions'),
           ),
           TextField(
             controller: _notes,
+            enabled: !_saving,
             maxLength: 1000,
             decoration: const InputDecoration(labelText: 'Notes (optional)'),
           ),
           CheckboxListTile(
             value: _completed,
-            onChanged: (value) => setState(() => _completed = value ?? false),
+            onChanged: _saving
+                ? null
+                : (value) => setState(() => _completed = value ?? false),
             title: const Text('Set complete'),
             contentPadding: EdgeInsets.zero,
           ),
@@ -774,6 +914,19 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
   );
 }
 
+String _planLabel(WorkoutSessionExercise item) {
+  final targetLoad = formatWorkoutTargetLoad(
+    targetWeightKg: item.targetWeightKg,
+    targetLoadType: item.targetLoadType,
+    targetLoadValue: item.targetLoadValue,
+    targetLoadUnit: item.targetLoadUnit,
+    targetLoadBasis: item.targetLoadBasis,
+  );
+  return 'Plan: ${item.plannedSets} sets'
+      '${item.targetRepetitions == null ? '' : ' · ${item.targetRepetitions} reps'}'
+      '${targetLoad == null ? '' : ' · $targetLoad'}';
+}
+
 String _failureMessage(WorkoutFailureKind kind) => switch (kind) {
   WorkoutFailureKind.unauthenticated => 'Sign in again to manage workouts.',
   WorkoutFailureKind.permissionDenied || WorkoutFailureKind.ownershipMismatch =>
@@ -787,14 +940,3 @@ String _failureMessage(WorkoutFailureKind kind) => switch (kind) {
   WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected =>
     'Workout service is temporarily unavailable. Please retry.',
 };
-
-String _setLoadLabel(WorkoutSet set) => switch (set.loadType) {
-  WorkoutLoadType.mass => '${set.weightKg} kg',
-  WorkoutLoadType.plateCount =>
-    '${_compactNumber(set.loadValue)} ${set.loadValue == 1 ? 'plate' : 'plates'}',
-  WorkoutLoadType.resistanceLevel => 'Level ${_compactNumber(set.loadValue)}',
-  WorkoutLoadType.bodyweight => 'Bodyweight',
-};
-
-String _compactNumber(double value) =>
-    value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
