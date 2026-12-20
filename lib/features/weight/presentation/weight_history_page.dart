@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../profile/domain/personal_profile.dart';
 import '../../profile/domain/profile_data_result.dart';
@@ -12,6 +14,7 @@ import '../domain/weight_goal.dart';
 import '../domain/weight_history_analytics.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
+import 'weight_formatters.dart';
 import 'weight_goal_form_page.dart';
 import 'weight_progress_chart.dart';
 import 'weight_record_form_page.dart';
@@ -312,17 +315,25 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
   }
 
   Future<void> _openGoalForm() async {
+    final creating = _goal == null;
+    final useLoadedLatest = _range == WeightHistoryRange.allHistory;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => WeightGoalFormPage(
           repository: widget.repositories.goals,
           goal: _goal,
+          latestWeight: useLoadedLatest ? _records.firstOrNull : null,
+          recordsRepository: useLoadedLatest
+              ? null
+              : widget.repositories.records,
         ),
       ),
     );
     if (saved == true && mounted) {
       await _load();
-      if (mounted) _showMessage('Weight target saved.');
+      if (mounted) {
+        _showMessage(creating ? 'Weight goal saved.' : 'Weight goal updated.');
+      }
     }
   }
 
@@ -332,7 +343,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       builder: (context) => AlertDialog(
         title: const Text('Delete measurement?'),
         content: Text(
-          'Delete ${record.weightKg.toStringAsFixed(2)} kg recorded on ${_date(record.measuredOn)}?',
+          'Delete ${formatWeightKg(record.weightKg)} recorded on ${_date(record.measuredOn)}?',
         ),
         actions: [
           TextButton(
@@ -399,141 +410,202 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _load,
-          child: ListView(
+          child: SingleChildScrollView(
             key: const Key('weight_history_scroll'),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            children: [
-              const SectionHeader(
-                title: 'History range',
-                subtitle: 'The selected range filters the summary, chart, and measurements below.',
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  for (final range in WeightHistoryRange.values)
-                    ChoiceChip(
-                      key: Key('weight_history_range_${range.name}'),
-                      label: Text(range.label),
-                      selected: _range == range,
-                      onSelected: (_) {
-                        if (_range == range) return;
-                        setState(() => _range = range);
-                        _load();
-                      },
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              if (_loading && _records.isEmpty)
-                const Center(child: CircularProgressIndicator())
-              else if (_loadError != null)
-                AppCard(
-                  child: Column(
-                    children: [
-                      Text(_loadError!),
-                      TextButton(onPressed: _load, child: const Text('Retry')),
-                    ],
-                  ),
-                )
-              else ...[
-                _analyticsCard(context, analytics),
-                const SizedBox(height: AppSpacing.md),
-                _goalProgressCard(context, analytics),
-                const SizedBox(height: AppSpacing.md),
-                _chartCard(context, chronological),
-                const SizedBox(height: AppSpacing.lg),
-                Row(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentReading,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Expanded(
-                      child: SectionHeader(
+                    const SectionHeader(
+                      title: 'History range',
+                      subtitle:
+                          'The selected range filters the summary, chart, and measurements below.',
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        for (final range in WeightHistoryRange.values)
+                          ChoiceChip(
+                            key: Key('weight_history_range_${range.name}'),
+                            label: Text(range.label),
+                            selected: _range == range,
+                            onSelected: (_) {
+                              if (_range == range) return;
+                              setState(() => _range = range);
+                              _load();
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (_loading && _records.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+                        child: Center(
+                          child: AppLoadingIndicator(
+                            message: 'Loading weight history…',
+                            presentation: LoadingPresentation.page,
+                          ),
+                        ),
+                      )
+                    else if (_loadError != null)
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _HistoryErrorBanner(message: _loadError!),
+                            const SizedBox(height: AppSpacing.md),
+                            AppActionButton(
+                              label: 'Retry',
+                              variant: AppButtonVariant.secondary,
+                              expand: true,
+                              onPressed: _load,
+                            ),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      _analyticsCard(context, analytics),
+                      const SizedBox(height: AppSpacing.md),
+                      _goalProgressCard(context, analytics),
+                      const SizedBox(height: AppSpacing.md),
+                      _chartCard(context, chronological),
+                      const SizedBox(height: AppSpacing.lg),
+                      SectionHeader(
                         title: 'Measurements',
-                        subtitle: 'Newest first · kilograms. Expand a measurement to review details and actions.',
+                        subtitle:
+                            'Newest first · kilograms. Expand a measurement to review details and actions.',
+                        action: IconButton(
+                          tooltip: 'Refresh weight history',
+                          constraints: const BoxConstraints(
+                            minWidth: AppSizes.iconButton,
+                            minHeight: AppSizes.iconButton,
+                          ),
+                          onPressed: _load,
+                          icon: const Icon(Icons.refresh),
+                        ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Refresh weight history',
-                      onPressed: _load,
-                      icon: const Icon(Icons.refresh),
-                    ),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (visible.isEmpty)
+                        AppCard(
+                          child: Column(
+                            children: [
+                              const Text(
+                                'No measurements in this period.',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              AppActionButton(
+                                key: const Key('weight_history_empty_add'),
+                                label: 'Log a measurement',
+                                variant: AppButtonVariant.text,
+                                leadingIcon: Icons.add,
+                                onPressed: () => _openRecordForm(),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        for (var index = 0; index < visible.length; index++) ...[
+                          if (index > 0)
+                            const SizedBox(height: AppSpacing.sm),
+                          _recordCard(context, visible[index], index),
+                        ],
+                      if (_loadingMore)
+                        const Padding(
+                          padding: EdgeInsets.all(AppSpacing.md),
+                          child: Center(
+                            child: AppLoadingIndicator(
+                              message: 'Loading older measurements…',
+                              presentation: LoadingPresentation.inline,
+                            ),
+                          ),
+                        ),
+                      if (_pageError != null) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        AppCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _HistoryErrorBanner(
+                                message: _pageError!,
+                                messageKey: const Key('weight_page_error'),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: AppActionButton(
+                                  label: 'Retry loading history',
+                                  variant: AppButtonVariant.text,
+                                  onPressed: _retryRemaining,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (_safetyLimitReached) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        const Text(
+                          'More history exists beyond the 3,000-record safety limit. These metrics are partial; use a shorter range to see complete period metrics.',
+                          key: Key('weight_history_safety_limit'),
+                        ),
+                      ],
+                      if (_visibleCount < _records.length) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        AppActionButton(
+                          key: const Key('weight_history_show_more'),
+                          label:
+                              'Show older measurements (${_records.length - _visibleCount} loaded)',
+                          variant: AppButtonVariant.secondary,
+                          leadingIcon: Icons.expand_more,
+                          expand: true,
+                          onPressed: () => setState(
+                            () => _visibleCount =
+                                (_visibleCount + weightHistoryPageSize).clamp(
+                                  0,
+                                  _records.length,
+                                ),
+                          ),
+                        ),
+                      ] else if (_hasMore &&
+                          _pageError == null &&
+                          !_safetyLimitReached) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        AppActionButton(
+                          key: const Key('weight_history_load_more'),
+                          label: 'Load more measurements',
+                          variant: AppButtonVariant.secondary,
+                          leadingIcon: Icons.expand_more,
+                          expand: true,
+                          onPressed: _loadingMore
+                              ? null
+                              : () async {
+                                  final token = _request;
+                                  final succeeded = await _loadNextPage(token);
+                                  if (succeeded && mounted) {
+                                    setState(
+                                      () => _visibleCount +=
+                                          weightHistoryPageSize,
+                                    );
+                                    await _loadRemaining(token);
+                                  }
+                                },
+                        ),
+                      ],
+                    ],
                   ],
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                if (visible.isEmpty)
-                  AppCard(
-                    child: Column(
-                      children: [
-                        const Text('No measurements in this period.'),
-                        TextButton(
-                          key: const Key('weight_history_empty_add'),
-                          onPressed: () => _openRecordForm(),
-                          child: const Text('Log a measurement'),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  for (var index = 0; index < visible.length; index++)
-                    _recordCard(context, visible[index], index),
-                if (_loadingMore)
-                  const Padding(
-                    padding: EdgeInsets.all(AppSpacing.md),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                if (_pageError != null)
-                  AppCard(
-                    child: Column(
-                      children: [
-                        Text(_pageError!, key: const Key('weight_page_error')),
-                        TextButton(
-                          onPressed: _retryRemaining,
-                          child: const Text('Retry loading history'),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (_safetyLimitReached)
-                  const Text(
-                    'More history exists beyond the 3,000-record safety limit. These metrics are partial; use a shorter range to see complete period metrics.',
-                    key: Key('weight_history_safety_limit'),
-                  ),
-                if (_visibleCount < _records.length)
-                  OutlinedButton.icon(
-                    key: const Key('weight_history_show_more'),
-                    onPressed: () => setState(
-                      () => _visibleCount =
-                          (_visibleCount + weightHistoryPageSize).clamp(
-                            0,
-                            _records.length,
-                          ),
-                    ),
-                    icon: const Icon(Icons.expand_more),
-                    label: Text(
-                      'Show older measurements (${_records.length - _visibleCount} loaded)',
-                    ),
-                  )
-                else if (_hasMore && _pageError == null && !_safetyLimitReached)
-                  OutlinedButton.icon(
-                    key: const Key('weight_history_load_more'),
-                    onPressed: _loadingMore
-                        ? null
-                        : () async {
-                            final token = _request;
-                            final succeeded = await _loadNextPage(token);
-                            if (succeeded && mounted) {
-                              setState(
-                                () => _visibleCount += weightHistoryPageSize,
-                              );
-                              await _loadRemaining(token);
-                            }
-                          },
-                    icon: const Icon(Icons.expand_more),
-                    label: const Text('Load more measurements'),
-                  ),
-              ],
-            ],
+              ),
+            ),
           ),
         ),
       ),
@@ -566,27 +638,19 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
             runSpacing: AppSpacing.sm,
             children: [
               Text(
-                'First saved: ${analytics.startingWeightKg!.toStringAsFixed(2)} kg',
+                'First saved: ${formatWeightKg(analytics.startingWeightKg!)}',
               ),
               Text(
-                'Latest in period: ${analytics.latestWeightKg!.toStringAsFixed(2)} kg',
+                'Latest in period: ${formatWeightKg(analytics.latestWeightKg!)}',
               ),
-              Text(
-                'Change in period: ${change > 0 ? '+' : ''}${change.toStringAsFixed(2)} kg',
-              ),
+              Text('Change in period: ${formatSignedWeightDeltaKg(change)}'),
               if (analytics.changePercent case final percent?)
                 Text(
                   'Change in period: ${percent > 0 ? '+' : ''}${percent.toStringAsFixed(1)}%',
                 ),
-              Text(
-                'Lowest: ${analytics.lowestWeightKg!.toStringAsFixed(2)} kg',
-              ),
-              Text(
-                'Highest: ${analytics.highestWeightKg!.toStringAsFixed(2)} kg',
-              ),
-              Text(
-                'Average: ${analytics.averageWeightKg!.toStringAsFixed(2)} kg',
-              ),
+              Text('Lowest: ${formatWeightKg(analytics.lowestWeightKg!)}'),
+              Text('Highest: ${formatWeightKg(analytics.highestWeightKg!)}'),
+              Text('Average: ${formatWeightKg(analytics.averageWeightKg!)}'),
               Text('${analytics.measurementCount} measurements'),
             ],
           ),
@@ -611,6 +675,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
     BuildContext context,
     WeightHistoryAnalytics analytics,
   ) {
+    final theme = Theme.of(context);
     final latest = _records.firstOrNull;
     final progress = WeightGoalProgress.calculate(
       goal: _goal,
@@ -621,28 +686,40 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHeader(
-            title: 'Chosen weight target',
-            subtitle: 'Set and managed by you',
+          SectionHeader(
+            leading: ExcludeSemantics(
+              child: Icon(
+                Icons.flag_outlined,
+                color: theme.colorScheme.secondary,
+              ),
+            ),
+            title: 'Weight goal',
+            subtitle: 'A target you choose for yourself.',
           ),
           const SizedBox(height: AppSpacing.sm),
           if (_goalUnavailable)
-            const Text('Weight target is unavailable. Retry to check it.')
+            const _HistoryErrorBanner(
+              message: 'Weight goal is unavailable. Retry to check it.',
+            )
           else if (_goal == null)
             const Text('Not set')
-          else if (progress == null)
+          else if (progress == null) ...[
             Text(
-              'Target: ${_goal!.targetWeightKg.toStringAsFixed(2)} kg · Latest measurement unavailable for this period.',
-            )
-          else ...[
-            Text(
-              'Latest ${progress.latestWeightKg.toStringAsFixed(2)} kg · Target ${progress.targetWeightKg.toStringAsFixed(2)} kg',
+              'Target: ${formatWeightKg(_goal!.targetWeightKg)} · Latest measurement unavailable for this period.',
             ),
+            const SizedBox(height: AppSpacing.xs),
+            Text('Goal start date: ${_date(_goal!.goalCreatedOn)}'),
+          ] else ...[
+            Text(
+              'Latest ${formatWeightKg(progress.latestWeightKg)} · Target ${formatWeightKg(progress.targetWeightKg)}',
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text('Goal start date: ${_date(_goal!.goalCreatedOn)}'),
             const SizedBox(height: AppSpacing.xs),
             Text(
               progress.isComplete
                   ? 'Target reached'
-                  : '${progress.differenceKg.abs().toStringAsFixed(2)} kg ${progress.differenceKg > 0 ? 'above' : 'below'} the target',
+                  : '${formatWeightKg(progress.differenceKg.abs())} ${progress.differenceKg > 0 ? 'above' : 'below'} your target',
             ),
             if (progress.isComplete)
               const Text(
@@ -651,21 +728,31 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
             if (progress.fraction != null && !progress.isComplete) ...[
               const SizedBox(height: AppSpacing.sm),
               LinearProgressIndicator(value: progress.fraction),
-              Text('Progress from the first saved measurement in this period.'),
+              const SizedBox(height: AppSpacing.xs),
+              const Text(
+                'Progress from the first saved measurement in this period.',
+              ),
             ],
           ],
-          if (_goalUnavailable)
-            TextButton(
-              onPressed: _load,
-              child: const Text('Retry target load'),
-            ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: _goalUnavailable ? null : _openGoalForm,
-              child: Text(
-                _goal == null ? 'Set a weight target' : 'Edit target',
+          if (_goalUnavailable) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AppActionButton(
+                label: 'Retry goal load',
+                variant: AppButtonVariant.text,
+                onPressed: _load,
               ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AppActionButton(
+              label: _goal == null ? 'Set weight goal' : 'Edit weight goal',
+              variant: AppButtonVariant.secondary,
+              leadingIcon: Icons.edit_outlined,
+              onPressed: _goalUnavailable ? null : _openGoalForm,
             ),
           ),
         ],
@@ -710,55 +797,118 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       child: ExpansionTile(
         key: Key('weight_history_record_${record.id}'),
         tilePadding: EdgeInsets.zero,
-        title: Text('${record.weightKg.toStringAsFixed(2)} kg'),
+        title: Text(formatWeightKg(record.weightKg)),
         subtitle: Text(
-          '${_date(record.measuredOn)}${change == null ? '' : ' · ${change > 0 ? '+' : ''}${change.toStringAsFixed(2)} kg change vs previous saved measurement'}',
+          '${_date(record.measuredOn)}${change == null ? '' : ' · ${formatSignedWeightDeltaKg(change)} change vs previous saved measurement'}',
         ),
         children: [
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: Text('Recorded ${_date(record.measuredOn)}'),
           ),
           if (_profileError != null)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: Text(_profileError!),
+              child: _HistoryErrorBanner(message: _profileError!),
             )
           else if (bmi is BmiAvailable) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text('Estimated BMI: ${bmi.value.toStringAsFixed(1)}'),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text('Estimated BMI: ${bmi.value.toStringAsFixed(1)}'),
+            ),
             if (category != null)
-              Text(adultBmiCategoryLabel(category))
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(adultBmiCategoryLabel(category)),
+              )
             else
-              Text(
-                age == BmiAgeEligibility.under18
-                    ? 'Adult BMI categories are not shown for people under 18.'
-                    : 'Adult BMI category unavailable without a confirmed adult date of birth.',
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  age == BmiAgeEligibility.under18
+                      ? 'Adult BMI categories are not shown for people under 18.'
+                      : 'Adult BMI category unavailable without a confirmed adult date of birth.',
+                ),
               ),
-            const Text(
-              'Historical BMI uses your currently saved Profile height.',
+            const Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                'Historical BMI uses your currently saved Profile height.',
+              ),
             ),
           ] else
-            const Text('BMI unavailable: add a valid height in Profile.'),
+            const Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text('BMI unavailable: add a valid height in Profile.'),
+            ),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
             children: [
-              OutlinedButton.icon(
+              AppActionButton(
                 key: Key('weight_history_edit_${record.id}'),
+                label: 'Edit',
+                variant: AppButtonVariant.secondary,
+                leadingIcon: Icons.edit_outlined,
                 onPressed: () => _openRecordForm(record: record),
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Edit'),
               ),
-              OutlinedButton.icon(
+              AppActionButton(
                 key: Key('weight_history_delete_${record.id}'),
+                label: 'Delete',
+                variant: AppButtonVariant.destructive,
+                leadingIcon: Icons.delete_outline,
                 onPressed: () => _deleteRecord(record),
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Delete'),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HistoryErrorBanner extends StatelessWidget {
+  const _HistoryErrorBanner({required this.message, this.messageKey});
+
+  final String message;
+  final Key? messageKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: colors.errorContainer,
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.error_outline,
+                color: colors.onErrorContainer,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                message,
+                key: messageKey,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onErrorContainer,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

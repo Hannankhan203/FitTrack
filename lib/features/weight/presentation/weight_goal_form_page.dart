@@ -1,15 +1,32 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../domain/weight_goal.dart';
+import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
 import '../domain/weight_values.dart';
+import 'weight_formatters.dart';
 
 class WeightGoalFormPage extends StatefulWidget {
-  const WeightGoalFormPage({required this.repository, this.goal, super.key});
+  const WeightGoalFormPage({
+    required this.repository,
+    this.goal,
+    this.latestWeight,
+    this.recordsRepository,
+    super.key,
+  });
 
   final WeightGoalRepository repository;
   final WeightGoal? goal;
+  final WeightRecord? latestWeight;
+  final WeightRecordRepository? recordsRepository;
 
   @override
   State<WeightGoalFormPage> createState() => _WeightGoalFormPageState();
@@ -17,9 +34,14 @@ class WeightGoalFormPage extends StatefulWidget {
 
 class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
   late final TextEditingController _target = TextEditingController(
-    text: widget.goal?.targetWeightKg.toStringAsFixed(2) ?? '',
+    text: widget.goal == null
+        ? ''
+        : formatWeightInput(widget.goal!.targetWeightKg),
   );
   late DateTime _goalDate = widget.goal?.goalCreatedOn ?? _today;
+  late WeightRecord? _latestWeight = widget.latestWeight;
+  bool _loadingLatestWeight = false;
+  int _latestWeightRequest = 0;
   String? _targetError;
   String? _dateError;
   String? _saveError;
@@ -31,23 +53,64 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    if (_latestWeight == null && widget.recordsRepository != null) {
+      _loadLatestWeight();
+    }
+  }
+
+  Future<void> _loadLatestWeight() async {
+    final recordsRepository = widget.recordsRepository;
+    if (recordsRepository == null) return;
+    final token = ++_latestWeightRequest;
+    setState(() => _loadingLatestWeight = true);
+    final result = await recordsRepository.getLatest();
+    if (!mounted || token != _latestWeightRequest) return;
+    setState(() {
+      _loadingLatestWeight = false;
+      if (result is WeightSuccess<WeightRecord?>) {
+        _latestWeight = result.value;
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    _latestWeightRequest++;
     _target.dispose();
     super.dispose();
   }
 
+  double? _parseValidTarget() {
+    final parsed = double.tryParse(_target.text.trim());
+    if (parsed == null ||
+        !parsed.isFinite ||
+        parsed < minWeightKg ||
+        parsed > maxWeightKg) {
+      return null;
+    }
+    try {
+      return validateWeightKg(parsed, 'target_weight_kg');
+    } on WeightValidationException {
+      return null;
+    }
+  }
+
   Future<void> _chooseDate() async {
+    if (_saving) return;
     final selected = await showDatePicker(
       context: context,
       initialDate: _goalDate,
       firstDate: DateTime(1900),
       lastDate: _today,
-      helpText: 'Select goal creation date',
+      helpText: 'Select goal start date',
     );
     if (selected != null && mounted) {
       setState(() {
         _goalDate = DateTime(selected.year, selected.month, selected.day);
         _dateError = null;
+        _saveError = null;
       });
     }
   }
@@ -59,7 +122,8 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     if (parsed == null || !parsed.isFinite) {
       targetError = 'Enter a valid target weight in kilograms.';
     } else if (parsed < minWeightKg || parsed > maxWeightKg) {
-      targetError = 'Target must be from 0.01 to 1,000 kg.';
+      targetError =
+          'Target must be from ${formatWeightValue(minWeightKg)} to ${formatWeightValue(maxWeightKg)} kg.';
     } else {
       try {
         validateWeightKg(parsed, 'target_weight_kg');
@@ -71,7 +135,7 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     try {
       validateWeightGoalDate(_goalDate);
     } on WeightValidationException {
-      dateError = 'Choose today or an earlier goal creation date.';
+      dateError = 'Choose today or an earlier goal start date.';
     }
     if (targetError != null || dateError != null) {
       setState(() {
@@ -105,118 +169,420 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
             expectedUpdatedAt: goal.updatedAt,
           );
     if (!mounted) return;
-    setState(() => _saving = false);
     if (result is WeightFailure<WeightGoal>) {
-      setState(() => _saveError = _message(result.kind));
+      setState(() {
+        _saving = false;
+        _saveError = _message(result.kind);
+      });
       return;
     }
     Navigator.of(context).pop(true);
   }
 
   String _message(WeightFailureKind kind) => switch (kind) {
-    WeightFailureKind.unauthenticated => 'Sign in again to save your goal.',
+    WeightFailureKind.unauthenticated =>
+      'Sign in again to save your goal. Your entered target and date are still here.',
     WeightFailureKind.ownershipMismatch || WeightFailureKind.permissionDenied =>
       'This goal is unavailable for the current account.',
     WeightFailureKind.notFound =>
-      'This goal no longer exists. Refresh and try again.',
+      'This goal no longer exists. Close this form and refresh the previous screen.',
     WeightFailureKind.invalidData =>
-      'The goal data was rejected. Check the target and date.',
+      'The goal data was rejected. Check the target weight and date.',
     WeightFailureKind.conflict =>
-      'This goal changed elsewhere. Close this form, refresh, and edit again.',
+      'This goal changed elsewhere. Your entered target and date are still here. Close this form, refresh the previous screen, and edit again.',
     WeightFailureKind.unavailable || WeightFailureKind.unexpected =>
-      'Your goal could not be saved. Your entry is still here; please retry.',
+      'Your goal could not be saved. Your entered target and date are still here; please retry.',
   };
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final isEditing = widget.goal != null;
+    final minLabel = formatWeightValue(minWeightKg);
+    final maxLabel = formatWeightValue(maxWeightKg);
+    final previewTarget = _parseValidTarget();
+    final dateLabel = MaterialLocalizations.of(
+      context,
+    ).formatMediumDate(_goalDate);
+
     return Scaffold(
       appBar: AppBar(
         title: Text(isEditing ? 'Edit weight goal' : 'Set weight goal'),
       ),
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              children: [
-                Text(
-                  'Choose your own target',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                const Text(
-                  'Goals can support weight gain or weight loss. FitTrack will not choose a target for you.',
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                TextField(
-                  key: const Key('weight_goal_target'),
-                  controller: _target,
-                  autofocus: !isEditing,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: false,
-                  ),
-                  textInputAction: TextInputAction.done,
-                  onChanged: (_) => setState(() => _targetError = null),
-                  onSubmitted: (_) => _save(),
-                  decoration: const InputDecoration(
-                    labelText: 'Target weight',
-                    suffixText: 'kg',
-                    helperText: 'Enter up to two decimal places.',
-                  ).copyWith(errorText: _targetError),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                OutlinedButton.icon(
-                  key: const Key('weight_goal_choose_date'),
-                  onPressed: _saving ? null : _chooseDate,
-                  icon: const Icon(Icons.calendar_today_outlined),
-                  label: Text(
-                    'Goal creation date: ${MaterialLocalizations.of(context).formatMediumDate(_goalDate)}',
-                  ),
-                ),
-                if (_dateError != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    _dateError!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
-                if (_saveError != null) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      _saveError!,
-                      key: const Key('weight_goal_save_error'),
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+        child: SingleChildScrollView(
+          key: const Key('weight_goal_scroll'),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSizes.pageContentCompact,
+              ),
+              child: AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SectionHeader(
+                      title: 'Choose your own target',
+                      subtitle:
+                          'Goals can support weight gain or weight loss. FitTrack will not choose a target for you.',
+                      leading: ExcludeSemantics(
+                        child: Icon(
+                          Icons.flag_outlined,
+                          color: colors.primary,
+                          size: AppIconSizes.standard,
+                        ),
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.md),
+                    _CurrentWeightContext(
+                      latestWeight: _latestWeight,
+                      loading: _loadingLatestWeight,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      key: const Key('weight_goal_target'),
+                      controller: _target,
+                      enabled: !_saving,
+                      autofocus: !isEditing,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: false,
+                      ),
+                      textInputAction: TextInputAction.done,
+                      onChanged: (_) => setState(() {
+                        _targetError = null;
+                        _saveError = null;
+                      }),
+                      onSubmitted: (_) => _save(),
+                      decoration: InputDecoration(
+                        labelText: 'Target weight',
+                        suffixText: 'kg',
+                        helperText:
+                            'Enter $minLabel–$maxLabel kg (up to $weightDecimalPlaces decimal places).',
+                        helperMaxLines: 3,
+                        errorText: _targetError,
+                        errorMaxLines: 3,
+                      ),
+                    ),
+                    if (_latestWeight != null && previewTarget != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _GoalDirectionPreview(
+                        currentWeightKg: _latestWeight!.weightKg,
+                        targetWeightKg: previewTarget,
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    OutlinedButton(
+                      key: const Key('weight_goal_choose_date'),
+                      onPressed: _saving ? null : _chooseDate,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(
+                          AppSizes.minimumTapTarget,
+                          AppSizes.buttonHeight,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.sm,
+                        ),
+                        alignment: AlignmentDirectional.centerStart,
+                      ),
+                      child: Row(
+                        children: [
+                          const ExcludeSemantics(
+                            child: Icon(
+                              Icons.calendar_today_outlined,
+                              size: AppIconSizes.standard,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Goal start date',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  dateLabel,
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Date this goal began (today or earlier). This is not a completion date.',
+                      key: const Key('weight_goal_date_helper'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    if (_dateError != null) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Semantics(
+                        container: true,
+                        liveRegion: true,
+                        child: Text(
+                          _dateError!,
+                          key: const Key('weight_goal_date_error'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (_saveError != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _WeightGoalErrorBanner(message: _saveError!),
+                    ],
+                    const SizedBox(height: AppSpacing.lg),
+                    AppActionButton(
+                      key: const Key('weight_goal_save'),
+                      label: _saving
+                          ? 'Saving…'
+                          : (isEditing ? 'Save goal' : 'Set goal'),
+                      leadingIcon: Icons.flag_outlined,
+                      isLoading: _saving,
+                      expand: true,
+                      onPressed: _saving ? null : _save,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    AppActionButton(
+                      label: 'Cancel',
+                      variant: AppButtonVariant.text,
+                      expand: true,
+                      onPressed: _saving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CurrentWeightContext extends StatelessWidget {
+  const _CurrentWeightContext({
+    required this.latestWeight,
+    required this.loading,
+  });
+
+  final WeightRecord? latestWeight;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final record = latestWeight;
+    return DecoratedBox(
+      key: const Key('weight_goal_current_context'),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppRadii.control),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: loading
+            ? const AppLoadingIndicator(
+                key: Key('weight_goal_current_loading'),
+                presentation: LoadingPresentation.inline,
+                message: 'Loading current weight…',
+              )
+            : record == null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Current weight',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'No weight recorded yet. You can still set a target now and compare once you log a measurement.',
+                    key: const Key('weight_goal_current_unavailable'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ],
-                const SizedBox(height: AppSpacing.xl),
-                FilledButton(
-                  key: const Key('weight_goal_save'),
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(isEditing ? 'Save goal' : 'Set goal'),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                TextButton(
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                  child: const Text('Cancel'),
-                ),
-              ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Current weight',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    formatWeightKg(record.weightKg),
+                    key: const Key('weight_goal_current_value'),
+                    style: AppTypography.metricMedium(theme.brightness),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Measured ${MaterialLocalizations.of(context).formatMediumDate(record.measuredOn)}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _GoalDirectionPreview extends StatelessWidget {
+  const _GoalDirectionPreview({
+    required this.currentWeightKg,
+    required this.targetWeightKg,
+  });
+
+  final double currentWeightKg;
+  final double targetWeightKg;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final difference = targetWeightKg - currentWeightKg;
+    final isAtTarget = difference.abs() < 0.005;
+    final isLoss = !isAtTarget && difference < 0;
+
+    final IconData icon;
+    final String heading;
+    final String detail;
+    final Color background;
+    final Color foreground;
+
+    if (isAtTarget) {
+      icon = Icons.check_circle_outline;
+      heading = 'At current weight';
+      detail =
+          'Your target matches your current weight (${formatWeightKg(currentWeightKg)}).';
+      background = semantic?.successContainer ?? colors.secondaryContainer;
+      foreground =
+          semantic?.onSuccessContainer ?? colors.onSecondaryContainer;
+    } else if (isLoss) {
+      icon = Icons.trending_down_outlined;
+      heading = 'Weight loss target';
+      detail =
+          '${formatWeightKg(difference.abs())} below your current weight (${formatWeightKg(currentWeightKg)} → ${formatWeightKg(targetWeightKg)}).';
+      background = colors.primaryContainer;
+      foreground = colors.onPrimaryContainer;
+    } else {
+      icon = Icons.trending_up_outlined;
+      heading = 'Weight gain target';
+      detail =
+          '${formatWeightKg(difference)} above your current weight (${formatWeightKg(currentWeightKg)} → ${formatWeightKg(targetWeightKg)}).';
+      background = colors.primaryContainer;
+      foreground = colors.onPrimaryContainer;
+    }
+
+    return DecoratedBox(
+      key: const Key('weight_goal_preview'),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(AppRadii.control),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Icon(icon, size: AppIconSizes.standard, color: foreground),
             ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    heading,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    detail,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: foreground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WeightGoalErrorBanner extends StatelessWidget {
+  const _WeightGoalErrorBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.errorContainer,
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.error_outline,
+                  size: AppIconSizes.standard,
+                  color: colors.onErrorContainer,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  message,
+                  key: const Key('weight_goal_save_error'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onErrorContainer,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

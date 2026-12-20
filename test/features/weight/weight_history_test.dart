@@ -1,3 +1,4 @@
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -240,7 +241,7 @@ void main() {
         400,
         scrollable: _scrollableFor(const Key('weight_history_scroll')),
       );
-      expect(find.text('80.00 kg'), findsOneWidget);
+      expect(find.text('80 kg'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(
@@ -270,7 +271,7 @@ void main() {
         400,
         scrollable: _scrollableFor(const Key('weight_history_scroll')),
       );
-      expect(find.text('76.80 kg'), findsOneWidget);
+      expect(find.text('76.8 kg'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -302,8 +303,8 @@ void main() {
         400,
         scrollable: _scrollableFor(const Key('weight_history_scroll')),
       );
-      expect(find.text('75.00 kg'), findsOneWidget);
-      expect(find.text('70.00 kg'), findsNothing);
+      expect(find.text('75 kg'), findsOneWidget);
+      expect(find.text('70 kg'), findsNothing);
     });
 
     testWidgets(
@@ -323,6 +324,15 @@ void main() {
           scrollable: _scrollableFor(const Key('weight_history_scroll')),
         );
         expect(find.byKey(const Key('weight_page_error')), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('weight_page_error')),
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+          findsOneWidget,
+        );
         final savedCursor = repo.requests[1].beforeDate;
         repo.failOnCall = null;
         await tester.tap(find.text('Retry loading history'));
@@ -1092,6 +1102,66 @@ void main() {
           expect(tester.takeException(), isNull);
         } finally {
           semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'WeightHistoryPage aligns Weight goal terminology, reading width, and fits 320px at 2.0x in light and dark themes',
+      (tester) async {
+        tester.view.physicalSize = const Size(1024, 768);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final repo = _FakeWeightRecords([
+          _record(0, 75, date: _today),
+          _record(3, 80, date: _today.subtract(const Duration(days: 3))),
+        ])..goal = _goal(70, date: _today.subtract(const Duration(days: 3)));
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: WeightHistoryPage(
+              repositories: repo.bundle,
+              initialRange: WeightHistoryRange.thirtyDays,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Weight goal'), findsOneWidget);
+        expect(find.text('Chosen weight target'), findsNothing);
+        expect(find.text('Edit weight goal'), findsOneWidget);
+        expect(find.textContaining('Goal start date:'), findsOneWidget);
+        expect(find.text('Latest 75 kg · Target 70 kg'), findsOneWidget);
+        expect(find.text('5 kg above your target'), findsOneWidget);
+        expect(
+          tester.getSize(find.byKey(const Key('weight_history_range_sevenDays'))).width,
+          lessThanOrEqualTo(AppSizes.pageContentReading),
+        );
+        final cardRect = tester.getRect(find.byType(Card).first);
+        expect(cardRect.width, lessThanOrEqualTo(AppSizes.pageContentReading));
+
+        tester.view.physicalSize = const Size(320, 760);
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: const TextScaler.linear(2.0),
+                ),
+                child: child!,
+              ),
+              home: WeightHistoryPage(
+                repositories: repo.bundle,
+                initialRange: WeightHistoryRange.allHistory,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
         }
       },
     );

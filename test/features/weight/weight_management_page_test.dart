@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
@@ -13,9 +15,12 @@ import 'package:fittrack/features/weight/domain/bmi_calculator.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/weight/domain/weight_repository.dart';
+import 'package:fittrack/features/weight/presentation/bmi_range_indicator.dart';
+import 'package:fittrack/features/weight/presentation/weight_formatters.dart';
+import 'package:fittrack/features/weight/presentation/weight_goal_form_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
-import 'package:fittrack/features/weight/presentation/bmi_range_indicator.dart';
+import 'package:fittrack/shared/widgets/app_action_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -73,12 +78,12 @@ void main() {
           ]);
         final goals = _FakeGoals()..goal = _goal(target: 70, date: _today);
         await _pumpPage(tester, records, goals);
-        expect(find.text('72.50 kg'), findsWidgets);
+        expect(find.text('72.5 kg'), findsWidgets);
         expect(
           find.byKey(const Key('weight_target_difference')),
           findsOneWidget,
         );
-        expect(find.text('2.50 kg above your target'), findsOneWidget);
+        expect(find.text('2.5 kg above your target'), findsOneWidget);
         final rows = tester.widgetList<Text>(
           find.descendant(
             of: find.byType(WeightManagementPage),
@@ -87,7 +92,7 @@ void main() {
         );
         expect(
           rows.map((text) => text.data).whereType<String>(),
-          contains('72.50 kg'),
+          contains('72.5 kg'),
         );
         await _scrollDown(tester);
         expect(find.text('73.25 kg'), findsOneWidget);
@@ -163,7 +168,7 @@ void main() {
         find.text('Your account changed while weight history was loading.'),
         findsOneWidget,
       );
-      expect(find.text('70.00 kg'), findsNothing);
+      expect(find.text('70 kg'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -417,7 +422,7 @@ void main() {
       expect(find.text('Not set'), findsNothing);
       expect(
         tester
-            .widget<OutlinedButton>(find.byKey(const Key('weight_manage_goal')))
+            .widget<AppActionButton>(find.byKey(const Key('weight_manage_goal')))
             .onPressed,
         isNull,
       );
@@ -669,7 +674,382 @@ void main() {
       expect(find.byKey(const Key('weight_management_scroll')), findsOneWidget);
     });
   });
+
+  group('weight formatters', () {
+    test('drops unnecessary trailing zeros and formats display values', () {
+      expect(formatWeightInput(70.0), '70');
+      expect(formatWeightInput(72.5), '72.5');
+      expect(formatWeightInput(73.25), '73.25');
+      expect(formatWeightInput(1000.0), '1000');
+      expect(formatWeightInput(-0.0), '0');
+
+      expect(formatWeightKg(70.0), '70 kg');
+      expect(formatWeightKg(72.5), '72.5 kg');
+      expect(formatWeightKg(73.25), '73.25 kg');
+      expect(formatWeightKg(1000.0), '1,000 kg');
+
+      expect(formatSignedWeightDeltaKg(0.0), '0 kg');
+      expect(formatSignedWeightDeltaKg(2.5), '+2.5 kg');
+      expect(formatSignedWeightDeltaKg(-1.25), '-1.25 kg');
+    });
+  });
+
+  group('Set Weight Goal form refinements', () {
+    testWidgets(
+      'shows current-weight context passed from WeightManagementPage and live preview',
+      (tester) async {
+        final records = _FakeRecords()..values.add(_record(kg: 75, day: _today));
+        final goals = _FakeGoals();
+        await _pumpPage(tester, records, goals);
+        await _scrollDown(tester);
+        await tester.tap(find.byKey(const Key('weight_manage_goal')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('weight_goal_current_value')),
+          findsOneWidget,
+        );
+        expect(find.text('75 kg'), findsOneWidget);
+        expect(find.text('Current weight'), findsOneWidget);
+        expect(find.text('Target weight'), findsOneWidget);
+        expect(find.byKey(const Key('weight_goal_preview')), findsNothing);
+
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '70',
+        );
+        await tester.pump();
+        expect(find.text('Weight loss target'), findsOneWidget);
+        expect(find.textContaining('5 kg below'), findsOneWidget);
+        expect(goals.createCalls, 0);
+
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '80.5',
+        );
+        await tester.pump();
+        expect(find.text('Weight gain target'), findsOneWidget);
+        expect(find.textContaining('5.5 kg above'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '75',
+        );
+        await tester.pump();
+        expect(find.text('At current weight'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '0',
+        );
+        await tester.pump();
+        expect(find.byKey(const Key('weight_goal_preview')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'loads latest weight from recordsRepository and handles failure gracefully',
+      (tester) async {
+        final records = _FakeRecords()..values.add(_record(kg: 72.5, day: _today));
+        await tester.pumpWidget(
+          _themedApp(
+            WeightGoalFormPage(
+              repository: _FakeGoals(),
+              recordsRepository: records,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('72.5 kg'), findsOneWidget);
+
+        final failingRecords = _FakeRecords()..failLatest = true;
+        final goals = _FakeGoals();
+        await tester.pumpWidget(
+          _themedApp(
+            WeightGoalFormPage(
+              repository: goals,
+              recordsRepository: failingRecords,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('weight_goal_current_unavailable')),
+          findsOneWidget,
+        );
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '68',
+        );
+        await tester.tap(find.byKey(const Key('weight_goal_save')));
+        await tester.pumpAndSettle();
+        expect(goals.goal?.targetWeightKg, 68);
+      },
+    );
+
+    testWidgets(
+      'uses Goal start date terminology, domain helper text, and pre-fills without trailing zeros',
+      (tester) async {
+        final existing = _goal(target: 70.0, date: _today);
+        await tester.pumpWidget(
+          _themedApp(
+            WeightGoalFormPage(repository: _FakeGoals(), goal: existing),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final field = tester.widget<TextField>(
+          find.byKey(const Key('weight_goal_target')),
+        );
+        expect(field.controller?.text, '70');
+        expect(
+          find.textContaining('0.01–1,000 kg (up to 2 decimal places).'),
+          findsOneWidget,
+        );
+        expect(find.text('Goal start date'), findsOneWidget);
+        expect(find.textContaining('Goal creation date'), findsNothing);
+        expect(
+          find.textContaining('not a completion date'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'locks controls while saving, prevents duplicates, and preserves target and date on save failure',
+      (tester) async {
+        final pendingSave = Completer<WeightResult<WeightGoal>>();
+        final goals = _FakeGoals()..pendingSave = pendingSave;
+        await tester.pumpWidget(
+          _themedApp(WeightGoalFormPage(repository: goals)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('weight_goal_choose_date')));
+        await tester.pumpAndSettle();
+        final earlierDay = _today.day > 1 ? _today.day - 1 : _today.day;
+        await tester.tap(find.text('$earlierDay').last);
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+
+        final expectedDateLabel = MaterialLocalizations.of(
+          tester.element(find.byKey(const Key('weight_goal_choose_date'))),
+        ).formatMediumDate(DateTime(_today.year, _today.month, earlierDay));
+
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '66.5',
+        );
+        await tester.tap(find.byKey(const Key('weight_goal_save')));
+        await tester.pump();
+
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_goal_target')))
+              .enabled,
+          isFalse,
+        );
+        expect(
+          tester
+              .widget<OutlinedButton>(
+                find.byKey(const Key('weight_goal_choose_date')),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<AppActionButton>(find.byKey(const Key('weight_goal_save')))
+              .isLoading,
+          isTrue,
+        );
+        expect(find.text('Saving…'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('weight_goal_save')));
+        await tester.pump();
+        expect(goals.createCalls, 1);
+
+        pendingSave.complete(const WeightFailure(WeightFailureKind.conflict));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('weight_goal_save_error')), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('weight_goal_save_error')),
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('66.5'), findsOneWidget);
+        expect(find.text(expectedDateLabel), findsOneWidget);
+      },
+    );
+
+    testWidgets('disposing during pending getLatest does not throw', (
+      tester,
+    ) async {
+      final pendingLatest = Completer<WeightResult<WeightRecord?>>();
+      final records = _FakeRecords()..pendingLatest = pendingLatest;
+      await tester.pumpWidget(
+        _themedApp(
+          WeightGoalFormPage(
+            repository: _FakeGoals(),
+            recordsRepository: records,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const Key('weight_goal_current_loading')),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(_themedApp(const SizedBox.shrink()));
+      pendingLatest.complete(WeightSuccess(_record(kg: 72, day: _today)));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'WeightManagementPage constrains wide content, uses live-region errors, and meets 48px targets',
+      (tester) async {
+        tester.view.physicalSize = const Size(1024, 768);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final records = _FakeRecords()..values.add(_record(kg: 75, day: _today));
+        final goals = _FakeGoals()..goal = _goal(target: 70, date: _today);
+        await tester.pumpWidget(
+          _themedApp(
+            WeightManagementPage(
+              repositories: WeightRepositories(records: records, goals: goals),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final logButtonSize = tester.getSize(
+          find.byKey(const Key('weight_log_measurement')),
+        );
+        expect(logButtonSize.width, lessThanOrEqualTo(AppSizes.pageContentReading));
+        expect(logButtonSize.height, greaterThanOrEqualTo(48));
+        expect(
+          tester.getSize(find.byKey(const Key('weight_manage_goal'))).height,
+          greaterThanOrEqualTo(48),
+        );
+        expect(find.text('Goal start date: ${MaterialLocalizations.of(tester.element(find.byType(WeightManagementPage))).formatMediumDate(_today)}'), findsOneWidget);
+
+        final failingRecords = _FakeRecords()..failHistory = true;
+        await tester.pumpWidget(
+          _themedApp(
+            WeightManagementPage(
+              repositories: WeightRepositories(
+                records: failingRecords,
+                goals: _FakeGoals(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('weight_load_error')),
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'goal form and management fit 320px at 2.0x text scaling in light and dark themes',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final goals = _FakeGoals()..saveFailure = WeightFailureKind.unavailable;
+          await tester.pumpWidget(
+            _themedApp(
+              WeightGoalFormPage(
+                repository: goals,
+                latestWeight: _record(kg: 75, day: _today),
+              ),
+              theme: theme,
+              textScale: 2.0,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const Key('weight_goal_target')),
+            '68.5',
+          );
+          await tester.pump();
+          expect(find.byKey(const Key('weight_goal_preview')), findsOneWidget);
+          await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
+          await tester.tap(find.byKey(const Key('weight_goal_save')));
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('weight_goal_save_error')),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+
+          final records = _FakeRecords()
+            ..values.addAll([
+              _record(
+                id: '123e4567-e89b-42d3-a456-426614174101',
+                kg: 75,
+                day: _today,
+              ),
+              _record(
+                id: '123e4567-e89b-42d3-a456-426614174102',
+                kg: 76.25,
+                day: _today.subtract(const Duration(days: 2)),
+              ),
+            ]);
+          final mgmtGoals = _FakeGoals()..goal = _goal(target: 70, date: _today);
+          await tester.pumpWidget(
+            _themedApp(
+              WeightManagementPage(
+                repositories: WeightRepositories(
+                  records: records,
+                  goals: mgmtGoals,
+                ),
+              ),
+              theme: theme,
+              textScale: 2.0,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  });
 }
+
+Widget _themedApp(
+  Widget home, {
+  ThemeData? theme,
+  double textScale = 1.0,
+}) => MaterialApp(
+  theme: theme ?? AppTheme.light,
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(
+      textScaler: TextScaler.linear(textScale),
+    ),
+    child: child!,
+  ),
+  home: home,
+);
 
 Future<void> _pumpPage(
   WidgetTester tester,
@@ -768,7 +1148,9 @@ class _FakeRecords implements WeightRecordRepository {
   final List<WeightRecord> values = [];
   String? activeOwner = _owner;
   Completer<WeightResult<List<WeightRecord>>>? pendingNextPage;
+  Completer<WeightResult<WeightRecord?>>? pendingLatest;
   bool failHistory = false;
+  bool failLatest = false;
   bool conflictUpdates = false;
   DateTime? lastExpectedUpdate;
   int nextId = 300;
@@ -793,8 +1175,11 @@ class _FakeRecords implements WeightRecordRepository {
       WeightSuccess(values.where((record) => record.id == id).firstOrNull);
 
   @override
-  Future<WeightResult<WeightRecord?>> getLatest() async =>
-      WeightSuccess(values.firstOrNull);
+  Future<WeightResult<WeightRecord?>> getLatest() async {
+    if (pendingLatest != null) return pendingLatest!.future;
+    if (failLatest) return const WeightFailure(WeightFailureKind.unavailable);
+    return WeightSuccess(values.firstOrNull);
+  }
 
   @override
   Future<WeightResult<List<WeightRecord>>> listHistory({
@@ -868,6 +1253,10 @@ class _FakeGoals implements WeightGoalRepository {
   WeightGoal? goal;
   bool failRead = false;
   bool conflictUpdates = false;
+  WeightFailureKind? saveFailure;
+  Completer<WeightResult<WeightGoal>>? pendingSave;
+  int createCalls = 0;
+  int updateCalls = 0;
 
   @override
   Future<WeightResult<WeightGoal?>> getCurrent() async => failRead
@@ -876,6 +1265,9 @@ class _FakeGoals implements WeightGoalRepository {
 
   @override
   Future<WeightResult<WeightGoal>> create(WeightGoalDraft draft) async {
+    createCalls++;
+    if (pendingSave != null) return pendingSave!.future;
+    if (saveFailure != null) return WeightFailure(saveFailure!);
     goal = WeightGoal(
       id: '123e4567-e89b-42d3-a456-426614174202',
       ownerUserId: _owner,
@@ -893,6 +1285,9 @@ class _FakeGoals implements WeightGoalRepository {
     WeightGoalDraft draft, {
     required DateTime expectedUpdatedAt,
   }) async {
+    updateCalls++;
+    if (pendingSave != null) return pendingSave!.future;
+    if (saveFailure != null) return WeightFailure(saveFailure!);
     if (conflictUpdates) return const WeightFailure(WeightFailureKind.conflict);
     goal = WeightGoal(
       id: id,

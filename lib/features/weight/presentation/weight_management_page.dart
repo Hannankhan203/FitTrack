@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../profile/domain/personal_profile.dart';
 import '../../profile/domain/profile_data_repositories.dart';
@@ -14,8 +17,9 @@ import '../domain/weight_goal.dart';
 import '../domain/weight_history_analytics.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
-import 'weight_goal_form_page.dart';
 import 'bmi_range_indicator.dart';
+import 'weight_formatters.dart';
+import 'weight_goal_form_page.dart';
 import 'weight_history_page.dart';
 import 'weight_record_form_page.dart';
 import 'weight_repository_scope.dart';
@@ -311,8 +315,11 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     final creating = _goal == null;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) =>
-            WeightGoalFormPage(repository: repositories.goals, goal: _goal),
+        builder: (_) => WeightGoalFormPage(
+          repository: repositories.goals,
+          goal: _goal,
+          latestWeight: _records.firstOrNull,
+        ),
       ),
     );
     if (saved == true && mounted) {
@@ -351,7 +358,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Delete measurement?'),
         content: Text(
-          'Delete ${record.weightKg.toStringAsFixed(2)} kg recorded on ${_date(record.measuredOn)}?',
+          'Delete ${formatWeightKg(record.weightKg)} recorded on ${_date(record.measuredOn)}?',
         ),
         actions: [
           TextButton(
@@ -407,10 +414,10 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   String _targetStatus(WeightRecord latest, WeightGoal goal) {
     final difference = latest.weightKg - goal.targetWeightKg;
     if (difference.abs() < 0.005) return 'At your target';
-    final amount = difference.abs().toStringAsFixed(2);
+    final amount = formatWeightKg(difference.abs());
     return difference > 0
-        ? '$amount kg above your target'
-        : '$amount kg below your target';
+        ? '$amount above your target'
+        : '$amount below your target';
   }
 
   @override
@@ -419,30 +426,44 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     body: SafeArea(
       child: RefreshIndicator(
         onRefresh: _load,
-        child: ListView(
+        child: SingleChildScrollView(
           key: const Key('weight_management_scroll'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: [
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
-                child: Center(
-                  child: CircularProgressIndicator(key: Key('weight_loading')),
-                ),
-              )
-            else if (_loadError != null)
-              _ErrorCard(message: _loadError!, onRetry: _load)
-            else ...[
-              _overviewCard(context),
-              const SizedBox(height: AppSpacing.md),
-              _bmiCard(context),
-              const SizedBox(height: AppSpacing.md),
-              _goalCard(context),
-              const SizedBox(height: AppSpacing.lg),
-              _historySection(context),
-            ],
-          ],
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSizes.pageContentReading,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_loading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+                      child: Center(
+                        child: AppLoadingIndicator(
+                          key: Key('weight_loading'),
+                          message: 'Loading weight data…',
+                          presentation: LoadingPresentation.page,
+                        ),
+                      ),
+                    )
+                  else if (_loadError != null)
+                    _ErrorCard(message: _loadError!, onRetry: _load)
+                  else ...[
+                    _overviewCard(context),
+                    const SizedBox(height: AppSpacing.md),
+                    _bmiCard(context),
+                    const SizedBox(height: AppSpacing.md),
+                    _goalCard(context),
+                    const SizedBox(height: AppSpacing.lg),
+                    _historySection(context),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     ),
@@ -455,20 +476,15 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(
+          SectionHeader(
+            leading: ExcludeSemantics(
+              child: Icon(
                 Icons.monitor_weight_outlined,
                 color: theme.colorScheme.primary,
               ),
-              const SizedBox(width: AppSpacing.sm),
-              const Expanded(
-                child: SectionHeader(
-                  title: 'Latest measurement',
-                  subtitle: 'Your weight history is private to your account.',
-                ),
-              ),
-            ],
+            ),
+            title: 'Latest measurement',
+            subtitle: 'Your weight history is private to your account.',
           ),
           const SizedBox(height: AppSpacing.md),
           if (latest == null) ...[
@@ -477,12 +493,11 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             const Text('Log a measurement to start your weight history.'),
           ] else ...[
             Text(
-              '${latest.weightKg.toStringAsFixed(2)} kg',
+              formatWeightKg(latest.weightKg),
               key: const Key('weight_latest_value'),
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: theme.colorScheme.primary,
-              ),
+              style: AppTypography.metricLarge(
+                theme.brightness,
+              ).copyWith(color: theme.colorScheme.primary),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text('Measured ${_date(latest.measuredOn)}'),
@@ -495,11 +510,12 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             ],
           ],
           const SizedBox(height: AppSpacing.md),
-          FilledButton.icon(
+          AppActionButton(
             key: const Key('weight_log_measurement'),
+            label: 'Log a measurement',
+            leadingIcon: Icons.add,
+            expand: true,
             onPressed: _repositories == null ? null : _openRecordForm,
-            icon: const Icon(Icons.add),
-            label: const Text('Log a measurement'),
           ),
         ],
       ),
@@ -527,36 +543,30 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(
+          SectionHeader(
+            leading: ExcludeSemantics(
+              child: Icon(
                 Icons.health_and_safety_outlined,
                 color: theme.colorScheme.primary,
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: SectionHeader(
-                  title: 'Body mass index (BMI)',
-                  subtitle:
-                      'Calculated from your latest weight and Profile height.',
-                ),
-              ),
-            ],
+            ),
+            title: 'Body mass index (BMI)',
+            subtitle:
+                'Calculated from your latest weight and Profile height.',
           ),
           const SizedBox(height: AppSpacing.md),
           if (_profileLoading)
-            const Row(
-              children: [
-                SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                SizedBox(width: AppSpacing.sm),
-                Text('Loading profile height…'),
-              ],
+            const AppLoadingIndicator(
+              message: 'Loading profile height…',
+              presentation: LoadingPresentation.inline,
             )
           else if (_profileError != null)
-            _bmiUnavailable(context, _profileError!, canOpenProfile: true)
+            _bmiUnavailable(
+              context,
+              _profileError!,
+              canOpenProfile: true,
+              isError: true,
+            )
           else if (latest == null)
             _bmiUnavailable(
               context,
@@ -584,10 +594,9 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
               available!.value.toStringAsFixed(1),
               key: const Key('weight_bmi_value'),
               semanticsLabel: 'BMI ${available.value.toStringAsFixed(2)}',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w700,
-              ),
+              style: AppTypography.metricLarge(
+                theme.brightness,
+              ).copyWith(color: theme.colorScheme.primary),
             ),
             const SizedBox(height: AppSpacing.xs),
             if (eligibility == BmiAgeEligibility.adult && category != null) ...[
@@ -612,12 +621,16 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             ),
             if (eligibility == BmiAgeEligibility.unknown) ...[
               const SizedBox(height: AppSpacing.sm),
-              TextButton.icon(
-                onPressed: _profileRepositories == null
-                    ? null
-                    : _openProfileEditor,
-                icon: const Icon(Icons.person_outline),
-                label: const Text('Update Profile details'),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: AppActionButton(
+                  label: 'Update Profile details',
+                  variant: AppButtonVariant.text,
+                  leadingIcon: Icons.person_outline,
+                  onPressed: _profileRepositories == null
+                      ? null
+                      : _openProfileEditor,
+                ),
               ),
             ],
             if (_records.length > 1) ...[
@@ -642,18 +655,40 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     BuildContext context,
     String message, {
     required bool canOpenProfile,
+    bool isError = false,
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(message, key: const Key('weight_bmi_unavailable')),
-      if (_profileError != null)
-        TextButton(onPressed: _load, child: const Text('Retry BMI data')),
-      if (canOpenProfile)
-        TextButton.icon(
-          onPressed: _profileRepositories == null ? null : _openProfileEditor,
-          icon: const Icon(Icons.person_outline),
-          label: const Text('Open Profile'),
+      if (isError)
+        _InlineErrorBanner(
+          message: message,
+          messageKey: const Key('weight_bmi_unavailable'),
+        )
+      else
+        Text(message, key: const Key('weight_bmi_unavailable')),
+      if (_profileError != null) ...[
+        const SizedBox(height: AppSpacing.xs),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AppActionButton(
+            label: 'Retry BMI data',
+            variant: AppButtonVariant.text,
+            onPressed: _load,
+          ),
         ),
+      ],
+      if (canOpenProfile) ...[
+        const SizedBox(height: AppSpacing.xs),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AppActionButton(
+            label: 'Open Profile',
+            variant: AppButtonVariant.text,
+            leadingIcon: Icons.person_outline,
+            onPressed: _profileRepositories == null ? null : _openProfileEditor,
+          ),
+        ),
+      ],
     ],
   );
 
@@ -668,9 +703,17 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: Text(_date(record.measuredOn))),
-          Text(value, key: Key('historical_bmi_${record.id}')),
+          const SizedBox(width: AppSpacing.sm),
+          Flexible(
+            child: Text(
+              value,
+              key: Key('historical_bmi_${record.id}'),
+              textAlign: TextAlign.end,
+            ),
+          ),
         ],
       ),
     );
@@ -682,155 +725,313 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(Icons.flag_outlined, color: theme.colorScheme.secondary),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: SectionHeader(
-                  title: 'Weight goal',
-                  subtitle: _goalError ?? 'A target you choose for yourself.',
-                ),
+          SectionHeader(
+            leading: ExcludeSemantics(
+              child: Icon(
+                Icons.flag_outlined,
+                color: theme.colorScheme.secondary,
               ),
-            ],
+            ),
+            title: 'Weight goal',
+            subtitle: 'A target you choose for yourself.',
           ),
           const SizedBox(height: AppSpacing.md),
+          if (_goalError != null) ...[
+            _InlineErrorBanner(message: _goalError!),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           Text(
             _goalError != null
                 ? 'Unavailable'
                 : _goal == null
                 ? 'Not set'
-                : '${_goal!.targetWeightKg.toStringAsFixed(2)} kg',
+                : formatWeightKg(_goal!.targetWeightKg),
             key: const Key('weight_goal_value'),
-            style: theme.textTheme.titleLarge,
+            style: _goal != null && _goalError == null
+                ? AppTypography.metricMedium(theme.brightness)
+                : theme.textTheme.titleLarge,
           ),
-          if (_goal != null) ...[
+          if (_goal != null && _goalError == null) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text('Set on ${_date(_goal!.goalCreatedOn)}'),
+            Text('Goal start date: ${_date(_goal!.goalCreatedOn)}'),
           ],
           const SizedBox(height: AppSpacing.md),
-          OutlinedButton.icon(
+          AppActionButton(
             key: const Key('weight_manage_goal'),
+            label: _goal == null ? 'Set weight goal' : 'Edit weight goal',
+            variant: AppButtonVariant.secondary,
+            leadingIcon: Icons.edit_outlined,
+            expand: true,
             onPressed: _repositories == null || _goalError != null
                 ? null
                 : _openGoalForm,
-            icon: const Icon(Icons.edit_outlined),
-            label: Text(_goal == null ? 'Set weight goal' : 'Edit weight goal'),
           ),
-          if (_goalError != null)
-            TextButton(onPressed: _load, child: const Text('Retry goal load')),
+          if (_goalError != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AppActionButton(
+                label: 'Retry goal load',
+                variant: AppButtonVariant.text,
+                onPressed: _load,
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _historySection(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Row(
-        children: [
-          const Expanded(
-            child: SectionHeader(
-              title: 'Recent measurements',
-              subtitle: 'Newest first · loaded in small pages',
-            ),
-          ),
-          IconButton(
+  Widget _historySection(BuildContext context) {
+    final theme = Theme.of(context);
+    final isLargeText = MediaQuery.textScalerOf(context).scale(16) > 22;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title: 'Recent measurements',
+          subtitle: 'Newest first · loaded in small pages',
+          action: IconButton(
             tooltip: 'Refresh measurements',
+            constraints: const BoxConstraints(
+              minWidth: AppSizes.iconButton,
+              minHeight: AppSizes.iconButton,
+            ),
             onPressed: _load,
             icon: const Icon(Icons.refresh),
           ),
-        ],
-      ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          key: const Key('weight_open_full_history'),
-          onPressed: _openWeightHistory,
-          icon: const Icon(Icons.history),
-          label: const Text('View full weight history'),
         ),
-      ),
-      const SizedBox(height: AppSpacing.sm),
-      if (_records.isEmpty)
-        AppCard(
-          child: Column(
-            children: [
-              const Icon(Icons.monitor_weight_outlined),
-              const SizedBox(height: AppSpacing.sm),
-              const Text('No measurements yet.'),
-              TextButton.icon(
-                key: const Key('weight_empty_add'),
-                onPressed: _openRecordForm,
-                icon: const Icon(Icons.add),
-                label: const Text('Add your first measurement'),
-              ),
-            ],
+        const SizedBox(height: AppSpacing.xs),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AppActionButton(
+            key: const Key('weight_open_full_history'),
+            label: 'View full weight history',
+            variant: AppButtonVariant.text,
+            leadingIcon: Icons.history,
+            onPressed: _openWeightHistory,
           ),
-        )
-      else
-        ..._records.map(
-          (record) => Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: AppCard(
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.scale_outlined,
-                    color: Theme.of(context).colorScheme.primary,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        if (_records.isEmpty)
+          AppCard(
+            child: Column(
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.monitor_weight_outlined,
+                    size: 32,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${record.weightKg.toStringAsFixed(2)} kg',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text(_date(record.measuredOn)),
-                      ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const Text('No measurements yet.', textAlign: TextAlign.center),
+                const SizedBox(height: AppSpacing.sm),
+                AppActionButton(
+                  key: const Key('weight_empty_add'),
+                  label: 'Add your first measurement',
+                  variant: AppButtonVariant.text,
+                  leadingIcon: Icons.add,
+                  onPressed: _openRecordForm,
+                ),
+              ],
+            ),
+          )
+        else
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var index = 0; index < _records.length; index++) ...[
+                  if (index > 0)
+                    Divider(
+                      height: 1,
+                      color: theme.colorScheme.outlineVariant,
                     ),
-                  ),
-                  IconButton(
-                    tooltip:
-                        'Edit measurement from ${_date(record.measuredOn)}',
-                    key: Key('weight_edit_${record.id}'),
-                    onPressed: () => _openRecordForm(record: record),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                  IconButton(
-                    tooltip:
-                        'Delete measurement from ${_date(record.measuredOn)}',
-                    key: Key('weight_delete_${record.id}'),
-                    onPressed: () => _deleteRecord(record),
-                    icon: const Icon(Icons.delete_outline),
-                  ),
+                  _measurementRow(context, _records[index], isLargeText),
                 ],
-              ),
+              ],
+            ),
+          ),
+        if (_historyError != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          _InlineErrorBanner(
+            message: _historyError!,
+            messageKey: const Key('weight_history_error'),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AppActionButton(
+              label: 'Retry loading more',
+              variant: AppButtonVariant.text,
+              onPressed: _loadMore,
+            ),
+          ),
+        ],
+        if (_loadingMore) ...[
+          const SizedBox(height: AppSpacing.md),
+          const Center(
+            child: AppLoadingIndicator(
+              key: Key('weight_loading_more'),
+              message: 'Loading older measurements…',
+              presentation: LoadingPresentation.inline,
+            ),
+          ),
+        ] else if (_hasMore) ...[
+          const SizedBox(height: AppSpacing.sm),
+          AppActionButton(
+            key: const Key('weight_load_more'),
+            label: 'Load more measurements',
+            variant: AppButtonVariant.secondary,
+            leadingIcon: Icons.expand_more,
+            expand: true,
+            onPressed: _loadMore,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _measurementRow(
+    BuildContext context,
+    WeightRecord record,
+    bool isLargeText,
+  ) {
+    final theme = Theme.of(context);
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      children: [
+        IconButton(
+          tooltip: 'Edit measurement from ${_date(record.measuredOn)}',
+          key: Key('weight_edit_${record.id}'),
+          constraints: const BoxConstraints(
+            minWidth: AppSizes.iconButton,
+            minHeight: AppSizes.iconButton,
+          ),
+          onPressed: () => _openRecordForm(record: record),
+          icon: const Icon(Icons.edit_outlined),
+        ),
+        IconButton(
+          tooltip: 'Delete measurement from ${_date(record.measuredOn)}',
+          key: Key('weight_delete_${record.id}'),
+          constraints: const BoxConstraints(
+            minWidth: AppSizes.iconButton,
+            minHeight: AppSizes.iconButton,
+          ),
+          onPressed: () => _deleteRecord(record),
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ],
+    );
+    final details = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Icon(
+              Icons.scale_outlined,
+              color: theme.colorScheme.primary,
             ),
           ),
         ),
-      if (_historyError != null) ...[
-        Text(_historyError!, key: const Key('weight_history_error')),
-        TextButton(
-          onPressed: _loadMore,
-          child: const Text('Retry loading more'),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                formatWeightKg(record.weightKg),
+                style: theme.textTheme.titleMedium,
+              ),
+              Text(
+                _date(record.measuredOn),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
-      if (_loadingMore)
-        const Center(
-          child: CircularProgressIndicator(key: Key('weight_loading_more')),
-        )
-      else if (_hasMore)
-        OutlinedButton.icon(
-          key: const Key('weight_load_more'),
-          onPressed: _loadMore,
-          icon: const Icon(Icons.expand_more),
-          label: const Text('Load more measurements'),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stackActions = isLargeText || constraints.maxWidth < 280;
+          if (stackActions) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                details,
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: actions,
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: details),
+              actions,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _InlineErrorBanner extends StatelessWidget {
+  const _InlineErrorBanner({required this.message, this.messageKey});
+
+  final String message;
+  final Key? messageKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: colors.errorContainer,
+          borderRadius: BorderRadius.circular(AppRadii.control),
         ),
-    ],
-  );
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.error_outline,
+                color: colors.onErrorContainer,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                message,
+                key: messageKey,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onErrorContainer,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _ErrorCard extends StatelessWidget {
@@ -841,19 +1042,27 @@ class _ErrorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppCard(
     child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Icon(Icons.cloud_off_outlined),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          key: const Key('weight_load_error'),
+        ExcludeSemantics(
+          child: Icon(
+            Icons.cloud_off_outlined,
+            size: 32,
+            color: Theme.of(context).colorScheme.error,
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        OutlinedButton(
+        _InlineErrorBanner(
+          message: message,
+          messageKey: const Key('weight_load_error'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        AppActionButton(
           key: const Key('weight_retry_load'),
+          label: 'Retry',
+          variant: AppButtonVariant.secondary,
+          expand: true,
           onPressed: onRetry,
-          child: const Text('Retry'),
         ),
       ],
     ),
