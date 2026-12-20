@@ -292,9 +292,8 @@ class _SummaryCard extends StatelessWidget {
             hasRecord ? formatStepCount(record!.stepCount) : 'Not recorded',
             key: const Key('daily_steps_count'),
             style: hasRecord
-                ? AppTypography.metricLarge(
-                    theme.brightness,
-                  ).copyWith(color: colors.primary)
+                ? AppTypography.metricLarge(theme.brightness)
+                      .copyWith(color: colors.primary)
                 : theme.textTheme.headlineSmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),

@@ -126,19 +126,14 @@ class _StepGoalFormPageState extends State<StepGoalFormPage> {
   };
 
   String _saveFailureMessage(DailyStepsFailureKind kind) => switch (kind) {
-    DailyStepsFailureKind.unauthenticated =>
-      'Sign in again before saving your goal. Your entered value is still here.',
+    DailyStepsFailureKind.unauthenticated => 'Sign in again before saving your goal. Your entered value is still here.',
     DailyStepsFailureKind.permissionDenied ||
-    DailyStepsFailureKind.ownershipMismatch =>
-      'Your account changed. Reopen goal management to continue. Your entered value is still here.',
+    DailyStepsFailureKind.ownershipMismatch => 'Your account changed. Reopen goal management to continue. Your entered value is still here.',
     DailyStepsFailureKind.invalidData =>
       'Enter a whole-number goal from 1 to ${formatStepCount(maxDailyStepGoal)} steps.',
-    DailyStepsFailureKind.notFound =>
-      'The goal could not be updated because it is no longer available. Your entered value is still here; retry when ready.',
-    DailyStepsFailureKind.conflict =>
-      'The goal changed elsewhere. Your entered value is still here; retry when ready.',
-    DailyStepsFailureKind.unavailable || DailyStepsFailureKind.unexpected =>
-      'The goal could not be saved. Your entered value is still here; retry when ready.',
+    DailyStepsFailureKind.notFound => 'The goal could not be updated because it is no longer available. Your entered value is still here; retry when ready.',
+    DailyStepsFailureKind.conflict => 'The goal changed elsewhere. Your entered value is still here; retry when ready.',
+    DailyStepsFailureKind.unavailable || DailyStepsFailureKind.unexpected => 'The goal could not be saved. Your entered value is still here; retry when ready.',
   };
 
   @override
@@ -172,8 +167,7 @@ class _StepGoalFormPageState extends State<StepGoalFormPage> {
                     children: [
                       SectionHeader(
                         title: 'Set your daily target',
-                        subtitle:
-                            'Choose a target that works for you. No goal is selected automatically.',
+                        subtitle: 'Choose a target that works for you. No goal is selected automatically.',
                         leading: ExcludeSemantics(
                           child: Icon(
                             Icons.flag_outlined,
@@ -231,8 +225,9 @@ class _StepGoalFormPageState extends State<StepGoalFormPage> {
                         leadingIcon: Icons.flag_outlined,
                         isLoading: _saving,
                         expand: true,
-                        onPressed:
-                            _saving || _loading || _loadFailed ? null : _save,
+                        onPressed: _saving || _loading || _loadFailed
+                            ? null
+                            : _save,
                       ),
                     ],
                   ),

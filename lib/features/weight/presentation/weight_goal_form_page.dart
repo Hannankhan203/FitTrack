@@ -180,18 +180,14 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
   }
 
   String _message(WeightFailureKind kind) => switch (kind) {
-    WeightFailureKind.unauthenticated =>
-      'Sign in again to save your goal. Your entered target and date are still here.',
+    WeightFailureKind.unauthenticated => 'Sign in again to save your goal. Your entered target and date are still here.',
     WeightFailureKind.ownershipMismatch || WeightFailureKind.permissionDenied =>
       'This goal is unavailable for the current account.',
-    WeightFailureKind.notFound =>
-      'This goal no longer exists. Close this form and refresh the previous screen.',
+    WeightFailureKind.notFound => 'This goal no longer exists. Close this form and refresh the previous screen.',
     WeightFailureKind.invalidData =>
       'The goal data was rejected. Check the target weight and date.',
-    WeightFailureKind.conflict =>
-      'This goal changed elsewhere. Your entered target and date are still here. Close this form, refresh the previous screen, and edit again.',
-    WeightFailureKind.unavailable || WeightFailureKind.unexpected =>
-      'Your goal could not be saved. Your entered target and date are still here; please retry.',
+    WeightFailureKind.conflict => 'This goal changed elsewhere. Your entered target and date are still here. Close this form, refresh the previous screen, and edit again.',
+    WeightFailureKind.unavailable || WeightFailureKind.unexpected => 'Your goal could not be saved. Your entered target and date are still here; please retry.',
   };
 
   @override
@@ -202,9 +198,8 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     final minLabel = formatWeightValue(minWeightKg);
     final maxLabel = formatWeightValue(maxWeightKg);
     final previewTarget = _parseValidTarget();
-    final dateLabel = MaterialLocalizations.of(
-      context,
-    ).formatMediumDate(_goalDate);
+    final dateLabel = MaterialLocalizations.of(context)
+        .formatMediumDate(_goalDate);
 
     return Scaffold(
       appBar: AppBar(
@@ -225,8 +220,7 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
                   children: [
                     SectionHeader(
                       title: 'Choose your own target',
-                      subtitle:
-                          'Goals can support weight gain or weight loss. FitTrack will not choose a target for you.',
+                      subtitle: 'Goals can support weight gain or weight loss. FitTrack will not choose a target for you.',
                       leading: ExcludeSemantics(
                         child: Icon(
                           Icons.flag_outlined,
@@ -483,8 +477,7 @@ class _GoalDirectionPreview extends StatelessWidget {
       detail =
           'Your target matches your current weight (${formatWeightKg(currentWeightKg)}).';
       background = semantic?.successContainer ?? colors.secondaryContainer;
-      foreground =
-          semantic?.onSuccessContainer ?? colors.onSecondaryContainer;
+      foreground = semantic?.onSuccessContainer ?? colors.onSecondaryContainer;
     } else if (isLoss) {
       icon = Icons.trending_down_outlined;
       heading = 'Weight loss target';

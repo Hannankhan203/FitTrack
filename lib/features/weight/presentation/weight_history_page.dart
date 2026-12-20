@@ -424,8 +424,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
                   children: [
                     const SectionHeader(
                       title: 'History range',
-                      subtitle:
-                          'The selected range filters the summary, chart, and measurements below.',
+                      subtitle: 'The selected range filters the summary, chart, and measurements below.',
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Wrap(
@@ -481,8 +480,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
                       const SizedBox(height: AppSpacing.lg),
                       SectionHeader(
                         title: 'Measurements',
-                        subtitle:
-                            'Newest first · kilograms. Expand a measurement to review details and actions.',
+                        subtitle: 'Newest first · kilograms. Expand a measurement to review details and actions.',
                         action: IconButton(
                           tooltip: 'Refresh weight history',
                           constraints: const BoxConstraints(
@@ -514,9 +512,12 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
                           ),
                         )
                       else
-                        for (var index = 0; index < visible.length; index++) ...[
-                          if (index > 0)
-                            const SizedBox(height: AppSpacing.sm),
+                        for (
+                          var index = 0;
+                          index < visible.length;
+                          index++
+                        ) ...[
+                          if (index > 0) const SizedBox(height: AppSpacing.sm),
                           _recordCard(context, visible[index], index),
                         ],
                       if (_loadingMore)
@@ -892,10 +893,7 @@ class _HistoryErrorBanner extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ExcludeSemantics(
-              child: Icon(
-                Icons.error_outline,
-                color: colors.onErrorContainer,
-              ),
+              child: Icon(Icons.error_outline, color: colors.onErrorContainer),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(

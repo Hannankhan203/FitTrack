@@ -1137,7 +1137,9 @@ void main() {
         expect(find.text('Latest 75 kg · Target 70 kg'), findsOneWidget);
         expect(find.text('5 kg above your target'), findsOneWidget);
         expect(
-          tester.getSize(find.byKey(const Key('weight_history_range_sevenDays'))).width,
+          tester
+              .getSize(find.byKey(const Key('weight_history_range_sevenDays')))
+              .width,
           lessThanOrEqualTo(AppSizes.pageContentReading),
         );
         final cardRect = tester.getRect(find.byType(Card).first);
@@ -1149,9 +1151,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: const TextScaler.linear(2.0),
-                ),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: WeightHistoryPage(

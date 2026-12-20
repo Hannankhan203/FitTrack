@@ -12,7 +12,12 @@ import '../domain/hydration_repository.dart';
 import '../domain/hydration_values.dart';
 import 'hydration_page.dart';
 
-const _rangeOptions = [(7, '7 days'), (30, '30 days'), (90, '90 days'), (0, 'All')];
+const _rangeOptions = [
+  (7, '7 days'),
+  (30, '30 days'),
+  (90, '90 days'),
+  (0, 'All'),
+];
 
 /// Bounded, newest-first history browser. A date opens the existing editor.
 class HydrationHistoryPage extends StatefulWidget {
@@ -200,7 +205,9 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
                       children: [
                         if (_goalUnavailable) ...[
                           AppCard(
-                            key: const Key('hydration_history_goal_unavailable'),
+                            key: const Key(
+                              'hydration_history_goal_unavailable',
+                            ),
                             color: colors.errorContainer,
                             padding: const EdgeInsets.all(AppSpacing.md),
                             child: Row(

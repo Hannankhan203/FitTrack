@@ -259,7 +259,9 @@ class _HydrationPageState extends State<HydrationPage> {
       context: context,
       barrierDismissible: false,
       builder: (_) => _AmountDialog(
-        title: current == null ? 'Set daily water goal' : 'Edit daily water goal',
+        title: current == null
+            ? 'Set daily water goal'
+            : 'Edit daily water goal',
         initialAmount: _pendingGoalTarget ?? current?.targetMl,
         maxAmount: maxHydrationGoalMl,
         saveLabel: current == null ? 'Set goal' : 'Save goal',
@@ -485,9 +487,8 @@ class _HydrationPageState extends State<HydrationPage> {
           Text(
             '$totalMl ml',
             key: const Key('hydration_total'),
-            style: AppTypography.metricLarge(
-              theme.brightness,
-            ).copyWith(color: foreground),
+            style: AppTypography.metricLarge(theme.brightness)
+                .copyWith(color: foreground),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
@@ -507,7 +508,8 @@ class _HydrationPageState extends State<HydrationPage> {
                 valueColor: AlwaysStoppedAnimation<Color>(fillColor),
                 semanticsLabel:
                     'Water goal progress: $totalMl of ${goal.targetMl} ml',
-                semanticsValue: '${_percentage(progress.visualProgress * 100)}%',
+                semanticsValue:
+                    '${_percentage(progress.visualProgress * 100)}%',
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -526,7 +528,9 @@ class _HydrationPageState extends State<HydrationPage> {
               children: [
                 Text(
                   '${_percentage(progress.achievedPercent!)}% achieved',
-                  style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: foreground,
+                  ),
                 ),
                 if (!progress.isAchieved)
                   Text(
@@ -566,7 +570,8 @@ class _HydrationPageState extends State<HydrationPage> {
         children: [
           SectionHeader(
             title: 'Daily goal',
-            subtitle: 'Recommended range: 1–${_formatMl(maxHydrationGoalMl)} ml',
+            subtitle:
+                'Recommended range: 1–${_formatMl(maxHydrationGoalMl)} ml',
             leading: ExcludeSemantics(
               child: Icon(
                 Icons.flag_outlined,

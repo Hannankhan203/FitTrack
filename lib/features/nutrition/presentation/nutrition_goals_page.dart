@@ -102,8 +102,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
     if (repository == null) {
       setState(() {
         _bannerKind = _BannerKind.reloadError;
-        _message =
-            'Reloading daily nutrition goals is unavailable. Sign in and try again.';
+        _message = 'Reloading daily nutrition goals is unavailable. Sign in and try again.';
       });
       return;
     }
@@ -136,12 +135,9 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
           _bannerKind = _BannerKind.reloadError;
           _message = switch (failure.kind) {
             NutritionGoalsFailureKind.unauthenticated ||
-            NutritionGoalsFailureKind.ownershipMismatch =>
-              'Your session changed. Sign in again to reload daily nutrition goals. Your draft is still here.',
-            NutritionGoalsFailureKind.permissionDenied =>
-              'You do not have permission to reload these daily nutrition goals. Your draft is still here.',
-            _ =>
-              'Latest daily nutrition goals could not be loaded. Your draft is still here; retry reloading.',
+            NutritionGoalsFailureKind.ownershipMismatch => 'Your session changed. Sign in again to reload daily nutrition goals. Your draft is still here.',
+            NutritionGoalsFailureKind.permissionDenied => 'You do not have permission to reload these daily nutrition goals. Your draft is still here.',
+            _ => 'Latest daily nutrition goals could not be loaded. Your draft is still here; retry reloading.',
           };
         });
       }
@@ -151,8 +147,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
         _reloading = false;
         _hasConflict = true;
         _bannerKind = _BannerKind.reloadError;
-        _message =
-            'Latest daily nutrition goals could not be loaded. Your draft is still here; retry reloading.';
+        _message = 'Latest daily nutrition goals could not be loaded. Your draft is still here; retry reloading.';
       });
     }
   }
@@ -276,8 +271,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
     if (repository == null) {
       setState(() {
         _bannerKind = _BannerKind.saveError;
-        _message =
-            'Saving daily nutrition goals is unavailable. Sign in and try again.';
+        _message = 'Saving daily nutrition goals is unavailable. Sign in and try again.';
       });
       return;
     }
@@ -357,17 +351,13 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
               ? _BannerKind.conflict
               : _BannerKind.saveError;
           _message = switch (failure.kind) {
-            NutritionGoalsFailureKind.conflict =>
-              'Daily nutrition goals changed elsewhere. Your draft is still here. Reload goals to view the latest saved values before saving again.',
-            NutritionGoalsFailureKind.invalidData =>
-              'One or more target values are invalid or outside the allowed range.',
+            NutritionGoalsFailureKind.conflict => 'Daily nutrition goals changed elsewhere. Your draft is still here. Reload goals to view the latest saved values before saving again.',
+            NutritionGoalsFailureKind.invalidData => 'One or more target values are invalid or outside the allowed range.',
             NutritionGoalsFailureKind.unauthenticated ||
-            NutritionGoalsFailureKind.ownershipMismatch =>
-              'Your session changed. Sign in again to save daily nutrition goals.',
+            NutritionGoalsFailureKind.ownershipMismatch => 'Your session changed. Sign in again to save daily nutrition goals.',
             NutritionGoalsFailureKind.permissionDenied =>
               'You do not have permission to save these daily nutrition goals.',
-            _ =>
-              'Daily nutrition goals could not be saved. Check your connection and retry.',
+            _ => 'Daily nutrition goals could not be saved. Check your connection and retry.',
           };
         });
       }
@@ -388,8 +378,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
       setState(() {
         _saving = false;
         _bannerKind = _BannerKind.saveError;
-        _message =
-            'Daily nutrition goals could not be saved. Check your connection and retry.';
+        _message = 'Daily nutrition goals could not be saved. Check your connection and retry.';
       });
     }
   }

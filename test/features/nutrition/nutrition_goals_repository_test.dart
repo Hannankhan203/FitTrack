@@ -190,17 +190,19 @@ void main() {
       (tester) async {
         final t1 = DateTime.utc(2026, 5, 1, 10);
         final t2 = DateTime.utc(2026, 5, 1, 11);
-        final repo = _FakeUiGoalsRepository(
-          current: _goals(
-            calories: 2000,
-            protein: 140,
-            carbs: 220,
-            fat: 65,
-            updatedAt: t1,
-          ),
-        )..saveResult = const NutritionGoalsFailure(
-          NutritionGoalsFailureKind.conflict,
-        );
+        final repo =
+            _FakeUiGoalsRepository(
+                current: _goals(
+                  calories: 2000,
+                  protein: 140,
+                  carbs: 220,
+                  fat: 65,
+                  updatedAt: t1,
+                ),
+              )
+              ..saveResult = const NutritionGoalsFailure(
+                NutritionGoalsFailureKind.conflict,
+              );
 
         await tester.pumpWidget(_themedGoalsApp(repo));
         await tester.pumpAndSettle();
@@ -213,7 +215,10 @@ void main() {
         await tester.pump();
 
         // Trigger save conflict.
-        await _tapVisible(tester, find.byKey(const Key('nutrition_goals_save_button')));
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('nutrition_goals_save_button')),
+        );
         await tester.pumpAndSettle();
 
         // Draft is preserved and inline Reload goals button is shown inside a live-region error state.
@@ -464,7 +469,9 @@ void main() {
         await tester.pumpWidget(_themedGoalsApp(repo));
         await tester.pumpAndSettle();
 
-        final calories = find.byKey(const Key('nutrition_goals_calories_field'));
+        final calories = find.byKey(
+          const Key('nutrition_goals_calories_field'),
+        );
         final protein = find.byKey(const Key('nutrition_goals_protein_field'));
         final carbs = find.byKey(const Key('nutrition_goals_carbs_field'));
         final fat = find.byKey(const Key('nutrition_goals_fat_field'));
@@ -528,17 +535,19 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
-          final repo = _FakeUiGoalsRepository(
-            current: _goals(
-              calories: 2000,
-              protein: 140,
-              carbs: 220,
-              fat: 65,
-              updatedAt: DateTime.utc(2026, 5, 1, 10),
-            ),
-          )..saveResult = const NutritionGoalsFailure(
-            NutritionGoalsFailureKind.conflict,
-          );
+          final repo =
+              _FakeUiGoalsRepository(
+                  current: _goals(
+                    calories: 2000,
+                    protein: 140,
+                    carbs: 220,
+                    fat: 65,
+                    updatedAt: DateTime.utc(2026, 5, 1, 10),
+                  ),
+                )
+                ..saveResult = const NutritionGoalsFailure(
+                  NutritionGoalsFailureKind.conflict,
+                );
 
           await tester.pumpWidget(
             _themedGoalsApp(repo, theme: theme, textScale: 2.0),
@@ -569,9 +578,8 @@ Widget _themedGoalsApp(
 }) => MaterialApp(
   theme: theme ?? AppTheme.light,
   builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(context).copyWith(
-      textScaler: TextScaler.linear(textScale),
-    ),
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: TextScaler.linear(textScale)),
     child: child!,
   ),
   home: NutritionGoalsPage(repository: repo),
@@ -581,8 +589,11 @@ String? _fieldText(WidgetTester tester, String key) =>
     tester.widget<TextFormField>(find.byKey(Key(key))).controller?.text;
 
 bool _hasFocus(WidgetTester tester, Finder fieldFinder) {
-  final focusNode = tester.widget<TextFormField>(fieldFinder).focusNode;
-  return focusNode?.hasFocus ?? false;
+  final editableTextFinder = find.descendant(
+    of: fieldFinder,
+    matching: find.byType(EditableText),
+  );
+  return tester.widget<EditableText>(editableTextFinder).focusNode.hasFocus;
 }
 
 Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
@@ -721,8 +732,9 @@ class _FakeUiGoalsRepository implements NutritionGoalsRepository {
       dailyCarbohydratesG: draft.dailyCarbohydratesG,
       dailyFatG: draft.dailyFatG,
       createdAt: current?.createdAt ?? DateTime.utc(2026, 5, 1, 9),
-      updatedAt: (expectedUpdatedAt ?? DateTime.utc(2026, 5, 1, 9))
-          .add(const Duration(minutes: 1)),
+      updatedAt: (expectedUpdatedAt ?? DateTime.utc(2026, 5, 1, 9)).add(
+        const Duration(minutes: 1),
+      ),
     );
     current = saved;
     return NutritionGoalsSuccess(saved);

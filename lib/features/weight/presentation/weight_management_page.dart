@@ -495,9 +495,8 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             Text(
               formatWeightKg(latest.weightKg),
               key: const Key('weight_latest_value'),
-              style: AppTypography.metricLarge(
-                theme.brightness,
-              ).copyWith(color: theme.colorScheme.primary),
+              style: AppTypography.metricLarge(theme.brightness)
+                  .copyWith(color: theme.colorScheme.primary),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text('Measured ${_date(latest.measuredOn)}'),
@@ -551,8 +550,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
               ),
             ),
             title: 'Body mass index (BMI)',
-            subtitle:
-                'Calculated from your latest weight and Profile height.',
+            subtitle: 'Calculated from your latest weight and Profile height.',
           ),
           const SizedBox(height: AppSpacing.md),
           if (_profileLoading)
@@ -594,9 +592,8 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
               available!.value.toStringAsFixed(1),
               key: const Key('weight_bmi_value'),
               semanticsLabel: 'BMI ${available.value.toStringAsFixed(2)}',
-              style: AppTypography.metricLarge(
-                theme.brightness,
-              ).copyWith(color: theme.colorScheme.primary),
+              style: AppTypography.metricLarge(theme.brightness)
+                  .copyWith(color: theme.colorScheme.primary),
             ),
             const SizedBox(height: AppSpacing.xs),
             if (eligibility == BmiAgeEligibility.adult && category != null) ...[
@@ -845,10 +842,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
               children: [
                 for (var index = 0; index < _records.length; index++) ...[
                   if (index > 0)
-                    Divider(
-                      height: 1,
-                      color: theme.colorScheme.outlineVariant,
-                    ),
+                    Divider(height: 1, color: theme.colorScheme.outlineVariant),
                   _measurementRow(context, _records[index], isLargeText),
                 ],
               ],
@@ -931,10 +925,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         ExcludeSemantics(
           child: Padding(
             padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Icon(
-              Icons.scale_outlined,
-              color: theme.colorScheme.primary,
-            ),
+            child: Icon(Icons.scale_outlined, color: theme.colorScheme.primary),
           ),
         ),
         const SizedBox(width: AppSpacing.md),
@@ -1012,10 +1003,7 @@ class _InlineErrorBanner extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ExcludeSemantics(
-              child: Icon(
-                Icons.error_outline,
-                color: colors.onErrorContainer,
-              ),
+              child: Icon(Icons.error_outline, color: colors.onErrorContainer),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
