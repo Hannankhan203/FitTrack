@@ -1556,7 +1556,10 @@ void main() {
           )
           .decoration!;
       expect(kgDec.suffixText, 'kg');
-      expect(kgDec.helperText, contains('9,999,999.99 kg'));
+      expect(
+        kgDec.helperText,
+        'Optional. Enter a value above 0 and up to 9,999,999.99 kg.',
+      );
 
       await tester.ensureVisible(find.byKey(const Key('profile_weight_unit')));
       await tester.tap(find.byKey(const Key('profile_weight_unit')));
@@ -1572,7 +1575,11 @@ void main() {
           )
           .decoration!;
       expect(lbDec.suffixText, 'lb');
-      expect(lbDec.helperText, contains('lb'));
+      expect(
+        lbDec.helperText,
+        'Optional. Enter a value above 0 and up to 9,999,999.99 lb.',
+      );
+      expect(lbDec.helperText, isNot(contains('stored in kg')));
     },
   );
 
@@ -1634,7 +1641,27 @@ void main() {
         ),
         findsOneWidget,
       );
+      final invalidWeightField = tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(const Key('profile_weight')),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(invalidWeightField.decoration?.errorText, isNotNull);
       _expectLiveRegion(tester, find.byKey(const Key('profile_error')));
+
+      // Entering a valid weight clears both the inline error and banner.
+      await tester.ensureVisible(find.byKey(const Key('profile_weight')));
+      await tester.enterText(find.byKey(const Key('profile_weight')), '72');
+      await tester.pump();
+      final clearedWeightField = tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(const Key('profile_weight')),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(clearedWeightField.decoration?.errorText, isNull);
+      expect(find.byKey(const Key('profile_error')), findsNothing);
     },
   );
 
@@ -1724,18 +1751,263 @@ void main() {
       expect(find.text('Improve general fitness'), findsOneWidget);
       expect(find.byKey(const Key('profile_weight_legacy_notice')), findsOneWidget);
 
-      // Null fitness goal displays 'Not set' in both view and edit modes.
+      // Unset fitness details consistently display 'Not set' in view and edit modes.
       data.fitness.existingProfile = FitnessProfile(
         userId: fakeProfileUserId,
         preferredWeightUnit: WeightUnit.kg,
       );
       refreshVersion.value++;
       await tester.pumpAndSettle();
-      expect(find.text('Not set'), findsOneWidget);
+      final fitnessCardView = find.ancestor(
+        of: find.text('Fitness details'),
+        matching: find.byType(AppCard),
+      );
+      expect(
+        find.descendant(of: fitnessCardView, matching: find.text('Not set')),
+        findsNWidgets(4),
+      );
+      expect(
+        find.descendant(
+          of: fitnessCardView,
+          matching: find.text('Not provided'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: fitnessCardView,
+          matching: find.text('Weight unit preference'),
+        ),
+        findsOneWidget,
+      );
 
       await _tapEdit(tester);
-      expect(find.text('Not set'), findsWidgets);
+      final fitnessCardEdit = find.ancestor(
+        of: find.text('Fitness details'),
+        matching: find.byType(AppCard),
+      );
+      expect(
+        find.descendant(of: fitnessCardEdit, matching: find.text('Not set')),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(
+          of: fitnessCardEdit,
+          matching: find.text('Not provided'),
+        ),
+        findsNothing,
+      );
       expect(find.byKey(const Key('profile_weight_legacy_notice')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'read-only info hierarchy, Fitness Details order, and notice placement are consistent',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+
+      final theme = AppTheme.light;
+      final nameLabel = tester.widget<Text>(find.text('Full name'));
+      final nameValue = tester.widget<Text>(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Personal information'),
+            matching: find.byType(AppCard),
+          ),
+          matching: find.text('Alex Morgan'),
+        ),
+      );
+      final unsetValues = tester
+          .widgetList<Text>(find.text('Not provided'))
+          .toList();
+      expect(unsetValues, hasLength(2));
+      expect(nameLabel.style?.fontSize, theme.textTheme.bodySmall?.fontSize);
+      expect(nameLabel.style?.color, theme.colorScheme.onSurfaceVariant);
+      expect(nameValue.style?.fontSize, theme.textTheme.bodyLarge?.fontSize);
+      expect(nameValue.style?.color, theme.colorScheme.onSurface);
+      for (final unsetValue in unsetValues) {
+        expect(unsetValue.style?.fontStyle, FontStyle.italic);
+        expect(unsetValue.style?.color, theme.colorScheme.onSurfaceVariant);
+      }
+
+      final accountCard = find.ancestor(
+        of: find.text('Account'),
+        matching: find.byType(AppCard),
+      );
+      final accountLabel = tester.widget<Text>(
+        find.descendant(
+          of: accountCard,
+          matching: find.text('Account display name'),
+        ),
+      );
+      final accountValue = tester.widget<Text>(
+        find.descendant(of: accountCard, matching: find.text('Alex Morgan')),
+      );
+      expect(accountLabel.style?.color, theme.colorScheme.onSurfaceVariant);
+      expect(accountValue.style?.color, theme.colorScheme.onSurface);
+
+      // Weight value already includes 'kg', so redundant unit row is omitted.
+      final fitnessCard = find.ancestor(
+        of: find.text('Fitness details'),
+        matching: find.byType(AppCard),
+      );
+      expect(
+        find.descendant(
+          of: fitnessCard,
+          matching: find.text('Weight unit preference'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: fitnessCard, matching: find.text('75 kg')),
+        findsOneWidget,
+      );
+
+      // Plain-language notice sits below weight and above Activity level.
+      final noticeFinder = find.byKey(const Key('profile_weight_legacy_notice'));
+      final noticeText = tester.widget<Text>(
+        find.descendant(of: noticeFinder, matching: find.byType(Text)),
+      );
+      expect(noticeText.data, isNot(contains('Legacy')));
+      expect(noticeText.data, contains('separate from Weight management'));
+      expect(noticeText.data, contains('not synchronized'));
+
+      double topY(Finder f) => tester.getTopLeft(f).dy;
+      expect(topY(find.text('Profile weight')), lessThan(topY(noticeFinder)));
+      expect(topY(noticeFinder), lessThan(topY(find.text('Activity level'))));
+      expect(
+        topY(find.text('Activity level')),
+        lessThan(topY(find.text('Fitness experience'))),
+      );
+      expect(
+        topY(find.text('Fitness experience')),
+        lessThan(topY(find.text('Fitness goal'))),
+      );
+
+      // Edit mode matches view-mode labels, order, and notice placement.
+      await _tapEdit(tester);
+      final editNotice = find.byKey(const Key('profile_weight_legacy_notice'));
+      final editNoticeText = tester.widget<Text>(
+        find.descendant(of: editNotice, matching: find.byType(Text)),
+      );
+      expect(editNoticeText.data, isNot(contains('Legacy')));
+      expect(editNoticeText.data, contains('do not update Weight management'));
+      expect(
+        topY(find.byKey(const Key('profile_weight'))),
+        lessThan(topY(find.byKey(const Key('profile_weight_unit')))),
+      );
+      expect(
+        topY(find.byKey(const Key('profile_weight_unit'))),
+        lessThan(topY(editNotice)),
+      );
+      expect(
+        topY(editNotice),
+        lessThan(topY(find.byKey(const Key('profile_activity')))),
+      );
+      expect(
+        topY(find.byKey(const Key('profile_activity'))),
+        lessThan(topY(find.byKey(const Key('profile_experience')))),
+      );
+      expect(
+        topY(find.byKey(const Key('profile_experience'))),
+        lessThan(topY(find.byKey(const Key('profile_goal')))),
+      );
+    },
+  );
+
+  testWidgets(
+    'fitness dropdown edits clear stale save errors while preserving drafts and conflict recovery',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      data.fitness.saveResults.add(
+        const ProfileDataFailure(ProfileFailureKind.unavailable),
+      );
+      await _openProfile(tester, auth, data);
+      await _tapEdit(tester);
+
+      await tester.ensureVisible(find.byKey(const Key('profile_weight')));
+      await tester.enterText(find.byKey(const Key('profile_weight')), '80');
+      await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
+      await tester.tap(find.byKey(const Key('profile_save_name')));
+      await tester.pumpAndSettle();
+
+      // Save failed -> error banner appears and draft weight stays '80'.
+      expect(find.byKey(const Key('profile_error')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('profile_weight')))
+            .controller!
+            .text,
+        '80',
+      );
+
+      // Changing Activity level clears stale non-conflict error banner.
+      await tester.ensureVisible(find.byKey(const Key('profile_activity')));
+      await tester.tap(find.byKey(const Key('profile_activity')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Very active').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+
+      // Test Fitness experience clears stale error.
+      data.fitness.saveResults.add(
+        const ProfileDataFailure(ProfileFailureKind.unavailable),
+      );
+      await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
+      await tester.tap(find.byKey(const Key('profile_save_name')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('profile_error')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('profile_experience')));
+      await tester.tap(find.byKey(const Key('profile_experience')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Advanced').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+
+      // Test Fitness goal clears stale error.
+      data.fitness.saveResults.add(
+        const ProfileDataFailure(ProfileFailureKind.unavailable),
+      );
+      await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
+      await tester.tap(find.byKey(const Key('profile_save_name')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('profile_error')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('profile_goal')));
+      await tester.tap(find.byKey(const Key('profile_goal')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gain muscle').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+
+      // Conflict failure keeps its banner and Reload latest profile button.
+      data.fitness.saveResults.add(
+        const ProfileDataFailure(ProfileFailureKind.conflict),
+      );
+      await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
+      await tester.tap(find.byKey(const Key('profile_save_name')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('profile_error')), findsOneWidget);
+      expect(find.byKey(const Key('profile_reload_latest')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('profile_goal')));
+      await tester.tap(find.byKey(const Key('profile_goal')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lose weight').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('profile_error')), findsOneWidget);
+      expect(find.byKey(const Key('profile_reload_latest')), findsOneWidget);
     },
   );
 

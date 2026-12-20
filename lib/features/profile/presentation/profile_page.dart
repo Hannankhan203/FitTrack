@@ -777,7 +777,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   String _enumLabel(Enum? value) => value == null
-      ? 'Not provided'
+      ? 'Not set'
       : switch (value) {
           ActivityLevel.sedentary => 'Sedentary',
           ActivityLevel.lightlyActive => 'Lightly active',
@@ -791,7 +791,7 @@ class _ProfilePageState extends State<ProfilePage> {
           FitnessGoalCategory.gainMuscle => 'Gain muscle',
           FitnessGoalCategory.maintainWeight => 'Maintain weight',
           FitnessGoalCategory.improveGeneralFitness => 'Improve general fitness',
-          _ => 'Not provided',
+          _ => 'Not set',
         };
 
   String _goalLabel(FitnessGoalCategory? value) => value == null
@@ -868,14 +868,41 @@ class _ProfilePageState extends State<ProfilePage> {
     _ => value,
   };
 
-  Widget _info(String title, String? value) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(title),
-    subtitle: Text(
-      value == null || value.trim().isEmpty ? 'Not provided' : value,
-    ),
-    dense: true,
-  );
+  Widget _info(
+    String title,
+    String? value, {
+    String emptyLabel = 'Not provided',
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final trimmed = value?.trim();
+    final isEmpty = trimmed == null || trimmed.isEmpty;
+    return SizedBox(
+      width: double.infinity,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs + 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              isEmpty ? emptyLabel : trimmed,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: isEmpty ? colors.onSurfaceVariant : colors.onSurface,
+                fontStyle: isEmpty ? FontStyle.italic : null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _textField(
     String label,
@@ -886,6 +913,7 @@ class _ProfilePageState extends State<ProfilePage> {
     bool showCounter = false,
     String? suffixText,
     String? helperText,
+    String? errorText,
     ValueChanged<String>? onChanged,
   }) => TextFormField(
     key: keyName == null ? null : Key(keyName),
@@ -914,6 +942,8 @@ class _ProfilePageState extends State<ProfilePage> {
       suffixText: suffixText,
       helperText: helperText,
       helperMaxLines: 2,
+      errorText: errorText,
+      errorMaxLines: 3,
     ),
   );
 
@@ -926,6 +956,7 @@ class _ProfilePageState extends State<ProfilePage> {
     required ValueChanged<T?> onChanged,
     String? keyName,
     String? helperText,
+    String? errorText,
   }) => DropdownButtonFormField<T>(
     key: keyName == null ? null : Key(keyName),
     initialValue: value,
@@ -934,6 +965,8 @@ class _ProfilePageState extends State<ProfilePage> {
       labelText: label,
       helperText: helperText,
       helperMaxLines: 2,
+      errorText: errorText,
+      errorMaxLines: 3,
     ),
     items: items,
     onChanged: _saving || _reloading ? null : onChanged,
@@ -1127,59 +1160,59 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Widget _fitnessContent() {
     if (!_editing) {
+      final formattedWeight = _formattedWeight(_fitness);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _info('Profile weight', formattedWeight, emptyLabel: 'Not set'),
+          if (formattedWeight == null)
+            _info(
+              'Weight unit preference',
+              _fitness == null
+                  ? null
+                  : _fitness!.preferredWeightUnit == WeightUnit.kg
+                  ? 'Kilograms (kg)'
+                  : 'Pounds (lb)',
+              emptyLabel: 'Not set',
+            ),
+          const SizedBox(height: AppSpacing.xs),
           const _ProfileNoticeBox(
             key: Key('profile_weight_legacy_notice'),
             message:
-                'Legacy Profile weight is stored separately from Weight management records and goals and is not synchronized.',
+                'Profile weight is separate from Weight management records and is not synchronized.',
           ),
-          const SizedBox(height: AppSpacing.sm),
-          _info('Current weight', _formattedWeight(_fitness)),
+          const SizedBox(height: AppSpacing.xs),
           _info(
-            'Weight preference',
-            _fitness == null
-                ? null
-                : _fitness!.preferredWeightUnit == WeightUnit.kg
-                ? 'Kilograms (kg)'
-                : 'Pounds (lb)',
+            'Activity level',
+            _enumLabel(_fitness?.activityLevel),
+            emptyLabel: 'Not set',
           ),
-          _info('Activity level', _enumLabel(_fitness?.activityLevel)),
-          _info('Experience', _enumLabel(_fitness?.experienceLevel)),
-          _info('Fitness goal', _goalLabel(_fitness?.goalCategory)),
+          _info(
+            'Fitness experience',
+            _enumLabel(_fitness?.experienceLevel),
+            emptyLabel: 'Not set',
+          ),
+          _info(
+            'Fitness goal',
+            _goalLabel(_fitness?.goalCategory),
+            emptyLabel: 'Not set',
+          ),
         ],
       );
     }
     final isPounds = _weightUnit == WeightUnit.lb;
+    final weightUnitLabel = isPounds ? 'lb' : 'kg';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _ProfileNoticeBox(
-          key: Key('profile_weight_legacy_notice'),
-          message:
-              'This edits the legacy Profile weight value only. Use Weight management for tracked measurements and weight goals.',
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _select<WeightUnit>(
-          label: 'Weight unit preference',
-          value: _weightUnit,
-          keyName: 'profile_weight_unit',
-          onChanged: _changeWeightUnit,
-          items: [
-            _item(WeightUnit.kg, 'Kilograms (kg)'),
-            _item(WeightUnit.lb, 'Pounds (lb)'),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
         _textField(
-          'Profile current weight (optional)',
+          'Profile weight (optional)',
           _weight,
           keyName: 'profile_weight',
-          suffixText: isPounds ? 'lb' : 'kg',
-          helperText: isPounds
-              ? 'Optional. Enter a value above 0 lb (stored in kg).'
-              : 'Optional. Enter a value above 0 and up to 9,999,999.99 kg.',
+          suffixText: weightUnitLabel,
+          helperText:
+              'Optional. Enter a value above 0 and up to 9,999,999.99 $weightUnitLabel.',
+          errorText: _errorField == 'weight' ? _error : null,
           keyboard: const TextInputType.numberWithOptions(decimal: true),
           onChanged: (_) {
             _weightDirty = true;
@@ -1189,13 +1222,34 @@ class _ProfilePageState extends State<ProfilePage> {
           },
         ),
         const SizedBox(height: AppSpacing.md),
+        _select<WeightUnit>(
+          label: 'Weight unit preference',
+          value: _weightUnit,
+          keyName: 'profile_weight_unit',
+          errorText: _errorField == 'weight_unit' ? _error : null,
+          onChanged: _changeWeightUnit,
+          items: [
+            _item(WeightUnit.kg, 'Kilograms (kg)'),
+            _item(WeightUnit.lb, 'Pounds (lb)'),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const _ProfileNoticeBox(
+          key: Key('profile_weight_legacy_notice'),
+          message:
+              'Edits to Profile weight do not update Weight management records or weight goals.',
+        ),
+        const SizedBox(height: AppSpacing.md),
         _select<ActivityLevel>(
           label: 'Activity level (optional)',
           value: _activity,
           keyName: 'profile_activity',
-          onChanged: (v) => setState(() => _activity = v),
+          onChanged: (v) => setState(() {
+            _activity = v;
+            if (!_reloadRequired) _clearFieldError('fitness');
+          }),
           items: [
-            DropdownMenuItem(value: null, child: const Text('Not provided')),
+            const DropdownMenuItem(value: null, child: Text('Not set')),
             for (final v in ActivityLevel.values) _item(v, _enumLabel(v)),
           ],
         ),
@@ -1204,9 +1258,12 @@ class _ProfilePageState extends State<ProfilePage> {
           label: 'Fitness experience (optional)',
           value: _experience,
           keyName: 'profile_experience',
-          onChanged: (v) => setState(() => _experience = v),
+          onChanged: (v) => setState(() {
+            _experience = v;
+            if (!_reloadRequired) _clearFieldError('fitness');
+          }),
           items: [
-            DropdownMenuItem(value: null, child: const Text('Not provided')),
+            const DropdownMenuItem(value: null, child: Text('Not set')),
             for (final v in FitnessExperience.values) _item(v, _enumLabel(v)),
           ],
         ),
@@ -1215,7 +1272,10 @@ class _ProfilePageState extends State<ProfilePage> {
           label: 'Fitness goal (optional)',
           value: _goal,
           keyName: 'profile_goal',
-          onChanged: (v) => setState(() => _goal = v),
+          onChanged: (v) => setState(() {
+            _goal = v;
+            if (!_reloadRequired) _clearFieldError('fitness');
+          }),
           items: [
             const DropdownMenuItem(value: null, child: Text('Not set')),
             for (final v in FitnessGoalCategory.values) _item(v, _goalLabel(v)),
