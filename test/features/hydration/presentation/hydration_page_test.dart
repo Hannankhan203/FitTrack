@@ -26,9 +26,8 @@ Widget _themedApp(
   darkTheme: AppTheme.dark,
   themeMode: mode,
   builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(
-      context,
-    ).copyWith(textScaler: TextScaler.linear(textScale)),
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: TextScaler.linear(textScale)),
     child: child!,
   ),
   home: HydrationPage(
@@ -1000,10 +999,7 @@ void main() {
     await tester.pumpAndSettle();
     expectMinTarget(find.byKey(const Key('hydration_dialog_save')));
     expectMinTarget(
-      find.ancestor(
-        of: find.text('Cancel'),
-        matching: find.byType(TextButton),
-      ),
+      find.ancestor(of: find.text('Cancel'), matching: find.byType(TextButton)),
     );
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
