@@ -1738,7 +1738,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Duration metrics count active-timer and manual entries only.'),
+        find.text(
+          'Duration metrics count active-timer and manual entries only.',
+        ),
         findsOneWidget,
       );
       expect(
@@ -1788,7 +1790,9 @@ void main() {
         alignment: 0.5,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('analytics_duration_sources_toggle')));
+      await tester.tap(
+        find.byKey(const Key('analytics_duration_sources_toggle')),
+      );
       await tester.pumpAndSettle();
 
       expect(
@@ -1812,7 +1816,9 @@ void main() {
         findsNothing,
       );
 
-      await tester.tap(find.byKey(const Key('analytics_duration_sources_toggle')));
+      await tester.tap(
+        find.byKey(const Key('analytics_duration_sources_toggle')),
+      );
       await tester.pumpAndSettle();
       expect(
         find.byKey(const Key('analytics_duration_breakdown')),

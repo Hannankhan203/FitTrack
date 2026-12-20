@@ -2513,8 +2513,7 @@ class _ProgressPageState extends State<ProgressPage> {
                       _constrainProgressWidth(
                         _ChartCard(
                           title: 'Training volume',
-                          subtitle:
-                              'Completed weighted sets · total external kg × reps',
+                          subtitle: 'Completed weighted sets · total external kg × reps',
                           child: _TrendChart(
                             points: summary.volume,
                             color: theme.brightness == Brightness.dark

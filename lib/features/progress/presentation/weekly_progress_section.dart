@@ -507,11 +507,7 @@ class _NutritionGroup extends StatelessWidget {
           display: caloriesDisplay,
           prominent: true,
           supportingText: () {
-            final comparison = _comparisonText(
-              calories,
-              'kcal',
-              integer: true,
-            );
+            final comparison = _comparisonText(calories, 'kcal', integer: true);
             if (calories.currentTotal == null) return comparison;
             return [
               'Total ${_groupInteger(calories.currentTotal!.round())} kcal',

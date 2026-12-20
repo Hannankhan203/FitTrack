@@ -231,7 +231,9 @@ void main() {
       final localizations = MaterialLocalizations.of(
         tester.element(find.byType(WeeklyProgressSection)),
       );
-      final expectedFrom = localizations.formatMediumDate(DateTime(2024, 12, 30));
+      final expectedFrom = localizations.formatMediumDate(
+        DateTime(2024, 12, 30),
+      );
       final expectedThrough = localizations.formatMediumDate(
         DateTime(2025, 1, 5),
       );
@@ -978,8 +980,14 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('100 g/day'), findsOneWidget);
-      expect(find.text('Total 200 g · +40 g vs last wk (+25%)'), findsOneWidget);
-      expect(find.byKey(const Key('weekly_comparison_context')), findsOneWidget);
+      expect(
+        find.text('Total 200 g · +40 g vs last wk (+25%)'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('weekly_comparison_context')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
