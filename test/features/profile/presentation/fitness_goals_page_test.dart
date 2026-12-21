@@ -46,7 +46,7 @@ void main() {
     expect(find.text('Profile nutrition targets'), findsOneWidget);
     expect(
       find.textContaining(
-        'Home daily nutrition progress uses separate Daily Nutrition Goals, accessible from Profile → Goals & Settings → Daily nutrition goals and Settings → Personal settings → Daily nutrition goals.',
+        'Stored with Fitness Targets and separate from Home daily nutrition progress. Use Daily nutrition goals to update Home progress.',
       ),
       findsOneWidget,
     );
@@ -828,9 +828,8 @@ void main() {
       await tester.tap(find.byKey(const Key('goals_save')));
       await tester.pumpAndSettle();
 
-      final expectedSuccess = AppTheme.light
-          .extension<AppSemanticColors>()!
-          .success;
+      final expectedSuccess =
+          AppTheme.light.extension<AppSemanticColors>()!.success;
       final successIcon = tester.widget<Icon>(
         find.descendant(
           of: find.byKey(const Key('goals_status_success')),
@@ -868,7 +867,9 @@ void main() {
       tester.widget<AppActionButton>(find.byKey(const Key('goals_retry_load'))),
       isA<AppActionButton>(),
     );
-    final retrySize = tester.getSize(find.byKey(const Key('goals_retry_load')));
+    final retrySize = tester.getSize(
+      find.byKey(const Key('goals_retry_load')),
+    );
     expect(retrySize.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
     expect(retrySize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
 
@@ -1255,10 +1256,10 @@ void main() {
         existingFitnessProfile: existingFitnessProfile(),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          home: ProfileRepositoryScope(
-            repositories: data.bundle,
-            child: Builder(
+        ProfileRepositoryScope(
+          repositories: data.bundle,
+          child: MaterialApp(
+            home: Builder(
               builder: (context) => Scaffold(
                 body: Center(
                   child: ElevatedButton(
@@ -1280,7 +1281,29 @@ void main() {
       await tester.pumpAndSettle();
 
       await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('daily_calories')));
       await tester.enterText(find.byKey(const Key('daily_calories')), '2400');
+      FocusManager.instance.primaryFocus?.unfocus();
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('daily_calories')))
+            .controller
+            ?.text,
+        '2400',
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FitnessGoalsPage),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is PopScope && !widget.canPop,
+          ),
+        ),
+        findsOneWidget,
+      );
+
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
@@ -1291,6 +1314,7 @@ void main() {
       await tester.tap(find.text('Discard'));
       await tester.pumpAndSettle();
       expect(find.byType(FitnessGoalsPage), findsNothing);
+      expect(find.text('Open Goals'), findsOneWidget);
     },
   );
 }
