@@ -117,8 +117,9 @@ class _SignUpPageState extends State<SignUpPage> {
     final controller = AuthRepositoryScope.maybeControllerOf(context);
     if (repository == null ||
         controller?.status == AuthSessionStatus.unavailable) {
-      final customUnavailable =
-          AuthRepositoryScope.maybeUnavailableMessageOf(context)?.trim();
+      final customUnavailable = AuthRepositoryScope.maybeUnavailableMessageOf(
+        context,
+      )?.trim();
       setState(() {
         _message = (customUnavailable != null && customUnavailable.isNotEmpty)
             ? customUnavailable
@@ -226,8 +227,7 @@ class _SignUpPageState extends State<SignUpPage> {
                 const _StatusCard(
                   key: Key('sign_up_info_notice'),
                   icon: Icons.mark_email_unread_outlined,
-                  message:
-                      'Email verification may be required before you can sign in.',
+                  message: 'Email verification may be required before you can sign in.',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 LayoutBuilder(
@@ -257,32 +257,38 @@ class _SignUpPageState extends State<SignUpPage> {
                               autofillHints: const [AutofillHints.name],
                               maxLength: _maxFullNameLength,
                               maxLengthEnforcement: MaxLengthEnforcement.none,
-                              buildCounter: (
-                                context, {
-                                required currentLength,
-                                required isFocused,
-                                maxLength,
-                              }) {
-                                final effectiveLimit =
-                                    maxLength ?? _maxFullNameLength;
-                                final effectiveLength =
-                                    _nameController.text.trim().length;
-                                return Text(
-                                  '$effectiveLength/$effectiveLimit characters',
-                                  key: const Key('sign_up_full_name_counter'),
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color:
-                                            effectiveLength > effectiveLimit
-                                            ? Theme.of(
-                                                context,
-                                              ).colorScheme.error
-                                            : Theme.of(
-                                                context,
-                                              ).colorScheme.onSurfaceVariant,
+                              buildCounter:
+                                  (
+                                    context, {
+                                    required currentLength,
+                                    required isFocused,
+                                    maxLength,
+                                  }) {
+                                    final effectiveLimit =
+                                        maxLength ?? _maxFullNameLength;
+                                    final effectiveLength = _nameController.text
+                                        .trim()
+                                        .length;
+                                    return Text(
+                                      '$effectiveLength/$effectiveLimit characters',
+                                      key: const Key(
+                                        'sign_up_full_name_counter',
                                       ),
-                                );
-                              },
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color:
+                                                effectiveLength > effectiveLimit
+                                                ? Theme.of(context)
+                                                      .colorScheme
+                                                      .error
+                                                : Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                          ),
+                                    );
+                                  },
                               validator: _validateName,
                               onChanged: (_) => _clearMessage(),
                             ),
@@ -371,9 +377,9 @@ class _SignUpPageState extends State<SignUpPage> {
                               key: const Key('sign_up_password_requirements'),
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                             ),
                             const SizedBox(height: AppSpacing.md),
@@ -539,9 +545,7 @@ class _SignUpBrandPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.midnightNavy,
         borderRadius: BorderRadius.circular(AppRadii.hero),
-        border: isDark
-            ? Border.all(color: AppColors.darkOutlineVariant)
-            : null,
+        border: isDark ? Border.all(color: AppColors.darkOutlineVariant) : null,
       ),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
@@ -689,10 +693,7 @@ class _StatusCard extends StatelessWidget {
       return card;
     }
 
-    return Semantics(
-      liveRegion: true,
-      child: card,
-    );
+    return Semantics(liveRegion: true, child: card);
   }
 }
 
@@ -731,10 +732,7 @@ void _continueAfterSignUp(
     );
     return;
   }
-  _navigateToSignIn(
-    context,
-    returnToExistingLogin: returnToExistingLogin,
-  );
+  _navigateToSignIn(context, returnToExistingLogin: returnToExistingLogin);
 }
 
 class _FutureSignInAction extends StatelessWidget {

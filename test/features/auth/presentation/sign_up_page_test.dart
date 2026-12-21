@@ -625,9 +625,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AppShell), findsOneWidget);
 
-      Navigator.of(tester.element(find.byType(AppShell))).push<void>(
-        MaterialPageRoute<void>(builder: (_) => const SignUpPage()),
-      );
+      Navigator.of(
+        tester.element(find.byType(AppShell)),
+      ).push<void>(MaterialPageRoute<void>(builder: (_) => const SignUpPage()));
       await tester.pumpAndSettle();
       expect(find.byType(SignUpPage), findsOneWidget);
 
@@ -875,7 +875,10 @@ void main() {
 
       const requirementsText =
           'At least 8 characters with at least one letter and one number.';
-      expect(find.byKey(const Key('sign_up_password_requirements')), findsOneWidget);
+      expect(
+        find.byKey(const Key('sign_up_password_requirements')),
+        findsOneWidget,
+      );
       expect(find.text(requirementsText), findsOneWidget);
 
       await tester.ensureVisible(find.byKey(_passwordKey));
@@ -1102,7 +1105,9 @@ void main() {
         Icons.visibility_outlined,
       );
       expect(passwordToggleFinder, findsNWidgets(2));
-      for (final button in tester.widgetList<IconButton>(passwordToggleFinder)) {
+      for (final button in tester.widgetList<IconButton>(
+        passwordToggleFinder,
+      )) {
         expect(button.onPressed, isNull);
       }
       await tester.ensureVisible(find.byTooltip('Show password'));
@@ -1128,7 +1133,9 @@ void main() {
       ]) {
         expect(tester.widget<TextFormField>(find.byKey(key)).enabled, isTrue);
       }
-      for (final button in tester.widgetList<IconButton>(passwordToggleFinder)) {
+      for (final button in tester.widgetList<IconButton>(
+        passwordToggleFinder,
+      )) {
         expect(button.onPressed, isNotNull);
       }
       expect(tester.widget<TextButton>(signInButton).onPressed, isNotNull);
@@ -1160,9 +1167,8 @@ void main() {
             child: MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
                 child: child!,
               ),
               home: const SignUpPage(),
@@ -1198,7 +1204,10 @@ void main() {
     (tester) async {
       await _pumpSignUp(tester, FakeAuthRepository());
 
-      expect(find.byKey(const Key('sign_up_full_name_counter')), findsOneWidget);
+      expect(
+        find.byKey(const Key('sign_up_full_name_counter')),
+        findsOneWidget,
+      );
       expect(find.text('0/80 characters'), findsOneWidget);
 
       final overLimitName = List.filled(81, 'B').join();
@@ -1399,10 +1408,7 @@ void main() {
         AuthRepositoryScope(
           repository: unavailableRepo,
           sessionController: unavailableController,
-          child: MaterialApp(
-            theme: AppTheme.light,
-            home: const SignUpPage(),
-          ),
+          child: MaterialApp(theme: AppTheme.light, home: const SignUpPage()),
         ),
       );
       await tester.pumpAndSettle();
@@ -1517,11 +1523,7 @@ void main() {
 
       // Trailing whitespace pushing raw length to 83 while effective length is exactly 80.
       final trailingPadded = '${List.filled(80, 'A').join()}   ';
-      await _fillForm(
-        tester,
-        name: trailingPadded,
-        email: 'alex@example.com',
-      );
+      await _fillForm(tester, name: trailingPadded, email: 'alex@example.com');
       await tester.pump();
       expect(find.text('80/80 characters'), findsOneWidget);
       expect(
