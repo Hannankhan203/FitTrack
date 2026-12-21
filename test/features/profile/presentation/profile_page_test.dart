@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
@@ -3426,6 +3427,133 @@ void main() {
             ?.errorText,
         isNotNull,
       );
+    },
+  );
+
+  testWidgets(
+    'sign-out confirmation dialog displays destructive styling, keys, copy, and handles cancel or back safely',
+    (tester) async {
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final auth = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+        );
+        final data = FakeProfileRepositories(
+          existingProfile: existingPersonalProfile(),
+          existingFitnessProfile: existingFitnessProfile(),
+        );
+        await _openProfile(tester, auth, data, theme: theme);
+
+        final signOutButton = find.byKey(const Key('profile_sign_out'));
+        await tester.ensureVisible(signOutButton);
+        await tester.pumpAndSettle();
+        await tester.tap(signOutButton);
+        await tester.pumpAndSettle();
+
+        final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
+        expect(dialog.scrollable, isTrue);
+        expect(
+          dialog.insetPadding,
+          const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.lg,
+          ),
+        );
+        expect(find.text('Sign out?'), findsOneWidget);
+        expect(
+          find.text('You will return to the FitTrack sign-in screen.'),
+          findsOneWidget,
+        );
+
+        final cancelButton = find.byKey(const Key('profile_sign_out_cancel'));
+        final confirmButton = find.byKey(const Key('profile_sign_out_confirm'));
+        expect(cancelButton, findsOneWidget);
+        expect(confirmButton, findsOneWidget);
+        expect(
+          find.descendant(of: cancelButton, matching: find.text('Cancel')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: confirmButton, matching: find.text('Sign out')),
+          findsOneWidget,
+        );
+
+        final confirmWidget = tester.widget<FilledButton>(confirmButton);
+        expect(
+          confirmWidget.style?.backgroundColor?.resolve(const <WidgetState>{}),
+          theme.colorScheme.error,
+        );
+        expect(
+          confirmWidget.style?.foregroundColor?.resolve(const <WidgetState>{}),
+          theme.colorScheme.onError,
+        );
+
+        await tester.tap(cancelButton);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(auth.logoutCalls, 0);
+
+        await tester.tap(signOutButton);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(auth.logoutCalls, 0);
+
+        await tester.tap(signOutButton);
+        await tester.pumpAndSettle();
+        await tester.tap(confirmButton);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(auth.logoutCalls, 1);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'sign-out confirmation dialog fits narrow 320px dark layout at 200% text with accessible targets',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(
+        tester,
+        auth,
+        data,
+        size: const Size(320, 568),
+        theme: AppTheme.dark,
+        textScale: 2,
+      );
+
+      final signOutButton = find.byKey(const Key('profile_sign_out'));
+      await tester.ensureVisible(signOutButton);
+      await tester.pumpAndSettle();
+      await tester.tap(signOutButton);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Sign out?'), findsOneWidget);
+      final dialogRect = tester.getRect(find.byType(AlertDialog));
+      expect(dialogRect.left, greaterThanOrEqualTo(0));
+      expect(dialogRect.right, lessThanOrEqualTo(320));
+      expect(dialogRect.top, greaterThanOrEqualTo(0));
+      expect(dialogRect.bottom, lessThanOrEqualTo(568));
+
+      for (final key in const [
+        Key('profile_sign_out_cancel'),
+        Key('profile_sign_out_confirm'),
+      ]) {
+        final size = tester.getSize(find.byKey(key));
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+      }
     },
   );
 }
