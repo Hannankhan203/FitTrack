@@ -73,7 +73,9 @@ class NotificationPreferencesPanel extends StatelessWidget {
                   child: Text(
                     message,
                     key: const Key('notification_preferences_error'),
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
               ),

@@ -616,9 +616,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester
-            .getSize(find.byKey(const Key('privacy_manage_profile')))
-            .width,
+        tester.getSize(find.byKey(const Key('privacy_manage_profile'))).width,
         lessThanOrEqualTo(AppSizes.pageContentReading),
       );
       expect(

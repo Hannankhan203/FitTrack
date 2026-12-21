@@ -766,9 +766,8 @@ void main() {
         expect(find.byType(WeightManagementPage), findsOneWidget);
         expect(find.byKey(const Key('profile_edit')), findsNothing);
         expect(
-          Navigator.of(
-            tester.element(find.byType(WeightManagementPage)),
-          ).canPop(),
+          Navigator.of(tester.element(find.byType(WeightManagementPage)))
+              .canPop(),
           isFalse,
         );
       },

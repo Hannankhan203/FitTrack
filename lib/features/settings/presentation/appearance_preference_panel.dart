@@ -64,7 +64,9 @@ class AppearancePreferencePanel extends StatelessWidget {
                   child: Text(
                     message,
                     key: const Key('appearance_persistence_error'),
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
               ),

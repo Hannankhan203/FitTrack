@@ -583,9 +583,9 @@ void main() {
                 theme.colorScheme.onSurface.withValues(alpha: 0.38),
               );
               expect(
-                disabledButton.style?.side
-                    ?.resolve(const <WidgetState>{WidgetState.disabled})
-                    ?.color,
+                disabledButton.style?.side?.resolve(const <WidgetState>{
+                  WidgetState.disabled,
+                })?.color,
                 theme.colorScheme.onSurface.withValues(alpha: 0.12),
               );
             }

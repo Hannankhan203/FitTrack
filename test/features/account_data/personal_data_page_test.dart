@@ -130,10 +130,7 @@ void main() {
       expect(data.deleteCalls, 2);
       expect(data.operationIds, [firstOperation, firstOperation]);
       expect(find.text('Account deletion completed'), findsOneWidget);
-      expect(
-        find.byKey(const Key('account_deletion_finish')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('account_deletion_finish')), findsOneWidget);
       expect(
         tester.widget<AppActionButton>(
           find.byKey(const Key('account_deletion_finish')),

@@ -29,11 +29,16 @@ const _weightPageSize = 5;
 class WeightManagementPage extends StatefulWidget {
   const WeightManagementPage({
     this.repositories,
+    this.initialPersonalProfile,
     this.onOpenProfile,
     super.key,
   });
 
   final WeightRepositories? repositories;
+
+  /// Optional already-loaded profile supplied by the caller to avoid an
+  /// immediate redundant profile read on initial load.
+  final PersonalProfile? initialPersonalProfile;
 
   /// Overrides pushing a new ProfilePage when opened from an existing Profile route.
   final VoidCallback? onOpenProfile;
@@ -58,6 +63,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   String? _profileError;
   String? _loadedOwner;
   bool _ownerWasBound = false;
+  bool _useInitialPersonalProfile = true;
   int _request = 0;
 
   @override
@@ -109,10 +115,18 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       _profileLoading = true;
       _profileError = null;
     });
+    final initialPersonalProfile = _useInitialPersonalProfile && token == 1
+        ? widget.initialPersonalProfile
+        : null;
+    _useInitialPersonalProfile = false;
     final values = await Future.wait<Object>([
       repositories.records.listHistory(limit: _weightPageSize),
       repositories.goals.getCurrent(),
-      _readPersonalProfile(profileRepositories),
+      _readPersonalProfile(
+        profileRepositories,
+        weightOwner: owner,
+        initialProfile: initialPersonalProfile,
+      ),
     ]);
     if (!mounted || token != _request) return;
     if (repositories.currentUserId != owner) {
@@ -181,8 +195,10 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   }
 
   Future<(PersonalProfile?, String?)> _readPersonalProfile(
-    ProfileDataRepositories? repositories,
-  ) async {
+    ProfileDataRepositories? repositories, {
+    String? weightOwner,
+    PersonalProfile? initialProfile,
+  }) async {
     final profileRepository = repositories?.profile;
     if (profileRepository == null) {
       return (null, 'Profile details are unavailable for BMI calculation.');
@@ -190,6 +206,11 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     final owner = profileRepository.currentUserId;
     if (owner == null) {
       return (null, 'Sign in again to load your profile height.');
+    }
+    if (initialProfile != null &&
+        initialProfile.userId == owner &&
+        (weightOwner == null || weightOwner == owner)) {
+      return (initialProfile, null);
     }
     try {
       final result = await profileRepository.loadCurrentProfile();

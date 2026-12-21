@@ -814,8 +814,9 @@ void main() {
       await tester.tap(find.byKey(const Key('goals_save')));
       await tester.pumpAndSettle();
 
-      final expectedSuccess =
-          AppTheme.light.extension<AppSemanticColors>()!.success;
+      final expectedSuccess = AppTheme.light
+          .extension<AppSemanticColors>()!
+          .success;
       final successIcon = tester.widget<Icon>(
         find.descendant(
           of: find.byKey(const Key('goals_status_success')),
@@ -853,9 +854,7 @@ void main() {
       tester.widget<AppActionButton>(find.byKey(const Key('goals_retry_load'))),
       isA<AppActionButton>(),
     );
-    final retrySize = tester.getSize(
-      find.byKey(const Key('goals_retry_load')),
-    );
+    final retrySize = tester.getSize(find.byKey(const Key('goals_retry_load')));
     expect(retrySize.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
     expect(retrySize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
 
