@@ -4,19 +4,17 @@ import 'package:flutter/services.dart';
 
 import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
-import '../../../shared/widgets/fit_track_logo_mark.dart';
 import '../../profile/presentation/profile_completion_gate.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
 import '../domain/auth_session.dart';
-import '../domain/registration.dart';
 import '../domain/password_policy.dart';
-import 'auth_repository_scope.dart';
-import 'login_page.dart';
+import '../domain/registration.dart';
 import 'auth_page_layout.dart';
+import 'auth_repository_scope.dart';
+import 'auth_status_card.dart';
+import 'login_page.dart';
 
 /// Responsive email-and-password registration screen.
 class SignUpPage extends StatefulWidget {
@@ -164,7 +162,8 @@ class _SignUpPageState extends State<SignUpPage> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _message = 'Something went wrong while creating your account. Please try again.';
+        _message =
+            'Something went wrong while creating your account. Please try again.';
         _isSuccess = false;
       });
     } finally {
@@ -208,8 +207,6 @@ class _SignUpPageState extends State<SignUpPage> {
     final needsConfirmation =
         _successStatus == RegistrationStatus.emailConfirmationRequired;
     return AuthPageLayout(
-      brandHeader: const _SignUpBrandHeader(),
-      brandPanel: const _SignUpBrandPanel(),
       title: _isSuccess
           ? needsConfirmation
                 ? 'Check your email'
@@ -224,10 +221,12 @@ class _SignUpPageState extends State<SignUpPage> {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _StatusCard(
+                const AuthStatusCard(
                   key: Key('sign_up_info_notice'),
+                  tone: AuthStatusTone.info,
                   icon: Icons.mark_email_unread_outlined,
-                  message: 'Email verification may be required before you can sign in.',
+                  message:
+                      'Email verification may be required before you can sign in.',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 LayoutBuilder(
@@ -377,9 +376,9 @@ class _SignUpPageState extends State<SignUpPage> {
                               key: const Key('sign_up_password_requirements'),
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                                   ),
                             ),
                             const SizedBox(height: AppSpacing.md),
@@ -417,19 +416,20 @@ class _SignUpPageState extends State<SignUpPage> {
                               autocorrect: false,
                               enableSuggestions: false,
                               textInputAction: TextInputAction.done,
-                              onFieldSubmitted: (_) => _submit(),
+                              onFieldSubmitted: _isSubmitting
+                                  ? null
+                                  : (_) => _submit(),
                               validator: _validateConfirmation,
                               onChanged: (_) => _clearMessage(),
                             ),
                             if (_message != null) ...[
                               const SizedBox(height: AppSpacing.md),
-                              _StatusCard(
+                              AuthStatusCard(
                                 key: const Key('sign_up_error_notice'),
-                                icon: _isSuccess
-                                    ? Icons.check_circle_outline_rounded
-                                    : Icons.error_outline_rounded,
+                                tone: _isSuccess
+                                    ? AuthStatusTone.success
+                                    : AuthStatusTone.error,
                                 message: _message!,
-                                isError: !_isSuccess,
                                 liveRegion: true,
                               ),
                             ],
@@ -475,225 +475,6 @@ class _SignUpPageState extends State<SignUpPage> {
               ),
             ),
     );
-  }
-}
-
-class _SignUpBrandHeader extends StatelessWidget {
-  const _SignUpBrandHeader();
-
-  static const _compactWidthBreakpoint = 280.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final narrow = constraints.maxWidth < _compactWidthBreakpoint;
-        return Wrap(
-          spacing: AppSpacing.md,
-          runSpacing: AppSpacing.sm,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const ExcludeSemantics(
-              child: FitTrackLogoMark(size: AppSizes.compactIconWell),
-            ),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'FitTrack',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: colors.primary,
-                    ),
-                  ),
-                  if (!narrow)
-                    Text(
-                      'Your fitness, in one place.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _SignUpBrandPanel extends StatelessWidget {
-  const _SignUpBrandPanel();
-
-  static const _minHeight = 560.0;
-  static const _logoSize = 56.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    return Container(
-      key: const Key('auth_brand_panel'),
-      constraints: const BoxConstraints(minHeight: _minHeight),
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      decoration: BoxDecoration(
-        color: AppColors.midnightNavy,
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-        border: isDark ? Border.all(color: AppColors.darkOutlineVariant) : null,
-      ),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const ExcludeSemantics(
-              child: FitTrackLogoMark(
-                size: _logoSize,
-                borderRadius: AppRadii.button,
-                showBorder: true,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'FitTrack',
-              style: theme.textTheme.headlineLarge?.copyWith(
-                color: AppColors.darkText,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Your fitness, in one place.',
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: AppColors.darkMuted,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            ExcludeSemantics(
-              child: Container(
-                width: AppSizes.compactIconWell,
-                height: AppSpacing.xs,
-                decoration: BoxDecoration(
-                  color: AppColors.electricLime,
-                  borderRadius: BorderRadius.circular(AppRadii.pill),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            const _BrandHighlight(
-              text: 'Log workouts and track personal progress',
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            const _BrandHighlight(
-              text: 'Monitor daily nutrition, hydration, and steps',
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            const _BrandHighlight(
-              text: 'Keep your fitness profile synced across sessions',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BrandHighlight extends StatelessWidget {
-  const _BrandHighlight({required this.text});
-
-  static const _iconTopInset = 2.0;
-  static const _iconSize = 18.0;
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(top: _iconTopInset),
-          child: Icon(
-            Icons.check_circle_outline_rounded,
-            color: AppColors.electricLime,
-            size: _iconSize,
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Text(
-            text,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppColors.darkText,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({
-    required this.icon,
-    required this.message,
-    this.isError = false,
-    this.isSuccess = false,
-    this.liveRegion = false,
-    super.key,
-  });
-
-  final IconData icon;
-  final String message;
-  final bool isError;
-  final bool isSuccess;
-  final bool liveRegion;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final semantic = Theme.of(context).extension<AppSemanticColors>();
-    final color = isError
-        ? colors.onErrorContainer
-        : isSuccess
-        ? semantic?.onSuccessContainer ?? colors.onPrimaryContainer
-        : semantic?.onInfoContainer ?? colors.onPrimaryContainer;
-    final surfaceColor = isError
-        ? colors.errorContainer
-        : isSuccess
-        ? semantic?.successContainer ?? colors.primaryContainer
-        : semantic?.infoContainer ?? colors.primaryContainer;
-
-    final card = AppCard(
-      color: surfaceColor,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Text(
-              message,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: color),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (!liveRegion) {
-      return card;
-    }
-
-    return Semantics(liveRegion: true, child: card);
   }
 }
 
@@ -779,15 +560,15 @@ class _RegistrationSuccess extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _StatusCard(
+        AuthStatusCard(
           key: const Key('sign_up_success_notice'),
+          tone: AuthStatusTone.success,
           icon: needsConfirmation
               ? Icons.mark_email_read_outlined
               : Icons.check_circle_outline_rounded,
           message: needsConfirmation
               ? 'If an account can be created, a verification email will be sent to the address you provided. Follow its instructions before signing in.'
               : 'Your account was created and you are signed in. Continue to get started with FitTrack.',
-          isSuccess: true,
           liveRegion: true,
         ),
         const SizedBox(height: AppSpacing.lg),

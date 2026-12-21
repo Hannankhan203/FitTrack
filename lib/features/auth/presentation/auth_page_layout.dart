@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../shared/widgets/fit_track_logo_mark.dart';
 import '../../../shared/widgets/section_header.dart';
 import 'auth_brand_header.dart';
 
-/// Responsive visual frame shared by the public login and registration forms.
+/// Responsive visual frame shared by FitTrack's authentication flows.
 /// It only composes presentation; form state and authentication actions remain
 /// owned by each page.
 class AuthPageLayout extends StatelessWidget {
@@ -12,6 +16,7 @@ class AuthPageLayout extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.content,
+    this.appBar,
     this.footer,
     this.brandHeader,
     this.brandPanel,
@@ -21,6 +26,7 @@ class AuthPageLayout extends StatelessWidget {
   final String title;
   final String subtitle;
   final Widget content;
+  final PreferredSizeWidget? appBar;
   final Widget? footer;
   final Widget? brandHeader;
   final Widget? brandPanel;
@@ -31,6 +37,7 @@ class AuthPageLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: appBar,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, viewport) {
@@ -110,17 +117,22 @@ class AuthPageLayout extends StatelessWidget {
 class _AuthBrandPanel extends StatelessWidget {
   const _AuthBrandPanel();
 
+  static const _minHeight = 520.0;
+  static const _logoSize = 56.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final brand = context.brandColors;
+    final isDark = theme.brightness == Brightness.dark;
     return Container(
       key: const Key('auth_brand_panel'),
-      constraints: const BoxConstraints(minHeight: 480),
+      constraints: const BoxConstraints(minHeight: _minHeight),
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
-        color: colors.primaryContainer,
+        color: brand.surface,
         borderRadius: BorderRadius.circular(AppRadii.hero),
+        border: isDark ? Border.all(color: AppColors.darkOutlineVariant) : null,
       ),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
@@ -128,38 +140,91 @@ class _AuthBrandPanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ExcludeSemantics(
-              child: Container(
-                width: AppSizes.iconButton,
-                height: AppSizes.iconButton,
-                decoration: BoxDecoration(
-                  color: colors.primary,
-                  borderRadius: BorderRadius.circular(AppRadii.control),
-                ),
-                child: Icon(
-                  Icons.fitness_center_rounded,
-                  color: colors.onPrimary,
-                  size: 24,
-                ),
+            const ExcludeSemantics(
+              child: FitTrackLogoMark(
+                size: _logoSize,
+                borderRadius: AppRadii.button,
+                showBorder: true,
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
             Text(
               'FitTrack',
               style: theme.textTheme.headlineLarge?.copyWith(
-                color: colors.onPrimaryContainer,
+                color: brand.onSurface,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
               'Your fitness, in one place.',
               style: theme.textTheme.bodyLarge?.copyWith(
-                color: colors.onPrimaryContainer,
+                color: AppColors.darkMuted,
               ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            ExcludeSemantics(
+              child: Container(
+                width: AppSizes.compactIconWell,
+                height: AppSpacing.xs,
+                decoration: BoxDecoration(
+                  color: brand.electricLime,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            const _BrandHighlight(
+              text: 'Log workouts and track personal progress',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            const _BrandHighlight(
+              text: 'Monitor daily nutrition, hydration, and steps',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            const _BrandHighlight(
+              text: 'Keep your fitness profile synced across sessions',
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _BrandHighlight extends StatelessWidget {
+  const _BrandHighlight({required this.text});
+
+  static const _iconTopInset = 2.0;
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final brand = context.brandColors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.only(top: _iconTopInset),
+            child: Icon(
+              Icons.check_circle_outline_rounded,
+              color: brand.electricLime,
+              size: AppIconSizes.standard,
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            text,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: brand.onSurface,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

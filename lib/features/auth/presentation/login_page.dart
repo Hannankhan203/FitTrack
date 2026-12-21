@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
-import '../domain/auth_session.dart';
-import 'auth_repository_scope.dart';
-import 'sign_up_page.dart';
-import 'forgot_password_page.dart';
 import '../../settings/presentation/appearance_preference_panel.dart';
+import '../domain/auth_session.dart';
 import 'auth_page_layout.dart';
+import 'auth_repository_scope.dart';
+import 'auth_status_card.dart';
+import 'forgot_password_page.dart';
+import 'sign_up_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -16,11 +18,14 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
+  static const _compactFormWidthBreakpoint = 360.0;
+
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _visible = false, _busy = false;
   String? _error;
+
   @override
   void dispose() {
     _email.dispose();
@@ -40,6 +45,10 @@ class _LoginPageState extends State<LoginPage> {
   String? _validatePassword(String? value) =>
       value == null || value.isEmpty ? 'Enter your password.' : null;
 
+  void _clearError() {
+    if (_error != null) setState(() => _error = null);
+  }
+
   Future<void> _submit() async {
     if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
     setState(() {
@@ -47,8 +56,9 @@ class _LoginPageState extends State<LoginPage> {
       _error = null;
     });
     try {
-      final result = await AuthRepositoryScope.controllerOf(context)
-          .signIn(_email.text.trim(), _password.text);
+      final result = await AuthRepositoryScope.controllerOf(
+        context,
+      ).signIn(_email.text.trim(), _password.text);
       if (!mounted) return;
       if (result case AuthOperationFailed(:final failure)) {
         setState(() => _error = failure.userMessage);
@@ -70,93 +80,113 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final authUnavailable =
+        AuthRepositoryScope.maybeOf(context) == null ||
+        AuthRepositoryScope.controllerOf(context).status ==
+            AuthSessionStatus.unavailable;
+
     return AuthPageLayout(
       title: 'Welcome back',
       subtitle: 'Sign in to continue your FitTrack journey.',
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (AuthRepositoryScope.maybeOf(context) == null ||
-              AuthRepositoryScope.controllerOf(context).status ==
-                  AuthSessionStatus.unavailable) ...[
-            _Notice(
-              message: AuthRepositoryScope.maybeUnavailableMessageOf(context) ?? 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
+          if (authUnavailable) ...[
+            AuthStatusCard(
+              key: const Key('login_unavailable_notice'),
+              tone: AuthStatusTone.info,
+              message:
+                  AuthRepositoryScope.maybeUnavailableMessageOf(context) ??
+                  'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
             ),
             const SizedBox(height: AppSpacing.md),
           ],
-          AppCard(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: AutofillGroup(
-              child: Form(
-                key: _formKey,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextFormField(
-                      key: const Key('login_email'),
-                      controller: _email,
-                      decoration: const InputDecoration(
-                        labelText: 'Email address',
-                        hintText: 'you@example.com',
-                        prefixIcon: Icon(Icons.email_outlined),
+          LayoutBuilder(
+            builder: (context, constraints) => AppCard(
+              key: const Key('login_form_card'),
+              padding: EdgeInsets.symmetric(
+                horizontal: constraints.maxWidth < _compactFormWidthBreakpoint
+                    ? AppSpacing.sm
+                    : AppSpacing.md,
+                vertical: AppSpacing.md,
+              ),
+              child: AutofillGroup(
+                child: Form(
+                  key: _formKey,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextFormField(
+                        key: const Key('login_email'),
+                        controller: _email,
+                        enabled: !_busy,
+                        decoration: const InputDecoration(
+                          labelText: 'Email address',
+                          hintText: 'you@example.com',
+                          prefixIcon: Icon(Icons.email_outlined),
+                        ),
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [
+                          AutofillHints.username,
+                          AutofillHints.email,
+                        ],
+                        autocorrect: false,
+                        validator: _validateEmail,
+                        onChanged: (_) => _clearError(),
                       ),
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [
-                        AutofillHints.username,
-                        AutofillHints.email,
-                      ],
-                      autocorrect: false,
-                      validator: _validateEmail,
-                      onChanged: (_) => setState(() => _error = null),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextFormField(
-                      key: const Key('login_password'),
-                      controller: _password,
-                      decoration: InputDecoration(
-                        labelText: 'Password',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        suffixIcon: IconButton(
-                          tooltip: _visible ? 'Hide password' : 'Show password',
-                          onPressed: () => setState(() => _visible = !_visible),
-                          icon: Icon(
-                            _visible
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
+                      const SizedBox(height: AppSpacing.md),
+                      TextFormField(
+                        key: const Key('login_password'),
+                        controller: _password,
+                        enabled: !_busy,
+                        decoration: InputDecoration(
+                          labelText: 'Password',
+                          hintText: 'Enter your password',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            tooltip: _visible
+                                ? 'Hide password'
+                                : 'Show password',
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() => _visible = !_visible),
+                            icon: Icon(
+                              _visible
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
                           ),
                         ),
+                        obscureText: !_visible,
+                        autofillHints: const [AutofillHints.password],
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: _busy ? null : (_) => _submit(),
+                        validator: _validatePassword,
+                        onChanged: (_) => _clearError(),
                       ),
-                      obscureText: !_visible,
-                      autofillHints: const [AutofillHints.password],
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => _submit(),
-                      validator: _validatePassword,
-                      onChanged: (_) => setState(() => _error = null),
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      Semantics(
-                        key: const Key('login_error_notice'),
-                        liveRegion: true,
-                        child: _Notice(message: _error!, isError: true),
+                      if (_error != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        AuthStatusCard(
+                          key: const Key('login_error_notice'),
+                          tone: AuthStatusTone.error,
+                          message: _error!,
+                          liveRegion: true,
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      AppActionButton(
+                        key: const Key('login_submit'),
+                        label: _busy ? 'Signing in…' : 'Sign in',
+                        isLoading: _busy,
+                        expand: true,
+                        onPressed: _busy ? null : _submit,
                       ),
                     ],
-                    const SizedBox(height: AppSpacing.lg),
-                    FilledButton(
-                      key: const Key('login_submit'),
-                      onPressed: _busy ? null : _submit,
-                      child: _busy
-                          ? const SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Sign in'),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -167,58 +197,36 @@ class _LoginPageState extends State<LoginPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Align(
-            alignment: Alignment.centerRight,
+            alignment: AlignmentDirectional.centerEnd,
             child: TextButton(
-              onPressed: () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
-                  builder: (_) => const ForgotPasswordPage(),
-                ),
-              ),
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ForgotPasswordPage(),
+                      ),
+                    ),
               child: const Text('Forgot password?'),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          OutlinedButton.icon(
+          AppActionButton(
             key: const Key('login_create_account'),
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(
-                builder: (_) => const SignUpPage(returnToExistingLogin: true),
-              ),
-            ),
-            icon: const Icon(Icons.person_add_alt_1_rounded),
-            label: const Text('Create account'),
+            label: 'Create account',
+            variant: AppButtonVariant.secondary,
+            leadingIcon: Icons.person_add_alt_1_rounded,
+            expand: true,
+            onPressed: _busy
+                ? null
+                : () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          const SignUpPage(returnToExistingLogin: true),
+                    ),
+                  ),
           ),
           const SizedBox(height: AppSpacing.md),
           const AppearancePreferencePanel(),
-        ],
-      ),
-    );
-  }
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice({required this.message, this.isError = false});
-  final String message;
-  final bool isError;
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final color = isError
-        ? colors.onErrorContainer
-        : colors.onTertiaryContainer;
-    return AppCard(
-      color: isError ? colors.errorContainer : colors.tertiaryContainer,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            isError ? Icons.error_outline_rounded : Icons.info_outline_rounded,
-            color: color,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(message, style: TextStyle(color: color)),
-          ),
         ],
       ),
     );

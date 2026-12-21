@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/auth_session.dart';
 import '../domain/password_policy.dart';
 import 'auth_repository_scope.dart';
+import 'auth_status_card.dart';
 
 class ChangePasswordPage extends StatefulWidget {
   const ChangePasswordPage({super.key});
@@ -16,6 +17,8 @@ class ChangePasswordPage extends StatefulWidget {
 }
 
 class _ChangePasswordPageState extends State<ChangePasswordPage> {
+  static const _compactFormWidthBreakpoint = 360.0;
+
   final _formKey = GlobalKey<FormState>();
   final _current = TextEditingController();
   final _newPassword = TextEditingController();
@@ -54,6 +57,15 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     if (value == null || value.isEmpty) return 'Confirm your new password.';
     if (value != _newPassword.text) return 'Passwords do not match.';
     return null;
+  }
+
+  void _clearStatus() {
+    if (_error != null || _succeeded) {
+      setState(() {
+        _error = null;
+        _succeeded = false;
+      });
+    }
   }
 
   Future<void> _submit() async {
@@ -95,12 +107,15 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
   Widget _passwordField({
     required String label,
+    required String showTooltip,
+    required String hideTooltip,
     required Key key,
     required TextEditingController controller,
     required bool visible,
     required VoidCallback toggleVisibility,
     required String? Function(String?) validator,
     required Iterable<String> autofillHints,
+    String? hintText,
     TextInputAction textInputAction = TextInputAction.next,
     ValueChanged<String>? onSubmitted,
   }) => TextFormField(
@@ -113,12 +128,14 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     autofillHints: autofillHints,
     textInputAction: textInputAction,
     validator: validator,
+    onChanged: (_) => _clearStatus(),
     onFieldSubmitted: _busy ? null : onSubmitted,
     decoration: InputDecoration(
       labelText: label,
+      hintText: hintText,
       prefixIcon: const Icon(Icons.lock_outline),
       suffixIcon: IconButton(
-        tooltip: visible ? 'Hide password' : 'Show password',
+        tooltip: visible ? hideTooltip : showTooltip,
         onPressed: _busy ? null : toggleVisibility,
         icon: Icon(
           visible ? Icons.visibility_off_outlined : Icons.visibility_outlined,
@@ -131,7 +148,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final semantic = theme.extension<AppSemanticColors>();
     return Scaffold(
       appBar: AppBar(title: const Text('Change password')),
       body: SafeArea(
@@ -147,151 +163,122 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 children: [
                   const SectionHeader(
                     title: 'Secure your account',
-                    subtitle: 'Confirm your current password before choosing a new one.',
+                    subtitle:
+                        'Confirm your current password before choosing a new one.',
+                    prominent: true,
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _passwordField(
-                          label: 'Current password',
-                          key: const Key('current_password'),
-                          controller: _current,
-                          visible: _currentVisible,
-                          toggleVisibility: () => setState(
-                            () => _currentVisible = !_currentVisible,
-                          ),
-                          validator: _validateCurrent,
-                          autofillHints: const [AutofillHints.password],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        _passwordField(
-                          label: 'New password',
-                          key: const Key('signed_in_new_password'),
-                          controller: _newPassword,
-                          visible: _newVisible,
-                          toggleVisibility: () =>
-                              setState(() => _newVisible = !_newVisible),
-                          validator: _validateNew,
-                          autofillHints: const [AutofillHints.newPassword],
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          'At least 8 characters with at least one letter and one number.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        _passwordField(
-                          label: 'Confirm new password',
-                          key: const Key('signed_in_confirm_password'),
-                          controller: _confirmation,
-                          visible: _confirmationVisible,
-                          toggleVisibility: () => setState(
-                            () => _confirmationVisible = !_confirmationVisible,
-                          ),
-                          validator: _validateConfirmation,
-                          autofillHints: const [AutofillHints.newPassword],
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _submit(),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    Semantics(
-                      container: true,
-                      liveRegion: true,
-                      label: _error,
-                      child: ExcludeSemantics(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.errorContainer,
-                            borderRadius: BorderRadius.circular(
-                              AppRadii.control,
-                            ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.error_outline,
-                                  color: colors.onErrorContainer,
+                  LayoutBuilder(
+                    builder: (context, constraints) => AppCard(
+                      key: const Key('change_password_form_card'),
+                      padding: EdgeInsets.symmetric(
+                        horizontal:
+                            constraints.maxWidth < _compactFormWidthBreakpoint
+                            ? AppSpacing.sm
+                            : AppSpacing.md,
+                        vertical: AppSpacing.md,
+                      ),
+                      child: AutofillGroup(
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _passwordField(
+                                label: 'Current password',
+                                hintText: 'Enter your current password',
+                                showTooltip: 'Show current password',
+                                hideTooltip: 'Hide current password',
+                                key: const Key('current_password'),
+                                controller: _current,
+                                visible: _currentVisible,
+                                toggleVisibility: () => setState(
+                                  () => _currentVisible = !_currentVisible,
                                 ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Expanded(
-                                  child: Text(
-                                    _error!,
-                                    key: const Key('change_password_error'),
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: colors.onErrorContainer,
-                                    ),
+                                validator: _validateCurrent,
+                                autofillHints: const [AutofillHints.password],
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              _passwordField(
+                                label: 'New password',
+                                hintText: 'At least 8 characters',
+                                showTooltip: 'Show new password',
+                                hideTooltip: 'Hide new password',
+                                key: const Key('signed_in_new_password'),
+                                controller: _newPassword,
+                                visible: _newVisible,
+                                toggleVisibility: () =>
+                                    setState(() => _newVisible = !_newVisible),
+                                validator: _validateNew,
+                                autofillHints: const [
+                                  AutofillHints.newPassword,
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                'At least 8 characters with at least one letter and one number.',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              _passwordField(
+                                label: 'Confirm new password',
+                                hintText: 'Re-enter your new password',
+                                showTooltip: 'Show confirm password',
+                                hideTooltip: 'Hide confirm password',
+                                key: const Key('signed_in_confirm_password'),
+                                controller: _confirmation,
+                                visible: _confirmationVisible,
+                                toggleVisibility: () => setState(
+                                  () => _confirmationVisible =
+                                      !_confirmationVisible,
+                                ),
+                                validator: _validateConfirmation,
+                                autofillHints: const [
+                                  AutofillHints.newPassword,
+                                ],
+                                textInputAction: TextInputAction.done,
+                                onSubmitted: (_) => _submit(),
+                              ),
+                              if (_error != null) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                AuthStatusCard(
+                                  tone: AuthStatusTone.error,
+                                  icon: Icons.error_outline,
+                                  message: _error!,
+                                  messageKey: const Key(
+                                    'change_password_error',
                                   ),
+                                  liveRegion: true,
                                 ),
                               ],
-                            ),
+                              if (_succeeded) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                const AuthStatusCard(
+                                  tone: AuthStatusTone.success,
+                                  icon: Icons.check_circle_outline,
+                                  message:
+                                      'Your password was updated successfully.',
+                                  messageKey: Key('change_password_success'),
+                                  liveRegion: true,
+                                ),
+                              ],
+                              const SizedBox(height: AppSpacing.lg),
+                              AppActionButton(
+                                key: const Key('change_password_submit'),
+                                label: _busy
+                                    ? 'Updating password…'
+                                    : 'Update password',
+                                isLoading: _busy,
+                                expand: true,
+                                onPressed: _busy ? null : _submit,
+                              ),
+                            ],
                           ),
                         ),
                       ),
                     ),
-                  ],
-                  if (_succeeded) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    Semantics(
-                      container: true,
-                      liveRegion: true,
-                      label: 'Your password was updated successfully.',
-                      child: ExcludeSemantics(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color:
-                                semantic?.successContainer ??
-                                colors.secondaryContainer,
-                            borderRadius: BorderRadius.circular(
-                              AppRadii.control,
-                            ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.check_circle_outline,
-                                  color:
-                                      semantic?.onSuccessContainer ??
-                                      colors.onSecondaryContainer,
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Expanded(
-                                  child: Text(
-                                    'Your password was updated successfully.',
-                                    key: const Key('change_password_success'),
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color:
-                                          semantic?.onSuccessContainer ??
-                                          colors.onSecondaryContainer,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.lg),
-                  AppActionButton(
-                    key: const Key('change_password_submit'),
-                    label: _busy ? 'Updating password…' : 'Update password',
-                    isLoading: _busy,
-                    expand: true,
-                    onPressed: _busy ? null : _submit,
                   ),
                 ],
               ),
