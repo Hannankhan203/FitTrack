@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../auth/domain/auth_session.dart';
@@ -441,8 +442,11 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
 
   Future<void> _finish() async {
     final controller = AuthRepositoryScope.maybeControllerOf(context);
-    if (controller == null) return;
-    setState(() => _busy = true);
+    if (controller == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
     final result = await controller.signOut();
     if (!mounted) return;
     if (result is AuthOperationSuccess) {
@@ -450,57 +454,128 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
     } else {
       setState(() {
         _busy = false;
-        _message = 'Deletion is complete. Sign out locally when possible; your deleted account data cannot be restored.';
+        _message =
+            'Your account has been permanently deleted, but local sign-out could not be completed. Your deleted account data cannot be restored. Try signing out again when possible.';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final canDismiss = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    final backButton = canDismiss
+        ? BackButton(
+            onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+          )
+        : null;
     if (_complete) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Account deletion')),
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(Icons.check_circle_outline, size: 52),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'Account deletion completed',
-                  style: Theme.of(context).textTheme.titleLarge,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                const Text(
-                  'The trusted deletion service confirmed storage cleanup, database cleanup, and Auth identity deletion. This action is permanent.',
-                ),
-                const Spacer(),
-                AppActionButton(
-                  key: const Key('account_deletion_finish'),
-                  label: _busy ? 'Signing out…' : 'Return to sign in',
-                  isLoading: _busy,
-                  expand: true,
-                  onPressed: _busy ? null : _finish,
-                ),
-              ],
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      final semantic = theme.extension<AppSemanticColors>();
+      final warningBackground =
+          semantic?.warningContainer ?? colors.errorContainer;
+      final warningForeground =
+          semantic?.onWarningContainer ?? colors.onErrorContainer;
+      return PopScope(
+        canPop: !_busy,
+        child: Scaffold(
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            leading: backButton,
+            title: const Text('Account deletion'),
+          ),
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.check_circle_outline, size: 52),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    'Account deletion completed',
+                    style: theme.textTheme.titleLarge,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  const Text(
+                    'The trusted deletion service confirmed storage cleanup, database cleanup, and Auth identity deletion. This action is permanent.',
+                  ),
+                  if (_message != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Semantics(
+                      container: true,
+                      liveRegion: true,
+                      label: _message!,
+                      child: ExcludeSemantics(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: warningBackground,
+                            borderRadius: BorderRadius.circular(
+                              AppRadii.control,
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.warning_amber_rounded,
+                                  color: warningForeground,
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    _message!,
+                                    key: const Key('account_deletion_message'),
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: warningForeground,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  AppActionButton(
+                    key: const Key('account_deletion_finish'),
+                    label: _busy
+                        ? 'Signing out…'
+                        : _message != null
+                        ? 'Retry sign out'
+                        : 'Return to sign in',
+                    isLoading: _busy,
+                    expand: true,
+                    onPressed: _busy ? null : _finish,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       );
     }
-    return Scaffold(
-      appBar: AppBar(title: const Text('Delete account')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: [
-            Text(
-              'Permanent account deletion',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: backButton,
+          title: const Text('Delete account'),
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            children: [
+              Text(
+                'Permanent account deletion',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             const SizedBox(height: AppSpacing.md),
             const Text(
               'This permanently deletes your Auth identity, email, profile, goals, custom exercises and foods, workout plans and history, cardio, steps, meals and saved nutrient snapshots, hydration, weight history, photo metadata, and private progress-photo files.',
@@ -597,6 +672,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
           ],
         ),
       ),
+    ),
     );
   }
 }

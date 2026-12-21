@@ -130,7 +130,10 @@ void main() {
       expect(data.deleteCalls, 2);
       expect(data.operationIds, [firstOperation, firstOperation]);
       expect(find.text('Account deletion completed'), findsOneWidget);
-      expect(find.byKey(const Key('account_deletion_finish')), findsOneWidget);
+      expect(
+        find.byKey(const Key('account_deletion_finish')),
+        findsOneWidget,
+      );
       expect(
         tester.widget<AppActionButton>(
           find.byKey(const Key('account_deletion_finish')),
@@ -247,6 +250,177 @@ void main() {
     session.dispose();
     await auth.changes.close();
   });
+
+  testWidgets(
+    'completion screen shows live-region warning when local sign-out fails and allows retry',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = _AuthRepository()
+        ..nextSignOutResult = const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.connectionUnavailable),
+        );
+      final session = AuthSessionController(auth);
+      await session.start();
+      final data = _DataRepository()
+        ..nextResult = const AccountDeletionProgress(
+          AccountDeletionState.completed,
+          operationId: 'op-complete',
+        );
+      await tester.pumpWidget(_app(session, auth, data));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('personal_data_delete_account')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), 'current-password');
+      await tester.enterText(find.byType(TextField).at(1), 'DELETE');
+      await tester.pump();
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('account_deletion_submit')),
+      );
+      await tester.tap(find.byKey(const Key('account_deletion_submit')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Account deletion completed'), findsOneWidget);
+      expect(find.byKey(const Key('account_deletion_message')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('account_deletion_finish')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DeleteAccountPage), findsOneWidget);
+      expect(find.text('Account deletion completed'), findsOneWidget);
+      final warningFinder = find.byKey(const Key('account_deletion_message'));
+      expect(warningFinder, findsOneWidget);
+      expect(
+        tester.widget<Text>(warningFinder).data,
+        allOf(
+          contains('permanently deleted'),
+          contains('local sign-out could not be completed'),
+          contains('cannot be restored'),
+        ),
+      );
+      expect(
+        find.ancestor(
+          of: warningFinder,
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Retry sign out'), findsOneWidget);
+      expect(auth.signOutCalls, 1);
+
+      auth.nextSignOutResult = const AuthOperationSuccess(
+        session: AuthSession(AuthSessionStatus.unauthenticated),
+      );
+      await tester.tap(find.byKey(const Key('account_deletion_finish')));
+      await tester.pumpAndSettle();
+
+      expect(auth.signOutCalls, 2);
+      expect(find.byType(DeleteAccountPage), findsNothing);
+      expect(find.byType(PersonalDataPage), findsOneWidget);
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
+
+  testWidgets(
+    'blocks back navigation while deletion or sign-out is busy and restores it afterwards',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = _AuthRepository();
+      final session = AuthSessionController(auth);
+      await session.start();
+      final pendingDeletion = Completer<AccountDeletionResult>();
+      final data = _DataRepository()..pending = pendingDeletion;
+      await tester.pumpWidget(_app(session, auth, data));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('personal_data_delete_account')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), 'current-password');
+      await tester.enterText(find.byType(TextField).at(1), 'DELETE');
+      await tester.pump();
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<BackButton>(find.byType(BackButton)).onPressed,
+        isNotNull,
+      );
+
+      await tester.ensureVisible(
+        find.byKey(const Key('account_deletion_submit')),
+      );
+      await tester.tap(find.byKey(const Key('account_deletion_submit')));
+      await tester.pump();
+
+      expect(
+        tester.widget<BackButton>(find.byType(BackButton)).onPressed,
+        isNull,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byType(DeleteAccountPage), findsOneWidget);
+
+      pendingDeletion.complete(
+        const AccountDeletionFailure('Temporary error.', retryable: true),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<BackButton>(find.byType(BackButton)).onPressed,
+        isNotNull,
+      );
+      expect(find.text('Check deletion status'), findsOneWidget);
+      expect(find.text('Retry deletion'), findsOneWidget);
+
+      data.nextStatusResult = const AccountDeletionProgress(
+        AccountDeletionState.completed,
+        operationId: 'op-status',
+      );
+      await tester.tap(find.text('Check deletion status'));
+      await tester.pumpAndSettle();
+      expect(find.text('Account deletion completed'), findsOneWidget);
+
+      final pendingSignOut = Completer<AuthOperationResult>();
+      auth.pendingSignOut = pendingSignOut;
+      await tester.tap(find.byKey(const Key('account_deletion_finish')));
+      await tester.pump();
+
+      expect(
+        tester.widget<BackButton>(find.byType(BackButton)).onPressed,
+        isNull,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byType(DeleteAccountPage), findsOneWidget);
+
+      pendingSignOut.complete(
+        const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.connectionUnavailable),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<BackButton>(find.byType(BackButton)).onPressed,
+        isNotNull,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(DeleteAccountPage), findsNothing);
+      expect(find.byType(PersonalDataPage), findsOneWidget);
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
 }
 
 Widget _app(
@@ -264,6 +438,11 @@ Widget _app(
 
 class _AuthRepository implements AuthRepository {
   final changes = StreamController<AuthSession>.broadcast();
+  int signOutCalls = 0;
+  Completer<AuthOperationResult>? pendingSignOut;
+  AuthOperationResult nextSignOutResult = const AuthOperationSuccess(
+    session: AuthSession(AuthSessionStatus.unauthenticated),
+  );
   void emitSession(String userId) =>
       changes.add(AuthSession(AuthSessionStatus.authenticated, userId: userId));
   @override
@@ -272,9 +451,13 @@ class _AuthRepository implements AuthRepository {
   Future<AuthSession> restoreSession() async =>
       const AuthSession(AuthSessionStatus.authenticated, userId: 'owner-1');
   @override
-  Future<AuthOperationResult> signOut() async => const AuthOperationSuccess(
-    session: AuthSession(AuthSessionStatus.unauthenticated),
-  );
+  Future<AuthOperationResult> signOut() {
+    signOutCalls++;
+    final pending = pendingSignOut;
+    pendingSignOut = null;
+    if (pending != null) return pending.future;
+    return Future.value(nextSignOutResult);
+  }
   @override
   Future<AuthOperationResult> signInWithPassword(
     String email,
@@ -350,8 +533,10 @@ class _DataRepository implements PersonalDataRepository {
     return Future.value(nextResult);
   }
 
+  AccountDeletionResult? nextStatusResult;
+
   @override
   Future<AccountDeletionResult> getAccountDeletionStatus(
     String operationId,
-  ) async => nextResult;
+  ) async => nextStatusResult ?? nextResult;
 }

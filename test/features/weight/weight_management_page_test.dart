@@ -766,8 +766,9 @@ void main() {
         expect(find.byType(WeightManagementPage), findsOneWidget);
         expect(find.byKey(const Key('profile_edit')), findsNothing);
         expect(
-          Navigator.of(tester.element(find.byType(WeightManagementPage)))
-              .canPop(),
+          Navigator.of(
+            tester.element(find.byType(WeightManagementPage)),
+          ).canPop(),
           isFalse,
         );
       },
@@ -1203,6 +1204,295 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
         }
+      },
+    );
+
+    testWidgets(
+      'record form pre-fills whole and decimal weights without unnecessary trailing zeros',
+      (tester) async {
+        final whole = _record(kg: 75.0, day: _today);
+        await tester.pumpWidget(
+          _themedApp(
+            WeightRecordFormPage(repository: _FakeRecords(), record: whole),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_record_value')))
+              .controller
+              ?.text,
+          '75',
+        );
+
+        final oneDecimal = _record(kg: 72.5, day: _today);
+        await tester.pumpWidget(_themedApp(const SizedBox.shrink()));
+        await tester.pumpWidget(
+          _themedApp(
+            WeightRecordFormPage(
+              repository: _FakeRecords(),
+              record: oneDecimal,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_record_value')))
+              .controller
+              ?.text,
+          '72.5',
+        );
+
+        final twoDecimals = _record(kg: 73.25, day: _today);
+        await tester.pumpWidget(_themedApp(const SizedBox.shrink()));
+        await tester.pumpWidget(
+          _themedApp(
+            WeightRecordFormPage(
+              repository: _FakeRecords(),
+              record: twoDecimals,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_record_value')))
+              .controller
+              ?.text,
+          '73.25',
+        );
+      },
+    );
+
+    testWidgets(
+      'record form protects unsaved changes and blocks navigation during save',
+      (tester) async {
+        final pendingCreate = Completer<WeightResult<WeightRecord>>();
+        final records = _FakeRecords()..pendingCreate = pendingCreate;
+        await tester.pumpWidget(
+          _themedApp(
+            Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            WeightRecordFormPage(repository: records),
+                      ),
+                    ),
+                    child: const Text('Open record form'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Clean form exits via Cancel and system back without confirmation.
+        await tester.tap(find.text('Open record form'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.byType(WeightRecordFormPage), findsNothing);
+
+        await tester.tap(find.text('Open record form'));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.byType(WeightRecordFormPage), findsNothing);
+
+        // Modified form prompts on Cancel, app-bar back, and system back.
+        await tester.tap(find.text('Open record form'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('weight_record_value')),
+          '74.5',
+        );
+        await tester.pump();
+
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await tester.tap(find.text('Keep editing'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_record_value')))
+              .controller
+              ?.text,
+          '74.5',
+        );
+
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await tester.tap(find.text('Keep editing'));
+        await tester.pumpAndSettle();
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        expect(find.byType(WeightRecordFormPage), findsNothing);
+        expect(records.createCalls, 0);
+
+        // Active save blocks system back and disables app-bar back and Cancel.
+        await tester.tap(find.text('Open record form'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('weight_record_value')),
+          '74.5',
+        );
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pump();
+
+        expect(records.createCalls, 1);
+        expect(
+          tester.widget<BackButton>(find.byType(BackButton)).onPressed,
+          isNull,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.byType(WeightRecordFormPage), findsOneWidget);
+
+        pendingCreate.complete(
+          const WeightFailure(WeightFailureKind.unavailable),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<BackButton>(find.byType(BackButton)).onPressed,
+          isNotNull,
+        );
+      },
+    );
+
+    testWidgets(
+      'goal form protects unsaved changes, blocks navigation during save, and disables keyboard submit while saving',
+      (tester) async {
+        final pendingSave = Completer<WeightResult<WeightGoal>>();
+        final goals = _FakeGoals()..pendingSave = pendingSave;
+        await tester.pumpWidget(
+          _themedApp(
+            Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => WeightGoalFormPage(repository: goals),
+                      ),
+                    ),
+                    child: const Text('Open goal form'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Clean form exits without confirmation.
+        await tester.tap(find.text('Open goal form'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Cancel'));
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.byType(WeightGoalFormPage), findsNothing);
+
+        await tester.tap(find.text('Open goal form'));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.byType(WeightGoalFormPage), findsNothing);
+
+        // Modified form prompts on Cancel, app-bar back, and system back.
+        await tester.tap(find.text('Open goal form'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '68.5',
+        );
+        await tester.pump();
+
+        await tester.ensureVisible(find.text('Cancel'));
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await tester.tap(find.text('Keep editing'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_goal_target')))
+              .controller
+              ?.text,
+          '68.5',
+        );
+
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await tester.tap(find.text('Keep editing'));
+        await tester.pumpAndSettle();
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        expect(find.byType(WeightGoalFormPage), findsNothing);
+        expect(goals.createCalls, 0);
+
+        // Active save blocks back navigation and disables onSubmitted.
+        await tester.tap(find.text('Open goal form'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '68.5',
+        );
+        await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
+        await tester.tap(find.byKey(const Key('weight_goal_save')));
+        await tester.pump();
+
+        expect(goals.createCalls, 1);
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_goal_target')))
+              .onSubmitted,
+          isNull,
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        expect(goals.createCalls, 1);
+        expect(
+          tester.widget<BackButton>(find.byType(BackButton)).onPressed,
+          isNull,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.byType(WeightGoalFormPage), findsOneWidget);
+
+        pendingSave.complete(const WeightFailure(WeightFailureKind.conflict));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<BackButton>(find.byType(BackButton)).onPressed,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_goal_target')))
+              .onSubmitted,
+          isNotNull,
+        );
       },
     );
   });

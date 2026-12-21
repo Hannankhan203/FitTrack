@@ -253,7 +253,10 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       final text = controller.text.trim();
       final value = text.isEmpty
           ? null
-          : profilePositiveNumber(double.parse(text), field);
+          : profilePositiveNumber(
+              double.parse(text),
+              field,
+            );
       final canonical = value == null
           ? null
           : _unit == WeightUnit.lb
@@ -375,6 +378,21 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     }
   }
 
+  static const double _weightComparisonToleranceKg = 1e-6;
+
+  bool _weightsEqualKg(double? a, double? b) {
+    if (a == null || b == null) return a == b;
+    return (a - b).abs() <= _weightComparisonToleranceKg;
+  }
+
+  bool _hasIntegerChanged(TextEditingController controller, int? baseline) {
+    final text = controller.text.trim();
+    if (text.isEmpty) return baseline != null;
+    final parsed = int.tryParse(text);
+    if (parsed == null) return true;
+    return parsed != baseline;
+  }
+
   bool _hasWeightChanged({
     required bool dirty,
     required TextEditingController controller,
@@ -397,7 +415,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         (dirty ? _unit : editUnit) ?? _profile?.preferredWeightUnit;
     final baselineUnit = _profile?.preferredWeightUnit;
     if (effectiveEditUnit == baselineUnit || effectiveEditUnit == null) {
-      return (value - baseline).abs() > 1e-6;
+      return !_weightsEqualKg(value, baseline);
     }
     if (effectiveEditUnit == WeightUnit.lb) {
       return formatProfileMeasurement(
@@ -434,13 +452,10 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
           editUnit: _targetWeightEditUnit,
           current: false,
         ) ||
-        _calories.text.trim() !=
-            (targets?.dailyCalorieTarget?.toString() ?? '') ||
-        _protein.text.trim() !=
-            (targets?.dailyProteinTargetGrams?.toString() ?? '') ||
-        _carbs.text.trim() !=
-            (targets?.dailyCarbohydrateTargetGrams?.toString() ?? '') ||
-        _fat.text.trim() != (targets?.dailyFatTargetGrams?.toString() ?? '');
+        _hasIntegerChanged(_calories, targets?.dailyCalorieTarget) ||
+        _hasIntegerChanged(_protein, targets?.dailyProteinTargetGrams) ||
+        _hasIntegerChanged(_carbs, targets?.dailyCarbohydrateTargetGrams) ||
+        _hasIntegerChanged(_fat, targets?.dailyFatTargetGrams);
   }
 
   Future<void> _cancel() async {
@@ -606,7 +621,10 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
 
     final profileChanged =
         oldProfile == null ||
-        oldProfile.currentWeightKg != nextProfile.currentWeightKg ||
+        !_weightsEqualKg(
+          oldProfile.currentWeightKg,
+          nextProfile.currentWeightKg,
+        ) ||
         oldProfile.preferredWeightUnit != nextProfile.preferredWeightUnit ||
         oldProfile.goalCategory != nextProfile.goalCategory;
     final targetHasUserValues =
@@ -617,9 +635,15 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         _optionalInt(_fat) != null;
     final targetsChanged = oldTargets == null
         ? targetHasUserValues ||
-              nextTargets.currentWeightKg != _effectiveCurrentKg
-        : oldTargets.currentWeightKg != nextTargets.currentWeightKg ||
-              oldTargets.targetWeightKg != nextTargets.targetWeightKg ||
+              !_weightsEqualKg(nextTargets.currentWeightKg, _effectiveCurrentKg)
+        : !_weightsEqualKg(
+                oldTargets.currentWeightKg,
+                nextTargets.currentWeightKg,
+              ) ||
+              !_weightsEqualKg(
+                oldTargets.targetWeightKg,
+                nextTargets.targetWeightKg,
+              ) ||
               oldTargets.dailyCalorieTarget != nextTargets.dailyCalorieTarget ||
               oldTargets.dailyProteinTargetGrams !=
                   nextTargets.dailyProteinTargetGrams ||
@@ -652,6 +676,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
             field: 'profile',
           );
         }
+        _profile = result.value;
         _profileVersion = result.value;
         profileSaved = true;
       }
@@ -682,12 +707,11 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
             field: 'targets',
           );
         }
+        _targets = result.value;
         _targetsVersion = result.value;
       }
       if (!mounted) return;
       setState(() {
-        _profile = nextProfile;
-        if (targetsChanged) _targets = nextTargets;
         _editing = false;
         _saving = false;
         _errorField = null;
@@ -787,7 +811,10 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       }.contains(_errorField);
 
   bool get _hasGeneralError =>
-      !_loadFailed && _error != null && !_hasWeightError && !_hasNutritionError;
+      !_loadFailed &&
+      _error != null &&
+      !_hasWeightError &&
+      !_hasNutritionError;
 
   Widget _sectionErrorBanner({bool includeReload = false}) => Padding(
     padding: const EdgeInsets.only(top: AppSpacing.md),
@@ -819,7 +846,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final trimmed = value?.trim();
-    final isEmpty = trimmed == null || trimmed.isEmpty || trimmed == 'Not set';
+    final isEmpty =
+        trimmed == null || trimmed.isEmpty || trimmed == 'Not set';
     return SizedBox(
       width: double.infinity,
       child: Padding(
@@ -958,7 +986,9 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                           children: [
                             _GoalsErrorBanner(
                               messageKey: const Key('goals_error'),
-                              message: _error ?? 'We could not load your goals. Check your connection and retry.',
+                              message:
+                                  _error ??
+                                  'We could not load your goals. Check your connection and retry.',
                             ),
                             const SizedBox(height: AppSpacing.md),
                             AppActionButton(
@@ -1097,7 +1127,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                   key: const Key(
                                     'profile_weight_legacy_notice',
                                   ),
-                                  message: 'Profile weight values are separate from Weight Management records and goals; they are not synchronized.',
+                                  message:
+                                      'Profile weight values are separate from Weight Management records and goals; they are not synchronized.',
                                 ),
                                 const SizedBox(height: AppSpacing.sm),
                                 if (!_editing) ...[
@@ -1252,7 +1283,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     _calories,
                                     keyName: 'daily_calories',
                                     suffixText: 'kcal',
-                                    helperText: 'Optional. Enter a whole number of 1 or more.',
+                                    helperText:
+                                        'Optional. Enter a whole number of 1 or more.',
                                     errorText: _errorField == 'daily_calories'
                                         ? _error
                                         : null,
@@ -1269,7 +1301,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     _protein,
                                     keyName: 'daily_protein',
                                     suffixText: 'g',
-                                    helperText: 'Optional. Enter a whole number of 0 or more.',
+                                    helperText:
+                                        'Optional. Enter a whole number of 0 or more.',
                                     errorText: _errorField == 'daily_protein'
                                         ? _error
                                         : null,
@@ -1286,7 +1319,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     _carbs,
                                     keyName: 'daily_carbohydrates',
                                     suffixText: 'g',
-                                    helperText: 'Optional. Enter a whole number of 0 or more.',
+                                    helperText:
+                                        'Optional. Enter a whole number of 0 or more.',
                                     errorText:
                                         _errorField == 'daily_carbohydrates'
                                         ? _error
@@ -1304,7 +1338,8 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     _fat,
                                     keyName: 'daily_fat',
                                     suffixText: 'g',
-                                    helperText: 'Optional. Enter a whole number of 0 or more.',
+                                    helperText:
+                                        'Optional. Enter a whole number of 0 or more.',
                                     errorText: _errorField == 'daily_fat'
                                         ? _error
                                         : null,
@@ -1451,14 +1486,20 @@ class _GoalsNoticeBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.6),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.sm),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline, size: 16, color: colors.onSurfaceVariant),
+            Icon(
+              Icons.info_outline,
+              size: 16,
+              color: colors.onSurfaceVariant,
+            ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(

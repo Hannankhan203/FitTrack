@@ -5,6 +5,7 @@ import '../../../shared/widgets/app_action_button.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
 import '../domain/weight_values.dart';
+import 'weight_formatters.dart';
 
 class WeightRecordFormPage extends StatefulWidget {
   const WeightRecordFormPage({
@@ -21,18 +22,47 @@ class WeightRecordFormPage extends StatefulWidget {
 }
 
 class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
-  late final TextEditingController _weight = TextEditingController(
-    text: widget.record?.weightKg.toStringAsFixed(2) ?? '',
+  late final String _initialWeightText = widget.record == null
+      ? ''
+      : formatWeightInput(widget.record!.weightKg);
+  late final DateTime _initialDate = _normalizeDate(
+    widget.record?.measuredOn ?? _today,
   );
-  late DateTime _date = widget.record?.measuredOn ?? _today;
+  late final TextEditingController _weight = TextEditingController(
+    text: _initialWeightText,
+  );
+  late DateTime _date = _initialDate;
   String? _weightError;
   String? _dateError;
   String? _saveError;
   bool _saving = false;
+  bool _allowPop = false;
+  bool _handlingPop = false;
 
   static DateTime get _today {
     final now = DateTime.now();
     return DateTime(now.year, now.month, now.day);
+  }
+
+  static DateTime _normalizeDate(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
+
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  bool get _hasChanges {
+    final weightText = _weight.text.trim();
+    if (weightText != _initialWeightText) {
+      final parsed = double.tryParse(weightText);
+      final initialParsed = double.tryParse(_initialWeightText);
+      if (parsed == null || initialParsed == null || !parsed.isFinite) {
+        return true;
+      }
+      if ((parsed - initialParsed).abs() > 1e-6) {
+        return true;
+      }
+    }
+    return !_sameDay(_date, _initialDate);
   }
 
   @override
@@ -41,7 +71,45 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
     super.dispose();
   }
 
+  Future<bool?> _confirmDiscardChanges() => showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Discard changes?'),
+      content: const Text(
+        'Your unsaved weight measurement edits will be lost.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Keep editing'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Discard'),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _handlePop() async {
+    if (_saving || _handlingPop || _allowPop) return;
+    if (_hasChanges) {
+      _handlingPop = true;
+      final discard = await _confirmDiscardChanges();
+      _handlingPop = false;
+      if (discard != true || !mounted) return;
+    }
+    if (!mounted || !Navigator.of(context).canPop()) return;
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+      if (mounted) setState(() => _allowPop = false);
+    });
+  }
+
   Future<void> _chooseDate() async {
+    if (_saving) return;
     final selected = await showDatePicker(
       context: context,
       initialDate: _date,
@@ -51,7 +119,7 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
     );
     if (selected != null && mounted) {
       setState(() {
-        _date = DateTime(selected.year, selected.month, selected.day);
+        _date = _normalizeDate(selected);
         _dateError = null;
       });
     }
@@ -131,9 +199,25 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.record != null;
-    return Scaffold(
-      appBar: AppBar(title: Text(isEditing ? 'Edit weight' : 'Log weight')),
-      body: SafeArea(
+    final canDismiss = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    return PopScope(
+      canPop: _allowPop || (!_saving && !_hasChanges),
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handlePop();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: canDismiss
+              ? BackButton(
+                  onPressed: _saving
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                )
+              : null,
+          title: Text(isEditing ? 'Edit weight' : 'Log weight'),
+        ),
+        body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -221,13 +305,14 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
                   label: 'Cancel',
                   variant: AppButtonVariant.text,
                   expand: true,
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  onPressed: _saving ? null : _handlePop,
                 ),
               ],
             ),
           ),
         ),
       ),
+    ),
     );
   }
 }

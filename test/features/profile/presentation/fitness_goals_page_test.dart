@@ -245,13 +245,15 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('goals_save')));
       await tester.tap(find.byKey(const Key('goals_save')));
       await tester.pumpAndSettle();
-      expect(data.fitness.saveCalls, 2);
+      expect(data.fitness.saveCalls, 1);
       expect(data.targets.saveCalls, 2);
       expect(
         data.fitness.existingProfile?.goalCategory,
         FitnessGoalCategory.improveGeneralFitness,
       );
       expect(data.targets.existingTargets?.dailyCalorieTarget, 1900);
+      expect(find.text('Improve general fitness'), findsOneWidget);
+      expect(find.text('1900 kcal'), findsOneWidget);
     },
   );
 
@@ -814,9 +816,8 @@ void main() {
       await tester.tap(find.byKey(const Key('goals_save')));
       await tester.pumpAndSettle();
 
-      final expectedSuccess = AppTheme.light
-          .extension<AppSemanticColors>()!
-          .success;
+      final expectedSuccess =
+          AppTheme.light.extension<AppSemanticColors>()!.success;
       final successIcon = tester.widget<Icon>(
         find.descendant(
           of: find.byKey(const Key('goals_status_success')),
@@ -854,7 +855,9 @@ void main() {
       tester.widget<AppActionButton>(find.byKey(const Key('goals_retry_load'))),
       isA<AppActionButton>(),
     );
-    final retrySize = tester.getSize(find.byKey(const Key('goals_retry_load')));
+    final retrySize = tester.getSize(
+      find.byKey(const Key('goals_retry_load')),
+    );
     expect(retrySize.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
     expect(retrySize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
 
@@ -996,6 +999,118 @@ void main() {
         isNull,
       );
       expect(find.byKey(const Key('goals_error')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'equivalent integer target representations do not trigger false discard or redundant saves',
+    (tester) async {
+      final data = FakeProfileRepositories(
+        existingFitnessProfile: existingFitnessProfile(),
+        existingTargets: FitnessTargets(
+          userId: fakeProfileUserId,
+          currentWeightKg: 75,
+          targetWeightKg: 68,
+          dailyCalorieTarget: 2000,
+          dailyProteinTargetGrams: 120,
+          dailyCarbohydrateTargetGrams: 220,
+          dailyFatTargetGrams: 65,
+        ),
+      );
+      await tester.pumpWidget(
+        ProfileRepositoryScope(
+          repositories: data.bundle,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const FitnessGoalsPage(),
+                      ),
+                    ),
+                    child: const Text('Open Goals'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Goals'));
+      await tester.pumpAndSettle();
+
+      await _tapEdit(tester);
+      await tester.enterText(find.byKey(const Key('daily_calories')), '02000');
+      await tester.enterText(find.byKey(const Key('daily_protein')), '0120');
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsNothing);
+      expect(find.byKey(const Key('goals_edit')), findsOneWidget);
+
+      await _tapEdit(tester);
+      await tester.enterText(find.byKey(const Key('daily_calories')), '02000');
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pumpAndSettle();
+      expect(data.fitness.saveCalls, 0);
+      expect(data.targets.saveCalls, 0);
+
+      await _tapEdit(tester);
+      await tester.enterText(find.byKey(const Key('daily_calories')), '02000');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsNothing);
+      expect(find.byType(FitnessGoalsPage), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'kg/lb unit round trip avoids redundant saves while genuine weight changes persist',
+    (tester) async {
+      final data = FakeProfileRepositories(
+        existingFitnessProfile: existingFitnessProfile(),
+        existingTargets: FitnessTargets(
+          userId: fakeProfileUserId,
+          currentWeightKg: 75,
+          targetWeightKg: 68,
+        ),
+      );
+      await _open(tester, data);
+
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('weight_unit')));
+      await tester.tap(find.byKey(const Key('weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pounds (lb)').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('weight_unit')));
+      await tester.tap(find.byKey(const Key('weight_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kilograms (kg)').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pumpAndSettle();
+
+      expect(data.fitness.saveCalls, 0);
+      expect(data.targets.saveCalls, 0);
+
+      await _tapEdit(tester);
+      await tester.enterText(find.byKey(const Key('current_weight')), '75.25');
+      await tester.enterText(find.byKey(const Key('target_weight')), '67.75');
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pumpAndSettle();
+
+      expect(data.fitness.saveCalls, 1);
+      expect(data.targets.saveCalls, 1);
+      expect(data.fitness.existingProfile?.currentWeightKg, 75.25);
+      expect(data.targets.existingTargets?.currentWeightKg, 75.25);
+      expect(data.targets.existingTargets?.targetWeightKg, 67.75);
     },
   );
 }

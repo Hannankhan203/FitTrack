@@ -33,12 +33,16 @@ class WeightGoalFormPage extends StatefulWidget {
 }
 
 class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
-  late final TextEditingController _target = TextEditingController(
-    text: widget.goal == null
-        ? ''
-        : formatWeightInput(widget.goal!.targetWeightKg),
+  late final String _initialTargetText = widget.goal == null
+      ? ''
+      : formatWeightInput(widget.goal!.targetWeightKg);
+  late final DateTime _initialGoalDate = _normalizeDate(
+    widget.goal?.goalCreatedOn ?? _today,
   );
-  late DateTime _goalDate = widget.goal?.goalCreatedOn ?? _today;
+  late final TextEditingController _target = TextEditingController(
+    text: _initialTargetText,
+  );
+  late DateTime _goalDate = _initialGoalDate;
   late WeightRecord? _latestWeight = widget.latestWeight;
   bool _loadingLatestWeight = false;
   int _latestWeightRequest = 0;
@@ -46,10 +50,33 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
   String? _dateError;
   String? _saveError;
   bool _saving = false;
+  bool _allowPop = false;
+  bool _handlingPop = false;
 
   static DateTime get _today {
     final now = DateTime.now();
     return DateTime(now.year, now.month, now.day);
+  }
+
+  static DateTime _normalizeDate(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
+
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  bool get _hasChanges {
+    final targetText = _target.text.trim();
+    if (targetText != _initialTargetText) {
+      final parsed = double.tryParse(targetText);
+      final initialParsed = double.tryParse(_initialTargetText);
+      if (parsed == null || initialParsed == null || !parsed.isFinite) {
+        return true;
+      }
+      if ((parsed - initialParsed).abs() > 1e-6) {
+        return true;
+      }
+    }
+    return !_sameDay(_goalDate, _initialGoalDate);
   }
 
   @override
@@ -97,6 +124,41 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     }
   }
 
+  Future<bool?> _confirmDiscardChanges() => showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Discard changes?'),
+      content: const Text('Your unsaved weight goal edits will be lost.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Keep editing'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Discard'),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _handlePop() async {
+    if (_saving || _handlingPop || _allowPop) return;
+    if (_hasChanges) {
+      _handlingPop = true;
+      final discard = await _confirmDiscardChanges();
+      _handlingPop = false;
+      if (discard != true || !mounted) return;
+    }
+    if (!mounted || !Navigator.of(context).canPop()) return;
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+      if (mounted) setState(() => _allowPop = false);
+    });
+  }
+
   Future<void> _chooseDate() async {
     if (_saving) return;
     final selected = await showDatePicker(
@@ -108,7 +170,7 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     );
     if (selected != null && mounted) {
       setState(() {
-        _goalDate = DateTime(selected.year, selected.month, selected.day);
+        _goalDate = _normalizeDate(selected);
         _dateError = null;
         _saveError = null;
       });
@@ -201,11 +263,26 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     final dateLabel = MaterialLocalizations.of(context)
         .formatMediumDate(_goalDate);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(isEditing ? 'Edit weight goal' : 'Set weight goal'),
-      ),
-      body: SafeArea(
+    final canDismiss = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+
+    return PopScope(
+      canPop: _allowPop || (!_saving && !_hasChanges),
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handlePop();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: canDismiss
+              ? BackButton(
+                  onPressed: _saving
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                )
+              : null,
+          title: Text(isEditing ? 'Edit weight goal' : 'Set weight goal'),
+        ),
+        body: SafeArea(
         child: SingleChildScrollView(
           key: const Key('weight_goal_scroll'),
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -249,7 +326,7 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
                         _targetError = null;
                         _saveError = null;
                       }),
-                      onSubmitted: (_) => _save(),
+                      onSubmitted: _saving ? null : (_) => _save(),
                       decoration: InputDecoration(
                         labelText: 'Target weight',
                         suffixText: 'kg',
@@ -355,9 +432,7 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
                       label: 'Cancel',
                       variant: AppButtonVariant.text,
                       expand: true,
-                      onPressed: _saving
-                          ? null
-                          : () => Navigator.of(context).pop(),
+                      onPressed: _saving ? null : _handlePop,
                     ),
                   ],
                 ),
@@ -366,6 +441,7 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
           ),
         ),
       ),
+    ),
     );
   }
 }
