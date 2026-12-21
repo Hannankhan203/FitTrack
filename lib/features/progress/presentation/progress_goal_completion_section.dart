@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -245,19 +246,30 @@ class _DailyGoalGroup extends StatelessWidget {
         if (source.loading)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              child: const LinearProgressIndicator(
-                key: Key('goal_completion_source_loading'),
-                minHeight: 6,
-                semanticsLabel: 'Loading goal completion data',
+            child: Semantics(
+              liveRegion: true,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+                child: const LinearProgressIndicator(
+                  key: Key('goal_completion_source_loading'),
+                  minHeight: 6,
+                  semanticsLabel: 'Loading goal completion data',
+                ),
               ),
             ),
           )
         else if (source.unavailable) ...[
           _GoalNotice(
             icon: Icons.cloud_off_outlined,
-            iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
+            iconColor:
+                semanticColors?.onWarningContainer ??
+                colors.onTertiaryContainer,
+            backgroundColor:
+                semanticColors?.warningContainer ?? colors.tertiaryContainer,
+            foregroundColor:
+                semanticColors?.onWarningContainer ??
+                colors.onTertiaryContainer,
+            liveRegion: true,
             text: 'History is unavailable; completion cannot be verified.',
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -268,6 +280,7 @@ class _DailyGoalGroup extends StatelessWidget {
                 _unavailableMetricText(metric, source),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
@@ -286,7 +299,15 @@ class _DailyGoalGroup extends StatelessWidget {
           if (source.targetUnavailable) ...[
             _GoalNotice(
               icon: Icons.cloud_off_outlined,
-              iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
+              iconColor:
+                  semanticColors?.onWarningContainer ??
+                  colors.onTertiaryContainer,
+              backgroundColor:
+                  semanticColors?.warningContainer ?? colors.tertiaryContainer,
+              foregroundColor:
+                  semanticColors?.onWarningContainer ??
+                  colors.onTertiaryContainer,
+              liveRegion: true,
               text: 'Target unavailable; completion is not assessed.',
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -488,8 +509,17 @@ class _DailyGoalRow extends StatelessWidget {
                       ExcludeSemantics(
                         child: Icon(
                           Icons.check_circle_outline,
-                          size: 16,
+                          size: AppIconSizes.small,
                           color: completedColor,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                    ] else if (isOverThresholdSensitive) ...[
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.info_outline,
+                          size: AppIconSizes.small,
+                          color: metaColor,
                         ),
                       ),
                       const SizedBox(width: AppSpacing.xs),
@@ -538,6 +568,7 @@ class _DailyGoalRow extends StatelessWidget {
                 fontWeight: isOverThresholdSensitive || isGenuineCompletion
                     ? FontWeight.w600
                     : null,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -549,7 +580,16 @@ class _DailyGoalRow extends StatelessWidget {
                 summary.eligibleDays > 0)
               _GoalNotice(
                 icon: Icons.incomplete_circle,
-                iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
+                iconColor:
+                    semanticColors?.onWarningContainer ??
+                    colors.onTertiaryContainer,
+                backgroundColor:
+                    semanticColors?.warningContainer ??
+                    colors.tertiaryContainer,
+                foregroundColor:
+                    semanticColors?.onWarningContainer ??
+                    colors.onTertiaryContainer,
+                liveRegion: true,
                 text: rangeSummaryText,
               )
             else
@@ -557,6 +597,7 @@ class _DailyGoalRow extends StatelessWidget {
                 rangeSummaryText,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
           ],
@@ -566,6 +607,7 @@ class _DailyGoalRow extends StatelessWidget {
               streakText,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -629,12 +671,15 @@ class _WeightGoalGroup extends StatelessWidget {
         if (snapshot.loading)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              child: const LinearProgressIndicator(
-                key: Key('goal_completion_weight_loading'),
-                minHeight: 6,
-                semanticsLabel: 'Loading long-term weight goal',
+            child: Semantics(
+              liveRegion: true,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+                child: const LinearProgressIndicator(
+                  key: Key('goal_completion_weight_loading'),
+                  minHeight: 6,
+                  semanticsLabel: 'Loading long-term weight goal',
+                ),
               ),
             ),
           )
@@ -642,7 +687,15 @@ class _WeightGoalGroup extends StatelessWidget {
           if (snapshot.historyUnavailable) ...[
             _GoalNotice(
               icon: Icons.cloud_off_outlined,
-              iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
+              iconColor:
+                  semanticColors?.onWarningContainer ??
+                  colors.onTertiaryContainer,
+              backgroundColor:
+                  semanticColors?.warningContainer ?? colors.tertiaryContainer,
+              foregroundColor:
+                  semanticColors?.onWarningContainer ??
+                  colors.onTertiaryContainer,
+              liveRegion: true,
               text:
                   'Weight history is unavailable; progress cannot be verified.',
             ),
@@ -651,7 +704,15 @@ class _WeightGoalGroup extends StatelessWidget {
           if (snapshot.goalUnavailable) ...[
             _GoalNotice(
               icon: Icons.cloud_off_outlined,
-              iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
+              iconColor:
+                  semanticColors?.onWarningContainer ??
+                  colors.onTertiaryContainer,
+              backgroundColor:
+                  semanticColors?.warningContainer ?? colors.tertiaryContainer,
+              foregroundColor:
+                  semanticColors?.onWarningContainer ??
+                  colors.onTertiaryContainer,
+              liveRegion: true,
               text: 'Weight target is unavailable.',
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -713,7 +774,16 @@ class _WeightGoalGroup extends StatelessWidget {
                 _GoalNotice(
                   key: const Key('goal_completion_weight_partial'),
                   icon: Icons.incomplete_circle,
-                  iconColor: semanticColors?.warning ?? colors.onSurfaceVariant,
+                  iconColor:
+                      semanticColors?.onWarningContainer ??
+                      colors.onTertiaryContainer,
+                  backgroundColor:
+                      semanticColors?.warningContainer ??
+                      colors.tertiaryContainer,
+                  foregroundColor:
+                      semanticColors?.onWarningContainer ??
+                      colors.onTertiaryContainer,
+                  liveRegion: true,
                   text: 'Weight history is partial; start weight and direction may be unavailable.',
                 ),
               ],
@@ -722,7 +792,15 @@ class _WeightGoalGroup extends StatelessWidget {
                 _GoalNotice(
                   key: const Key('goal_completion_weight_baseline_unavailable'),
                   icon: Icons.info_outline,
-                  iconColor: semanticColors?.info ?? colors.onSurfaceVariant,
+                  iconColor:
+                      semanticColors?.onInfoContainer ??
+                      colors.onSecondaryContainer,
+                  backgroundColor:
+                      semanticColors?.infoContainer ??
+                      colors.secondaryContainer,
+                  foregroundColor:
+                      semanticColors?.onInfoContainer ??
+                      colors.onSecondaryContainer,
                   text: 'Starting weight unavailable in loaded history; completion cannot be verified.',
                 ),
               ],
@@ -733,6 +811,7 @@ class _WeightGoalGroup extends StatelessWidget {
                     'Latest since target date: ${distinctLatestSinceGoalKg.toStringAsFixed(2)} kg',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -747,6 +826,7 @@ class _WeightGoalGroup extends StatelessWidget {
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurface,
                       fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 )
@@ -758,6 +838,7 @@ class _WeightGoalGroup extends StatelessWidget {
                       'Start: ${startingKg.toStringAsFixed(2)} kg',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -771,6 +852,7 @@ class _WeightGoalGroup extends StatelessWidget {
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurface,
                         fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -784,7 +866,7 @@ class _WeightGoalGroup extends StatelessWidget {
                       ExcludeSemantics(
                         child: Icon(
                           Icons.check_circle_outline,
-                          size: 16,
+                          size: AppIconSizes.small,
                           color: completedColor,
                         ),
                       ),
@@ -808,6 +890,7 @@ class _WeightGoalGroup extends StatelessWidget {
                     _weightMovementText(amountAchievedKg),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -843,6 +926,7 @@ class _WeightGoalGroup extends StatelessWidget {
                               progress.targetReached
                           ? FontWeight.w600
                           : null,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -967,7 +1051,7 @@ class _GoalActionButton extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ExcludeSemantics(child: Icon(icon, size: 18)),
+        ExcludeSemantics(child: Icon(icon, size: AppIconSizes.standard)),
         const SizedBox(width: AppSpacing.xs),
         Flexible(child: Text(label, softWrap: true)),
       ],
@@ -980,23 +1064,29 @@ class _GoalNotice extends StatelessWidget {
     required this.icon,
     required this.iconColor,
     required this.text,
+    this.backgroundColor,
+    this.foregroundColor,
+    this.liveRegion = false,
     super.key,
   });
 
   final IconData icon;
   final Color iconColor;
   final String text;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+  final bool liveRegion;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
+    final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 1),
           child: ExcludeSemantics(
-            child: Icon(icon, size: 16, color: iconColor),
+            child: Icon(icon, size: AppIconSizes.small, color: iconColor),
           ),
         ),
         const SizedBox(width: AppSpacing.xs),
@@ -1005,12 +1095,24 @@ class _GoalNotice extends StatelessWidget {
             text,
             softWrap: true,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+              color: foregroundColor ?? theme.colorScheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ),
       ],
     );
+    final content = backgroundColor == null
+        ? row
+        : Container(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              borderRadius: BorderRadius.circular(AppRadii.compact),
+            ),
+            child: row,
+          );
+    return liveRegion ? Semantics(liveRegion: true, child: content) : content;
   }
 }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../domain/progress_photo.dart';
 import '../domain/progress_photo_repository.dart';
 import '../domain/progress_photo_values.dart';
@@ -560,9 +561,19 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
                         label:
                             'Date filter ${progressPhotoDateString(_fromDate!)} through ${progressPhotoDateString(_throughDate!)}',
                         child: Chip(
-                          avatar: const Icon(Icons.filter_alt_outlined),
+                          avatar: const ExcludeSemantics(
+                            child: Icon(
+                              Icons.filter_alt_outlined,
+                              size: AppIconSizes.small,
+                            ),
+                          ),
                           label: Text(
                             '${progressPhotoDateString(_fromDate!)} – ${progressPhotoDateString(_throughDate!)}',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -573,6 +584,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
                     hasScrollBody: false,
                     child: Center(
                       child: Semantics(
+                        liveRegion: true,
                         label: 'Loading progress photo history',
                         child: const CircularProgressIndicator(),
                       ),
@@ -631,10 +643,16 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
                       ),
                     ),
                   if (_loadingMore)
-                    const SliverToBoxAdapter(
+                    SliverToBoxAdapter(
                       child: Padding(
-                        padding: EdgeInsets.all(AppSpacing.md),
-                        child: Center(child: CircularProgressIndicator()),
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: Center(
+                          child: Semantics(
+                            liveRegion: true,
+                            label: 'Loading older progress photos',
+                            child: const CircularProgressIndicator(),
+                          ),
+                        ),
                       ),
                     ),
                   if (_hasMore && !_loadingMore && _error == null)
@@ -644,7 +662,18 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
                         child: OutlinedButton.icon(
                           key: const Key('progress_photo_load_more'),
                           onPressed: _loadMore,
-                          icon: const Icon(Icons.expand_more),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(
+                              AppSizes.minimumTapTarget,
+                              AppSizes.buttonHeight,
+                            ),
+                          ),
+                          icon: const ExcludeSemantics(
+                            child: Icon(
+                              Icons.expand_more,
+                              size: AppIconSizes.standard,
+                            ),
+                          ),
                           label: const Text('Load older photos'),
                         ),
                       ),
@@ -662,7 +691,12 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
             : FloatingActionButton.extended(
                 key: const Key('progress_photo_history_add_fab'),
                 onPressed: _addPhoto,
-                icon: const Icon(Icons.add_a_photo_outlined),
+                icon: const ExcludeSemantics(
+                  child: Icon(
+                    Icons.add_a_photo_outlined,
+                    size: AppIconSizes.standard,
+                  ),
+                ),
                 label: const Text('Add photo'),
                 backgroundColor: colors.primaryContainer,
                 foregroundColor: colors.onPrimaryContainer,
@@ -694,7 +728,7 @@ class _HistoryEmpty extends StatelessWidget {
               ExcludeSemantics(
                 child: Icon(
                   Icons.photo_library_outlined,
-                  size: 48,
+                  size: AppIconSizes.illustration,
                   color: colors.onSurfaceVariant,
                 ),
               ),
@@ -728,8 +762,17 @@ class _HistoryEmpty extends StatelessWidget {
                   if (filtered && onClearFilter != null)
                     OutlinedButton.icon(
                       onPressed: onClearFilter,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(
+                          AppSizes.minimumTapTarget,
+                          AppSizes.buttonHeight,
+                        ),
+                      ),
                       icon: const ExcludeSemantics(
-                        child: Icon(Icons.filter_alt_off_outlined),
+                        child: Icon(
+                          Icons.filter_alt_off_outlined,
+                          size: AppIconSizes.standard,
+                        ),
                       ),
                       label: const Text('Clear date filter'),
                     ),
@@ -737,8 +780,17 @@ class _HistoryEmpty extends StatelessWidget {
                     FilledButton.icon(
                       key: const Key('progress_photo_history_empty_add'),
                       onPressed: onAdd,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(
+                          AppSizes.minimumTapTarget,
+                          AppSizes.buttonHeight,
+                        ),
+                      ),
                       icon: const ExcludeSemantics(
-                        child: Icon(Icons.add_a_photo_outlined),
+                        child: Icon(
+                          Icons.add_a_photo_outlined,
+                          size: AppIconSizes.standard,
+                        ),
                       ),
                       label: const Text('Add progress photo'),
                     ),
@@ -758,37 +810,58 @@ class _HistoryError extends StatelessWidget {
   final VoidCallback onRetry;
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Semantics(
-          liveRegion: true,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExcludeSemantics(
-                child: Icon(Icons.cloud_off_outlined, color: colors.error),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Semantics(
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: colors.errorContainer,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+                border: Border.all(color: colors.error.withValues(alpha: 0.35)),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colors.onSurface),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              TextButton.icon(
-                onPressed: onRetry,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(
-                    AppSizes.minimumTapTarget,
-                    AppSizes.buttonHeight,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.cloud_off_outlined,
+                      size: AppIconSizes.standard,
+                      color: colors.onErrorContainer,
+                    ),
                   ),
-                ),
-                icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
-                label: const Text('Retry'),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  TextButton.icon(
+                    onPressed: onRetry,
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.onErrorContainer,
+                      minimumSize: const Size(
+                        AppSizes.minimumTapTarget,
+                        AppSizes.buttonHeight,
+                      ),
+                    ),
+                    icon: const ExcludeSemantics(
+                      child: Icon(Icons.refresh, size: AppIconSizes.standard),
+                    ),
+                    label: const Text('Retry'),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -919,6 +992,7 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
                   child: _loading
                       ? Center(
                           child: Semantics(
+                            liveRegion: true,
                             label: 'Loading photo',
                             child: const CircularProgressIndicator(),
                           ),
@@ -988,6 +1062,7 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -1014,6 +1089,7 @@ class _UnavailablePhoto extends StatelessWidget {
             ExcludeSemantics(
               child: Icon(
                 Icons.broken_image_outlined,
+                size: AppIconSizes.standard,
                 color: colors.onSurfaceVariant,
               ),
             ),

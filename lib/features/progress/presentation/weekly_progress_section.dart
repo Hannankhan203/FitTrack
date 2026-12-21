@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
@@ -114,7 +113,9 @@ class WeeklyProgressSection extends StatelessWidget {
                   child: Text(
                     '${_localizedDate(context, bounds.from)} – ${_localizedDate(context, bounds.through)}',
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.titleSmall,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ),
@@ -131,9 +132,12 @@ class WeeklyProgressSection extends StatelessWidget {
           ),
           if (data == null && loading) ...[
             const SizedBox(height: AppSpacing.xs),
-            const LinearProgressIndicator(
-              key: Key('weekly_progress_loading'),
-              semanticsLabel: 'Loading weekly progress',
+            const Semantics(
+              liveRegion: true,
+              child: LinearProgressIndicator(
+                key: Key('weekly_progress_loading'),
+                semanticsLabel: 'Loading weekly progress',
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             const _WeeklyLoadingPlaceholder(),
@@ -246,8 +250,8 @@ class _GroupHeader extends StatelessWidget {
       children: [
         ExcludeSemantics(
           child: Container(
-            width: 32,
-            height: 32,
+            width: AppSpacing.xl,
+            height: AppSpacing.xl,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: accentColor.withValues(alpha: 0.14),
@@ -1178,9 +1182,9 @@ class _MiniBarDayCell extends StatelessWidget {
             child: value == null
                 ? Container(
                     width: 10,
-                    height: 1.5,
+                    height: 2,
                     decoration: BoxDecoration(
-                      color: colors.outlineVariant.withValues(alpha: 0.7),
+                      color: colors.outline.withValues(alpha: 0.72),
                       borderRadius: BorderRadius.circular(AppRadii.pill),
                     ),
                   )
@@ -1295,10 +1299,15 @@ class _WeeklyWeightPointStrip extends StatelessWidget {
                               if (value == null) {
                                 return Center(
                                   child: Container(
-                                    width: 6,
-                                    height: 1.5,
-                                    color: colors.outlineVariant.withValues(
-                                      alpha: 0.7,
+                                    width: 8,
+                                    height: 2,
+                                    decoration: BoxDecoration(
+                                      color: colors.outline.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadii.pill,
+                                      ),
                                     ),
                                   ),
                                 );
@@ -1306,12 +1315,14 @@ class _WeeklyWeightPointStrip extends StatelessWidget {
                               final normalized = span == 0
                                   ? 0.5
                                   : (value - minVal) / span;
-                              const dotSize = 9.0;
+                              const dotSize = 10.0;
                               final availableH = math.max(
                                 0.0,
                                 constraints.maxHeight - dotSize,
                               );
                               final top = availableH * (1 - normalized);
+                              final surfaces = theme
+                                  .extension<AppSurfaceColors>();
                               return Stack(
                                 children: [
                                   Positioned(
@@ -1323,6 +1334,11 @@ class _WeeklyWeightPointStrip extends StatelessWidget {
                                       decoration: BoxDecoration(
                                         color: colors.secondary,
                                         shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color:
+                                              surfaces?.base ?? colors.surface,
+                                          width: 1.5,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1399,9 +1415,7 @@ class _MacroSplitBar extends StatelessWidget {
 
     final pColor = colors.primary;
     final cColor = colors.secondary;
-    final fColor = theme.brightness == Brightness.light
-        ? AppColors.deepCoral
-        : colors.tertiary;
+    final fColor = colors.tertiary;
 
     return Semantics(
       container: true,
@@ -1471,8 +1485,10 @@ class _LegendDot extends StatelessWidget {
       const SizedBox(width: AppSpacing.xs),
       Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
     ],
   );
@@ -1831,7 +1847,12 @@ class _WeeklyErrorBanner extends StatelessWidget {
                     AppSizes.minimumTapTarget,
                   ),
                 ),
-                icon: const Icon(Icons.refresh_rounded),
+                icon: const ExcludeSemantics(
+                  child: Icon(
+                    Icons.refresh_rounded,
+                    size: AppIconSizes.standard,
+                  ),
+                ),
                 label: const Text('Retry'),
               ),
             ],
@@ -2003,10 +2024,7 @@ Color _accentColor(BuildContext context, AppIconRole role) {
   }
   final colors = theme.colorScheme;
   return switch (role) {
-    AppIconRole.nutrition =>
-      theme.brightness == Brightness.light
-          ? AppColors.deepCoral
-          : colors.tertiary,
+    AppIconRole.nutrition => colors.tertiary,
     AppIconRole.progress => colors.secondary,
     _ => colors.primary,
   };

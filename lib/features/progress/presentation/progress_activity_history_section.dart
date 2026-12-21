@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../data/progress_activity_history_repository.dart';
@@ -172,10 +174,10 @@ class _ProgressActivityHistorySectionState
     final hasUnavailable = unavailableSources.isNotEmpty;
     final isPartial = partialSources.isNotEmpty;
 
-    return Card(
-      key: const Key('progress_activity_history_section'),
-      margin: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Padding(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: AppCard(
+        key: const Key('progress_activity_history_section'),
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -210,8 +212,12 @@ class _ProgressActivityHistorySectionState
               const Padding(
                 padding: EdgeInsets.all(AppSpacing.md),
                 child: Center(
-                  child: CircularProgressIndicator(
-                    key: Key('progress_activity_loading'),
+                  child: Semantics(
+                    liveRegion: true,
+                    label: 'Loading activity history',
+                    child: CircularProgressIndicator(
+                      key: Key('progress_activity_loading'),
+                    ),
                   ),
                 ),
               )
@@ -280,7 +286,9 @@ class _ProgressActivityHistorySectionState
                         child: Text(
                           MaterialLocalizations.of(context)
                               .formatMediumDate(displayed[index].calendarDate),
-                          style: theme.textTheme.titleSmall,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                     )
@@ -311,7 +319,10 @@ class _ProgressActivityHistorySectionState
                         ),
                         onPressed: () => setState(() => _visibleCount += 30),
                         icon: const ExcludeSemantics(
-                          child: Icon(Icons.expand_more),
+                          child: Icon(
+                            Icons.expand_more,
+                            size: AppIconSizes.standard,
+                          ),
                         ),
                         label: Text(
                           'Show more (${items.length - displayed.length} remaining)',
@@ -371,7 +382,11 @@ class _ActivityRow extends StatelessWidget {
         leading: ExcludeSemantics(
           child: CircleAvatar(
             backgroundColor: color.withValues(alpha: .14),
-            child: Icon(_activityIcon(activity), color: color),
+            child: Icon(
+              _activityIcon(activity),
+              size: AppIconSizes.standard,
+              color: color,
+            ),
           ),
         ),
         title: Text(
@@ -385,10 +400,15 @@ class _ActivityRow extends StatelessWidget {
           softWrap: true,
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
         trailing: ExcludeSemantics(
-          child: Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
+          child: Icon(
+            Icons.chevron_right,
+            size: AppIconSizes.standard,
+            color: colors.onSurfaceVariant,
+          ),
         ),
         onTap: onTap,
       ),
@@ -436,6 +456,7 @@ class _CategoryFilterChip extends StatelessWidget {
       labelStyle: theme.textTheme.labelLarge?.copyWith(
         color: selected ? colors.onPrimaryContainer : colors.onSurface,
         fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
       onSelected: (_) => onSelected(),
     );
@@ -448,24 +469,63 @@ class _HistoryError extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(message, key: const Key('progress_activity_error')),
-      TextButton.icon(
-        style: TextButton.styleFrom(
-          minimumSize: const Size(
-            AppSizes.minimumTapTarget,
-            AppSizes.minimumTapTarget,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          container: true,
+          liveRegion: true,
+          child: Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: colors.errorContainer,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.cloud_off_outlined,
+                    size: AppIconSizes.standard,
+                    color: colors.onErrorContainer,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    message,
+                    key: const Key('progress_activity_error'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          tapTargetSize: MaterialTapTargetSize.padded,
         ),
-        onPressed: onRetry,
-        icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
-        label: const Text('Retry activity history'),
-      ),
-    ],
-  );
+        const SizedBox(height: AppSpacing.xs),
+        TextButton.icon(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(
+              AppSizes.minimumTapTarget,
+              AppSizes.minimumTapTarget,
+            ),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+          onPressed: onRetry,
+          icon: const ExcludeSemantics(
+            child: Icon(Icons.refresh, size: AppIconSizes.standard),
+          ),
+          label: const Text('Retry activity history'),
+        ),
+      ],
+    );
+  }
 }
 
 class _HistoryNotice extends StatelessWidget {
@@ -476,30 +536,41 @@ class _HistoryNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final background = semantic?.warningContainer ?? colors.tertiaryContainer;
+    final foreground =
+        semantic?.onWarningContainer ?? colors.onTertiaryContainer;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.sm),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ExcludeSemantics(
-            child: Icon(
-              icon,
-              size: 18,
-              color: theme.brightness == Brightness.dark
-                  ? theme.colorScheme.tertiary
-                  : AppColors.deepCoral,
-            ),
+      child: Semantics(
+        liveRegion: true,
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
           ),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: Icon(
+                  icon,
+                  size: AppIconSizes.standard,
+                  color: foreground,
+                ),
               ),
-            ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  text,
+                  style: theme.textTheme.bodySmall?.copyWith(color: foreground),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -656,17 +727,13 @@ IconData _categoryIcon(ProgressActivityCategory category) => switch (category) {
 };
 
 Color _categoryColor(BuildContext context, ProgressActivityCategory category) {
-  final theme = Theme.of(context);
-  final scheme = theme.colorScheme;
-  final coral = theme.brightness == Brightness.dark
-      ? scheme.tertiary
-      : AppColors.deepCoral;
+  final scheme = Theme.of(context).colorScheme;
   return switch (category) {
     ProgressActivityCategory.all => scheme.primary,
     ProgressActivityCategory.workouts => scheme.primary,
-    ProgressActivityCategory.cardio => coral,
+    ProgressActivityCategory.cardio => scheme.tertiary,
     ProgressActivityCategory.steps => scheme.secondary,
-    ProgressActivityCategory.hydration => coral,
+    ProgressActivityCategory.hydration => scheme.tertiary,
     ProgressActivityCategory.nutrition => scheme.primary,
     ProgressActivityCategory.weight => scheme.onSurfaceVariant,
     ProgressActivityCategory.photos => scheme.secondary,

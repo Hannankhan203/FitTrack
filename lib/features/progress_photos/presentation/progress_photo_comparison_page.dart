@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../domain/progress_photo.dart';
 import '../domain/progress_photo_comparison.dart';
 import '../domain/progress_photo_repository.dart';
@@ -541,9 +542,43 @@ class _ProgressPhotoComparisonPageState
                           padding: const EdgeInsets.only(top: AppSpacing.sm),
                           child: Semantics(
                             liveRegion: true,
-                            child: Text(
-                              _selectionMessage!,
-                              style: TextStyle(color: theme.colorScheme.error),
+                            child: Container(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.errorContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.control,
+                                ),
+                                border: Border.all(
+                                  color: theme.colorScheme.error.withValues(
+                                    alpha: 0.35,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ExcludeSemantics(
+                                    child: Icon(
+                                      Icons.error_outline,
+                                      size: AppIconSizes.standard,
+                                      color: theme.colorScheme.onErrorContainer,
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      _selectionMessage!,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onErrorContainer,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -559,17 +594,26 @@ class _ProgressPhotoComparisonPageState
                       const SizedBox(height: AppSpacing.lg),
                       Text('Photo timeline', style: theme.textTheme.titleLarge),
                       const SizedBox(height: AppSpacing.xs),
-                      const Text(
+                      Text(
                         'Photos are listed by capture date, oldest first.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
               if (_loading && _photos.isEmpty)
-                const SliverFillRemaining(
+                SliverFillRemaining(
                   hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(
+                    child: Semantics(
+                      liveRegion: true,
+                      label: 'Loading photo timeline',
+                      child: const CircularProgressIndicator(),
+                    ),
+                  ),
                 )
               else if (_error != null && _photos.isEmpty)
                 SliverFillRemaining(
@@ -608,10 +652,16 @@ class _ProgressPhotoComparisonPageState
                     ),
                   ),
                 if (_loadingMore)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.all(AppSpacing.md),
-                      child: Center(child: CircularProgressIndicator()),
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Center(
+                        child: Semantics(
+                          liveRegion: true,
+                          label: 'Loading older photos',
+                          child: const CircularProgressIndicator(),
+                        ),
+                      ),
                     ),
                   ),
                 if (_hasMore && !_loadingMore && _error == null)
@@ -621,7 +671,18 @@ class _ProgressPhotoComparisonPageState
                       child: OutlinedButton.icon(
                         key: const Key('progress_photo_comparison_load_more'),
                         onPressed: _loadMore,
-                        icon: const Icon(Icons.expand_more),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(
+                            AppSizes.minimumTapTarget,
+                            AppSizes.buttonHeight,
+                          ),
+                        ),
+                        icon: const ExcludeSemantics(
+                          child: Icon(
+                            Icons.expand_more,
+                            size: AppIconSizes.standard,
+                          ),
+                        ),
                         label: const Text('Load older photos'),
                       ),
                     ),
@@ -707,7 +768,7 @@ class _SelectedPhotoChip extends StatelessWidget {
           avatar: ExcludeSemantics(
             child: Icon(
               label == 'Earlier' ? Icons.first_page : Icons.last_page,
-              size: 18,
+              size: AppIconSizes.small,
               color: selected
                   ? colors.onPrimaryContainer
                   : colors.onSurfaceVariant,
@@ -716,8 +777,9 @@ class _SelectedPhotoChip extends StatelessWidget {
           label: Text(
             displayText,
             softWrap: true,
-            style: TextStyle(
+            style: theme.textTheme.labelLarge?.copyWith(
               color: selected ? colors.onPrimaryContainer : colors.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           onDeleted: selected ? onClear : null,
@@ -771,7 +833,7 @@ class _TimelinePhotoRow extends StatelessWidget {
             height: AppSizes.minimumTapTarget,
             child: Center(
               child: SizedBox.square(
-                dimension: 20,
+                dimension: AppIconSizes.standard,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             ),
@@ -810,7 +872,7 @@ class _TimelinePhotoRow extends StatelessWidget {
               AppSizes.minimumTapTarget,
             ),
           ),
-          icon: const Icon(Icons.info_outline),
+          icon: const Icon(Icons.info_outline, size: AppIconSizes.standard),
         ),
       ],
     );
@@ -823,7 +885,15 @@ class _TimelinePhotoRow extends StatelessWidget {
         foregroundColor: selected
             ? colors.onPrimaryContainer
             : colors.onSurfaceVariant,
-        child: Text('${photo.captureDate.day}'),
+        child: Text(
+          '${photo.captureDate.day}',
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: selected
+                ? colors.onPrimaryContainer
+                : colors.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
       ),
     );
 
@@ -835,10 +905,15 @@ class _TimelinePhotoRow extends StatelessWidget {
               ? spokenDate
               : '$spokenDate, $selectedLabel',
           child: ExcludeSemantics(
-            child: Text(formattedDate, style: theme.textTheme.titleMedium),
+            child: Text(
+              formattedDate,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: AppSpacing.xs / 2),
         Text(
           subtitleText,
           maxLines: 2,
@@ -954,7 +1029,9 @@ class _ComparisonView extends StatelessWidget {
             child: Text(
               _elapsedLabel(comparison.elapsedCalendarDays),
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -1134,7 +1211,9 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
                 child: Text(
                   '${widget.label} · $mediumDate',
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.titleSmall,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ),
@@ -1146,6 +1225,7 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
               child: _loading
                   ? Center(
                       child: Semantics(
+                        liveRegion: true,
                         label: 'Loading ${widget.label.toLowerCase()}',
                         child: const CircularProgressIndicator(),
                       ),
@@ -1196,6 +1276,7 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
                               ? child
                               : Center(
                                   child: Semantics(
+                                    liveRegion: true,
                                     label:
                                         'Loading ${widget.label.toLowerCase()}',
                                     child: const CircularProgressIndicator(),
@@ -1234,7 +1315,8 @@ class _ComparisonImageUnavailable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.sm),
@@ -1244,6 +1326,7 @@ class _ComparisonImageUnavailable extends StatelessWidget {
             ExcludeSemantics(
               child: Icon(
                 Icons.broken_image_outlined,
+                size: AppIconSizes.standard,
                 color: colors.onSurfaceVariant,
               ),
             ),
@@ -1256,7 +1339,9 @@ class _ComparisonImageUnavailable extends StatelessWidget {
                 child: Text(
                   'Image unavailable',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: colors.onSurfaceVariant),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),
@@ -1269,7 +1354,9 @@ class _ComparisonImageUnavailable extends StatelessWidget {
                     AppSizes.buttonHeight,
                   ),
                 ),
-                icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+                icon: const ExcludeSemantics(
+                  child: Icon(Icons.refresh, size: AppIconSizes.standard),
+                ),
                 label: const Text('Retry image'),
               ),
           ],
@@ -1283,7 +1370,8 @@ class _ComparisonEmpty extends StatelessWidget {
   const _ComparisonEmpty();
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xl),
@@ -1293,7 +1381,7 @@ class _ComparisonEmpty extends StatelessWidget {
             ExcludeSemantics(
               child: Icon(
                 Icons.compare_outlined,
-                size: 48,
+                size: AppIconSizes.illustration,
                 color: colors.onSurfaceVariant,
               ),
             ),
@@ -1301,8 +1389,9 @@ class _ComparisonEmpty extends StatelessWidget {
             Text(
               'At least two photos with different capture dates are required to compare progress.',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: colors.onSurfaceVariant),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -1317,31 +1406,53 @@ class _ComparisonError extends StatelessWidget {
   final VoidCallback onRetry;
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Semantics(
         liveRegion: true,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ExcludeSemantics(
-              child: Icon(Icons.cloud_off_outlined, color: colors.error),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(message, textAlign: TextAlign.center),
-            TextButton.icon(
-              onPressed: onRetry,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(
-                  AppSizes.minimumTapTarget,
-                  AppSizes.buttonHeight,
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: colors.errorContainer,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+            border: Border.all(color: colors.error.withValues(alpha: 0.35)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.cloud_off_outlined,
+                  size: AppIconSizes.standard,
+                  color: colors.onErrorContainer,
                 ),
               ),
-              icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
-              label: const Text('Retry'),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onErrorContainer,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: onRetry,
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.onErrorContainer,
+                  minimumSize: const Size(
+                    AppSizes.minimumTapTarget,
+                    AppSizes.buttonHeight,
+                  ),
+                ),
+                icon: const ExcludeSemantics(
+                  child: Icon(Icons.refresh, size: AppIconSizes.standard),
+                ),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
         ),
       ),
     );

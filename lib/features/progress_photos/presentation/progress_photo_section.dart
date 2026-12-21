@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/theme/app_semantic_colors.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/progress_photo.dart';
@@ -299,7 +299,6 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final semantic = theme.extension<AppSemanticColors>();
     final previewPhotos = _photos.take(_visibleThumbnailCount).toList();
     final canCompare = !_loading && _error == null && _canCompare;
 
@@ -317,6 +316,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
           const SizedBox(height: AppSpacing.md),
           if (_loading)
             Semantics(
+              liveRegion: true,
               label: 'Loading progress photos',
               child: const Column(
                 key: Key('progress_photo_section_loading'),
@@ -336,9 +336,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color:
-                      semantic?.warningContainer ??
-                      colors.surfaceContainerHighest,
+                  color: colors.errorContainer,
                   borderRadius: BorderRadius.circular(AppRadii.control),
                 ),
                 child: Column(
@@ -350,9 +348,8 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                         ExcludeSemantics(
                           child: Icon(
                             Icons.cloud_off_outlined,
-                            color:
-                                semantic?.onWarningContainer ??
-                                colors.onSurfaceVariant,
+                            size: AppIconSizes.standard,
+                            color: colors.onErrorContainer,
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),
@@ -360,25 +357,26 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                           child: Text(
                             _error!,
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color:
-                                  semantic?.onWarningContainer ??
-                                  colors.onSurface,
+                              color: colors.onErrorContainer,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
+                    const SizedBox(height: AppSpacing.xs),
                     TextButton.icon(
                       key: const Key('progress_photo_section_retry'),
                       onPressed: _loadPreview,
                       style: TextButton.styleFrom(
+                        foregroundColor: colors.onErrorContainer,
                         minimumSize: const Size(
                           AppSizes.minimumTapTarget,
                           AppSizes.buttonHeight,
                         ),
                       ),
-                      icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+                      icon: const ExcludeSemantics(
+                        child: Icon(Icons.refresh, size: AppIconSizes.standard),
+                      ),
                       label: const Text('Retry'),
                     ),
                   ],
@@ -405,6 +403,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                     ExcludeSemantics(
                       child: Icon(
                         Icons.photo_library_outlined,
+                        size: AppIconSizes.standard,
                         color: colors.onSurfaceVariant,
                       ),
                     ),
@@ -463,7 +462,10 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                   key: const Key('progress_photo_add'),
                   onPressed: _addPhoto,
                   icon: const ExcludeSemantics(
-                    child: Icon(Icons.add_photo_alternate_outlined),
+                    child: Icon(
+                      Icons.add_photo_alternate_outlined,
+                      size: AppIconSizes.standard,
+                    ),
                   ),
                   label: const Text('Add progress photo'),
                 ),
@@ -471,7 +473,10 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                   key: const Key('progress_photo_view_all'),
                   onPressed: _openGallery,
                   icon: const ExcludeSemantics(
-                    child: Icon(Icons.photo_library_outlined),
+                    child: Icon(
+                      Icons.photo_library_outlined,
+                      size: AppIconSizes.standard,
+                    ),
                   ),
                   label: const Text('View all photos'),
                 ),
@@ -480,7 +485,10 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                   key: const Key('progress_photo_view_all'),
                   onPressed: _openGallery,
                   icon: const ExcludeSemantics(
-                    child: Icon(Icons.photo_library_outlined),
+                    child: Icon(
+                      Icons.photo_library_outlined,
+                      size: AppIconSizes.standard,
+                    ),
                   ),
                   label: const Text('View all photos'),
                 ),
@@ -488,7 +496,10 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                   key: const Key('progress_photo_add'),
                   onPressed: _addPhoto,
                   icon: const ExcludeSemantics(
-                    child: Icon(Icons.add_photo_alternate_outlined),
+                    child: Icon(
+                      Icons.add_photo_alternate_outlined,
+                      size: AppIconSizes.standard,
+                    ),
                   ),
                   label: const Text('Add progress photo'),
                 ),
@@ -498,7 +509,10 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                   key: const Key('progress_photo_compare'),
                   onPressed: _comparePhotos,
                   icon: const ExcludeSemantics(
-                    child: Icon(Icons.compare_outlined),
+                    child: Icon(
+                      Icons.compare_outlined,
+                      size: AppIconSizes.standard,
+                    ),
                   ),
                   label: const Text('Compare photos'),
                 ),
@@ -641,7 +655,7 @@ class _SectionThumbnailState extends State<_SectionThumbnail> {
                   child: _loading
                       ? const Center(
                           child: SizedBox.square(
-                            dimension: 20,
+                            dimension: AppIconSizes.standard,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           ),
                         )
@@ -650,6 +664,7 @@ class _SectionThumbnailState extends State<_SectionThumbnail> {
                           child: Center(
                             child: Icon(
                               Icons.broken_image_outlined,
+                              size: AppIconSizes.standard,
                               color: colors.onSurfaceVariant,
                             ),
                           ),
@@ -668,7 +683,7 @@ class _SectionThumbnailState extends State<_SectionThumbnail> {
                                 ? child
                                 : const Center(
                                     child: SizedBox.square(
-                                      dimension: 20,
+                                      dimension: AppIconSizes.standard,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
                                       ),
@@ -687,6 +702,7 @@ class _SectionThumbnailState extends State<_SectionThumbnail> {
                               return Center(
                                 child: Icon(
                                   Icons.broken_image_outlined,
+                                  size: AppIconSizes.standard,
                                   color: colors.onSurfaceVariant,
                                 ),
                               );
@@ -706,8 +722,10 @@ class _SectionThumbnailState extends State<_SectionThumbnail> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall
-                          ?.copyWith(color: colors.onSurfaceVariant),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ),

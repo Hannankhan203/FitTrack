@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../domain/progress_photo.dart';
 import '../domain/progress_photo_repository.dart';
@@ -414,7 +415,12 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          ExcludeSemantics(child: Icon(Icons.edit_outlined)),
+                          ExcludeSemantics(
+                            child: Icon(
+                              Icons.edit_outlined,
+                              size: AppIconSizes.standard,
+                            ),
+                          ),
                           SizedBox(width: AppSpacing.sm),
                           Flexible(child: Text('Edit details')),
                         ],
@@ -428,6 +434,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
                           ExcludeSemantics(
                             child: Icon(
                               Icons.delete_outline,
+                              size: AppIconSizes.standard,
                               color: colors.error,
                             ),
                           ),
@@ -435,7 +442,9 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
                           Flexible(
                             child: Text(
                               'Delete photo',
-                              style: TextStyle(color: colors.error),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.error,
+                              ),
                             ),
                           ),
                         ],
@@ -450,6 +459,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
           child: _loading
               ? Center(
                   child: Semantics(
+                    liveRegion: true,
                     label: 'Loading photo details',
                     child: const CircularProgressIndicator(),
                   ),
@@ -523,6 +533,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
                                             ? child
                                             : Center(
                                                 child: Semantics(
+                                                  liveRegion: true,
                                                   label: 'Loading progress photo image',
                                                   child:
                                                       const CircularProgressIndicator(),
@@ -601,10 +612,13 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
                       ),
                     ),
                     if (_busy)
-                      const Padding(
-                        padding: EdgeInsets.only(top: AppSpacing.md),
-                        child: LinearProgressIndicator(
-                          semanticsLabel: 'Saving photo changes',
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.md),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: const LinearProgressIndicator(
+                            semanticsLabel: 'Saving photo changes',
+                          ),
                         ),
                       ),
                     if (_error != null)
@@ -612,9 +626,38 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
                         padding: const EdgeInsets.only(top: AppSpacing.md),
                         child: Semantics(
                           liveRegion: true,
-                          child: Text(
-                            _error!,
-                            style: TextStyle(color: colors.error),
+                          child: Container(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            decoration: BoxDecoration(
+                              color: colors.errorContainer,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.control,
+                              ),
+                              border: Border.all(
+                                color: colors.error.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.error_outline,
+                                    size: AppIconSizes.standard,
+                                    color: colors.onErrorContainer,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    _error!,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colors.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -659,8 +702,13 @@ class _MetadataRow extends StatelessWidget {
                         color: colors.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(value, style: theme.textTheme.bodyMedium),
+                    const SizedBox(height: AppSpacing.xs / 2),
+                    Text(
+                      value,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ],
                 );
               }
@@ -678,7 +726,12 @@ class _MetadataRow extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: Text(value, style: theme.textTheme.bodyMedium),
+                    child: Text(
+                      value,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
                 ],
               );
@@ -711,58 +764,102 @@ class _EditPhotoDialogState extends State<_EditPhotoDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: const Text('Edit photo details'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TextButton.icon(
-          onPressed: () async {
-            final now = DateTime.now();
-            final selected = await showDatePicker(
-              context: context,
-              initialDate: _captureDate,
-              firstDate: DateTime(1900),
-              lastDate: DateTime(now.year, now.month, now.day),
-            );
-            if (selected != null && mounted) {
-              setState(
-                () => _captureDate = DateTime.utc(
-                  selected.year,
-                  selected.month,
-                  selected.day,
+  Widget build(BuildContext context) {
+    final spokenDate = MaterialLocalizations.of(
+      context,
+    ).formatFullDate(_captureDate);
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Edit photo details'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            label: 'Capture date, $spokenDate. Tap to change.',
+            child: TextButton.icon(
+              onPressed: () async {
+                final now = DateTime.now();
+                final selected = await showDatePicker(
+                  context: context,
+                  initialDate: _captureDate,
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime(now.year, now.month, now.day),
+                );
+                if (selected != null && mounted) {
+                  setState(
+                    () => _captureDate = DateTime.utc(
+                      selected.year,
+                      selected.month,
+                      selected.day,
+                    ),
+                  );
+                }
+              },
+              style: TextButton.styleFrom(
+                alignment: AlignmentDirectional.centerStart,
+                minimumSize: const Size(
+                  AppSizes.minimumTapTarget,
+                  AppSizes.buttonHeight,
                 ),
-              );
-            }
-          },
-          icon: const Icon(Icons.calendar_today_outlined),
-          label: Text(progressPhotoDateString(_captureDate)),
-        ),
-        TextField(
-          controller: _note,
-          maxLength: maxProgressPhotoNoteLength,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Personal note (optional)',
+              ),
+              icon: const ExcludeSemantics(
+                child: Icon(
+                  Icons.calendar_today_outlined,
+                  size: AppIconSizes.standard,
+                ),
+              ),
+              label: ExcludeSemantics(
+                child: Builder(
+                  builder: (context) => Text(
+                    progressPhotoDateString(_captureDate),
+                    style: DefaultTextStyle.of(context).style.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            controller: _note,
+            maxLength: maxProgressPhotoNoteLength,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Personal note (optional)',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(
+              AppSizes.minimumTapTarget,
+              AppSizes.buttonHeight,
+            ),
+          ),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (
+            captureDate: _captureDate,
+            note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+          )),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(
+              AppSizes.minimumTapTarget,
+              AppSizes.buttonHeight,
+            ),
+          ),
+          child: const Text('Save'),
         ),
       ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, (
-          captureDate: _captureDate,
-          note: _note.text.trim().isEmpty ? null : _note.text.trim(),
-        )),
-        child: const Text('Save'),
-      ),
-    ],
-  );
+    );
+  }
 }
 
 class _InlineImageUnavailable extends StatelessWidget {
@@ -772,7 +869,8 @@ class _InlineImageUnavailable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 180),
       child: Center(
@@ -784,7 +882,7 @@ class _InlineImageUnavailable extends StatelessWidget {
               ExcludeSemantics(
                 child: Icon(
                   Icons.image_not_supported_outlined,
-                  size: 36,
+                  size: AppIconSizes.emptyState,
                   color: colors.onSurfaceVariant,
                 ),
               ),
@@ -792,7 +890,9 @@ class _InlineImageUnavailable extends StatelessWidget {
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: colors.onSurfaceVariant),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
               if (onRetry != null) ...[
                 const SizedBox(height: AppSpacing.xs),
@@ -804,7 +904,9 @@ class _InlineImageUnavailable extends StatelessWidget {
                       AppSizes.buttonHeight,
                     ),
                   ),
-                  icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+                  icon: const ExcludeSemantics(
+                    child: Icon(Icons.refresh, size: AppIconSizes.standard),
+                  ),
                   label: const Text('Retry'),
                 ),
               ],
@@ -822,7 +924,8 @@ class _UnavailableDetails extends StatelessWidget {
   final VoidCallback? onRetry;
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
@@ -832,12 +935,16 @@ class _UnavailableDetails extends StatelessWidget {
             ExcludeSemantics(
               child: Icon(
                 Icons.image_not_supported_outlined,
-                size: 40,
+                size: AppIconSizes.emptyState,
                 color: colors.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Text(message, textAlign: TextAlign.center),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium,
+            ),
             if (onRetry != null)
               TextButton.icon(
                 onPressed: onRetry,
@@ -847,7 +954,9 @@ class _UnavailableDetails extends StatelessWidget {
                     AppSizes.buttonHeight,
                   ),
                 ),
-                icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+                icon: const ExcludeSemantics(
+                  child: Icon(Icons.refresh, size: AppIconSizes.standard),
+                ),
                 label: const Text('Retry'),
               ),
             TextButton(

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../domain/progress_photo.dart';
 import '../domain/progress_photo_repository.dart';
@@ -245,13 +246,18 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                                 ExcludeSemantics(
                                   child: Icon(
                                     Icons.add_photo_alternate_outlined,
-                                    size: 40,
+                                    size: AppIconSizes.emptyState,
                                     color: colors.onSurfaceVariant,
                                   ),
                                 ),
                                 const SizedBox(height: AppSpacing.xs),
-                                const ExcludeSemantics(
-                                  child: Text('No image selected'),
+                                ExcludeSemantics(
+                                  child: Text(
+                                    'No image selected',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
@@ -299,7 +305,7 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                                   child: Text(
                                     'Preview unavailable. The original may have moved.',
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(
+                                    style: theme.textTheme.bodyMedium?.copyWith(
                                       color: colors.onSurfaceVariant,
                                     ),
                                   ),
@@ -322,7 +328,10 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                 ),
               ),
               icon: const ExcludeSemantics(
-                child: Icon(Icons.photo_library_outlined),
+                child: Icon(
+                  Icons.photo_library_outlined,
+                  size: AppIconSizes.standard,
+                ),
               ),
               label: Text(
                 _image == null ? 'Choose from gallery' : 'Choose another image',
@@ -341,10 +350,20 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                   ),
                 ),
                 icon: const ExcludeSemantics(
-                  child: Icon(Icons.calendar_today_outlined),
+                  child: Icon(
+                    Icons.calendar_today_outlined,
+                    size: AppIconSizes.standard,
+                  ),
                 ),
                 label: ExcludeSemantics(
-                  child: Text('Capture date · ${_dateText(_captureDate)}'),
+                  child: Builder(
+                    builder: (context) => Text(
+                      'Capture date · ${_dateText(_captureDate)}',
+                      style: DefaultTextStyle.of(context).style.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -360,11 +379,24 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
             ),
             if (_busy) ...[
               const SizedBox(height: AppSpacing.sm),
-              const LinearProgressIndicator(
-                semanticsLabel: 'Uploading progress photo',
+              Semantics(
+                liveRegion: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const LinearProgressIndicator(
+                      semanticsLabel: 'Uploading progress photo',
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Uploading securely…',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              const Text('Uploading securely…'),
             ],
             if (_complete) ...[
               const SizedBox(height: AppSpacing.sm),
@@ -376,12 +408,18 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                     color:
                         semantic?.successContainer ?? colors.primaryContainer,
                     borderRadius: BorderRadius.circular(AppRadii.control),
+                    border: Border.all(
+                      color: (semantic?.success ?? colors.primary).withValues(
+                        alpha: 0.35,
+                      ),
+                    ),
                   ),
                   child: Row(
                     children: [
                       ExcludeSemantics(
                         child: Icon(
                           Icons.check_circle_outline,
+                          size: AppIconSizes.standard,
                           color:
                               semantic?.onSuccessContainer ??
                               colors.onPrimaryContainer,
@@ -413,6 +451,9 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                   decoration: BoxDecoration(
                     color: colors.errorContainer,
                     borderRadius: BorderRadius.circular(AppRadii.control),
+                    border: Border.all(
+                      color: colors.error.withValues(alpha: 0.35),
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -420,6 +461,7 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
                       ExcludeSemantics(
                         child: Icon(
                           Icons.error_outline,
+                          size: AppIconSizes.standard,
                           color: colors.onErrorContainer,
                         ),
                       ),
