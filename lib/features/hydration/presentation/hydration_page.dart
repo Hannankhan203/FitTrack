@@ -212,9 +212,15 @@ class _HydrationPageState extends State<HydrationPage> {
   }
 
   Future<void> _deleteEntry(HydrationEntry entry) async {
+    final colors = Theme.of(context).colorScheme;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         title: const Text('Delete water entry?'),
         content: Text('Remove ${entry.amountMl} ml from this day?'),
         actions: [
@@ -224,6 +230,10 @@ class _HydrationPageState extends State<HydrationPage> {
             onPressed: () => Navigator.pop(dialogContext, false),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+            ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Delete'),
           ),
@@ -437,6 +447,7 @@ class _HydrationPageState extends State<HydrationPage> {
                       softWrap: true,
                       style: theme.textTheme.labelLarge?.copyWith(
                         color: theme.colorScheme.primary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -494,7 +505,10 @@ class _HydrationPageState extends State<HydrationPage> {
           Text(
             '${_dayEntries.length} ${_dayEntries.length == 1 ? 'entry' : 'entries'}',
             key: const Key('hydration_entry_count'),
-            style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: foreground,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
           if (goal != null && progress != null) ...[
             const SizedBox(height: AppSpacing.md),
@@ -518,6 +532,7 @@ class _HydrationPageState extends State<HydrationPage> {
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: foreground,
                 fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -530,6 +545,7 @@ class _HydrationPageState extends State<HydrationPage> {
                   '${_percentage(progress.achievedPercent!)}% achieved',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: foreground,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 if (!progress.isAchieved)
@@ -539,18 +555,35 @@ class _HydrationPageState extends State<HydrationPage> {
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: foreground,
                       fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   )
                 else
-                  Text(
-                    (progress.exceededMl ?? 0) > 0
-                        ? 'Goal achieved · ${progress.exceededMl} ml over target'
-                        : 'Goal achieved',
-                    key: const Key('hydration_goal_achieved'),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: foreground,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.check_circle_outline,
+                          size: AppIconSizes.small,
+                          color: foreground,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Flexible(
+                        child: Text(
+                          (progress.exceededMl ?? 0) > 0
+                              ? 'Goal achieved · ${progress.exceededMl} ml over target'
+                              : 'Goal achieved',
+                          key: const Key('hydration_goal_achieved'),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: foreground,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
               ],
             ),
@@ -635,7 +668,12 @@ class _HydrationPageState extends State<HydrationPage> {
                 ActionChip(
                   key: Key('hydration_preset_$amount'),
                   materialTapTargetSize: MaterialTapTargetSize.padded,
-                  label: Text('$amount ml'),
+                  label: Text(
+                    '$amount ml',
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                   onPressed: _savingEntry ? null : () => _selectPreset(amount),
                 ),
             ],
@@ -678,14 +716,21 @@ class _HydrationPageState extends State<HydrationPage> {
             label: _savingEntry ? 'Saving water intake' : null,
             child: FilledButton.icon(
               key: const Key('hydration_add_entry'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(
+                  AppSizes.minimumTapTarget,
+                  AppSizes.buttonHeight,
+                ),
+              ),
               onPressed: _savingEntry ? null : _addEntry,
               icon: _savingEntry
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
+                  ? const SizedBox.square(
+                      dimension: AppIconSizes.small,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.add),
+                  : const ExcludeSemantics(
+                      child: Icon(Icons.add, size: AppIconSizes.standard),
+                    ),
               label: Text(_savingEntry ? 'Saving…' : 'Log water'),
             ),
           ),
@@ -749,31 +794,55 @@ class _HydrationPageState extends State<HydrationPage> {
     );
   }
 
-  Widget _entryRow(HydrationEntry entry, ColorScheme colors) => ListTile(
-    key: Key('hydration_entry_${entry.id}'),
-    minTileHeight: AppSizes.minimumTapTarget,
-    contentPadding: const EdgeInsetsDirectional.only(
-      start: AppSpacing.md,
-      end: AppSpacing.xs,
-      top: AppSpacing.xs,
-      bottom: AppSpacing.xs,
-    ),
-    leading: ExcludeSemantics(
-      child: Icon(Icons.water_drop_outlined, color: colors.primary),
-    ),
-    title: Text('${entry.amountMl} ml'),
-    subtitle: Text(_timeLabel(entry.consumedAt)),
-    trailing: PopupMenuButton<String>(
-      tooltip: 'Manage ${entry.amountMl} ml entry',
-      enabled: !_savingEntry,
-      onSelected: (value) =>
-          value == 'edit' ? _editEntry(entry) : _deleteEntry(entry),
-      itemBuilder: (_) => const [
-        PopupMenuItem(value: 'edit', child: Text('Edit amount')),
-        PopupMenuItem(value: 'delete', child: Text('Delete')),
-      ],
-    ),
-  );
+  Widget _entryRow(HydrationEntry entry, ColorScheme colors) {
+    final theme = Theme.of(context);
+    return ListTile(
+      key: Key('hydration_entry_${entry.id}'),
+      minTileHeight: AppSizes.minimumTapTarget,
+      contentPadding: const EdgeInsetsDirectional.only(
+        start: AppSpacing.md,
+        end: AppSpacing.xs,
+        top: AppSpacing.xs,
+        bottom: AppSpacing.xs,
+      ),
+      leading: ExcludeSemantics(
+        child: Icon(
+          Icons.water_drop_outlined,
+          size: AppIconSizes.standard,
+          color: colors.primary,
+        ),
+      ),
+      title: Text(
+        '${entry.amountMl} ml',
+        style: theme.textTheme.bodyLarge?.copyWith(
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      subtitle: Text(
+        _timeLabel(entry.consumedAt),
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: colors.onSurfaceVariant,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      trailing: PopupMenuButton<String>(
+        tooltip: 'Manage ${entry.amountMl} ml entry',
+        enabled: !_savingEntry,
+        onSelected: (value) =>
+            value == 'edit' ? _editEntry(entry) : _deleteEntry(entry),
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'edit', child: Text('Edit amount')),
+          PopupMenuItem(
+            value: 'delete',
+            child: Text(
+              'Delete',
+              style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   String _timeLabel(DateTime value) {
     final local = value.toLocal();
@@ -865,6 +934,11 @@ class _AmountDialogState extends State<_AmountDialog> {
     return PopScope(
       canPop: !_saving,
       child: AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         title: Text(widget.title),
         content: SingleChildScrollView(
           child: Column(

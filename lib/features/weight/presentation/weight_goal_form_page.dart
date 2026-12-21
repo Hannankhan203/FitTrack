@@ -139,6 +139,11 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
   Future<bool?> _confirmDiscardChanges() => showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.lg,
+      ),
       title: const Text('Discard changes?'),
       content: const Text('Your unsaved weight goal edits will be lost.'),
       actions: [
@@ -413,7 +418,11 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
                                   const SizedBox(height: 2),
                                   Text(
                                     dateLabel,
-                                    style: theme.textTheme.titleSmall,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
                                   ),
                                 ],
                               ),
@@ -547,6 +556,7 @@ class _CurrentWeightContext extends StatelessWidget {
                     'Measured ${MaterialLocalizations.of(context).formatMediumDate(record.measuredOn)}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
@@ -635,6 +645,7 @@ class _GoalDirectionPreview extends StatelessWidget {
                     detail,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: foreground,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],

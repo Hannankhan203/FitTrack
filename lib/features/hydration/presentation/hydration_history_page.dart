@@ -204,32 +204,37 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
                       ),
                       children: [
                         if (_goalUnavailable) ...[
-                          AppCard(
-                            key: const Key(
-                              'hydration_history_goal_unavailable',
-                            ),
-                            color: colors.errorContainer,
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                ExcludeSemantics(
-                                  child: Icon(
-                                    Icons.info_outline,
-                                    color: colors.onErrorContainer,
-                                    size: AppIconSizes.standard,
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Expanded(
-                                  child: Text(
-                                    'Daily goal is unavailable.',
-                                    style: theme.textTheme.bodyMedium?.copyWith(
+                          Semantics(
+                            container: true,
+                            liveRegion: true,
+                            child: AppCard(
+                              key: const Key(
+                                'hydration_history_goal_unavailable',
+                              ),
+                              color: colors.errorContainer,
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ExcludeSemantics(
+                                    child: Icon(
+                                      Icons.info_outline,
                                       color: colors.onErrorContainer,
+                                      size: AppIconSizes.standard,
                                     ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      'Daily goal is unavailable.',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: colors.onErrorContainer,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
@@ -428,13 +433,16 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
                           MaterialLocalizations.of(context).formatMediumDate(
                             DateTime(date.year, date.month, date.day),
                           ),
-                          style: theme.textTheme.titleMedium,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           '$total ml · ${entries.length} ${entries.length == 1 ? 'entry' : 'entries'}${daily.goalMl == null ? '' : ' · ${daily.goalAchieved! ? 'Goal achieved' : '${daily.remainingMl} ml remaining'}'}',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: colors.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -444,6 +452,7 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
                   ExcludeSemantics(
                     child: Icon(
                       Icons.chevron_right,
+                      size: AppIconSizes.standard,
                       color: colors.onSurfaceVariant,
                     ),
                   ),
@@ -486,12 +495,14 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
                         '${entry.amountMl} ml',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                       Text(
                         _time(entry.consumedAt),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],

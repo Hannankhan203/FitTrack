@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../domain/bmi_interpretation.dart';
 
 const double bmiIndicatorMinimum = 15;
@@ -14,6 +16,8 @@ class BmiRangeIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
     final category = adultBmiCategory(bmi);
     final position =
         ((bmi - bmiIndicatorMinimum) /
@@ -24,6 +28,10 @@ class BmiRangeIndicator extends StatelessWidget {
         ? 'Adult BMI category unavailable.'
         : 'Adult BMI ${bmi.toStringAsFixed(1)}, ${adultBmiCategoryLabel(category)}. '
               'The range marker is ${clamped ? 'clamped to the displayed scale' : 'at the measured value'}.';
+    final underweightAccent = semantic?.info ?? colors.primary;
+    final healthyAccent = semantic?.success ?? colors.primary;
+    final overweightAccent = semantic?.warning ?? colors.secondary;
+    final obesityAccent = colors.error;
 
     return Semantics(
       key: const Key('bmi_range_semantics'),
@@ -48,32 +56,38 @@ class BmiRangeIndicator extends StatelessWidget {
                         top: 5,
                         bottom: 5,
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(
+                            AppRadii.compact / 2,
+                          ),
                           child: Row(
                             children: [
                               Expanded(
                                 flex: 7,
                                 child: ColoredBox(
-                                  color: theme.colorScheme.tertiaryContainer,
+                                  color:
+                                      semantic?.infoContainer ??
+                                      colors.tertiaryContainer,
                                 ),
                               ),
                               Expanded(
                                 flex: 13,
                                 child: ColoredBox(
-                                  color: theme.colorScheme.primaryContainer,
+                                  color:
+                                      semantic?.successContainer ??
+                                      colors.primaryContainer,
                                 ),
                               ),
                               Expanded(
                                 flex: 10,
                                 child: ColoredBox(
-                                  color: theme.colorScheme.secondaryContainer,
+                                  color:
+                                      semantic?.warningContainer ??
+                                      colors.secondaryContainer,
                                 ),
                               ),
                               Expanded(
                                 flex: 20,
-                                child: ColoredBox(
-                                  color: theme.colorScheme.errorContainer,
-                                ),
+                                child: ColoredBox(color: colors.errorContainer),
                               ),
                             ],
                           ),
@@ -86,10 +100,10 @@ class BmiRangeIndicator extends StatelessWidget {
                         child: Container(
                           width: 4,
                           decoration: BoxDecoration(
-                            color: theme.colorScheme.onSurface,
+                            color: colors.onSurface,
                             borderRadius: BorderRadius.circular(2),
                             border: Border.all(
-                              color: theme.colorScheme.surface,
+                              color: colors.surface,
                               width: 0.5,
                             ),
                           ),
@@ -104,26 +118,60 @@ class BmiRangeIndicator extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('15', style: theme.textTheme.labelSmall),
-                Text('40+', style: theme.textTheme.labelSmall),
+                Text(
+                  '15',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(
+                  '40+',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: AppSpacing.xs),
             Wrap(
               spacing: AppSpacing.md,
               runSpacing: AppSpacing.xs,
-              children: const [
-                _LegendLabel('Underweight <18.5', Icons.south_east_rounded),
-                _LegendLabel('Healthy 18.5–<25', Icons.check_circle_outline),
-                _LegendLabel('Overweight 25–<30', Icons.north_east_rounded),
-                _LegendLabel('Obesity ≥30', Icons.warning_amber_rounded),
+              children: [
+                _LegendLabel(
+                  'Underweight <18.5',
+                  Icons.south_east_rounded,
+                  color: underweightAccent,
+                  active: category == BmiCategory.underweight,
+                ),
+                _LegendLabel(
+                  'Healthy 18.5–<25',
+                  Icons.check_circle_outline,
+                  color: healthyAccent,
+                  active: category == BmiCategory.healthyWeight,
+                ),
+                _LegendLabel(
+                  'Overweight 25–<30',
+                  Icons.north_east_rounded,
+                  color: overweightAccent,
+                  active: category == BmiCategory.overweight,
+                ),
+                _LegendLabel(
+                  'Obesity ≥30',
+                  Icons.warning_amber_rounded,
+                  color: obesityAccent,
+                  active: category == BmiCategory.obesity,
+                ),
               ],
             ),
             if (clamped) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(
                 'The marker is clamped to the 15–40 display scale; the BMI value above is not changed.',
-                style: theme.textTheme.bodySmall,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
           ],
@@ -134,17 +182,38 @@ class BmiRangeIndicator extends StatelessWidget {
 }
 
 class _LegendLabel extends StatelessWidget {
-  const _LegendLabel(this.label, this.icon);
+  const _LegendLabel(
+    this.label,
+    this.icon, {
+    required this.color,
+    this.active = false,
+  });
   final String label;
   final IconData icon;
+  final Color color;
+  final bool active;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 11, color: Theme.of(context).colorScheme.primary),
-      const SizedBox(width: AppSpacing.xs),
-      Text(label, style: Theme.of(context).textTheme.labelSmall),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(
+          child: Icon(icon, size: AppIconSizes.small, color: color),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: active
+                ? theme.colorScheme.onSurface
+                : theme.colorScheme.onSurfaceVariant,
+            fontWeight: active ? FontWeight.w700 : null,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
 }

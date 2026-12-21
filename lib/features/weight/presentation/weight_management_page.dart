@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -445,9 +447,16 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   }
 
   Future<void> _deleteRecord(WeightRecord record) async {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         title: const Text('Delete measurement?'),
         content: Text(
           'Delete ${formatWeight(record.weightKg, unit: _weightUnit)} recorded on ${_date(record.measuredOn)}?',
@@ -459,6 +468,10 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
           ),
           FilledButton(
             key: const Key('weight_record_confirm_delete'),
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+            ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Delete'),
           ),
@@ -591,12 +604,21 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
                   .copyWith(color: theme.colorScheme.primary),
             ),
             const SizedBox(height: AppSpacing.xs),
-            Text('Measured ${_date(latest.measuredOn)}'),
+            Text(
+              'Measured ${_date(latest.measuredOn)}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
             if (_goal != null) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(
                 _targetStatus(latest, _goal!),
                 key: const Key('weight_target_difference'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ],
           ],
@@ -689,11 +711,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             ),
             const SizedBox(height: AppSpacing.xs),
             if (eligibility == BmiAgeEligibility.adult && category != null) ...[
-              Text(
-                adultBmiCategoryLabel(category),
-                key: const Key('weight_bmi_category'),
-                style: theme.textTheme.titleMedium,
-              ),
+              _bmiCategoryRow(context, category),
               const SizedBox(height: AppSpacing.md),
               BmiRangeIndicator(bmi: available.value),
             ] else
@@ -702,11 +720,16 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
                     ? 'Adult BMI categories are not shown for people under 18. Age-specific interpretation is needed.'
                     : 'Date of birth is not set in Profile, so adult classification is unavailable.',
                 key: const Key('weight_bmi_classification_unavailable'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             const SizedBox(height: AppSpacing.md),
             Text(
               'BMI is a general screening measure and does not independently determine a person’s health.',
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
             if (eligibility == BmiAgeEligibility.unknown) ...[
               const SizedBox(height: AppSpacing.sm),
@@ -728,7 +751,9 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
               const SizedBox(height: AppSpacing.xs),
               Text(
                 'Historical estimates use your currently saved Profile height, not a historical height record.',
-                style: theme.textTheme.bodySmall,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: AppSpacing.sm),
               for (final record in _records.skip(1).take(3))
@@ -781,7 +806,44 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     ],
   );
 
+  Widget _bmiCategoryRow(BuildContext context, BmiCategory category) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final (icon, accent) = switch (category) {
+      BmiCategory.underweight => (
+        Icons.south_east_rounded,
+        semantic?.info ?? colors.primary,
+      ),
+      BmiCategory.healthyWeight => (
+        Icons.check_circle_outline,
+        semantic?.success ?? colors.primary,
+      ),
+      BmiCategory.overweight => (
+        Icons.north_east_rounded,
+        semantic?.warning ?? colors.secondary,
+      ),
+      BmiCategory.obesity => (Icons.warning_amber_rounded, colors.error),
+    };
+    return Row(
+      children: [
+        ExcludeSemantics(
+          child: Icon(icon, size: AppIconSizes.standard, color: accent),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(
+          child: Text(
+            adultBmiCategoryLabel(category),
+            key: const Key('weight_bmi_category'),
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _historicalBmiRow(BuildContext context, WeightRecord record) {
+    final theme = Theme.of(context);
     final result = BmiCalculator.forProfile(
       latestWeight: record,
       profile: _personalProfile,
@@ -794,13 +856,24 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: Text(_date(record.measuredOn))),
+          Expanded(
+            child: Text(
+              _date(record.measuredOn),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
           const SizedBox(width: AppSpacing.sm),
           Flexible(
             child: Text(
               value,
               key: Key('historical_bmi_${record.id}'),
               textAlign: TextAlign.end,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
@@ -818,6 +891,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             leading: ExcludeSemantics(
               child: Icon(
                 Icons.flag_outlined,
+                size: AppIconSizes.standard,
                 color: theme.colorScheme.secondary,
               ),
             ),
@@ -842,7 +916,13 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
           ),
           if (_goal != null && _goalError == null) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text('Goal start date: ${_date(_goal!.goalCreatedOn)}'),
+            Text(
+              'Goal start date: ${_date(_goal!.goalCreatedOn)}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ],
           const SizedBox(height: AppSpacing.md),
           AppActionButton(
@@ -909,7 +989,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
                 ExcludeSemantics(
                   child: Icon(
                     Icons.monitor_weight_outlined,
-                    size: 32,
+                    size: AppIconSizes.emptyState,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -1027,12 +1107,15 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             children: [
               Text(
                 formatWeight(record.weightKg, unit: _weightUnit),
-                style: theme.textTheme.titleMedium,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
               Text(
                 _date(record.measuredOn),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -1127,7 +1210,7 @@ class _ErrorCard extends StatelessWidget {
         ExcludeSemantics(
           child: Icon(
             Icons.cloud_off_outlined,
-            size: 32,
+            size: AppIconSizes.large,
             color: Theme.of(context).colorScheme.error,
           ),
         ),

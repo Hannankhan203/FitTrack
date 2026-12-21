@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
@@ -236,6 +241,7 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final localizations = MaterialLocalizations.of(context);
     final (from, through) = _boundsFor(_range);
     final visible = _visibleRecords;
@@ -254,135 +260,201 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadFirstPage,
-          child: ListView(
+          child: SingleChildScrollView(
             key: const Key('step_history_list'),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            children: [
-              Text('Date range', style: theme.textTheme.titleMedium),
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _rangeChip(StepHistoryRange.sevenDays, '7 days'),
-                  _rangeChip(StepHistoryRange.thirtyDays, '30 days'),
-                  _rangeChip(StepHistoryRange.ninetyDays, '90 days'),
-                  _rangeChip(StepHistoryRange.allHistory, 'All history'),
-                  ActionChip(
-                    key: const Key('step_history_range_custom'),
-                    label: const Text('Custom dates'),
-                    avatar: const Icon(Icons.date_range_outlined),
-                    onPressed: () => _selectRange(StepHistoryRange.custom),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                '${localizations.formatMediumDate(DateTime(from.year, from.month, from.day))} – '
-                '${localizations.formatMediumDate(DateTime(through.year, through.month, through.day))}',
-                key: const Key('step_history_selected_dates'),
-                style: theme.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              DropdownButtonFormField<_StepSourceFilter>(
-                key: const Key('step_history_source_filter'),
-                initialValue: _source,
-                decoration: const InputDecoration(
-                  labelText: 'Recording source',
-                  border: OutlineInputBorder(),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentReading,
                 ),
-                items: const [
-                  DropdownMenuItem(
-                    value: _StepSourceFilter.all,
-                    child: Text('All sources'),
-                  ),
-                  DropdownMenuItem(
-                    value: _StepSourceFilter.manual,
-                    child: Text('Manual'),
-                  ),
-                ],
-                onChanged: (value) {
-                  if (value != null) setState(() => _source = value);
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-              if (_loading)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: CircularProgressIndicator(
-                      key: Key('step_history_loading'),
-                    ),
-                  ),
-                )
-              else if (_error != null && _records.isEmpty)
-                _HistoryError(message: _error!, onRetry: _loadFirstPage)
-              else if (_records.isEmpty)
-                const _HistoryEmpty()
-              else if (visible.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Text('No saved records match this source filter.'),
-                )
-              else ...[
-                for (final record in visible)
-                  Card(
-                    child: ListTile(
-                      key: Key('step_history_record_${record.id}'),
-                      leading: CircleAvatar(
-                        child: Icon(
-                          record.stepCount == 0
-                              ? Icons.do_not_step_outlined
-                              : Icons.directions_walk_outlined,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SectionHeader(title: 'Date range'),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        _rangeChip(StepHistoryRange.sevenDays, '7 days'),
+                        _rangeChip(StepHistoryRange.thirtyDays, '30 days'),
+                        _rangeChip(StepHistoryRange.ninetyDays, '90 days'),
+                        _rangeChip(StepHistoryRange.allHistory, 'All history'),
+                        ActionChip(
+                          key: const Key('step_history_range_custom'),
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          label: const Text('Custom dates'),
+                          avatar: const ExcludeSemantics(
+                            child: Icon(
+                              Icons.date_range_outlined,
+                              size: AppIconSizes.small,
+                            ),
+                          ),
+                          onPressed: () =>
+                              _selectRange(StepHistoryRange.custom),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      '${localizations.formatMediumDate(DateTime(from.year, from.month, from.day))} – '
+                      '${localizations.formatMediumDate(DateTime(through.year, through.month, through.day))}',
+                      key: const Key('step_history_selected_dates'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                      title: Text(
-                        localizations.formatMediumDate(
-                          DateTime(
-                            record.calendarDate.year,
-                            record.calendarDate.month,
-                            record.calendarDate.day,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    DropdownButtonFormField<_StepSourceFilter>(
+                      key: const Key('step_history_source_filter'),
+                      initialValue: _source,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Recording source',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: _StepSourceFilter.all,
+                          child: Text('All sources'),
+                        ),
+                        DropdownMenuItem(
+                          value: _StepSourceFilter.manual,
+                          child: Text('Manual'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) setState(() => _source = value);
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (_loading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                        child: Center(
+                          child: AppLoadingIndicator(
+                            key: Key('step_history_loading'),
+                            presentation: LoadingPresentation.section,
+                            message: 'Loading step history…',
                           ),
                         ),
+                      )
+                    else if (_error != null && _records.isEmpty)
+                      _HistoryError(message: _error!, onRetry: _loadFirstPage)
+                    else if (_records.isEmpty)
+                      const _HistoryEmpty()
+                    else if (visible.isEmpty)
+                      AppCard(
+                        child: Text(
+                          'No saved records match this source filter.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    else ...[
+                      for (var i = 0; i < visible.length; i++) ...[
+                        if (i > 0) const SizedBox(height: AppSpacing.sm),
+                        _recordTile(context, localizations, visible[i]),
+                      ],
+                      if (_error != null) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        _HistoryError(message: _error!, onRetry: _loadMore),
+                      ],
+                    ],
+                    if (!_loading && _records.isNotEmpty && _hasMore)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.md),
+                        child: AppActionButton(
+                          key: const Key('step_history_load_more'),
+                          label: _loadingMore ? 'Loading…' : 'Load more',
+                          leadingIcon: Icons.expand_more,
+                          variant: AppButtonVariant.secondary,
+                          isLoading: _loadingMore,
+                          expand: true,
+                          onPressed: _loadingMore ? null : _loadMore,
+                        ),
                       ),
-                      subtitle: Text(_sourceLabel(record.source)),
-                      trailing: Text(
-                        '${formatStepCount(record.stepCount)} steps',
-                        key: Key('step_history_count_${record.id}'),
-                      ),
-                      onTap: () => _openRecord(record),
-                    ),
-                  ),
-                if (_error != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  _HistoryError(message: _error!, onRetry: _loadMore),
-                ],
-              ],
-              if (!_loading && _records.isNotEmpty && _hasMore)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.md),
-                  child: OutlinedButton.icon(
-                    key: const Key('step_history_load_more'),
-                    onPressed: _loadingMore ? null : _loadMore,
-                    icon: _loadingMore
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.expand_more),
-                    label: Text(_loadingMore ? 'Loading…' : 'Load more'),
-                  ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
 
+  Widget _recordTile(
+    BuildContext context,
+    MaterialLocalizations localizations,
+    DailyStepRecord record,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isZero = record.stepCount == 0;
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: ListTile(
+        key: Key('step_history_record_${record.id}'),
+        minTileHeight: AppSizes.minimumTapTarget,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.xs,
+        ),
+        leading: ExcludeSemantics(
+          child: CircleAvatar(
+            backgroundColor: isZero
+                ? colors.surfaceContainerHighest
+                : colors.primaryContainer,
+            foregroundColor: isZero
+                ? colors.onSurfaceVariant
+                : colors.onPrimaryContainer,
+            child: Icon(
+              isZero
+                  ? Icons.do_not_step_outlined
+                  : Icons.directions_walk_outlined,
+              size: AppIconSizes.standard,
+            ),
+          ),
+        ),
+        title: Text(
+          localizations.formatMediumDate(
+            DateTime(
+              record.calendarDate.year,
+              record.calendarDate.month,
+              record.calendarDate.day,
+            ),
+          ),
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        subtitle: Text(
+          _sourceLabel(record.source),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        trailing: Text(
+          '${formatStepCount(record.stepCount)} steps',
+          key: Key('step_history_count_${record.id}'),
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: isZero ? colors.onSurfaceVariant : colors.primary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        onTap: () => _openRecord(record),
+      ),
+    );
+  }
+
   Widget _rangeChip(StepHistoryRange value, String label) => ChoiceChip(
     key: Key('step_history_range_${value.name}'),
+    materialTapTargetSize: MaterialTapTargetSize.padded,
     label: Text(label),
     selected: _range == value,
     onSelected: (_) => _selectRange(value),
@@ -392,16 +464,34 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
 class _HistoryEmpty extends StatelessWidget {
   const _HistoryEmpty();
   @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.symmetric(vertical: 36),
-    child: Column(
-      children: [
-        Icon(Icons.directions_walk_outlined, size: 40),
-        SizedBox(height: AppSpacing.sm),
-        Text('No step records in this date range.'),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return AppCard(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+        child: Column(
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.directions_walk_outlined,
+                size: AppIconSizes.emptyState,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'No step records in this date range.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _HistoryError extends StatelessWidget {
@@ -409,21 +499,62 @@ class _HistoryError extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        children: [
-          Text(message, key: const Key('step_history_error')),
-          TextButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Retry'),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return AppCard(
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.errorContainer,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.error_outline,
+                        size: AppIconSizes.standard,
+                        color: colors.onErrorContainer,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        message,
+                        key: const Key('step_history_error'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AppActionButton(
+                label: 'Retry',
+                leadingIcon: Icons.refresh,
+                variant: AppButtonVariant.secondary,
+                onPressed: onRetry,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 String _sourceLabel(StepRecordingSource source) => switch (source) {

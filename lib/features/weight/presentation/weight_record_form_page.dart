@@ -80,6 +80,11 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
   Future<bool?> _confirmDiscardChanges() => showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.lg,
+      ),
       title: const Text('Discard changes?'),
       content: const Text(
         'Your unsaved weight measurement edits will be lost.',
@@ -329,7 +334,11 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
                                   const SizedBox(height: 2),
                                   Text(
                                     dateLabel,
-                                    style: theme.textTheme.titleSmall,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
                                   ),
                                 ],
                               ),

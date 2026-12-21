@@ -207,7 +207,6 @@ class _StepGoalFormPageState extends State<StepGoalFormPage> {
                               'Enter 1–$formattedMax steps. The hint is an example, not a preset.',
                           helperMaxLines: 3,
                           errorMaxLines: 3,
-                          border: const OutlineInputBorder(),
                         ),
                         validator: _validateTarget,
                       ),

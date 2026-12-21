@@ -367,6 +367,11 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<bool?> _confirmDiscardChanges() => showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.lg,
+      ),
       title: const Text('Discard changes?'),
       content: const Text('Your unsaved profile edits will be lost.'),
       actions: [
@@ -429,6 +434,11 @@ class _ProfilePageState extends State<ProfilePage> {
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         title: const Text('Reload saved profile?'),
         content: const Text(
           'This replaces your current form with the latest saved values. Unsaved edits will be lost.',
@@ -1031,6 +1041,9 @@ class _ProfilePageState extends State<ProfilePage> {
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: isEmpty ? colors.onSurfaceVariant : colors.onSurface,
                 fontStyle: isEmpty ? FontStyle.italic : null,
+                fontFeatures: isEmpty
+                    ? null
+                    : const [FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -1199,6 +1212,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                     ? Theme.of(context).colorScheme.onSurface
                                           .withValues(alpha: 0.38)
                                     : null,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                         ),
                 ),
@@ -1961,14 +1977,16 @@ class _ProfilePageState extends State<ProfilePage> {
                         children: [
                           Icon(
                             Icons.check_circle_outline,
-                            size: 18,
+                            size: AppIconSizes.standard,
                             color: successColor,
                           ),
                           const SizedBox(width: AppSpacing.xs),
                           Expanded(
                             child: Text(
                               _success!,
-                              style: TextStyle(color: successColor),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: successColor,
+                              ),
                             ),
                           ),
                         ],
@@ -2047,7 +2065,10 @@ class _ProfilePageState extends State<ProfilePage> {
                     subtitleTextStyle: navigationLocked
                         ? (theme.listTileTheme.subtitleTextStyle ??
                                   theme.textTheme.bodyMedium)
-                              ?.copyWith(inherit: false, color: disabledColor)
+                              ?.copyWith(
+                                inherit: false,
+                                color: disabledColor,
+                              )
                         : null,
                     child: Column(
                       children: [
@@ -2127,7 +2148,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                 alignment: PlaceholderAlignment.middle,
                                 child: Icon(
                                   Icons.arrow_forward_rounded,
-                                  size: 14,
+                                  size: AppIconSizes.small,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -2163,7 +2184,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                   children: [
                                     Icon(
                                       Icons.warning_amber_rounded,
-                                      size: 18,
+                                      size: AppIconSizes.standard,
                                       color:
                                           theme
                                               .extension<AppSemanticColors>()
@@ -2306,7 +2327,11 @@ class _ProfileErrorBanner extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.error_outline, color: colors.onErrorContainer),
+                Icon(
+                  Icons.error_outline,
+                  size: AppIconSizes.standard,
+                  color: colors.onErrorContainer,
+                ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
@@ -2345,7 +2370,11 @@ class _ProfileNoticeBox extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline, size: 16, color: colors.onSurfaceVariant),
+            Icon(
+              Icons.info_outline,
+              size: AppIconSizes.small,
+              color: colors.onSurfaceVariant,
+            ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -462,6 +463,11 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       final discard = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.lg,
+          ),
           title: const Text('Discard changes?'),
           content: const Text(
             'Your unsaved goal and target edits will be lost.',
@@ -506,6 +512,11 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       final discard = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.lg,
+          ),
           title: const Text('Discard changes?'),
           content: const Text(
             'Your unsaved goal and target edits will be lost.',
@@ -766,6 +777,11 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         title: const Text('Reload latest goals?'),
         content: const Text(
           'This replaces your current form with the latest saved goal and targets. Unsaved edits will be lost.',
@@ -891,6 +907,9 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: isEmpty ? colors.onSurfaceVariant : colors.onSurface,
                 fontStyle: isEmpty ? FontStyle.italic : null,
+                fontFeatures: isEmpty
+                    ? null
+                    : const [FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -1080,7 +1099,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                               children: [
                                                 Icon(
                                                   Icons.info_outline,
-                                                  size: 18,
+                                                  size: AppIconSizes.standard,
                                                   color:
                                                       colors.onPrimaryContainer,
                                                 ),
@@ -1090,10 +1109,13 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                                 Expanded(
                                                   child: Text(
                                                     _blockedNavigationMessage!,
-                                                    style: TextStyle(
-                                                      color: colors
-                                                          .onPrimaryContainer,
-                                                    ),
+                                                    style: theme
+                                                        .textTheme
+                                                        .bodyMedium
+                                                        ?.copyWith(
+                                                          color: colors
+                                                              .onPrimaryContainer,
+                                                        ),
                                                   ),
                                                 ),
                                               ],
@@ -1118,7 +1140,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                           children: [
                                             Icon(
                                               Icons.check_circle_outline,
-                                              size: 18,
+                                              size: AppIconSizes.standard,
                                               color: successColor,
                                             ),
                                             const SizedBox(
@@ -1127,9 +1149,12 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                             Expanded(
                                               child: Text(
                                                 _success!,
-                                                style: TextStyle(
-                                                  color: successColor,
-                                                ),
+                                                style: theme
+                                                    .textTheme
+                                                    .bodyMedium
+                                                    ?.copyWith(
+                                                      color: successColor,
+                                                    ),
                                               ),
                                             ),
                                           ],
@@ -1308,6 +1333,12 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                     key: const Key(
                                       'fitness_targets_manage_home_nutrition_goals',
                                     ),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(
+                                        AppSizes.minimumTapTarget,
+                                        AppSizes.buttonHeight,
+                                      ),
+                                    ),
                                     onPressed: _editing || _saving
                                         ? null
                                         : () => Navigator.of(context).push<void>(
@@ -1320,7 +1351,12 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                               ),
                                             ),
                                           ),
-                                    icon: const Icon(Icons.restaurant_outlined),
+                                    icon: const ExcludeSemantics(
+                                      child: Icon(
+                                        Icons.restaurant_outlined,
+                                        size: AppIconSizes.standard,
+                                      ),
+                                    ),
                                     label: const Text(
                                       'Manage Home daily nutrition goals',
                                     ),
@@ -1526,7 +1562,11 @@ class _GoalsErrorBanner extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.error_outline, color: colors.onErrorContainer),
+                Icon(
+                  Icons.error_outline,
+                  size: AppIconSizes.standard,
+                  color: colors.onErrorContainer,
+                ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
@@ -1565,7 +1605,11 @@ class _GoalsNoticeBox extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline, size: 16, color: colors.onSurfaceVariant),
+            Icon(
+              Icons.info_outline,
+              size: AppIconSizes.small,
+              color: colors.onSurfaceVariant,
+            ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(

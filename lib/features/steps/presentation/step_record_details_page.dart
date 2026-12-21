@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
 import 'daily_steps_record_form_page.dart';
@@ -40,9 +45,15 @@ class _StepRecordDetailsPageState extends State<StepRecordDetailsPage> {
 
   Future<void> _delete() async {
     if (_deleting) return;
+    final colors = Theme.of(context).colorScheme;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         title: const Text('Delete step record?'),
         content: const Text(
           'This saved day will be removed from your step history.',
@@ -53,6 +64,10 @@ class _StepRecordDetailsPageState extends State<StepRecordDetailsPage> {
             child: const Text('Cancel'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete'),
           ),
@@ -108,6 +123,8 @@ class _StepRecordDetailsPageState extends State<StepRecordDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final record = widget.record;
     final date = DateTime(
       record.calendarDate.year,
@@ -130,77 +147,158 @@ class _StepRecordDetailsPageState extends State<StepRecordDetailsPage> {
             onPressed: _deleting ? null : _delete,
             icon: _deleting
                 ? const SizedBox.square(
-                    dimension: 20,
+                    dimension: AppIconSizes.standard,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.delete_outline),
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSizes.pageContentCompact,
+              ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Recorded date',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SectionHeader(
+                          title: 'Step record details',
+                          leading: ExcludeSemantics(
+                            child: Icon(
+                              record.stepCount == 0
+                                  ? Icons.do_not_step_outlined
+                                  : Icons.directions_walk_outlined,
+                              size: AppIconSizes.standard,
+                              color: colors.primary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          'Recorded date',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          MaterialLocalizations.of(context).formatFullDate(date),
+                          key: const Key('step_record_details_date'),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          'Steps',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          '${formatStepCount(record.stepCount)} steps',
+                          key: const Key('step_record_details_count'),
+                          style: AppTypography.metricLarge(theme.brightness)
+                              .copyWith(
+                                color: record.stepCount == 0
+                                    ? colors.onSurfaceVariant
+                                    : colors.primary,
+                              ),
+                        ),
+                        if (record.stepCount == 0) ...[
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            'This is a saved zero-step entry.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          'Recording source',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          _sourceLabel(record.source),
+                          key: const Key('step_record_details_source'),
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    MaterialLocalizations.of(context).formatFullDate(date),
-                    key: const Key('step_record_details_date'),
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.errorContainer,
+                          borderRadius: BorderRadius.circular(AppRadii.control),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ExcludeSemantics(
+                                child: Icon(
+                                  Icons.error_outline,
+                                  size: AppIconSizes.standard,
+                                  color: colors.onErrorContainer,
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  _error!,
+                                  key: const Key('step_record_details_error'),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: colors.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.lg),
-                  Text('Steps', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    '${formatStepCount(record.stepCount)} steps',
-                    key: const Key('step_record_details_count'),
-                    style: Theme.of(context).textTheme.displaySmall,
+                  AppActionButton(
+                    key: const Key('edit_step_record_button'),
+                    label: 'Edit record',
+                    leadingIcon: Icons.edit_outlined,
+                    expand: true,
+                    onPressed: _deleting ? null : _edit,
                   ),
-                  if (record.stepCount == 0)
-                    const Text('This is a saved zero-step entry.'),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    'Recording source',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    _sourceLabel(record.source),
-                    key: const Key('step_record_details_source'),
+                  const SizedBox(height: AppSpacing.sm),
+                  AppActionButton(
+                    label: _deleting ? 'Deleting…' : 'Delete record',
+                    leadingIcon: Icons.delete_outline,
+                    variant: AppButtonVariant.destructive,
+                    isLoading: _deleting,
+                    expand: true,
+                    onPressed: _deleting ? null : _delete,
                   ),
                 ],
               ),
             ),
           ),
-          if (_error != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              _error!,
-              key: const Key('step_record_details_error'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          FilledButton.icon(
-            key: const Key('edit_step_record_button'),
-            onPressed: _deleting ? null : _edit,
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Edit record'),
-          ),
-          OutlinedButton.icon(
-            onPressed: _deleting ? null : _delete,
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('Delete record'),
-          ),
-        ],
+        ),
       ),
     );
   }

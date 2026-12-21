@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
@@ -382,9 +384,15 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
   }
 
   Future<void> _deleteRecord(WeightRecord record) async {
+    final colors = Theme.of(context).colorScheme;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         title: const Text('Delete measurement?'),
         content: Text(
           'Delete ${formatWeight(record.weightKg, unit: _weightUnit)} recorded on ${_date(record.measuredOn)}?',
@@ -396,6 +404,10 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
           ),
           FilledButton(
             key: Key('history_confirm_delete_${record.id}'),
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete'),
           ),
@@ -600,9 +612,51 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
                       ],
                       if (_safetyLimitReached) ...[
                         const SizedBox(height: AppSpacing.sm),
-                        const Text(
-                          'More history exists beyond the 3,000-record safety limit. These metrics are partial; use a shorter range to see complete period metrics.',
-                          key: Key('weight_history_safety_limit'),
+                        Builder(
+                          builder: (context) {
+                            final theme = Theme.of(context);
+                            final colors = theme.colorScheme;
+                            final semantic = theme.extension<AppSemanticColors>();
+                            final bg =
+                                semantic?.infoContainer ??
+                                colors.surfaceContainerHighest;
+                            final fg =
+                                semantic?.onInfoContainer ?? colors.onSurface;
+                            return DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: bg,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.control,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    ExcludeSemantics(
+                                      child: Icon(
+                                        Icons.info_outline,
+                                        size: AppIconSizes.standard,
+                                        color: fg,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Text(
+                                        'More history exists beyond the 3,000-record safety limit. These metrics are partial; use a shorter range to see complete period metrics.',
+                                        key: const Key(
+                                          'weight_history_safety_limit',
+                                        ),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(color: fg),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ],
                       if (_visibleCount < _records.length) ...[
@@ -685,27 +739,53 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
             children: [
               Text(
                 'First saved: ${formatWeight(analytics.startingWeightKg!, unit: _weightUnit)}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
               Text(
                 'Latest in period: ${formatWeight(analytics.latestWeightKg!, unit: _weightUnit)}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
               Text(
                 'Change in period: ${formatSignedWeightDelta(change, unit: _weightUnit)}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
               if (analytics.changePercent case final percent?)
                 Text(
                   'Change in period: ${percent > 0 ? '+' : ''}${percent.toStringAsFixed(1)}%',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               Text(
                 'Lowest: ${formatWeight(analytics.lowestWeightKg!, unit: _weightUnit)}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
               Text(
                 'Highest: ${formatWeight(analytics.highestWeightKg!, unit: _weightUnit)}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
               Text(
                 'Average: ${formatWeight(analytics.averageWeightKg!, unit: _weightUnit)}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-              Text('${analytics.measurementCount} measurements'),
+              Text(
+                '${analytics.measurementCount} measurements',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ],
           ),
           if (analytics.isPartial) ...[
@@ -744,6 +824,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
             leading: ExcludeSemantics(
               child: Icon(
                 Icons.flag_outlined,
+                size: AppIconSizes.standard,
                 color: theme.colorScheme.secondary,
               ),
             ),
@@ -760,31 +841,65 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
           else if (progress == null) ...[
             Text(
               'Target: ${formatWeight(_goal!.targetWeightKg, unit: _weightUnit)} · Latest measurement unavailable for this period.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
             const SizedBox(height: AppSpacing.xs),
-            Text('Goal start date: ${_date(_goal!.goalCreatedOn)}'),
+            Text(
+              'Goal start date: ${_date(_goal!.goalCreatedOn)}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ] else ...[
             Text(
               'Latest ${formatWeight(progress.latestWeightKg, unit: _weightUnit)} · Target ${formatWeight(progress.targetWeightKg, unit: _weightUnit)}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
             const SizedBox(height: AppSpacing.xs),
-            Text('Goal start date: ${_date(_goal!.goalCreatedOn)}'),
+            Text(
+              'Goal start date: ${_date(_goal!.goalCreatedOn)}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
             const SizedBox(height: AppSpacing.xs),
             Text(
               progress.isComplete
                   ? 'Target reached'
                   : '${formatWeight(progress.differenceKg.abs(), unit: _weightUnit)} ${progress.differenceKg > 0 ? 'above' : 'below'} your target',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
             if (progress.isComplete)
-              const Text(
+              Text(
                 'This is the current target status, not a permanent or medical outcome.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             if (progress.fraction != null && !progress.isComplete) ...[
               const SizedBox(height: AppSpacing.sm),
-              LinearProgressIndicator(value: progress.fraction),
+              Semantics(
+                container: true,
+                label: 'Goal progress',
+                value: '${(progress.fraction! * 100).round()}%',
+                child: ExcludeSemantics(
+                  child: LinearProgressIndicator(value: progress.fraction),
+                ),
+              ),
               const SizedBox(height: AppSpacing.xs),
-              const Text(
+              Text(
                 'Progress from the first saved measurement in this period.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ],
@@ -847,18 +962,33 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
     final category = bmi is BmiAvailable && age == BmiAgeEligibility.adult
         ? adultBmiCategory(bmi.value)
         : null;
+    final theme = Theme.of(context);
     return AppCard(
       child: ExpansionTile(
         key: Key('weight_history_record_${record.id}'),
         tilePadding: EdgeInsets.zero,
-        title: Text(formatWeight(record.weightKg, unit: _weightUnit)),
+        title: Text(
+          formatWeight(record.weightKg, unit: _weightUnit),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
         subtitle: Text(
           '${_date(record.measuredOn)}${change == null ? '' : ' · ${formatSignedWeightDelta(change, unit: _weightUnit)} change vs previous saved measurement'}',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
         children: [
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: Text('Recorded ${_date(record.measuredOn)}'),
+            child: Text(
+              'Recorded ${_date(record.measuredOn)}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
           if (_profileError != null)
             Padding(
@@ -869,7 +999,12 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
             const SizedBox(height: AppSpacing.xs),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: Text('Estimated BMI: ${bmi.value.toStringAsFixed(1)}'),
+              child: Text(
+                'Estimated BMI: ${bmi.value.toStringAsFixed(1)}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ),
             if (category != null)
               Align(
@@ -946,7 +1081,11 @@ class _HistoryErrorBanner extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ExcludeSemantics(
-              child: Icon(Icons.error_outline, color: colors.onErrorContainer),
+              child: Icon(
+                Icons.error_outline,
+                size: AppIconSizes.standard,
+                color: colors.onErrorContainer,
+              ),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(

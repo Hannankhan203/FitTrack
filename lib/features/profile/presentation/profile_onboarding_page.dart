@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_progress_indicator.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../domain/fitness_profile.dart';
 import '../domain/personal_profile.dart';
 import '../domain/profile_data_repositories.dart';
@@ -354,6 +361,11 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         title: const Text('Reload saved profile?'),
         content: const Text(
           'This replaces your current onboarding answers with the latest saved profile. Unsaved answers will be lost.',
@@ -400,12 +412,10 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
   }) => TextFormField(
     key: keyName == null ? null : ValueKey(keyName),
     controller: controller,
+    enabled: !_saving,
     keyboardType: keyboard,
     onChanged: onChanged,
-    decoration: InputDecoration(
-      labelText: label,
-      border: const OutlineInputBorder(),
-    ),
+    decoration: InputDecoration(labelText: label),
   );
 
   Widget _dropdown<T>({
@@ -418,278 +428,456 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
     key: keyName == null ? null : ValueKey(keyName),
     initialValue: value,
     isExpanded: true,
-    decoration: InputDecoration(
-      labelText: label,
-      border: const OutlineInputBorder(),
-    ),
+    decoration: InputDecoration(labelText: label),
     items: items,
-    onChanged: onChanged,
+    onChanged: _saving ? null : onChanged,
   );
 
   DropdownMenuItem<T> _item<T>(T value, String label) =>
       DropdownMenuItem(value: value, child: Text(label));
 
-  Widget _personalStep() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        'Personal information',
-        style: Theme.of(context).textTheme.headlineSmall,
-      ),
-      const SizedBox(height: 8),
-      const Text('Your name is required. The rest is optional.'),
-      const SizedBox(height: 20),
-      _field('Full name *', _name, keyName: 'full-name'),
-      const SizedBox(height: 16),
-      OutlinedButton.icon(
-        onPressed: () async {
-          final selected = await showDatePicker(
-            context: context,
-            initialDate: _birthDate ?? DateTime(2000),
-            firstDate: DateTime(1900),
-            lastDate: DateTime.now(),
-          );
-          if (selected != null) setState(() => _birthDate = selected);
-        },
-        icon: const Icon(Icons.calendar_today_outlined),
-        label: Text(
-          _birthDate == null
-              ? 'Date of birth (optional)'
-              : 'Date of birth: ${_birthDate!.year}-${_birthDate!.month.toString().padLeft(2, '0')}-${_birthDate!.day.toString().padLeft(2, '0')}',
-        ),
-      ),
-      if (_birthDate != null)
-        TextButton(
-          onPressed: () => setState(() => _birthDate = null),
-          child: const Text('Clear date'),
-        ),
-      const SizedBox(height: 12),
-      _dropdown<String>(
-        label: 'Gender (optional)',
-        value: _genderChoice,
-        keyName: 'gender',
-        onChanged: (value) => setState(() => _genderChoice = value),
-        items: [
-          _item('woman', 'Woman'),
-          _item('man', 'Man'),
-          _item('nonbinary', 'Non-binary'),
-          _item('prefer_not_to_say', 'Prefer not to say'),
-          _item('self_describe', 'Self-describe'),
+  Widget _personalStep(ThemeData theme) {
+    final birthDateText = _birthDate == null
+        ? 'Date of birth (optional)'
+        : 'Date of birth: ${_birthDate!.year}-${_birthDate!.month.toString().padLeft(2, '0')}-${_birthDate!.day.toString().padLeft(2, '0')}';
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeader(
+            title: 'Personal information',
+            subtitle: 'Your name is required. The rest is optional.',
+            prominent: true,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _field('Full name *', _name, keyName: 'full-name'),
+          const SizedBox(height: AppSpacing.md),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      final selected = await showDatePicker(
+                        context: context,
+                        initialDate: _birthDate ?? DateTime(2000),
+                        firstDate: DateTime(1900),
+                        lastDate: DateTime.now(),
+                      );
+                      if (selected != null) {
+                        setState(() => _birthDate = selected);
+                      }
+                    },
+              icon: const ExcludeSemantics(
+                child: Icon(
+                  Icons.calendar_today_outlined,
+                  size: AppIconSizes.standard,
+                ),
+              ),
+              label: Text(
+                birthDateText,
+                style: _birthDate == null
+                    ? null
+                    : const TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+              ),
+            ),
+          ),
+          if (_birthDate != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AppActionButton(
+                label: 'Clear date',
+                variant: AppButtonVariant.text,
+                onPressed: _saving
+                    ? null
+                    : () => setState(() => _birthDate = null),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.md),
+          _dropdown<String>(
+            label: 'Gender (optional)',
+            value: _genderChoice,
+            keyName: 'gender',
+            onChanged: (value) => setState(() => _genderChoice = value),
+            items: [
+              _item('woman', 'Woman'),
+              _item('man', 'Man'),
+              _item('nonbinary', 'Non-binary'),
+              _item('prefer_not_to_say', 'Prefer not to say'),
+              _item('self_describe', 'Self-describe'),
+            ],
+          ),
+          if (_genderChoice == 'self_describe') ...[
+            const SizedBox(height: AppSpacing.md),
+            _field('Describe (optional)', _gender, keyName: 'gender-custom'),
+          ],
         ],
       ),
-      if (_genderChoice == 'self_describe') ...[
-        const SizedBox(height: 12),
-        _field('Describe (optional)', _gender, keyName: 'gender-custom'),
-      ],
-    ],
-  );
+    );
+  }
 
-  Widget _physicalStep() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        'Physical details',
-        style: Theme.of(context).textTheme.headlineSmall,
-      ),
-      const SizedBox(height: 8),
-      const Text('These details are optional and can be updated later.'),
-      const SizedBox(height: 20),
-      _dropdown<MeasurementSystem>(
-        label: 'Height unit',
-        value: _heightUnit,
-        keyName: 'height-unit',
-        onChanged: _changeHeightUnit,
-        items: [
-          _item(MeasurementSystem.metric, 'Centimeters (cm)'),
-          _item(MeasurementSystem.imperial, 'Feet and inches'),
-        ],
-      ),
-      const SizedBox(height: 12),
-      if (_heightUnit == MeasurementSystem.metric)
-        _field(
-          'Height in cm (optional)',
-          _height,
-          keyboard: const TextInputType.numberWithOptions(decimal: true),
-          keyName: 'height-cm',
-          onChanged: (_) => _heightEdited = true,
-        )
-      else if (_heightUnit == MeasurementSystem.imperial)
-        Row(
-          children: [
-            Expanded(
-              child: _field(
+  Widget _physicalStep() => AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(
+          title: 'Physical details',
+          subtitle: 'These details are optional and can be updated later.',
+          prominent: true,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _dropdown<MeasurementSystem>(
+          label: 'Height unit',
+          value: _heightUnit,
+          keyName: 'height-unit',
+          onChanged: _changeHeightUnit,
+          items: [
+            _item(MeasurementSystem.metric, 'Centimeters (cm)'),
+            _item(MeasurementSystem.imperial, 'Feet and inches'),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        if (_heightUnit == MeasurementSystem.metric)
+          _field(
+            'Height in cm (optional)',
+            _height,
+            keyboard: const TextInputType.numberWithOptions(decimal: true),
+            keyName: 'height-cm',
+            onChanged: (_) => _heightEdited = true,
+          )
+        else if (_heightUnit == MeasurementSystem.imperial)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final scaledBody = MediaQuery.textScalerOf(context).scale(14);
+              final stackHeightFields =
+                  constraints.maxWidth < 300 || scaledBody > 18;
+              final feetField = _field(
                 'Feet',
                 _feet,
                 keyboard: TextInputType.number,
                 keyName: 'height-feet',
                 onChanged: (_) => _heightEdited = true,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _field(
+              );
+              final inchesField = _field(
                 'Inches',
                 _inches,
                 keyboard: const TextInputType.numberWithOptions(decimal: true),
                 keyName: 'height-inches',
                 onChanged: (_) => _heightEdited = true,
-              ),
-            ),
+              );
+              if (stackHeightFields) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    feetField,
+                    const SizedBox(height: AppSpacing.md),
+                    inchesField,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: feetField),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: inchesField),
+                ],
+              );
+            },
+          ),
+        const SizedBox(height: AppSpacing.lg),
+        _dropdown<WeightUnit>(
+          label: 'Weight unit',
+          value: _weightUnit,
+          keyName: 'weight-unit',
+          onChanged: _changeWeightUnit,
+          items: [
+            _item(WeightUnit.kg, 'Kilograms (kg)'),
+            _item(WeightUnit.lb, 'Pounds (lb)'),
           ],
         ),
-      const SizedBox(height: 20),
-      _dropdown<WeightUnit>(
-        label: 'Weight unit',
-        value: _weightUnit,
-        keyName: 'weight-unit',
-        onChanged: _changeWeightUnit,
-        items: [
-          _item(WeightUnit.kg, 'Kilograms (kg)'),
-          _item(WeightUnit.lb, 'Pounds (lb)'),
-        ],
-      ),
-      const SizedBox(height: 12),
-      _field(
-        'Current weight (optional)',
-        _weight,
-        keyboard: const TextInputType.numberWithOptions(decimal: true),
-        keyName: 'weight',
-        onChanged: (_) => _weightEdited = true,
-      ),
-    ],
+        const SizedBox(height: AppSpacing.md),
+        _field(
+          'Current weight (optional)',
+          _weight,
+          keyboard: const TextInputType.numberWithOptions(decimal: true),
+          keyName: 'weight',
+          onChanged: (_) => _weightEdited = true,
+        ),
+      ],
+    ),
   );
 
-  Widget _fitnessStep() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        'Fitness background',
-        style: Theme.of(context).textTheme.headlineSmall,
-      ),
-      const SizedBox(height: 8),
-      const Text('Choose what fits, or leave any answer blank.'),
-      const SizedBox(height: 20),
-      _dropdown<ActivityLevel>(
-        label: 'Activity level',
-        value: _activity,
-        keyName: 'activity',
-        onChanged: (v) => setState(() => _activity = v),
-        items: [for (final v in ActivityLevel.values) _item(v, _label(v))],
-      ),
-      const SizedBox(height: 16),
-      _dropdown<FitnessExperience>(
-        label: 'Fitness experience',
-        value: _experience,
-        keyName: 'experience',
-        onChanged: (v) => setState(() => _experience = v),
-        items: [for (final v in FitnessExperience.values) _item(v, _label(v))],
-      ),
-      const SizedBox(height: 16),
-      _dropdown<FitnessGoalCategory>(
-        label: 'Fitness goal',
-        value: _goal,
-        keyName: 'goal',
-        onChanged: (v) => setState(() => _goal = v),
-        items: [
-          for (final v in FitnessGoalCategory.values) _item(v, _label(v)),
-        ],
-      ),
-      Align(
-        alignment: Alignment.centerRight,
-        child: TextButton(
-          onPressed: () => setState(() {
-            _activity = null;
-            _experience = null;
-            _goal = null;
-          }),
-          child: const Text('Skip for now'),
+  Widget _fitnessStep() => AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(
+          title: 'Fitness background',
+          subtitle: 'Choose what fits, or leave any answer blank.',
+          prominent: true,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _dropdown<ActivityLevel>(
+          label: 'Activity level',
+          value: _activity,
+          keyName: 'activity',
+          onChanged: (v) => setState(() => _activity = v),
+          items: [for (final v in ActivityLevel.values) _item(v, _label(v))],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _dropdown<FitnessExperience>(
+          label: 'Fitness experience',
+          value: _experience,
+          keyName: 'experience',
+          onChanged: (v) => setState(() => _experience = v),
+          items: [for (final v in FitnessExperience.values) _item(v, _label(v))],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _dropdown<FitnessGoalCategory>(
+          label: 'Fitness goal',
+          value: _goal,
+          keyName: 'goal',
+          onChanged: (v) => setState(() => _goal = v),
+          items: [
+            for (final v in FitnessGoalCategory.values) _item(v, _label(v)),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: AppActionButton(
+            label: 'Skip for now',
+            variant: AppButtonVariant.text,
+            onPressed: _saving
+                ? null
+                : () => setState(() {
+                    _activity = null;
+                    _experience = null;
+                    _goal = null;
+                  }),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _reviewStep() => AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(
+          title: 'Review your profile',
+          subtitle: 'You can go back to edit any answer.',
+          prominent: true,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _summary('Name', _name.text.trim()),
+        const Divider(height: AppSpacing.md),
+        _summary(
+          'Date of birth',
+          _birthDate == null
+              ? null
+              : '${_birthDate!.year}-${_birthDate!.month.toString().padLeft(2, '0')}-${_birthDate!.day.toString().padLeft(2, '0')}',
+          numeric: true,
+        ),
+        const Divider(height: AppSpacing.md),
+        _summary(
+          'Gender',
+          _genderChoice == 'self_describe'
+              ? _gender.text.trim()
+              : _genderChoice?.replaceAll('_', ' '),
+        ),
+        const Divider(height: AppSpacing.md),
+        _summary(
+          'Height',
+          _heightCm == null
+              ? null
+              : '${formatProfileMeasurement(_heightCm!, fractionDigits: 1)} cm',
+          numeric: true,
+        ),
+        const Divider(height: AppSpacing.md),
+        _summary(
+          'Current weight',
+          _weightKg == null
+              ? null
+              : '${formatProfileMeasurement(_weightKg!, fractionDigits: 2)} kg',
+          numeric: true,
+        ),
+        const Divider(height: AppSpacing.md),
+        _summary('Activity', _label(_activity)),
+        const Divider(height: AppSpacing.md),
+        _summary('Experience', _label(_experience)),
+        const Divider(height: AppSpacing.md),
+        _summary('Goal', _label(_goal)),
+      ],
+    ),
+  );
+
+  Widget _summary(String label, String? value, {bool numeric = false}) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final trimmed = value?.trim();
+    final isEmpty = trimmed == null || trimmed.isEmpty;
+    final display = isEmpty ? 'Not provided' : trimmed;
+    return Semantics(
+      container: true,
+      label: '$label: $display',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs / 2),
+              Text(
+                display,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: isEmpty ? colors.onSurfaceVariant : colors.onSurface,
+                  fontStyle: isEmpty ? FontStyle.italic : null,
+                  fontFeatures: numeric && !isEmpty
+                      ? const [FontFeature.tabularFigures()]
+                      : null,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ],
-  );
+    );
+  }
 
-  Widget _reviewStep() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        'Review your profile',
-        style: Theme.of(context).textTheme.headlineSmall,
-      ),
-      const SizedBox(height: 8),
-      const Text('You can go back to edit any answer.'),
-      const SizedBox(height: 20),
-      _summary('Name', _name.text.trim()),
-      _summary(
-        'Date of birth',
-        _birthDate == null
-            ? null
-            : '${_birthDate!.year}-${_birthDate!.month.toString().padLeft(2, '0')}-${_birthDate!.day.toString().padLeft(2, '0')}',
-      ),
-      _summary(
-        'Gender',
-        _genderChoice == 'self_describe'
-            ? _gender.text.trim()
-            : _genderChoice?.replaceAll('_', ' '),
-      ),
-      _summary(
-        'Height',
-        _heightCm == null
-            ? null
-            : '${formatProfileMeasurement(_heightCm!, fractionDigits: 1)} cm',
-      ),
-      _summary(
-        'Current weight',
-        _weightKg == null
-            ? null
-            : '${formatProfileMeasurement(_weightKg!, fractionDigits: 2)} kg',
-      ),
-      _summary('Activity', _label(_activity)),
-      _summary('Experience', _label(_experience)),
-      _summary('Goal', _label(_goal)),
-    ],
-  );
-
-  Widget _summary(String label, String? value) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(label),
-    subtitle: Text(value == null || value.isEmpty ? 'Not provided' : value),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    if (_saved) {
-      return Scaffold(
-        body: Center(
+  Widget _errorBanner(ThemeData theme) {
+    final colors = theme.colorScheme;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: _error,
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.errorContainer,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.check_circle_outline, size: 56),
-                const SizedBox(height: 16),
-                Text(
-                  'Profile saved',
-                  style: Theme.of(context).textTheme.headlineSmall,
+                Icon(
+                  Icons.error_outline,
+                  size: AppIconSizes.standard,
+                  color: colors.onErrorContainer,
                 ),
-                const SizedBox(height: 8),
-                const Text('Your profile and fitness details are ready.'),
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: widget.onCompleted,
-                  child: const Text('Continue to FitTrack'),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    _error!,
+                    key: const ValueKey('onboarding-error'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic =
+        theme.extension<AppSemanticColors>() ??
+        (theme.brightness == Brightness.light
+            ? AppSemanticColors.light
+            : AppSemanticColors.dark);
+
+    if (_saved) {
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentCompact,
+                ),
+                child: AppCard(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: ExcludeSemantics(
+                          child: Container(
+                            width: 72,
+                            height: 72,
+                            decoration: BoxDecoration(
+                              color: semantic.successContainer,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.check_circle_outline,
+                              size: AppIconSizes.illustration,
+                              color: semantic.onSuccessContainer,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Semantics(
+                        container: true,
+                        header: true,
+                        child: Text(
+                          'Profile saved',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'Your profile and fitness details are ready.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      AppActionButton(
+                        label: 'Continue to FitTrack',
+                        leadingIcon: Icons.arrow_forward_rounded,
+                        expand: true,
+                        onPressed: widget.onCompleted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       );
     }
+
     final stepWidget = switch (_step) {
-      0 => _personalStep(),
+      0 => _personalStep(theme),
       1 => _physicalStep(),
       2 => _fitnessStep(),
       _ => _reviewStep(),
     };
+
     return Scaffold(
       appBar: AppBar(title: const Text('Set up your profile')),
       body: SafeArea(
@@ -698,72 +886,145 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Step ${_step + 1} of 4',
-                      style: Theme.of(context).textTheme.labelLarge,
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppSizes.pageContentReading,
                     ),
-                    const SizedBox(height: 8),
-                    LinearProgressIndicator(value: (_step + 1) / 4),
-                  ],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Step ${_step + 1} of 4',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        AppProgressIndicator(
+                          semanticsLabel: 'Profile setup progress',
+                          progress: (_step + 1) / 4,
+                          semanticsValue: 'Step ${_step + 1} of 4',
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 640),
-                    child: stepWidget,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.sm,
+                    AppSpacing.md,
+                    AppSpacing.lg,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppSizes.pageContentReading,
+                      ),
+                      child: stepWidget,
+                    ),
                   ),
                 ),
               ),
               if (_error != null)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Text(
-                    _error!,
-                    key: const ValueKey('onboarding-error'),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.xs,
+                    AppSpacing.md,
+                    0,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppSizes.pageContentReading,
+                      ),
+                      child: _errorBanner(theme),
                     ),
                   ),
                 ),
               if (_reloadRequired && widget.onReload != null)
-                TextButton.icon(
-                  key: const Key('onboarding_reload_latest'),
-                  onPressed: _saving ? null : _reloadLatest,
-                  icon: const Icon(Icons.sync),
-                  label: const Text('Reload latest saved profile'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  child: AppActionButton(
+                    key: const Key('onboarding_reload_latest'),
+                    label: 'Reload latest saved profile',
+                    leadingIcon: Icons.sync,
+                    variant: AppButtonVariant.text,
+                    onPressed: _saving ? null : _reloadLatest,
+                  ),
                 ),
               Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    if (_step > 0)
-                      OutlinedButton(
-                        onPressed: _saving
-                            ? null
-                            : () => setState(() {
-                                _step--;
-                                _error = null;
-                              }),
-                        child: const Text('Back'),
-                      ),
-                    const Spacer(),
-                    if (_step < 3)
-                      FilledButton(
-                        onPressed: _continue,
-                        child: const Text('Continue'),
-                      )
-                    else
-                      FilledButton(
-                        onPressed: _saving ? null : _save,
-                        child: Text(_saving ? 'Saving…' : 'Save profile'),
-                      ),
-                  ],
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppSizes.pageContentReading,
+                    ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final hasBack = _step > 0;
+                        final vertical =
+                            hasBack &&
+                            (constraints.maxWidth < 360 ||
+                                MediaQuery.textScalerOf(context).scale(14) >
+                                    20);
+                        final backButton = AppActionButton(
+                          label: 'Back',
+                          variant: AppButtonVariant.secondary,
+                          expand: vertical,
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() {
+                                  _step--;
+                                  _error = null;
+                                }),
+                        );
+                        final primaryButton = _step < 3
+                            ? AppActionButton(
+                                label: 'Continue',
+                                expand: vertical,
+                                onPressed: _continue,
+                              )
+                            : AppActionButton(
+                                label: _saving ? 'Saving…' : 'Save profile',
+                                isLoading: _saving,
+                                expand: vertical,
+                                onPressed: _saving ? null : _save,
+                              );
+                        if (vertical) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              primaryButton,
+                              const SizedBox(height: AppSpacing.sm),
+                              backButton,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            if (hasBack) backButton,
+                            const Spacer(),
+                            primaryButton,
+                          ],
+                        );
+                      },
+                    ),
+                  ),
                 ),
               ),
             ],

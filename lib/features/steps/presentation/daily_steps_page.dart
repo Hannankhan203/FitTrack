@@ -188,6 +188,9 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
                             key: const Key('daily_steps_today_date'),
                             style: theme.textTheme.titleMedium?.copyWith(
                               color: colors.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
@@ -328,6 +331,7 @@ class _SummaryCard extends StatelessWidget {
               key: const Key('daily_steps_goal'),
               style: theme.textTheme.titleSmall?.copyWith(
                 color: colors.onSurface,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -373,6 +377,7 @@ class _SummaryCard extends StatelessWidget {
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: achievedColor,
                         fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -384,6 +389,7 @@ class _SummaryCard extends StatelessWidget {
                 key: const Key('daily_steps_remaining'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
           ],

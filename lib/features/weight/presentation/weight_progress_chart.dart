@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../profile/domain/profile_values.dart';
 import '../domain/weight_record.dart';
 import 'weight_formatters.dart';
@@ -95,12 +96,17 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
                   unit: widget.unit,
                   selectedIndex: selected,
                   color: theme.colorScheme.primary,
+                  surfaceColor: theme.colorScheme.surface,
                   gridColor: theme.colorScheme.outlineVariant,
+                  baselineColor: theme.colorScheme.outline.withValues(
+                    alpha: 0.5,
+                  ),
                   axisInset: axisInset,
                   textScaler: textScaler,
-                  textStyle: theme.textTheme.labelSmall?.copyWith(
+                  textStyle: AppTypography.chartLabel(
                     color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                    fontSize: 11,
+                  ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
                 ),
                 child: const SizedBox.expand(),
               ),
@@ -112,7 +118,9 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
           '$date · ${selectedValue.toStringAsFixed(2)} $unitSuffix',
           key: const Key('weight_chart_selected_value'),
           textAlign: TextAlign.center,
-          style: theme.textTheme.titleSmall,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
         if (widget.records.length == 1)
           Padding(
@@ -121,7 +129,9 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
               'One measurement is available. Add another measurement to compare change over time.',
               key: const Key('weight_chart_single_point'),
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         Padding(
@@ -131,7 +141,9 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
                 ? 'Each dot is a saved measurement. Tap the chart to inspect a point; no values are interpolated between dates.'
                 : 'Each dot is a saved measurement. No values are interpolated between dates.',
             key: const Key('weight_chart_guidance'),
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
             textAlign: TextAlign.center,
           ),
         ),
@@ -176,7 +188,9 @@ class _WeightChartPainter extends CustomPainter {
     required this.unit,
     required this.selectedIndex,
     required this.color,
+    required this.surfaceColor,
     required this.gridColor,
+    required this.baselineColor,
     required this.axisInset,
     required this.textScaler,
     required this.textStyle,
@@ -186,7 +200,9 @@ class _WeightChartPainter extends CustomPainter {
   final WeightUnit unit;
   final int selectedIndex;
   final Color color;
+  final Color surfaceColor;
   final Color gridColor;
+  final Color baselineColor;
   final double axisInset;
   final TextScaler textScaler;
   final TextStyle? textStyle;
@@ -217,9 +233,16 @@ class _WeightChartPainter extends CustomPainter {
     final gridPaint = Paint()
       ..color = gridColor
       ..strokeWidth = 1;
+    final basePaint = Paint()
+      ..color = baselineColor
+      ..strokeWidth = 1.25;
     for (var line = 0; line < 3; line++) {
       final y = plot.top + plot.height * line / 2;
-      canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), gridPaint);
+      canvas.drawLine(
+        Offset(plot.left, y),
+        Offset(plot.right, y),
+        line == 2 ? basePaint : gridPaint,
+      );
       _drawText(
         canvas,
         '${(high - (high - low) * line / 2).toStringAsFixed(1)} $unitSuffix',
@@ -228,6 +251,7 @@ class _WeightChartPainter extends CustomPainter {
         align: TextAlign.right,
       );
     }
+    final haloPaint = Paint()..color = surfaceColor;
     final pointPaint = Paint()..color = color;
     final selectedPaint = Paint()
       ..color = color
@@ -246,9 +270,11 @@ class _WeightChartPainter extends CustomPainter {
       final y =
           plot.bottom - (values[index] - low) / (high - low) * plot.height;
       final point = Offset(x, y);
-      canvas.drawCircle(point, index == selectedIndex ? 5 : 3, pointPaint);
+      final radius = index == selectedIndex ? 5.0 : 3.5;
+      canvas.drawCircle(point, radius + 2, haloPaint);
+      canvas.drawCircle(point, radius, pointPaint);
       if (index == selectedIndex) {
-        canvas.drawCircle(point, 8, selectedPaint);
+        canvas.drawCircle(point, 8.5, selectedPaint);
       }
     }
     _drawText(
@@ -296,7 +322,9 @@ class _WeightChartPainter extends CustomPainter {
       oldDelegate.unit != unit ||
       oldDelegate.selectedIndex != selectedIndex ||
       oldDelegate.color != color ||
+      oldDelegate.surfaceColor != surfaceColor ||
       oldDelegate.gridColor != gridColor ||
+      oldDelegate.baselineColor != baselineColor ||
       oldDelegate.axisInset != axisInset ||
       oldDelegate.textScaler != textScaler ||
       oldDelegate.textStyle != textStyle;

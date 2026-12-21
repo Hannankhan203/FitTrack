@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/presentation/app_shell.dart';
+import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/domain/auth_session_controller.dart';
 import '../domain/fitness_profile.dart';
@@ -119,28 +124,107 @@ class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(AppSpacing.lg),
+              child: AppLoadingIndicator(
+                key: Key('profile_gate_loading'),
+                presentation: LoadingPresentation.page,
+                message: 'Checking profile…',
+              ),
+            ),
+          ),
+        ),
+      );
     }
     if (_error != null) {
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
       return Scaffold(
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.cloud_off_outlined, size: 40),
-                  const SizedBox(height: 16),
-                  Text(_error!, textAlign: TextAlign.center),
-                  const SizedBox(height: 20),
-                  FilledButton(onPressed: _load, child: const Text('Retry')),
-                  TextButton(
-                    onPressed: _signingOut ? null : _signOut,
-                    child: Text(_signingOut ? 'Signing out…' : 'Sign out'),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentCompact,
+                ),
+                child: AppCard(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: ExcludeSemantics(
+                          child: Icon(
+                            Icons.cloud_off_outlined,
+                            size: AppIconSizes.emptyState,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Semantics(
+                        key: const Key('profile_gate_error'),
+                        container: true,
+                        liveRegion: true,
+                        label: _error,
+                        child: ExcludeSemantics(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.errorContainer,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.control,
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.error_outline,
+                                    size: AppIconSizes.standard,
+                                    color: colors.onErrorContainer,
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      _error!,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: colors.onErrorContainer,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      AppActionButton(
+                        key: const Key('profile_gate_retry'),
+                        label: 'Retry',
+                        leadingIcon: Icons.refresh,
+                        expand: true,
+                        onPressed: _signingOut ? null : _load,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppActionButton(
+                        key: const Key('profile_gate_sign_out'),
+                        label: _signingOut ? 'Signing out…' : 'Sign out',
+                        variant: AppButtonVariant.text,
+                        isLoading: _signingOut,
+                        expand: true,
+                        onPressed: _signingOut ? null : _signOut,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

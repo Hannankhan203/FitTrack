@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
@@ -102,6 +106,11 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
       final discard = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.lg,
+          ),
           title: const Text('Change record date?'),
           content: const Text(
             'Changing the date reloads the saved count for that day and discards your current edits.',
@@ -218,100 +227,223 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.requireExistingRecord || _recordId != null
-            ? 'Update steps'
-            : 'Record steps',
-      ),
-    ),
-    body: SafeArea(
-      child: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: [
-            if (_loading)
-              const LinearProgressIndicator(key: Key('step_record_loading')),
-            OutlinedButton.icon(
-              key: const Key('step_record_date'),
-              onPressed: _saving || _loading || widget.requireExistingRecord
-                  ? null
-                  : _selectDate,
-              icon: const Icon(Icons.calendar_today_outlined),
-              label: Text(
-                'Date · ${MaterialLocalizations.of(context).formatMediumDate(_selectedDate)}',
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isEditing = widget.requireExistingRecord || _recordId != null;
+    final dateLabel = MaterialLocalizations.of(
+      context,
+    ).formatMediumDate(_selectedDate);
+    return Scaffold(
+      appBar: AppBar(title: Text(isEditing ? 'Update steps' : 'Record steps')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSizes.pageContentCompact,
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextFormField(
-              key: const Key('step_count_field'),
-              controller: _countController,
-              enabled: !_saving && !_loading,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: false,
-                signed: false,
-              ),
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                labelText: 'Step count',
-                hintText: 'Enter today’s recorded steps',
-                helperText: 'Use a whole number. Zero is allowed.',
-                border: OutlineInputBorder(),
-              ),
-              validator: _validateCount,
-              onChanged: (_) => setState(() => _dirty = true),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            DropdownButtonFormField<StepRecordingSource>(
-              key: const Key('step_record_source'),
-              initialValue: StepRecordingSource.manual,
-              decoration: const InputDecoration(
-                labelText: 'Recording source',
-                border: OutlineInputBorder(),
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: StepRecordingSource.manual,
-                  child: Text('Manual'),
+              child: Form(
+                key: _formKey,
+                child: AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionHeader(
+                        title: isEditing ? 'Update step record' : 'Record daily steps',
+                        subtitle: 'Enter a whole-number step count for today or a past date.',
+                        leading: ExcludeSemantics(
+                          child: Icon(
+                            Icons.directions_walk_outlined,
+                            color: colors.primary,
+                            size: AppIconSizes.standard,
+                          ),
+                        ),
+                      ),
+                      if (_loading) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Semantics(
+                          container: true,
+                          liveRegion: true,
+                          label: 'Loading step record',
+                          child: const ExcludeSemantics(
+                            child: LinearProgressIndicator(
+                              key: Key('step_record_loading'),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      OutlinedButton.icon(
+                        key: const Key('step_record_date'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(
+                            AppSizes.minimumTapTarget,
+                            AppSizes.buttonHeight,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm,
+                          ),
+                          alignment: AlignmentDirectional.centerStart,
+                        ),
+                        onPressed:
+                            _saving || _loading || widget.requireExistingRecord
+                            ? null
+                            : _selectDate,
+                        icon: const ExcludeSemantics(
+                          child: Icon(
+                            Icons.calendar_today_outlined,
+                            size: AppIconSizes.standard,
+                          ),
+                        ),
+                        label: Text(
+                          'Date · $dateLabel',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      TextFormField(
+                        key: const Key('step_count_field'),
+                        controller: _countController,
+                        enabled: !_saving && !_loading,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: false,
+                          signed: false,
+                        ),
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(
+                          labelText: 'Step count',
+                          hintText: 'Enter today’s recorded steps',
+                          helperText: 'Use a whole number. Zero is allowed.',
+                          helperMaxLines: 3,
+                          errorMaxLines: 3,
+                        ),
+                        validator: _validateCount,
+                        onChanged: (_) => setState(() => _dirty = true),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      DropdownButtonFormField<StepRecordingSource>(
+                        key: const Key('step_record_source'),
+                        initialValue: StepRecordingSource.manual,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Recording source',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: StepRecordingSource.manual,
+                            child: Text('Manual'),
+                          ),
+                        ],
+                        onChanged: _saving || _loading ? null : (_) {},
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Semantics(
+                          container: true,
+                          liveRegion: true,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.errorContainer,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.control,
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      ExcludeSemantics(
+                                        child: Icon(
+                                          Icons.error_outline,
+                                          size: AppIconSizes.standard,
+                                          color: colors.onErrorContainer,
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      Expanded(
+                                        child: Text(
+                                          _error!,
+                                          key: const Key('step_record_error'),
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                                color: colors.onErrorContainer,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if (_error!.contains('Reload the date') ||
+                                      _loadFailed) ...[
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: AppActionButton(
+                                        label: _error!.contains(
+                                                'Reload the date',
+                                              )
+                                            ? 'Reload date'
+                                            : 'Retry loading',
+                                        leadingIcon: Icons.refresh,
+                                        variant: AppButtonVariant.secondary,
+                                        onPressed: _loadSelectedDate,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      Semantics(
+                        liveRegion: _saving,
+                        label: _saving ? 'Saving step count' : null,
+                        child: FilledButton.icon(
+                          key: const Key('save_step_record'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(
+                              AppSizes.minimumTapTarget,
+                              AppSizes.buttonHeight,
+                            ),
+                          ),
+                          onPressed: _saving || _loading || _loadFailed
+                              ? null
+                              : _save,
+                          icon: _saving
+                              ? const SizedBox.square(
+                                  dimension: AppIconSizes.small,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.save_outlined,
+                                    size: AppIconSizes.standard,
+                                  ),
+                                ),
+                          label: Text(_saving ? 'Saving…' : 'Save steps'),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-              onChanged: _saving || _loading ? null : (_) {},
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                _error!,
-                key: const Key('step_record_error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-              if (_error!.contains('Reload the date'))
-                TextButton(
-                  onPressed: _loadSelectedDate,
-                  child: const Text('Reload date'),
-                ),
-              if (_loadFailed)
-                TextButton(
-                  onPressed: _loadSelectedDate,
-                  child: const Text('Retry loading'),
-                ),
-            ],
-            const SizedBox(height: AppSpacing.lg),
-            FilledButton.icon(
-              key: const Key('save_step_record'),
-              onPressed: _saving || _loading || _loadFailed ? null : _save,
-              icon: _saving
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.save_outlined),
-              label: Text(_saving ? 'Saving…' : 'Save steps'),
             ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
