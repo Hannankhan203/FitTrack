@@ -8,6 +8,7 @@ import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/features/profile/domain/fitness_profile.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
 import 'package:fittrack/features/profile/domain/fitness_targets.dart';
 import 'package:fittrack/features/profile/domain/profile_data_result.dart';
@@ -852,6 +853,46 @@ void main() {
       expect(formatSignedWeightDeltaKg(2.5), '+2.5 kg');
       expect(formatSignedWeightDeltaKg(-1.25), '-1.25 kg');
     });
+
+    test('converts and formats kg and lb consistently without parallel math', () {
+      expect(weightUnitSuffix(WeightUnit.kg), 'kg');
+      expect(weightUnitSuffix(WeightUnit.lb), 'lb');
+      expect(weightUnitName(WeightUnit.kg), 'kilograms');
+      expect(weightUnitName(WeightUnit.lb), 'pounds');
+
+      expect(hasAtMostTwoWeightDecimals(75), isTrue);
+      expect(hasAtMostTwoWeightDecimals(165.35), isTrue);
+      expect(hasAtMostTwoWeightDecimals(165.123), isFalse);
+
+      expect(minWeightForUnit(WeightUnit.kg), 0.01);
+      expect(maxWeightForUnit(WeightUnit.kg), 1000.0);
+      expect(minWeightForUnit(WeightUnit.lb), 0.02);
+      expect(maxWeightForUnit(WeightUnit.lb), 2204.62);
+
+      expect(formatWeight(75.0, unit: WeightUnit.kg), '75 kg');
+      expect(formatWeight(75.0, unit: WeightUnit.lb), '165.35 lb');
+      expect(formatWeight(1000.0, unit: WeightUnit.lb), '2,204.62 lb');
+      expect(formatWeightInputInUnit(75.0, WeightUnit.lb), '165.35');
+      expect(formatWeightInputInUnit(70.0, WeightUnit.lb), '154.32');
+
+      expect(formatSignedWeightDelta(0.0, unit: WeightUnit.lb), '0 lb');
+      expect(formatSignedWeightDelta(5.0, unit: WeightUnit.lb), '+11.02 lb');
+      expect(formatSignedWeightDelta(-5.0, unit: WeightUnit.lb), '-11.02 lb');
+
+      expect(weightKgFromInput(150.5, WeightUnit.lb), 68.27);
+      expect(weightKgFromInput(165.35, WeightUnit.lb), 75.0);
+      expect(weightKgFromInput(154.32, WeightUnit.lb), 70.0);
+      expect(weightKgFromInput(0.02, WeightUnit.lb), 0.01);
+      expect(weightKgFromInput(2204.62, WeightUnit.lb), 1000.0);
+      expect(
+        () => weightKgFromInput(0, WeightUnit.lb),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => weightKgFromInput(-5, WeightUnit.lb),
+        throwsA(isA<FormatException>()),
+      );
+    });
   });
 
   group('Set Weight Goal form refinements', () {
@@ -1563,6 +1604,369 @@ void main() {
       },
     );
   });
+
+  group('Weight Management lb unit support', () {
+    testWidgets(
+      'displays records, goal, target delta, and delete dialog in lb while storing canonical kg',
+      (tester) async {
+        final record = _record(
+          id: '123e4567-e89b-42d3-a456-426614174151',
+          kg: 75,
+          day: _today,
+        );
+        final records = _FakeRecords()..values.add(record);
+        final goals = _FakeGoals()..goal = _goal(target: 70, date: _today);
+        final profiles = FakeProfileRepositories(
+          existingProfile: _personal(heightCm: 180),
+          existingFitnessProfile: _fitnessWithUnit(WeightUnit.lb),
+        );
+
+        await tester.pumpWidget(
+          _themedApp(
+            ProfileRepositoryScope(
+              repositories: profiles.bundle,
+              child: WeightRepositoryScope(
+                repositories: WeightRepositories(
+                  records: records,
+                  goals: goals,
+                  authenticatedUserId: () => _owner,
+                ),
+                child: const WeightManagementPage(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('165.35 lb'), findsWidgets);
+        expect(find.text('11.02 lb above your target'), findsOneWidget);
+        expect(find.text('75 kg'), findsNothing);
+
+        await _scrollDown(tester);
+        expect(find.text('154.32 lb'), findsOneWidget);
+
+        await tester.ensureVisible(
+          find.byKey(Key('weight_delete_${record.id}')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key('weight_delete_${record.id}')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('165.35 lb'), findsWidgets);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        // Stored canonical value remains kilograms.
+        expect(records.values.single.weightKg, 75);
+      },
+    );
+
+    testWidgets(
+      'creates new lb measurement as canonical kg and refreshes display in lb',
+      (tester) async {
+        final records = _FakeRecords();
+        final profiles = FakeProfileRepositories(
+          existingProfile: _personal(heightCm: 180),
+          existingFitnessProfile: _fitnessWithUnit(WeightUnit.lb),
+        );
+
+        await tester.pumpWidget(
+          _themedApp(
+            ProfileRepositoryScope(
+              repositories: profiles.bundle,
+              child: WeightRepositoryScope(
+                repositories: WeightRepositories(
+                  records: records,
+                  goals: _FakeGoals(),
+                  authenticatedUserId: () => _owner,
+                ),
+                child: const WeightManagementPage(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('weight_log_measurement')));
+        await tester.pumpAndSettle();
+        expect(find.text('lb'), findsOneWidget);
+        await tester.enterText(
+          find.byKey(const Key('weight_record_value')),
+          '150.5',
+        );
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pumpAndSettle();
+
+        expect(records.values, hasLength(1));
+        expect(records.values.single.weightKg, 68.27);
+        expect(find.text('150.51 lb'), findsWidgets);
+      },
+    );
+
+    testWidgets(
+      'editing record in lb avoids double conversion and false discard warning',
+      (tester) async {
+        final record = _record(
+          id: '123e4567-e89b-42d3-a456-426614174152',
+          kg: 75,
+          day: _today,
+        );
+        final records = _FakeRecords()..values.add(record);
+        await tester.pumpWidget(
+          _themedApp(
+            Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => WeightRecordFormPage(
+                          repository: records,
+                          record: record,
+                          weightUnit: WeightUnit.lb,
+                        ),
+                      ),
+                    ),
+                    child: const Text('Open edit form'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Open edit form'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_record_value')))
+              .controller
+              ?.text,
+          '165.35',
+        );
+
+        // Immediately backing out must NOT prompt to discard changes.
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.byType(WeightRecordFormPage), findsNothing);
+
+        // Re-open and save without drift/double conversion.
+        await tester.tap(find.text('Open edit form'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pumpAndSettle();
+        expect(records.values.single.weightKg, 75.0);
+      },
+    );
+
+    testWidgets(
+      'validates empty, invalid, decimal precision, and boundary inputs in lb',
+      (tester) async {
+        final records = _FakeRecords();
+        await tester.pumpWidget(
+          _themedApp(
+            WeightRecordFormPage(
+              repository: records,
+              weightUnit: WeightUnit.lb,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pumpAndSettle();
+        expect(find.text('Enter a valid weight in pounds.'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const Key('weight_record_value')),
+          '165.123',
+        );
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pumpAndSettle();
+        expect(find.text('Use no more than two decimal places.'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const Key('weight_record_value')),
+          '0.01',
+        );
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Weight must be from 0.02 to 2,204.62 lb.'),
+          findsOneWidget,
+        );
+
+        await tester.enterText(
+          find.byKey(const Key('weight_record_value')),
+          '2204.63',
+        );
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Weight must be from 0.02 to 2,204.62 lb.'),
+          findsOneWidget,
+        );
+
+        await tester.enterText(
+          find.byKey(const Key('weight_record_value')),
+          '2204.62',
+        );
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pumpAndSettle();
+        expect(records.values.single.weightKg, 1000.0);
+      },
+    );
+
+    testWidgets(
+      'goal form displays context and preview in lb, saves canonical kg, and avoids false dirty prompt',
+      (tester) async {
+        final goals = _FakeGoals()..goal = _goal(target: 70, date: _today);
+        await tester.pumpWidget(
+          _themedApp(
+            Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => WeightGoalFormPage(
+                          repository: goals,
+                          goal: goals.goal,
+                          latestWeight: _record(kg: 75, day: _today),
+                          weightUnit: WeightUnit.lb,
+                        ),
+                      ),
+                    ),
+                    child: const Text('Open goal form'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Open goal form'));
+        await tester.pumpAndSettle();
+        expect(find.text('165.35 lb'), findsOneWidget);
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_goal_target')))
+              .controller
+              ?.text,
+          '154.32',
+        );
+        expect(find.text('Weight loss target'), findsOneWidget);
+        expect(find.textContaining('11.02 lb below'), findsOneWidget);
+        expect(
+          find.textContaining('0.02–2,204.62 lb (up to 2 decimal places).'),
+          findsOneWidget,
+        );
+
+        // No false discard dialog when closing unchanged lb goal.
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+
+        // Switch to a gain target in lb and verify canonical kg saved.
+        await tester.tap(find.text('Open goal form'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '180.25',
+        );
+        await tester.pump();
+        expect(find.text('Weight gain target'), findsOneWidget);
+        await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
+        await tester.tap(find.byKey(const Key('weight_goal_save')));
+        await tester.pumpAndSettle();
+        expect(goals.goal?.targetWeightKg, 81.76);
+      },
+    );
+
+    testWidgets(
+      'preference change refreshes display between kg and lb without corrupting records',
+      (tester) async {
+        final records = _FakeRecords()
+          ..values.add(_record(kg: 75, day: _today));
+        final profiles = FakeProfileRepositories(
+          existingProfile: _personal(heightCm: 180),
+          existingFitnessProfile: _fitnessWithUnit(WeightUnit.kg),
+        );
+
+        await tester.pumpWidget(
+          _themedApp(
+            ProfileRepositoryScope(
+              repositories: profiles.bundle,
+              child: WeightRepositoryScope(
+                repositories: WeightRepositories(
+                  records: records,
+                  goals: _FakeGoals(),
+                  authenticatedUserId: () => _owner,
+                ),
+                child: const WeightManagementPage(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('75 kg'), findsWidgets);
+
+        profiles.fitness.existingProfile = _fitnessWithUnit(WeightUnit.lb);
+        await _scrollDown(tester);
+        await tester.ensureVisible(find.byTooltip('Refresh measurements'));
+        await tester.tap(find.byTooltip('Refresh measurements'));
+        await tester.pumpAndSettle();
+        expect(find.text('165.35 lb'), findsWidgets);
+        expect(records.values.single.weightKg, 75);
+
+        profiles.fitness.existingProfile = _fitnessWithUnit(WeightUnit.kg);
+        await tester.ensureVisible(find.byTooltip('Refresh measurements'));
+        await tester.tap(find.byTooltip('Refresh measurements'));
+        await tester.pumpAndSettle();
+        expect(find.text('75 kg'), findsWidgets);
+        expect(records.values.single.weightKg, 75);
+      },
+    );
+
+    testWidgets(
+      'ignores initialFitnessProfile with mismatched userId and loads owner preference',
+      (tester) async {
+        final records = _FakeRecords()
+          ..values.add(_record(kg: 75, day: _today));
+        final profiles = FakeProfileRepositories(
+          existingProfile: _personal(heightCm: 180),
+          existingFitnessProfile: _fitnessWithUnit(WeightUnit.kg),
+        );
+
+        await tester.pumpWidget(
+          _themedApp(
+            ProfileRepositoryScope(
+              repositories: profiles.bundle,
+              child: WeightRepositoryScope(
+                repositories: WeightRepositories(
+                  records: records,
+                  goals: _FakeGoals(),
+                  authenticatedUserId: () => _owner,
+                ),
+                child: WeightManagementPage(
+                  initialFitnessProfile: _fitnessWithUnit(
+                    WeightUnit.lb,
+                    userId: '123e4567-e89b-42d3-a456-426614174999',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(profiles.fitness.loadCalls, 1);
+        expect(find.text('75 kg'), findsWidgets);
+        expect(find.text('165.35 lb'), findsNothing);
+      },
+    );
+  });
 }
 
 Widget _themedApp(Widget home, {ThemeData? theme, double textScale = 1.0}) =>
@@ -1630,6 +2034,16 @@ PersonalProfile _personal({required double? heightCm, DateTime? dateOfBirth}) =>
       preferredMeasurementUnit: MeasurementSystem.metric,
       heightCm: heightCm,
       dateOfBirth: dateOfBirth,
+    );
+
+FitnessProfile _fitnessWithUnit(WeightUnit unit, {String userId = _owner}) =>
+    FitnessProfile(
+      userId: userId,
+      currentWeightKg: 75,
+      preferredWeightUnit: unit,
+      activityLevel: ActivityLevel.moderatelyActive,
+      experienceLevel: FitnessExperience.beginner,
+      goalCategory: FitnessGoalCategory.maintainWeight,
     );
 
 DateTime _birthdayYearsAgo(int years) {

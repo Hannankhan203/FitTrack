@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../profile/domain/profile_values.dart';
 import '../domain/weight_record.dart';
+import 'weight_formatters.dart';
 
 class WeightProgressChart extends StatefulWidget {
-  const WeightProgressChart({required this.records, super.key});
+  const WeightProgressChart({
+    required this.records,
+    this.unit = WeightUnit.kg,
+    super.key,
+  });
 
   /// Chronological, real measurements only.
   final List<WeightRecord> records;
+
+  /// Display unit for labels and accessibility summary.
+  final WeightUnit unit;
 
   @override
   State<WeightProgressChart> createState() => _WeightProgressChartState();
@@ -38,6 +47,9 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
       widget.records.length - 1,
     );
     final record = widget.records[selected];
+    final unitSuffix = weightUnitSuffix(widget.unit);
+    final unitName = weightUnitName(widget.unit);
+    final selectedValue = weightValueInUnit(record.weightKg, widget.unit);
     final date = MaterialLocalizations.of(context)
         .formatMediumDate(record.measuredOn);
     final firstDate = MaterialLocalizations.of(context)
@@ -46,13 +58,13 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
         .formatMediumDate(widget.records.last.measuredOn);
     final theme = Theme.of(context);
     final textScaler = MediaQuery.textScalerOf(context);
-    final axisInset = _axisInset(textScaler);
+    final axisInset = _axisInset(textScaler, widget.unit);
     final summary =
         'Weight history chart from $firstDate to $lastDate. Dates are horizontal; '
-        'the vertical axis is a labeled focused scale in kilograms. '
+        'the vertical axis is a labeled focused scale in $unitName. '
         'Only saved measurements are shown, with no interpolated values. '
         '${widget.records.length} measurements. Tap a point to inspect it. '
-        'Selected $date, ${record.weightKg.toStringAsFixed(2)} kilograms.';
+        'Selected $date, ${selectedValue.toStringAsFixed(2)} $unitName.';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -80,6 +92,7 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
               child: CustomPaint(
                 painter: _WeightChartPainter(
                   records: widget.records,
+                  unit: widget.unit,
                   selectedIndex: selected,
                   color: theme.colorScheme.primary,
                   gridColor: theme.colorScheme.outlineVariant,
@@ -96,7 +109,7 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          '$date · ${record.weightKg.toStringAsFixed(2)} kg',
+          '$date · ${selectedValue.toStringAsFixed(2)} $unitSuffix',
           key: const Key('weight_chart_selected_value'),
           textAlign: TextAlign.center,
           style: theme.textTheme.titleSmall,
@@ -126,8 +139,11 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
     );
   }
 
-  double _axisInset(TextScaler scaler) =>
-      (46 * (scaler.scale(11) / 11)).clamp(46.0, 92.0).toDouble();
+  double _axisInset(TextScaler scaler, WeightUnit unit) {
+    final base = unit == WeightUnit.lb ? 56.0 : 46.0;
+    final upper = unit == WeightUnit.lb ? 108.0 : 92.0;
+    return (base * (scaler.scale(11) / 11)).clamp(base, upper).toDouble();
+  }
 
   int _nearestIndex(double x, double width, double axisInset) {
     if (widget.records.length < 2) return 0;
@@ -157,6 +173,7 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
 class _WeightChartPainter extends CustomPainter {
   const _WeightChartPainter({
     required this.records,
+    required this.unit,
     required this.selectedIndex,
     required this.color,
     required this.gridColor,
@@ -166,6 +183,7 @@ class _WeightChartPainter extends CustomPainter {
   });
 
   final List<WeightRecord> records;
+  final WeightUnit unit;
   final int selectedIndex;
   final Color color;
   final Color gridColor;
@@ -186,7 +204,10 @@ class _WeightChartPainter extends CustomPainter {
       size.height - bottom,
     );
     if (plot.width <= 0 || plot.height <= 0) return;
-    final values = records.map((r) => r.weightKg).toList();
+    final unitSuffix = weightUnitSuffix(unit);
+    final values = records
+        .map((r) => weightValueInUnit(r.weightKg, unit))
+        .toList();
     final minValue = values.reduce((a, b) => a < b ? a : b);
     final maxValue = values.reduce((a, b) => a > b ? a : b);
     final span = maxValue - minValue;
@@ -201,7 +222,7 @@ class _WeightChartPainter extends CustomPainter {
       canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), gridPaint);
       _drawText(
         canvas,
-        '${(high - (high - low) * line / 2).toStringAsFixed(1)} kg',
+        '${(high - (high - low) * line / 2).toStringAsFixed(1)} $unitSuffix',
         Offset(0, y - 7),
         maxWidth: axisInset - 4,
         align: TextAlign.right,
@@ -272,6 +293,7 @@ class _WeightChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _WeightChartPainter oldDelegate) =>
       oldDelegate.records != records ||
+      oldDelegate.unit != unit ||
       oldDelegate.selectedIndex != selectedIndex ||
       oldDelegate.color != color ||
       oldDelegate.gridColor != gridColor ||

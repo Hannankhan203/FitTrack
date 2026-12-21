@@ -5,6 +5,7 @@ import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../profile/domain/profile_values.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
 import '../domain/weight_values.dart';
@@ -14,11 +15,13 @@ class WeightRecordFormPage extends StatefulWidget {
   const WeightRecordFormPage({
     required this.repository,
     this.record,
+    this.weightUnit = WeightUnit.kg,
     super.key,
   });
 
   final WeightRecordRepository repository;
   final WeightRecord? record;
+  final WeightUnit weightUnit;
 
   @override
   State<WeightRecordFormPage> createState() => _WeightRecordFormPageState();
@@ -27,7 +30,7 @@ class WeightRecordFormPage extends StatefulWidget {
 class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
   late final String _initialWeightText = widget.record == null
       ? ''
-      : formatWeightInput(widget.record!.weightKg);
+      : formatWeightInputInUnit(widget.record!.weightKg, widget.weightUnit);
   late final DateTime _initialDate = _normalizeDate(
     widget.record?.measuredOn ?? _today,
   );
@@ -130,17 +133,32 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
 
   Future<void> _save() async {
     if (_saving) return;
+    final unit = widget.weightUnit;
+    final unitSuffix = weightUnitSuffix(unit);
+    final unitName = weightUnitName(unit);
+    final minAllowed = minWeightForUnit(unit);
+    final maxAllowed = maxWeightForUnit(unit);
     final parsed = double.tryParse(_weight.text.trim());
     String? weightError;
+    double? weightKg;
     if (parsed == null || !parsed.isFinite) {
-      weightError = 'Enter a valid weight in kilograms.';
-    } else if (parsed < minWeightKg || parsed > maxWeightKg) {
-      weightError = 'Weight must be from 0.01 to 1,000 kg.';
+      weightError = 'Enter a valid weight in $unitName.';
+    } else if (parsed < minAllowed || parsed > maxAllowed) {
+      weightError =
+          'Weight must be from ${formatWeightValue(minAllowed)} to ${formatWeightValue(maxAllowed)} $unitSuffix.';
+    } else if (!hasAtMostTwoWeightDecimals(parsed)) {
+      weightError = 'Use no more than two decimal places.';
     } else {
       try {
-        validateWeightKg(parsed, 'weight_kg');
+        weightKg = validateWeightKg(
+          weightKgFromInput(parsed, unit),
+          'weight_kg',
+        );
+      } on FormatException {
+        weightError = 'Enter a valid weight in $unitName.';
       } on WeightValidationException {
-        weightError = 'Use no more than two decimal places.';
+        weightError =
+            'Weight must be from ${formatWeightValue(minAllowed)} to ${formatWeightValue(maxAllowed)} $unitSuffix.';
       }
     }
     String? dateError;
@@ -160,9 +178,9 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
 
     late final WeightRecordDraft draft;
     try {
-      draft = WeightRecordDraft(weightKg: parsed!, measuredOn: _date);
+      draft = WeightRecordDraft(weightKg: weightKg!, measuredOn: _date);
     } on WeightValidationException {
-      setState(() => _weightError = 'Enter a valid weight in kilograms.');
+      setState(() => _weightError = 'Enter a valid weight in $unitName.');
       return;
     }
     setState(() {
@@ -237,8 +255,9 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
                     children: [
                       SectionHeader(
                         title: 'Record a measurement',
-                        subtitle:
-                            'Measurements are stored in kilograms. Enter today or a past date.',
+                        subtitle: widget.weightUnit == WeightUnit.lb
+                            ? 'Enter your weight in pounds. Values are stored in kilograms. Enter today or a past date.'
+                            : 'Measurements are stored in kilograms. Enter today or a past date.',
                         leading: ExcludeSemantics(
                           child: Icon(
                             Icons.monitor_weight_outlined,
@@ -262,8 +281,11 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
                         onSubmitted: _saving ? null : (_) => _save(),
                         decoration: InputDecoration(
                           labelText: 'Weight',
-                          suffixText: 'kg',
-                          helperText: 'Enter up to two decimal places.',
+                          suffixText: weightUnitSuffix(widget.weightUnit),
+                          helperText: widget.weightUnit == WeightUnit.lb
+                              ? 'Enter ${formatWeightValue(minWeightForUnit(widget.weightUnit))}–${formatWeightValue(maxWeightForUnit(widget.weightUnit))} lb (up to two decimal places).'
+                              : 'Enter up to two decimal places.',
+                          helperMaxLines: 3,
                           errorText: _weightError,
                           errorMaxLines: 3,
                         ),

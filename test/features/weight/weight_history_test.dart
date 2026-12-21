@@ -2,6 +2,7 @@ import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/profile/domain/fitness_profile.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
@@ -1164,6 +1165,76 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
         }
+      },
+    );
+
+    testWidgets(
+      'WeightHistoryPage and WeightProgressChart display lb analytics, goal progress, deltas, and semantics',
+      (tester) async {
+        final repo = _FakeWeightRecords([
+          _record(0, 75, date: _today),
+          _record(3, 80, date: _today.subtract(const Duration(days: 3))),
+        ])..goal = _goal(70, date: _today.subtract(const Duration(days: 3)));
+        final profiles = FakeProfileRepositories(
+          existingProfile: PersonalProfile(
+            userId: _owner,
+            fullName: 'Test User',
+            preferredMeasurementUnit: MeasurementSystem.metric,
+            heightCm: 180,
+          ),
+          existingFitnessProfile: FitnessProfile(
+            userId: _owner,
+            currentWeightKg: 75,
+            preferredWeightUnit: WeightUnit.lb,
+            activityLevel: ActivityLevel.moderatelyActive,
+            experienceLevel: FitnessExperience.beginner,
+            goalCategory: FitnessGoalCategory.maintainWeight,
+          ),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: ProfileRepositoryScope(
+              repositories: profiles.bundle,
+              child: WeightHistoryPage(
+                repositories: repo.bundle,
+                initialRange: WeightHistoryRange.thirtyDays,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('First saved: 176.37 lb'), findsOneWidget);
+        expect(find.text('Latest in period: 165.35 lb'), findsOneWidget);
+        expect(find.text('Change in period: -11.02 lb'), findsOneWidget);
+        expect(find.text('Average: 170.86 lb'), findsOneWidget);
+        expect(find.text('Latest 165.35 lb · Target 154.32 lb'), findsOneWidget);
+        expect(find.text('11.02 lb above your target'), findsOneWidget);
+        expect(find.textContaining('saved weights (lb) by date'), findsOneWidget);
+        expect(find.textContaining('Newest first · pounds.'), findsOneWidget);
+        expect(
+          tester
+              .getSemantics(find.byKey(const Key('weight_chart_semantics')))
+              .label,
+          allOf(contains('pounds'), contains('165.35 pounds')),
+        );
+        expect(find.textContaining('165.35 lb'), findsWidgets);
+        await tester.scrollUntilVisible(
+          find.byKey(
+            const Key(
+              'weight_history_record_123e4567-e89b-42d3-a456-100000000000',
+            ),
+          ),
+          400,
+          scrollable: _scrollableFor(const Key('weight_history_scroll')),
+        );
+        expect(
+          find.textContaining('-11.02 lb change vs previous saved measurement'),
+          findsOneWidget,
+        );
+        expect(repo.values.first.weightKg, 75);
       },
     );
   });

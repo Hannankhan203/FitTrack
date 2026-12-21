@@ -5,8 +5,10 @@ import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../profile/domain/fitness_profile.dart';
 import '../../profile/domain/personal_profile.dart';
 import '../../profile/domain/profile_data_result.dart';
+import '../../profile/domain/profile_values.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
 import '../domain/bmi_calculator.dart';
 import '../domain/bmi_interpretation.dart';
@@ -23,11 +25,13 @@ class WeightHistoryPage extends StatefulWidget {
   const WeightHistoryPage({
     required this.repositories,
     this.initialRange = WeightHistoryRange.thirtyDays,
+    this.weightUnit = WeightUnit.kg,
     super.key,
   });
 
   final WeightRepositories repositories;
   final WeightHistoryRange initialRange;
+  final WeightUnit weightUnit;
 
   @override
   State<WeightHistoryPage> createState() => _WeightHistoryPageState();
@@ -37,6 +41,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
   late WeightHistoryRange _range = widget.initialRange;
   List<WeightRecord> _records = const [];
   PersonalProfile? _profile;
+  late WeightUnit _weightUnit = widget.weightUnit;
   WeightGoal? _goal;
   bool _goalUnavailable = false;
   bool _loading = true;
@@ -60,6 +65,14 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
+  @override
+  void didUpdateWidget(covariant WeightHistoryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.weightUnit != widget.weightUnit) {
+      _weightUnit = widget.weightUnit;
+    }
+  }
+
   (DateTime, DateTime) get _bounds => _range.bounds();
 
   Future<void> _load() async {
@@ -70,6 +83,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       _records = const [];
       _goal = null;
       _profile = null;
+      _weightUnit = WeightUnit.kg;
     }
     _ownerWasBound = true;
     _loadedOwner = owner;
@@ -98,6 +112,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       ),
       widget.repositories.goals.getCurrent(),
       _loadProfile(),
+      _loadWeightUnit(),
     ]);
     if (!mounted || token != _request) return;
     if (widget.repositories.currentUserId != owner) {
@@ -106,6 +121,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         _records = const [];
         _goal = null;
         _profile = null;
+        _weightUnit = WeightUnit.kg;
         _goalUnavailable = false;
         _loadError = 'Your account changed while weight history was loading.';
         _pageError = null;
@@ -116,6 +132,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
     final result = values[0] as WeightResult<List<WeightRecord>>;
     final goalResult = values[1] as WeightResult<WeightGoal?>;
     final profileResult = values[2] as (PersonalProfile?, String?);
+    final weightUnit = values[3] as WeightUnit;
     final goalUnavailable = goalResult is WeightFailure<WeightGoal?>;
     final firstPage = result is WeightSuccess<List<WeightRecord>>
         ? result.value
@@ -132,6 +149,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         _loading = false;
         _records = const [];
         _goal = null;
+        _weightUnit = WeightUnit.kg;
         _goalUnavailable = false;
         _loadError = 'Weight data is unavailable for this account.';
         _pageError = null;
@@ -147,6 +165,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         _goal = loadedGoal;
         _goalUnavailable = goalUnavailable;
         _profile = profileResult.$1;
+        _weightUnit = weightUnit;
         _profileError = profileResult.$2;
       });
       return;
@@ -161,6 +180,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       _goal = loadedGoal;
       _goalUnavailable = goalUnavailable;
       _profile = profileResult.$1;
+      _weightUnit = weightUnit;
       _profileError = profileResult.$2;
     });
     await _loadRemaining(token);
@@ -185,6 +205,26 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
           : (profile, null);
     } on Exception {
       return (null, 'Profile details could not be loaded.');
+    }
+  }
+
+  Future<WeightUnit> _loadWeightUnit() async {
+    final repository = ProfileRepositoryScope.maybeOf(context)?.fitnessProfile;
+    if (repository == null) return widget.weightUnit;
+    final owner = repository.currentUserId;
+    if (owner == null) return WeightUnit.kg;
+    try {
+      final result = await repository.loadCurrentFitnessProfile();
+      if (repository.currentUserId != owner) return WeightUnit.kg;
+      if (result is ProfileDataSuccess<FitnessProfile?>) {
+        final profile = result.value;
+        if (profile != null && profile.userId == owner) {
+          return profile.preferredWeightUnit;
+        }
+      }
+      return widget.weightUnit;
+    } on Exception {
+      return widget.weightUnit;
     }
   }
 
@@ -237,6 +277,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         _records = const [];
         _goal = null;
         _profile = null;
+        _weightUnit = WeightUnit.kg;
         _loadingMore = false;
         _hasMore = false;
         _loadError = 'Your account changed while weight history was loading.';
@@ -258,6 +299,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         _records = const [];
         _goal = null;
         _profile = null;
+        _weightUnit = WeightUnit.kg;
         _loadingMore = false;
         _hasMore = false;
         _loadError = 'Weight data is unavailable for this account.';
@@ -301,6 +343,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         builder: (_) => WeightRecordFormPage(
           repository: widget.repositories.records,
           record: record,
+          weightUnit: _weightUnit,
         ),
       ),
     );
@@ -326,6 +369,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
           recordsRepository: useLoadedLatest
               ? null
               : widget.repositories.records,
+          weightUnit: _weightUnit,
         ),
       ),
     );
@@ -343,7 +387,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       builder: (context) => AlertDialog(
         title: const Text('Delete measurement?'),
         content: Text(
-          'Delete ${formatWeightKg(record.weightKg)} recorded on ${_date(record.measuredOn)}?',
+          'Delete ${formatWeight(record.weightKg, unit: _weightUnit)} recorded on ${_date(record.measuredOn)}?',
         ),
         actions: [
           TextButton(
@@ -480,7 +524,8 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
                       const SizedBox(height: AppSpacing.lg),
                       SectionHeader(
                         title: 'Measurements',
-                        subtitle: 'Newest first · kilograms. Expand a measurement to review details and actions.',
+                        subtitle:
+                            'Newest first · ${weightUnitName(_weightUnit)}. Expand a measurement to review details and actions.',
                         action: IconButton(
                           tooltip: 'Refresh weight history',
                           constraints: const BoxConstraints(
@@ -639,19 +684,27 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
             runSpacing: AppSpacing.sm,
             children: [
               Text(
-                'First saved: ${formatWeightKg(analytics.startingWeightKg!)}',
+                'First saved: ${formatWeight(analytics.startingWeightKg!, unit: _weightUnit)}',
               ),
               Text(
-                'Latest in period: ${formatWeightKg(analytics.latestWeightKg!)}',
+                'Latest in period: ${formatWeight(analytics.latestWeightKg!, unit: _weightUnit)}',
               ),
-              Text('Change in period: ${formatSignedWeightDeltaKg(change)}'),
+              Text(
+                'Change in period: ${formatSignedWeightDelta(change, unit: _weightUnit)}',
+              ),
               if (analytics.changePercent case final percent?)
                 Text(
                   'Change in period: ${percent > 0 ? '+' : ''}${percent.toStringAsFixed(1)}%',
                 ),
-              Text('Lowest: ${formatWeightKg(analytics.lowestWeightKg!)}'),
-              Text('Highest: ${formatWeightKg(analytics.highestWeightKg!)}'),
-              Text('Average: ${formatWeightKg(analytics.averageWeightKg!)}'),
+              Text(
+                'Lowest: ${formatWeight(analytics.lowestWeightKg!, unit: _weightUnit)}',
+              ),
+              Text(
+                'Highest: ${formatWeight(analytics.highestWeightKg!, unit: _weightUnit)}',
+              ),
+              Text(
+                'Average: ${formatWeight(analytics.averageWeightKg!, unit: _weightUnit)}',
+              ),
               Text('${analytics.measurementCount} measurements'),
             ],
           ),
@@ -706,13 +759,13 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
             const Text('Not set')
           else if (progress == null) ...[
             Text(
-              'Target: ${formatWeightKg(_goal!.targetWeightKg)} · Latest measurement unavailable for this period.',
+              'Target: ${formatWeight(_goal!.targetWeightKg, unit: _weightUnit)} · Latest measurement unavailable for this period.',
             ),
             const SizedBox(height: AppSpacing.xs),
             Text('Goal start date: ${_date(_goal!.goalCreatedOn)}'),
           ] else ...[
             Text(
-              'Latest ${formatWeightKg(progress.latestWeightKg)} · Target ${formatWeightKg(progress.targetWeightKg)}',
+              'Latest ${formatWeight(progress.latestWeightKg, unit: _weightUnit)} · Target ${formatWeight(progress.targetWeightKg, unit: _weightUnit)}',
             ),
             const SizedBox(height: AppSpacing.xs),
             Text('Goal start date: ${_date(_goal!.goalCreatedOn)}'),
@@ -720,7 +773,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
             Text(
               progress.isComplete
                   ? 'Target reached'
-                  : '${formatWeightKg(progress.differenceKg.abs())} ${progress.differenceKg > 0 ? 'above' : 'below'} your target',
+                  : '${formatWeight(progress.differenceKg.abs(), unit: _weightUnit)} ${progress.differenceKg > 0 ? 'above' : 'below'} your target',
             ),
             if (progress.isComplete)
               const Text(
@@ -771,10 +824,10 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         SectionHeader(
           title: 'Weight trend',
           subtitle:
-              '${_range.label} · saved weights (kg) by date · labeled focused scale',
+              '${_range.label} · saved weights (${weightUnitSuffix(_weightUnit)}) by date · labeled focused scale',
         ),
         const SizedBox(height: AppSpacing.md),
-        WeightProgressChart(records: records),
+        WeightProgressChart(records: records, unit: _weightUnit),
       ],
     ),
   );
@@ -798,9 +851,9 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       child: ExpansionTile(
         key: Key('weight_history_record_${record.id}'),
         tilePadding: EdgeInsets.zero,
-        title: Text(formatWeightKg(record.weightKg)),
+        title: Text(formatWeight(record.weightKg, unit: _weightUnit)),
         subtitle: Text(
-          '${_date(record.measuredOn)}${change == null ? '' : ' · ${formatSignedWeightDeltaKg(change)} change vs previous saved measurement'}',
+          '${_date(record.measuredOn)}${change == null ? '' : ' · ${formatSignedWeightDelta(change, unit: _weightUnit)} change vs previous saved measurement'}',
         ),
         children: [
           Align(

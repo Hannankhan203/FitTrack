@@ -8,6 +8,7 @@ import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../profile/domain/profile_values.dart';
 import '../domain/weight_goal.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
@@ -20,6 +21,7 @@ class WeightGoalFormPage extends StatefulWidget {
     this.goal,
     this.latestWeight,
     this.recordsRepository,
+    this.weightUnit = WeightUnit.kg,
     super.key,
   });
 
@@ -27,6 +29,7 @@ class WeightGoalFormPage extends StatefulWidget {
   final WeightGoal? goal;
   final WeightRecord? latestWeight;
   final WeightRecordRepository? recordsRepository;
+  final WeightUnit weightUnit;
 
   @override
   State<WeightGoalFormPage> createState() => _WeightGoalFormPageState();
@@ -35,7 +38,7 @@ class WeightGoalFormPage extends StatefulWidget {
 class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
   late final String _initialTargetText = widget.goal == null
       ? ''
-      : formatWeightInput(widget.goal!.targetWeightKg);
+      : formatWeightInputInUnit(widget.goal!.targetWeightKg, widget.weightUnit);
   late final DateTime _initialGoalDate = _normalizeDate(
     widget.goal?.goalCreatedOn ?? _today,
   );
@@ -110,15 +113,24 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
   }
 
   double? _parseValidTarget() {
+    final unit = widget.weightUnit;
     final parsed = double.tryParse(_target.text.trim());
+    final minAllowed = minWeightForUnit(unit);
+    final maxAllowed = maxWeightForUnit(unit);
     if (parsed == null ||
         !parsed.isFinite ||
-        parsed < minWeightKg ||
-        parsed > maxWeightKg) {
+        parsed < minAllowed ||
+        parsed > maxAllowed ||
+        !hasAtMostTwoWeightDecimals(parsed)) {
       return null;
     }
     try {
-      return validateWeightKg(parsed, 'target_weight_kg');
+      return validateWeightKg(
+        weightKgFromInput(parsed, unit),
+        'target_weight_kg',
+      );
+    } on FormatException {
+      return null;
     } on WeightValidationException {
       return null;
     }
@@ -179,18 +191,32 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
 
   Future<void> _save() async {
     if (_saving) return;
+    final unit = widget.weightUnit;
+    final unitSuffix = weightUnitSuffix(unit);
+    final unitName = weightUnitName(unit);
+    final minAllowed = minWeightForUnit(unit);
+    final maxAllowed = maxWeightForUnit(unit);
     final parsed = double.tryParse(_target.text.trim());
     String? targetError;
+    double? targetWeightKg;
     if (parsed == null || !parsed.isFinite) {
-      targetError = 'Enter a valid target weight in kilograms.';
-    } else if (parsed < minWeightKg || parsed > maxWeightKg) {
+      targetError = 'Enter a valid target weight in $unitName.';
+    } else if (parsed < minAllowed || parsed > maxAllowed) {
       targetError =
-          'Target must be from ${formatWeightValue(minWeightKg)} to ${formatWeightValue(maxWeightKg)} kg.';
+          'Target must be from ${formatWeightValue(minAllowed)} to ${formatWeightValue(maxAllowed)} $unitSuffix.';
+    } else if (!hasAtMostTwoWeightDecimals(parsed)) {
+      targetError = 'Use no more than two decimal places.';
     } else {
       try {
-        validateWeightKg(parsed, 'target_weight_kg');
+        targetWeightKg = validateWeightKg(
+          weightKgFromInput(parsed, unit),
+          'target_weight_kg',
+        );
+      } on FormatException {
+        targetError = 'Enter a valid target weight in $unitName.';
       } on WeightValidationException {
-        targetError = 'Use no more than two decimal places.';
+        targetError =
+            'Target must be from ${formatWeightValue(minAllowed)} to ${formatWeightValue(maxAllowed)} $unitSuffix.';
       }
     }
     String? dateError;
@@ -211,7 +237,7 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     late final WeightGoalDraft draft;
     try {
       draft = WeightGoalDraft(
-        targetWeightKg: parsed!,
+        targetWeightKg: targetWeightKg!,
         goalCreatedOn: _goalDate,
       );
     } on WeightValidationException {
@@ -257,8 +283,10 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isEditing = widget.goal != null;
-    final minLabel = formatWeightValue(minWeightKg);
-    final maxLabel = formatWeightValue(maxWeightKg);
+    final unit = widget.weightUnit;
+    final unitSuffix = weightUnitSuffix(unit);
+    final minLabel = formatWeightValue(minWeightForUnit(unit));
+    final maxLabel = formatWeightValue(maxWeightForUnit(unit));
     final previewTarget = _parseValidTarget();
     final dateLabel = MaterialLocalizations.of(context)
         .formatMediumDate(_goalDate);
@@ -310,6 +338,7 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
                     _CurrentWeightContext(
                       latestWeight: _latestWeight,
                       loading: _loadingLatestWeight,
+                      unit: unit,
                     ),
                     const SizedBox(height: AppSpacing.md),
                     TextField(
@@ -329,9 +358,9 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
                       onSubmitted: _saving ? null : (_) => _save(),
                       decoration: InputDecoration(
                         labelText: 'Target weight',
-                        suffixText: 'kg',
+                        suffixText: unitSuffix,
                         helperText:
-                            'Enter $minLabel–$maxLabel kg (up to $weightDecimalPlaces decimal places).',
+                            'Enter $minLabel–$maxLabel $unitSuffix (up to $weightDecimalPlaces decimal places).',
                         helperMaxLines: 3,
                         errorText: _targetError,
                         errorMaxLines: 3,
@@ -342,6 +371,7 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
                       _GoalDirectionPreview(
                         currentWeightKg: _latestWeight!.weightKg,
                         targetWeightKg: previewTarget,
+                        unit: unit,
                       ),
                     ],
                     const SizedBox(height: AppSpacing.md),
@@ -450,10 +480,12 @@ class _CurrentWeightContext extends StatelessWidget {
   const _CurrentWeightContext({
     required this.latestWeight,
     required this.loading,
+    required this.unit,
   });
 
   final WeightRecord? latestWeight;
   final bool loading;
+  final WeightUnit unit;
 
   @override
   Widget build(BuildContext context) {
@@ -505,7 +537,7 @@ class _CurrentWeightContext extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    formatWeightKg(record.weightKg),
+                    formatWeight(record.weightKg, unit: unit),
                     key: const Key('weight_goal_current_value'),
                     style: AppTypography.metricMedium(theme.brightness),
                   ),
@@ -527,10 +559,12 @@ class _GoalDirectionPreview extends StatelessWidget {
   const _GoalDirectionPreview({
     required this.currentWeightKg,
     required this.targetWeightKg,
+    required this.unit,
   });
 
   final double currentWeightKg;
   final double targetWeightKg;
+  final WeightUnit unit;
 
   @override
   Widget build(BuildContext context) {
@@ -551,21 +585,21 @@ class _GoalDirectionPreview extends StatelessWidget {
       icon = Icons.check_circle_outline;
       heading = 'At current weight';
       detail =
-          'Your target matches your current weight (${formatWeightKg(currentWeightKg)}).';
+          'Your target matches your current weight (${formatWeight(currentWeightKg, unit: unit)}).';
       background = semantic?.successContainer ?? colors.secondaryContainer;
       foreground = semantic?.onSuccessContainer ?? colors.onSecondaryContainer;
     } else if (isLoss) {
       icon = Icons.trending_down_outlined;
       heading = 'Weight loss target';
       detail =
-          '${formatWeightKg(difference.abs())} below your current weight (${formatWeightKg(currentWeightKg)} → ${formatWeightKg(targetWeightKg)}).';
+          '${formatWeight(difference.abs(), unit: unit)} below your current weight (${formatWeight(currentWeightKg, unit: unit)} → ${formatWeight(targetWeightKg, unit: unit)}).';
       background = colors.primaryContainer;
       foreground = colors.onPrimaryContainer;
     } else {
       icon = Icons.trending_up_outlined;
       heading = 'Weight gain target';
       detail =
-          '${formatWeightKg(difference)} above your current weight (${formatWeightKg(currentWeightKg)} → ${formatWeightKg(targetWeightKg)}).';
+          '${formatWeight(difference, unit: unit)} above your current weight (${formatWeight(currentWeightKg, unit: unit)} → ${formatWeight(targetWeightKg, unit: unit)}).';
       background = colors.primaryContainer;
       foreground = colors.onPrimaryContainer;
     }

@@ -1633,11 +1633,14 @@ class _ProfilePageState extends State<ProfilePage> {
     final owner = repositories?.profile.currentUserId;
     final initialPersonalProfile =
         owner != null && _profile?.userId == owner ? _profile : null;
+    final initialFitnessProfile =
+        owner != null && _fitness?.userId == owner ? _fitness : null;
     var returnedToProfile = false;
     await _openDestination(
       WeightManagementPage(
         repositories: WeightRepositoryScope.maybeOf(context),
         initialPersonalProfile: initialPersonalProfile,
+        initialFitnessProfile: initialFitnessProfile,
         onOpenProfile: () {
           if (returnedToProfile || !mounted || !navigator.mounted) return;
           returnedToProfile = true;

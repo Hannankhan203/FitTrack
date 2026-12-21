@@ -6,9 +6,11 @@ import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../profile/domain/fitness_profile.dart';
 import '../../profile/domain/personal_profile.dart';
 import '../../profile/domain/profile_data_repositories.dart';
 import '../../profile/domain/profile_data_result.dart';
+import '../../profile/domain/profile_values.dart';
 import '../../profile/presentation/profile_page.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
 import '../domain/bmi_calculator.dart';
@@ -30,6 +32,7 @@ class WeightManagementPage extends StatefulWidget {
   const WeightManagementPage({
     this.repositories,
     this.initialPersonalProfile,
+    this.initialFitnessProfile,
     this.onOpenProfile,
     super.key,
   });
@@ -39,6 +42,10 @@ class WeightManagementPage extends StatefulWidget {
   /// Optional already-loaded profile supplied by the caller to avoid an
   /// immediate redundant profile read on initial load.
   final PersonalProfile? initialPersonalProfile;
+
+  /// Optional already-loaded fitness profile supplied by the caller to avoid
+  /// an immediate redundant preferred-weight-unit read on initial load.
+  final FitnessProfile? initialFitnessProfile;
 
   /// Overrides pushing a new ProfilePage when opened from an existing Profile route.
   final VoidCallback? onOpenProfile;
@@ -52,6 +59,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   List<WeightRecord> _records = const [];
   WeightGoal? _goal;
   PersonalProfile? _personalProfile;
+  WeightUnit _weightUnit = WeightUnit.kg;
   ProfileDataRepositories? _profileRepositories;
   bool _loading = true;
   bool _profileLoading = true;
@@ -64,6 +72,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   String? _loadedOwner;
   bool _ownerWasBound = false;
   bool _useInitialPersonalProfile = true;
+  bool _useInitialFitnessProfile = true;
   int _request = 0;
 
   @override
@@ -91,6 +100,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       _records = const [];
       _goal = null;
       _personalProfile = null;
+      _weightUnit = WeightUnit.kg;
       _profileError = null;
       _goalError = null;
       _historyError = null;
@@ -103,6 +113,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         _records = const [];
         _goal = null;
         _personalProfile = null;
+        _weightUnit = WeightUnit.kg;
         _loadError = 'Weight management is unavailable for this session.';
       });
       return;
@@ -115,10 +126,16 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       _profileLoading = true;
       _profileError = null;
     });
-    final initialPersonalProfile = _useInitialPersonalProfile && token == 1
+    final initialPersonalProfile =
+        _useInitialPersonalProfile && token == 1
         ? widget.initialPersonalProfile
         : null;
     _useInitialPersonalProfile = false;
+    final initialFitnessProfile =
+        _useInitialFitnessProfile && token == 1
+        ? widget.initialFitnessProfile
+        : null;
+    _useInitialFitnessProfile = false;
     final values = await Future.wait<Object>([
       repositories.records.listHistory(limit: _weightPageSize),
       repositories.goals.getCurrent(),
@@ -126,6 +143,11 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         profileRepositories,
         weightOwner: owner,
         initialProfile: initialPersonalProfile,
+      ),
+      _readPreferredWeightUnit(
+        profileRepositories,
+        weightOwner: owner,
+        initialFitnessProfile: initialFitnessProfile,
       ),
     ]);
     if (!mounted || token != _request) return;
@@ -135,6 +157,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         _records = const [];
         _goal = null;
         _personalProfile = null;
+        _weightUnit = WeightUnit.kg;
         _loadError = 'Your account changed while weight data was loading.';
         _goalError = null;
         _historyError = null;
@@ -147,6 +170,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     final history = values[0] as WeightResult<List<WeightRecord>>;
     final goal = values[1] as WeightResult<WeightGoal?>;
     final personalProfile = values[2] as (PersonalProfile?, String?);
+    final weightUnit = values[3] as WeightUnit;
     final historyRows = history is WeightSuccess<List<WeightRecord>>
         ? history.value
         : const <WeightRecord>[];
@@ -161,6 +185,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         _records = const [];
         _goal = null;
         _personalProfile = null;
+        _weightUnit = WeightUnit.kg;
         _loadError = 'Weight data is unavailable for this account.';
         _goalError = null;
         _historyError = null;
@@ -172,6 +197,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     }
     setState(() {
       _personalProfile = personalProfile.$1;
+      _weightUnit = weightUnit;
       _profileError = personalProfile.$2;
       _profileLoading = false;
     });
@@ -236,6 +262,35 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     }
   }
 
+  Future<WeightUnit> _readPreferredWeightUnit(
+    ProfileDataRepositories? repositories, {
+    String? weightOwner,
+    FitnessProfile? initialFitnessProfile,
+  }) async {
+    final fitnessRepository = repositories?.fitnessProfile;
+    if (fitnessRepository == null) return WeightUnit.kg;
+    final owner = fitnessRepository.currentUserId;
+    if (owner == null) return WeightUnit.kg;
+    if (initialFitnessProfile != null &&
+        initialFitnessProfile.userId == owner &&
+        (weightOwner == null || weightOwner == owner)) {
+      return initialFitnessProfile.preferredWeightUnit;
+    }
+    try {
+      final result = await fitnessRepository.loadCurrentFitnessProfile();
+      if (fitnessRepository.currentUserId != owner) return WeightUnit.kg;
+      if (result is ProfileDataSuccess<FitnessProfile?>) {
+        final profile = result.value;
+        if (profile != null && profile.userId == owner) {
+          return profile.preferredWeightUnit;
+        }
+      }
+      return WeightUnit.kg;
+    } on Exception {
+      return WeightUnit.kg;
+    }
+  }
+
   String _profileFailureMessage(ProfileFailureKind kind) => switch (kind) {
     ProfileFailureKind.unauthenticated =>
       'Sign in again to load your profile height.',
@@ -274,6 +329,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         _records = const [];
         _goal = null;
         _personalProfile = null;
+        _weightUnit = WeightUnit.kg;
         _hasMore = false;
         _loadError = 'Your account changed while weight history was loading.';
         _loadedOwner = null;
@@ -291,6 +347,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         _records = const [];
         _goal = null;
         _personalProfile = null;
+        _weightUnit = WeightUnit.kg;
         _hasMore = false;
         _loadError = 'Weight data is unavailable for this account.';
         _loadedOwner = null;
@@ -324,6 +381,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         builder: (_) => WeightRecordFormPage(
           repository: repositories.records,
           record: record,
+          weightUnit: _weightUnit,
         ),
       ),
     );
@@ -347,6 +405,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
           repository: repositories.goals,
           goal: _goal,
           latestWeight: _records.firstOrNull,
+          weightUnit: _weightUnit,
         ),
       ),
     );
@@ -366,6 +425,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         builder: (_) => WeightHistoryPage(
           repositories: repositories,
           initialRange: WeightHistoryRange.thirtyDays,
+          weightUnit: _weightUnit,
         ),
       ),
     );
@@ -392,7 +452,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Delete measurement?'),
         content: Text(
-          'Delete ${formatWeightKg(record.weightKg)} recorded on ${_date(record.measuredOn)}?',
+          'Delete ${formatWeight(record.weightKg, unit: _weightUnit)} recorded on ${_date(record.measuredOn)}?',
         ),
         actions: [
           TextButton(
@@ -448,7 +508,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   String _targetStatus(WeightRecord latest, WeightGoal goal) {
     final difference = latest.weightKg - goal.targetWeightKg;
     if (difference.abs() < 0.005) return 'At your target';
-    final amount = formatWeightKg(difference.abs());
+    final amount = formatWeight(difference.abs(), unit: _weightUnit);
     return difference > 0
         ? '$amount above your target'
         : '$amount below your target';
@@ -527,7 +587,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             const Text('Log a measurement to start your weight history.'),
           ] else ...[
             Text(
-              formatWeightKg(latest.weightKg),
+              formatWeight(latest.weightKg, unit: _weightUnit),
               key: const Key('weight_latest_value'),
               style: AppTypography.metricLarge(theme.brightness)
                   .copyWith(color: theme.colorScheme.primary),
@@ -776,7 +836,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
                 ? 'Unavailable'
                 : _goal == null
                 ? 'Not set'
-                : formatWeightKg(_goal!.targetWeightKg),
+                : formatWeight(_goal!.targetWeightKg, unit: _weightUnit),
             key: const Key('weight_goal_value'),
             style: _goal != null && _goalError == null
                 ? AppTypography.metricMedium(theme.brightness)
@@ -968,7 +1028,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                formatWeightKg(record.weightKg),
+                formatWeight(record.weightKg, unit: _weightUnit),
                 style: theme.textTheme.titleMedium,
               ),
               Text(
