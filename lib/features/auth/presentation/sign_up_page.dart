@@ -35,6 +35,7 @@ class _SignUpPageState extends State<SignUpPage> {
   static const _passwordKey = Key('sign_up_password');
   static const _confirmPasswordKey = Key('sign_up_confirm_password');
   static const _compactFormWidthBreakpoint = 360.0;
+  static const _maxFullNameLength = 80;
 
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
@@ -177,7 +178,9 @@ class _SignUpPageState extends State<SignUpPage> {
   String? _validateName(String? value) {
     final name = value?.trim() ?? '';
     if (name.isEmpty) return 'Enter your full name.';
-    if (name.length > 80) return 'Name must be 80 characters or fewer.';
+    if (name.length > _maxFullNameLength) {
+      return 'Name must be 80 characters or fewer.';
+    }
     return null;
   }
 
@@ -252,26 +255,34 @@ class _SignUpPageState extends State<SignUpPage> {
                               textCapitalization: TextCapitalization.words,
                               textInputAction: TextInputAction.next,
                               autofillHints: const [AutofillHints.name],
-                              maxLength: 80,
+                              maxLength: _maxFullNameLength,
                               maxLengthEnforcement: MaxLengthEnforcement.none,
                               buildCounter: (
                                 context, {
                                 required currentLength,
                                 required isFocused,
                                 maxLength,
-                              }) => Text(
-                                '$currentLength/$maxLength characters',
-                                key: const Key('sign_up_full_name_counter'),
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: maxLength != null &&
-                                              currentLength > maxLength
-                                          ? Theme.of(context).colorScheme.error
-                                          : Theme.of(
-                                              context,
-                                            ).colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
+                              }) {
+                                final effectiveLimit =
+                                    maxLength ?? _maxFullNameLength;
+                                final effectiveLength =
+                                    _nameController.text.trim().length;
+                                return Text(
+                                  '$effectiveLength/$effectiveLimit characters',
+                                  key: const Key('sign_up_full_name_counter'),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color:
+                                            effectiveLength > effectiveLimit
+                                            ? Theme.of(
+                                                context,
+                                              ).colorScheme.error
+                                            : Theme.of(
+                                                context,
+                                              ).colorScheme.onSurfaceVariant,
+                                      ),
+                                );
+                              },
                               validator: _validateName,
                               onChanged: (_) => _clearMessage(),
                             ),

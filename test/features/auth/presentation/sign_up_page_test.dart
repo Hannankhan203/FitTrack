@@ -1147,12 +1147,16 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final repository = FakeAuthRepository();
+        final controller = AuthSessionController(repository);
+        addTearDown(controller.dispose);
+
         tester.view.physicalSize = const Size(320, 568);
         tester.view.devicePixelRatio = 1;
         await tester.pumpWidget(
           AuthRepositoryScope(
-            repository: FakeAuthRepository(),
-            sessionController: AuthSessionController(FakeAuthRepository()),
+            repository: repository,
+            sessionController: controller,
             child: MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
@@ -1475,6 +1479,85 @@ void main() {
           await tester.pumpAndSettle();
         }
       }
+    },
+  );
+
+  testWidgets(
+    'full name counter and validation remain consistent with leading and trailing whitespace',
+    (tester) async {
+      final repository = FakeAuthRepository();
+      await _pumpSignUp(tester, repository);
+
+      final theme = Theme.of(tester.element(find.byKey(_nameKey)));
+      final counterFinder = find.byKey(const Key('sign_up_full_name_counter'));
+
+      // Leading whitespace only should count as 0 effective characters.
+      await tester.enterText(find.byKey(_nameKey), '   ');
+      await tester.pump();
+      expect(find.text('0/80 characters'), findsOneWidget);
+      expect(
+        tester.widget<Text>(counterFinder).style?.color,
+        theme.colorScheme.onSurfaceVariant,
+      );
+
+      // Leading whitespace pushing raw length to 82 while effective length is 79.
+      final leadingPadded = '   ${List.filled(79, 'A').join()}';
+      await tester.enterText(find.byKey(_nameKey), leadingPadded);
+      await tester.pump();
+      expect(find.text('79/80 characters'), findsOneWidget);
+      expect(
+        tester.widget<Text>(counterFinder).style?.color,
+        theme.colorScheme.onSurfaceVariant,
+      );
+
+      await tester.ensureVisible(find.byKey(_emailKey));
+      await tester.tap(find.byKey(_emailKey));
+      await tester.pump();
+      expect(find.text('Name must be 80 characters or fewer.'), findsNothing);
+
+      // Trailing whitespace pushing raw length to 83 while effective length is exactly 80.
+      final trailingPadded = '${List.filled(80, 'A').join()}   ';
+      await _fillForm(
+        tester,
+        name: trailingPadded,
+        email: 'alex@example.com',
+      );
+      await tester.pump();
+      expect(find.text('80/80 characters'), findsOneWidget);
+      expect(
+        tester.widget<Text>(counterFinder).style?.color,
+        theme.colorScheme.onSurfaceVariant,
+      );
+
+      await _submit(tester);
+      await tester.pumpAndSettle();
+      expect(repository.calls, 1);
+      expect(repository.lastRequest?.fullName.length, 80);
+
+      // More than 80 effective characters with surrounding whitespace shows error counter and rejects.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      final rejected = FakeAuthRepository();
+      await _pumpSignUp(tester, rejected);
+
+      final overLimitPadded = '  ${List.filled(81, 'B').join()}  ';
+      await tester.enterText(find.byKey(_nameKey), overLimitPadded);
+      await tester.pump();
+      expect(
+        tester.widget<TextFormField>(find.byKey(_nameKey)).controller?.text,
+        overLimitPadded,
+      );
+      expect(find.text('81/80 characters'), findsOneWidget);
+      expect(
+        tester.widget<Text>(counterFinder).style?.color,
+        theme.colorScheme.error,
+      );
+
+      await tester.ensureVisible(find.byKey(_emailKey));
+      await tester.tap(find.byKey(_emailKey));
+      await tester.pump();
+      expect(find.text('Name must be 80 characters or fewer.'), findsOneWidget);
+      expect(rejected.calls, 0);
     },
   );
 }
