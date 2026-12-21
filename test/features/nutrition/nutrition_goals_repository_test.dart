@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/nutrition/data/nutrition_goals_gateway.dart';
 import 'package:fittrack/features/nutrition/data/supabase_nutrition_goals_repository.dart';
@@ -884,6 +885,53 @@ void main() {
         pendingReload.complete(NutritionGoalsSuccess(repo.current));
         await tester.pumpAndSettle();
         expect(reloadNotice, findsNothing);
+      },
+    );
+
+    testWidgets(
+      'exposes semantic section headings and constrains 1024px desktop layout',
+      (tester) async {
+        tester.view.physicalSize = const Size(1024, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final repo = _FakeUiGoalsRepository(
+          current: _goals(
+            calories: 2100,
+            protein: 150,
+            carbs: 220,
+            fat: 70,
+            updatedAt: DateTime.utc(2026, 5, 1, 10),
+          ),
+        );
+        await tester.pumpWidget(_themedGoalsApp(repo));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Semantics &&
+                w.properties.header == true &&
+                w.properties.label == 'Daily energy',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Semantics &&
+                w.properties.header == true &&
+                w.properties.label == 'Macronutrients',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .getSize(find.byKey(const Key('nutrition_goals_save_button')))
+              .width,
+          lessThanOrEqualTo(AppSizes.pageContentCompact),
+        );
+        expect(tester.takeException(), isNull);
       },
     );
   });

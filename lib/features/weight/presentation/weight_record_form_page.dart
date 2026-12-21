@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
 import '../domain/weight_values.dart';
@@ -198,8 +201,11 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final isEditing = widget.record != null;
     final canDismiss = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    final dateLabel = MaterialLocalizations.of(context).formatMediumDate(_date);
     return PopScope(
       canPop: _allowPop || (!_saving && !_hasChanges),
       onPopInvokedWithResult: (didPop, result) {
@@ -218,101 +224,186 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
           title: Text(isEditing ? 'Edit weight' : 'Log weight'),
         ),
         body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              children: [
-                Text(
-                  'Record a measurement',
-                  style: Theme.of(context).textTheme.headlineSmall,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentCompact,
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Measurements are stored in kilograms. A record can be entered for today or a past date.',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                TextField(
-                  key: const Key('weight_record_value'),
-                  controller: _weight,
-                  enabled: !_saving,
-                  autofocus: !isEditing,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: false,
-                  ),
-                  textInputAction: TextInputAction.done,
-                  onChanged: (_) => setState(() => _weightError = null),
-                  onSubmitted: _saving ? null : (_) => _save(),
-                  decoration: const InputDecoration(
-                    labelText: 'Weight',
-                    suffixText: 'kg',
-                    helperText: 'Enter up to two decimal places.',
-                  ).copyWith(errorText: _weightError),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                OutlinedButton.icon(
-                  key: const Key('weight_record_choose_date'),
-                  onPressed: _saving ? null : _chooseDate,
-                  icon: const Icon(Icons.calendar_today_outlined),
-                  label: Text(
-                    'Measurement date: ${MaterialLocalizations.of(context).formatMediumDate(_date)}',
-                  ),
-                ),
-                if (_dateError != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Semantics(
-                    container: true,
-                    liveRegion: true,
-                    child: Text(
-                      _dateError!,
-                      key: const Key('weight_record_date_error'),
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                child: AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionHeader(
+                        title: 'Record a measurement',
+                        subtitle:
+                            'Measurements are stored in kilograms. Enter today or a past date.',
+                        leading: ExcludeSemantics(
+                          child: Icon(
+                            Icons.monitor_weight_outlined,
+                            color: colors.primary,
+                            size: AppIconSizes.standard,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ],
-                if (_saveError != null) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Semantics(
-                    container: true,
-                    liveRegion: true,
-                    child: Text(
-                      _saveError!,
-                      key: const Key('weight_record_save_error'),
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                      const SizedBox(height: AppSpacing.lg),
+                      TextField(
+                        key: const Key('weight_record_value'),
+                        controller: _weight,
+                        enabled: !_saving,
+                        autofocus: !isEditing,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: false,
+                        ),
+                        textInputAction: TextInputAction.done,
+                        onChanged: (_) => setState(() => _weightError = null),
+                        onSubmitted: _saving ? null : (_) => _save(),
+                        decoration: InputDecoration(
+                          labelText: 'Weight',
+                          suffixText: 'kg',
+                          helperText: 'Enter up to two decimal places.',
+                          errorText: _weightError,
+                          errorMaxLines: 3,
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: AppSpacing.md),
+                      OutlinedButton(
+                        key: const Key('weight_record_choose_date'),
+                        onPressed: _saving ? null : _chooseDate,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(
+                            AppSizes.minimumTapTarget,
+                            AppSizes.buttonHeight,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm,
+                          ),
+                          alignment: AlignmentDirectional.centerStart,
+                        ),
+                        child: Row(
+                          children: [
+                            const ExcludeSemantics(
+                              child: Icon(
+                                Icons.calendar_today_outlined,
+                                size: AppIconSizes.standard,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Measurement date',
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    dateLabel,
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_dateError != null) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Semantics(
+                          container: true,
+                          liveRegion: true,
+                          child: Text(
+                            _dateError!,
+                            key: const Key('weight_record_date_error'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (_saveError != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _WeightRecordErrorBanner(message: _saveError!),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      AppActionButton(
+                        key: const Key('weight_record_save'),
+                        label: _saving
+                            ? 'Saving…'
+                            : (isEditing ? 'Save changes' : 'Save measurement'),
+                        isLoading: _saving,
+                        expand: true,
+                        onPressed: _saving ? null : _save,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      AppActionButton(
+                        label: 'Cancel',
+                        variant: AppButtonVariant.text,
+                        expand: true,
+                        onPressed: _saving ? null : _handlePop,
+                      ),
+                    ],
                   ),
-                ],
-                const SizedBox(height: AppSpacing.xl),
-                AppActionButton(
-                  key: const Key('weight_record_save'),
-                  label: _saving
-                      ? 'Saving…'
-                      : (isEditing ? 'Save changes' : 'Save measurement'),
-                  isLoading: _saving,
-                  expand: true,
-                  onPressed: _saving ? null : _save,
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                AppActionButton(
-                  label: 'Cancel',
-                  variant: AppButtonVariant.text,
-                  expand: true,
-                  onPressed: _saving ? null : _handlePop,
-                ),
-              ],
+              ),
             ),
           ),
         ),
       ),
-    ),
+    );
+  }
+}
+
+class _WeightRecordErrorBanner extends StatelessWidget {
+  const _WeightRecordErrorBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.errorContainer,
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.error_outline,
+                  size: AppIconSizes.standard,
+                  color: colors.onErrorContainer,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  message,
+                  key: const Key('weight_record_save_error'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onErrorContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

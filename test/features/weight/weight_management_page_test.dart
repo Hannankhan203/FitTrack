@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
+import 'package:fittrack/shared/widgets/section_header.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
@@ -1492,6 +1494,71 @@ void main() {
               .widget<TextField>(find.byKey(const Key('weight_goal_target')))
               .onSubmitted,
           isNotNull,
+        );
+      },
+    );
+
+    testWidgets(
+      'WeightRecordFormPage constrains width, uses AppCard and semantic heading, and shows semantic save error banner',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final pendingCreate = Completer<WeightResult<WeightRecord>>();
+        final records = _FakeRecords()..pendingCreate = pendingCreate;
+        await tester.pumpWidget(
+          _themedApp(WeightRecordFormPage(repository: records)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppCard), findsOneWidget);
+        expect(find.byType(SectionHeader), findsOneWidget);
+        expect(
+          tester.getSize(find.byType(AppCard)).width,
+          lessThanOrEqualTo(AppSizes.pageContentCompact),
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Semantics &&
+                w.properties.header == true &&
+                w.properties.label == 'Record a measurement',
+          ),
+          findsOneWidget,
+        );
+
+        await tester.enterText(
+          find.byKey(const Key('weight_record_value')),
+          '74.5',
+        );
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pump();
+        pendingCreate.complete(
+          const WeightFailure(WeightFailureKind.unavailable),
+        );
+        await tester.pumpAndSettle();
+
+        final errorBanner = find.byKey(const Key('weight_record_save_error'));
+        expect(errorBanner, findsOneWidget);
+        final errorBox = tester.widget<DecoratedBox>(
+          find
+              .ancestor(of: errorBanner, matching: find.byType(DecoratedBox))
+              .first,
+        );
+        expect(
+          (errorBox.decoration as BoxDecoration).color,
+          AppTheme.light.colorScheme.errorContainer,
+        );
+        expect(find.byIcon(Icons.error_outline), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: errorBanner,
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+          findsOneWidget,
         );
       },
     );

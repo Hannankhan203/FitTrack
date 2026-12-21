@@ -200,7 +200,19 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('goals_save')));
       await tester.tap(find.byKey(const Key('goals_save')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('goals_error')), findsOneWidget);
+      expect(find.byKey(const Key('goals_error')), findsNothing);
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(const Key('current_weight')),
+                matching: find.byType(TextField),
+              ),
+            )
+            .decoration
+            ?.errorText,
+        contains('Current weight'),
+      );
       expect(data.fitness.saveCalls, 0);
       expect(data.targets.saveCalls, 0);
     },
@@ -916,9 +928,8 @@ void main() {
           of: weightCard,
           matching: find.byKey(const Key('goals_error')),
         ),
-        findsOneWidget,
+        findsNothing,
       );
-      _expectLiveRegion(tester, find.byKey(const Key('goals_error')));
       expect(
         tester
             .widget<TextField>(
@@ -1235,6 +1246,52 @@ void main() {
       pendingReload.complete(ProfileDataSuccess(updated));
       await tester.pumpAndSettle();
       expect(reloadNotice, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'uses consistent Discard action label when leaving with unsaved changes',
+    (tester) async {
+      final data = FakeProfileRepositories(
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProfileRepositoryScope(
+            repositories: data.bundle,
+            child: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const FitnessGoalsPage(),
+                      ),
+                    ),
+                    child: const Text('Open Goals'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Goals'));
+      await tester.pumpAndSettle();
+
+      await _tapEdit(tester);
+      await tester.enterText(find.byKey(const Key('daily_calories')), '2400');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Discard changes?'), findsOneWidget);
+      expect(find.text('Keep editing'), findsOneWidget);
+      expect(find.text('Discard'), findsOneWidget);
+      expect(find.text('Discard and leave'), findsNothing);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FitnessGoalsPage), findsNothing);
     },
   );
 }

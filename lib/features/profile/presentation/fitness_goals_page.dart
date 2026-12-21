@@ -520,7 +520,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Discard and leave'),
+              child: const Text('Discard'),
             ),
           ],
         ),
@@ -1290,7 +1290,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                       );
                                     }),
                                   ),
-                                  if (_hasWeightError)
+                                  if (_hasWeightError && _reloadRequired)
                                     _sectionErrorBanner(includeReload: true),
                                 ],
                               ],
@@ -1306,7 +1306,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                 ),
                                 const SizedBox(height: AppSpacing.sm),
                                 Text(
-                                  'These optional profile targets are stored with Fitness Targets and do not update Home progress. Home daily nutrition progress uses separate Daily Nutrition Goals, accessible from Profile → Goals & Settings → Daily nutrition goals and Settings → Personal settings → Daily nutrition goals.',
+                                  'Stored with Fitness Targets and separate from Home daily nutrition progress. Use Daily nutrition goals to update Home progress.',
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     color: colors.onSurfaceVariant,
                                   ),

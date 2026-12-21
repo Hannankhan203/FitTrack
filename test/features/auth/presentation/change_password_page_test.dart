@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_semantic_colors.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
@@ -154,6 +157,76 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'uses compact shared content width and semantic containers for error and success feedback',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final harness = await _pumpChangePassword(
+        tester,
+        auth: FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _userId,
+          changePasswordResult: const AuthOperationFailed(
+            AuthFailure(AuthFailureKind.invalidCurrentPassword),
+          ),
+        ),
+        theme: AppTheme.light,
+      );
+      addTearDown(harness.dispose);
+
+      expect(
+        tester
+            .getSize(find.byKey(const Key('change_password_submit')))
+            .width,
+        lessThanOrEqualTo(AppSizes.pageContentCompact),
+      );
+
+      await _fillValidForm(tester);
+      await tester.tap(find.byKey(const Key('change_password_submit')));
+      await tester.pumpAndSettle();
+
+      final errorBox = tester.widget<DecoratedBox>(
+        find
+            .ancestor(
+              of: find.byKey(const Key('change_password_error')),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect(
+        (errorBox.decoration as BoxDecoration).color,
+        AppTheme.light.colorScheme.errorContainer,
+      );
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+
+      final successCompleter = Completer<AuthOperationResult>();
+      harness.auth.changePasswordCompleter = successCompleter;
+      await tester.tap(find.byKey(const Key('change_password_submit')));
+      await tester.pump();
+      successCompleter.complete(const AuthOperationSuccess());
+      await tester.pumpAndSettle();
+
+      final successBox = tester.widget<DecoratedBox>(
+        find
+            .ancestor(
+              of: find.byKey(const Key('change_password_success')),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect(
+        (successBox.decoration as BoxDecoration).color,
+        AppTheme.light
+            .extension<AppSemanticColors>()!
+            .successContainer,
+      );
+      expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+    },
+  );
 }
 
 Future<void> _fillValidForm(WidgetTester tester) async {
@@ -174,6 +247,7 @@ Future<void> _fillValidForm(WidgetTester tester) async {
 Future<_Harness> _pumpChangePassword(
   WidgetTester tester, {
   FakeAuthRepository? auth,
+  ThemeData? theme,
 }) async {
   auth ??= FakeAuthRepository(
     initialStatus: AuthSessionStatus.authenticated,
@@ -183,6 +257,7 @@ Future<_Harness> _pumpChangePassword(
   await session.start();
   await tester.pumpWidget(
     MaterialApp(
+      theme: theme,
       home: AuthRepositoryScope(
         repository: auth,
         sessionController: session,

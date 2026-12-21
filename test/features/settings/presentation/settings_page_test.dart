@@ -808,6 +808,25 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'SettingsPage constrains desktop content width to AppSizes.pageContentCompact',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final harness = await _openSettings(tester);
+      addTearDown(harness.dispose);
+
+      expect(
+        tester
+            .getSize(find.byKey(const Key('settings_privacy_information')))
+            .width,
+        lessThanOrEqualTo(AppSizes.pageContentCompact),
+      );
+    },
+  );
 }
 
 Future<_SettingsHarness> _openSettings(

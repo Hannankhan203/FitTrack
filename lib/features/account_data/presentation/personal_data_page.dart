@@ -6,6 +6,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/domain/auth_session_controller.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
@@ -58,89 +59,81 @@ class PersonalDataPage extends StatelessWidget {
   }) => Scaffold(
     appBar: AppBar(title: const Text('Personal data')),
     body: SafeArea(
-      child: ListView(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          const Text(
-            'Your data belongs to you. Export a copy or permanently delete your account and its data.',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  container: true,
-                  header: true,
-                  label: 'Export your data',
-                  child: ExcludeSemantics(
-                    child: Text(
-                      'Export your data',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                const Text(
-                  'Creates a portable ZIP with a manifest, separate structured JSON data files, documentation, and private progress-photo files when available. Empty and unavailable categories are identified separately.',
-                ),
-                const SizedBox(height: AppSpacing.md),
-                if (repository == null || !authenticated)
-                  const Text('Sign in to access your personal data.')
-                else
-                  _ExportPanel(
-                    repository: repository,
-                    ownerId: controller!.userId!,
-                    generation: controller.generation,
-                    currentOwner: () => controller.userId,
-                    currentGeneration: () => controller.generation,
-                    archiveSharer: archiveSharer,
-                    cancellationFactory: exportCancellationFactory,
-                  ),
-              ],
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.pageContentReading,
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(
-                  container: true,
-                  header: true,
-                  label: 'Delete your account',
-                  child: ExcludeSemantics(
-                    child: Text(
-                      'Delete your account',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
                 const Text(
-                  'Deletion is permanent. It includes your account email, profile and goals, custom exercises and foods, workouts, cardio, steps, meals, hydration, weight history, and private progress photos.',
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                const Text(
-                  'Deletion requires your current password and confirmation. The app reports completion only after the trusted deletion service confirms it. Device-local appearance and reminder preferences remain on this installation.',
+                  'Your data belongs to you. Export a copy or permanently delete your account and its data.',
                 ),
                 const SizedBox(height: AppSpacing.md),
-                OutlinedButton.icon(
-                  key: const Key('personal_data_delete_account'),
-                  icon: const Icon(Icons.delete_forever_outlined),
-                  label: const Text('Continue to account deletion'),
-                  onPressed: repository == null || !authenticated
-                      ? null
-                      : () => Navigator.of(context).push<void>(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const DeleteAccountPage(),
-                          ),
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SectionHeader(title: 'Export your data'),
+                      const SizedBox(height: AppSpacing.sm),
+                      const Text(
+                        'Creates a portable ZIP with a manifest, separate structured JSON data files, documentation, and private progress-photo files when available. Empty and unavailable categories are identified separately.',
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      if (repository == null || !authenticated)
+                        const Text('Sign in to access your personal data.')
+                      else
+                        _ExportPanel(
+                          repository: repository,
+                          ownerId: controller!.userId!,
+                          generation: controller.generation,
+                          currentOwner: () => controller.userId,
+                          currentGeneration: () => controller.generation,
+                          archiveSharer: archiveSharer,
+                          cancellationFactory: exportCancellationFactory,
                         ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SectionHeader(title: 'Delete your account'),
+                      const SizedBox(height: AppSpacing.sm),
+                      const Text(
+                        'Deletion is permanent. It includes your account email, profile and goals, custom exercises and foods, workouts, cardio, steps, meals, hydration, weight history, and private progress photos.',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      const Text(
+                        'Deletion requires your current password and confirmation. The app reports completion only after the trusted deletion service confirms it. Device-local appearance and reminder preferences remain on this installation.',
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      AppActionButton(
+                        key: const Key('personal_data_delete_account'),
+                        variant: AppButtonVariant.destructive,
+                        leadingIcon: Icons.delete_forever_outlined,
+                        label: 'Continue to account deletion',
+                        expand: true,
+                        onPressed: repository == null || !authenticated
+                            ? null
+                            : () => Navigator.of(context).push<void>(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const DeleteAccountPage(),
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     ),
   );
@@ -344,20 +337,21 @@ class _ExportPanelState extends State<_ExportPanel> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      FilledButton.icon(
-        key: const Key('personal_data_export'),
-        onPressed: _loading ? null : _export,
-        icon: _loading
-            ? const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.download_outlined),
-        label: Text(
-          _loading
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppActionButton(
+          key: const Key('personal_data_export'),
+          variant: AppButtonVariant.primary,
+          leadingIcon: Icons.download_outlined,
+          isLoading: _loading,
+          expand: true,
+          onPressed: _loading ? null : _export,
+          label: _loading
               ? (_canceling
                     ? 'Canceling export…'
                     : _sharing
@@ -365,46 +359,103 @@ class _ExportPanelState extends State<_ExportPanel> {
                     : 'Preparing export…')
               : 'Prepare and share ZIP export',
         ),
-      ),
-      if (_loading && !_sharing)
-        TextButton(
-          key: const Key('personal_data_export_cancel'),
-          onPressed: _canceling ? null : _requestCancellation,
-          child: Text(_canceling ? 'Canceling export…' : 'Cancel export'),
-        ),
-      if (_error != null)
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.sm),
-          child: Semantics(
-            container: true,
-            liveRegion: true,
-            label: _error!,
-            child: ExcludeSemantics(
-              child: Text(
-                _error!,
-                key: const Key('personal_data_export_error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+        if (_loading && !_sharing) ...[
+          const SizedBox(height: AppSpacing.xs),
+          AppActionButton(
+            key: const Key('personal_data_export_cancel'),
+            variant: AppButtonVariant.text,
+            expand: true,
+            onPressed: _canceling ? null : _requestCancellation,
+            label: _canceling ? 'Canceling export…' : 'Cancel export',
+          ),
+        ],
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              label: _error!,
+              child: ExcludeSemantics(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.error_outline,
+                          size: 18,
+                          color: colors.onErrorContainer,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            _error!,
+                            key: const Key('personal_data_export_error'),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onErrorContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      if (_status != null)
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.sm),
-          child: Semantics(
-            container: true,
-            liveRegion: true,
-            label: _status!,
-            child: ExcludeSemantics(
-              child: Text(
-                _status!,
-                key: const Key('personal_data_export_status'),
+        if (_status != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              label: _status!,
+              child: ExcludeSemantics(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: semantic?.infoContainer ?? colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 18,
+                          color:
+                              semantic?.onInfoContainer ??
+                              colors.onPrimaryContainer,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            _status!,
+                            key: const Key('personal_data_export_status'),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color:
+                                  semantic?.onInfoContainer ??
+                                  colors.onPrimaryContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class DeleteAccountPage extends StatefulWidget {
@@ -583,6 +634,17 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final warningBackground =
+        semantic?.warningContainer ?? colors.errorContainer;
+    final warningForeground =
+        semantic?.onWarningContainer ?? colors.onErrorContainer;
+    final infoBackground = semantic?.infoContainer ?? colors.primaryContainer;
+    final infoForeground =
+        semantic?.onInfoContainer ?? colors.onPrimaryContainer;
+    final successForeground = semantic?.success ?? colors.primary;
     final canDismiss = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
     final backButton = canDismiss
         ? BackButton(
@@ -590,13 +652,6 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
           )
         : null;
     if (_complete) {
-      final theme = Theme.of(context);
-      final colors = theme.colorScheme;
-      final semantic = theme.extension<AppSemanticColors>();
-      final warningBackground =
-          semantic?.warningContainer ?? colors.errorContainer;
-      final warningForeground =
-          semantic?.onWarningContainer ?? colors.onErrorContainer;
       return PopScope(
         canPop: !_busy,
         child: Scaffold(
@@ -606,88 +661,80 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
             title: const Text('Account deletion'),
           ),
           body: SafeArea(
-            child: Padding(
+            child: SingleChildScrollView(
+              key: const Key('account_deletion_complete_scroll'),
               padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(Icons.check_circle_outline, size: 52),
-                  const SizedBox(height: AppSpacing.md),
-                  Semantics(
-                    container: true,
-                    header: true,
-                    label: 'Account deletion completed',
-                    child: ExcludeSemantics(
-                      child: Text(
-                        'Account deletion completed',
-                        style: theme.textTheme.titleLarge,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppSizes.pageContentCompact,
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                  const Text(
-                    'The trusted deletion service confirmed storage cleanup, database cleanup, and Auth identity deletion. This action is permanent.',
-                  ),
-                  if (_message != null) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    Semantics(
-                      container: true,
-                      liveRegion: true,
-                      label: _message!,
-                      child: ExcludeSemantics(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: warningBackground,
-                            borderRadius: BorderRadius.circular(
-                              AppRadii.control,
-                            ),
+                  child: AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.check_circle_outline,
+                            size: 52,
+                            color: successForeground,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.warning_amber_rounded,
-                                  color: warningForeground,
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Expanded(
-                                  child: Text(
-                                    _message!,
-                                    key: const Key('account_deletion_message'),
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: warningForeground,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Semantics(
+                          container: true,
+                          header: true,
+                          label: 'Account deletion completed',
+                          child: ExcludeSemantics(
+                            child: Text(
+                              'Account deletion completed',
+                              style: theme.textTheme.titleLarge,
+                              textAlign: TextAlign.center,
                             ),
                           ),
                         ),
-                      ),
+                        const SizedBox(height: AppSpacing.md),
+                        const Text(
+                          'The trusted deletion service confirmed storage cleanup, database cleanup, and Auth identity deletion. This action is permanent.',
+                        ),
+                        if (_message != null) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          _DeletionFeedbackBanner(
+                            messageKey: const Key('account_deletion_message'),
+                            message: _message!,
+                            icon: Icons.warning_amber_rounded,
+                            background: warningBackground,
+                            foreground: warningForeground,
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.xl),
+                        AppActionButton(
+                          key: const Key('account_deletion_finish'),
+                          label: _busy
+                              ? 'Signing out…'
+                              : _message != null
+                              ? 'Retry sign out'
+                              : 'Return to sign in',
+                          isLoading: _busy,
+                          expand: true,
+                          onPressed: _busy ? null : _finish,
+                        ),
+                      ],
                     ),
-                  ],
-                  const Spacer(),
-                  AppActionButton(
-                    key: const Key('account_deletion_finish'),
-                    label: _busy
-                        ? 'Signing out…'
-                        : _message != null
-                        ? 'Retry sign out'
-                        : 'Return to sign in',
-                    isLoading: _busy,
-                    expand: true,
-                    onPressed: _busy ? null : _finish,
                   ),
-                ],
+                ),
               ),
             ),
           ),
         ),
       );
     }
+    final confirmationError =
+        _confirmation.isNotEmpty && _confirmation != 'DELETE'
+        ? 'Type DELETE in capital letters to confirm.'
+        : null;
+    final canSubmit =
+        !_busy && _confirmation == 'DELETE' && _password.text.isNotEmpty;
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
@@ -697,117 +744,172 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
           title: const Text('Delete account'),
         ),
         body: SafeArea(
-          child: ListView(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentCompact,
+                ),
+                child: AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SectionHeader(title: 'Permanent account deletion'),
+                      const SizedBox(height: AppSpacing.md),
+                      const Text(
+                        'This permanently deletes your Auth identity, email, profile, goals, custom exercises and foods, workout plans and history, cardio, steps, meals and saved nutrient snapshots, hydration, weight history, photo metadata, and private progress-photo files.',
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      const Text(
+                        'Cleanup runs in a trusted backend. Private photo objects are removed before database records, and the Auth identity is deleted last. Once accepted, account data access is paused until cleanup finishes. If cleanup partially fails, sign in again and retry. Local appearance and reminder preferences remain on this device. A minimal operation status may remain without the account ID after completion. Provider backups may follow separate retention periods; FitTrack cannot promise immediate purge from those copies.',
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      TextField(
+                        key: const Key('account_deletion_password'),
+                        controller: _password,
+                        onChanged: (_) => setState(() {}),
+                        obscureText: true,
+                        enabled: !_busy,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.password],
+                        decoration: const InputDecoration(
+                          labelText: 'Current password',
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      TextField(
+                        key: const Key('account_deletion_confirmation'),
+                        enabled: !_busy,
+                        textInputAction: TextInputAction.done,
+                        onChanged: (value) =>
+                            setState(() => _confirmation = value),
+                        onSubmitted: (_) {
+                          if (canSubmit) _submit();
+                        },
+                        decoration: InputDecoration(
+                          labelText: 'Type DELETE to confirm',
+                          helperText: 'Case-sensitive confirmation.',
+                          errorText: confirmationError,
+                          errorMaxLines: 2,
+                        ),
+                      ),
+                      if (_failure != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _DeletionFeedbackBanner(
+                          messageKey: const Key('account_deletion_error'),
+                          message: _failure is AccountDeletionFailure
+                              ? (_failure as AccountDeletionFailure).message
+                              : 'Deletion is still in progress.',
+                          icon: Icons.error_outline,
+                          background: colors.errorContainer,
+                          foreground: colors.onErrorContainer,
+                        ),
+                      ],
+                      if (_state != null &&
+                          _state != AccountDeletionState.retryableFailure) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _DeletionFeedbackBanner(
+                          messageKey: const Key('account_deletion_status'),
+                          message:
+                              'Deletion status: ${_deletionStatusLabel(_state!)}',
+                          icon: Icons.info_outline,
+                          background: infoBackground,
+                          foreground: infoForeground,
+                        ),
+                      ],
+                      if (_message != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _DeletionFeedbackBanner(
+                          messageKey: const Key('account_deletion_message'),
+                          message: _message!,
+                          icon: Icons.warning_amber_rounded,
+                          background: warningBackground,
+                          foreground: warningForeground,
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      AppActionButton(
+                        key: const Key('account_deletion_submit'),
+                        variant: AppButtonVariant.destructive,
+                        leadingIcon: Icons.delete_forever,
+                        label: _busy
+                            ? 'Processing deletion…'
+                            : _operationId == null
+                            ? 'Permanently delete my account'
+                            : 'Retry deletion',
+                        isLoading: _busy,
+                        expand: true,
+                        onPressed: canSubmit ? _submit : null,
+                      ),
+                      if (_operationId != null) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        AppActionButton(
+                          key: const Key('account_deletion_check_status'),
+                          label: 'Check deletion status',
+                          variant: AppButtonVariant.text,
+                          expand: true,
+                          onPressed: _busy ? null : _checkStatus,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DeletionFeedbackBanner extends StatelessWidget {
+  const _DeletionFeedbackBanner({
+    required this.messageKey,
+    required this.message,
+    required this.icon,
+    required this.background,
+    required this.foreground,
+  });
+
+  final Key messageKey;
+  final String message;
+  final IconData icon;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    liveRegion: true,
+    label: message,
+    child: ExcludeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Semantics(
-                container: true,
-                header: true,
-                label: 'Permanent account deletion',
-                child: ExcludeSemantics(
-                  child: Text(
-                    'Permanent account deletion',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+              Icon(icon, color: foreground),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  message,
+                  key: messageKey,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: foreground),
                 ),
               ),
-            const SizedBox(height: AppSpacing.md),
-            const Text(
-              'This permanently deletes your Auth identity, email, profile, goals, custom exercises and foods, workout plans and history, cardio, steps, meals and saved nutrient snapshots, hydration, weight history, photo metadata, and private progress-photo files.',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const Text(
-              'Cleanup runs in a trusted backend. Private photo objects are removed before database records, and the Auth identity is deleted last. Once accepted, account data access is paused until cleanup finishes. If cleanup partially fails, sign in again and retry. Local appearance and reminder preferences remain on this device. A minimal operation status may remain without the account ID after completion. Provider backups may follow separate retention periods; FitTrack cannot promise immediate purge from those copies.',
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            TextField(
-              controller: _password,
-              onChanged: (_) => setState(() {}),
-              obscureText: true,
-              enabled: !_busy,
-              autofillHints: const [AutofillHints.password],
-              decoration: const InputDecoration(
-                labelText: 'Current password',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              enabled: !_busy,
-              onChanged: (value) => setState(() => _confirmation = value),
-              decoration: const InputDecoration(
-                labelText: 'Type DELETE to confirm',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            if (_failure != null)
-              Semantics(
-                container: true,
-                liveRegion: true,
-                label: _failure is AccountDeletionFailure
-                    ? (_failure as AccountDeletionFailure).message
-                    : 'Deletion is still in progress.',
-                child: ExcludeSemantics(
-                  child: Text(
-                    _failure is AccountDeletionFailure
-                        ? (_failure as AccountDeletionFailure).message
-                        : 'Deletion is still in progress.',
-                    key: const Key('account_deletion_error'),
-                  ),
-                ),
-              ),
-            if (_state != null &&
-                _state != AccountDeletionState.retryableFailure)
-              Semantics(
-                container: true,
-                liveRegion: true,
-                label: 'Deletion status: ${_deletionStatusLabel(_state!)}',
-                child: ExcludeSemantics(
-                  child: Text(
-                    'Deletion status: ${_deletionStatusLabel(_state!)}',
-                    key: const Key('account_deletion_status'),
-                  ),
-                ),
-              ),
-            if (_message != null)
-              Semantics(
-                container: true,
-                liveRegion: true,
-                label: _message!,
-                child: ExcludeSemantics(
-                  child: Text(
-                    _message!,
-                    key: const Key('account_deletion_message'),
-                  ),
-                ),
-              ),
-            const SizedBox(height: AppSpacing.md),
-            AppActionButton(
-              key: const Key('account_deletion_submit'),
-              variant: AppButtonVariant.destructive,
-              leadingIcon: Icons.delete_forever,
-              label: _busy
-                  ? 'Processing deletion…'
-                  : _operationId == null
-                  ? 'Permanently delete my account'
-                  : 'Retry deletion',
-              isLoading: _busy,
-              expand: true,
-              onPressed:
-                  _busy || _confirmation != 'DELETE' || _password.text.isEmpty
-                  ? null
-                  : _submit,
-            ),
-            if (_operationId != null)
-              TextButton(
-                onPressed: _busy ? null : _checkStatus,
-                child: const Text('Check deletion status'),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
-    );
-  }
+  );
 }

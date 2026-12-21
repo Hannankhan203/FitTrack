@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/account_data/domain/account_data_repository.dart';
 import 'package:fittrack/features/account_data/domain/personal_data_export.dart';
 import 'package:fittrack/features/account_data/presentation/personal_data_page.dart';
@@ -12,6 +14,8 @@ import 'package:fittrack/features/auth/domain/registration.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/shared/widgets/app_action_button.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
+import 'package:fittrack/shared/widgets/section_header.dart';
 
 void main() {
   testWidgets(
@@ -452,7 +456,7 @@ void main() {
       expect(find.byKey(const Key('personal_data_export')), findsOneWidget);
       expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<AppActionButton>(
               find.byKey(const Key('personal_data_delete_account')),
             )
             .onPressed,
@@ -469,7 +473,7 @@ void main() {
       );
       expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<AppActionButton>(
               find.byKey(const Key('personal_data_delete_account')),
             )
             .onPressed,
@@ -482,7 +486,7 @@ void main() {
       expect(find.byKey(const Key('personal_data_export')), findsOneWidget);
       expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<AppActionButton>(
               find.byKey(const Key('personal_data_delete_account')),
             )
             .onPressed,
@@ -542,7 +546,7 @@ void main() {
       expect(cancellation.cancelCalls, 1);
       expect(
         tester
-            .widget<TextButton>(
+            .widget<AppActionButton>(
               find.byKey(const Key('personal_data_export_cancel')),
             )
             .onPressed,
@@ -570,7 +574,7 @@ void main() {
       expect(cancellation.isCancelled, isTrue);
       expect(
         tester
-            .widget<TextButton>(
+            .widget<AppActionButton>(
               find.byKey(const Key('personal_data_export_cancel')),
             )
             .onPressed,
@@ -669,6 +673,162 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
+
+  testWidgets(
+    'PersonalDataPage constrains width on desktop and uses shared sections and actions without duplicate headings',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = _AuthRepository();
+      final session = AuthSessionController(auth);
+      await session.start();
+      final data = _DataRepository();
+      await tester.pumpWidget(_app(session, auth, data));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SectionHeader), findsNWidgets(2));
+      expect(find.text('Export your data'), findsOneWidget);
+      expect(find.text('Delete your account'), findsOneWidget);
+      expect(
+        find.byType(AppActionButton),
+        findsNWidgets(2),
+      );
+      expect(
+        tester.getSize(find.byType(AppCard).first).width,
+        lessThanOrEqualTo(AppSizes.pageContentReading),
+      );
+
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
+
+  testWidgets(
+    'DeleteAccountPage constrains width, validates confirmation mismatch inline, and scrolls completion at short height and large text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = _AuthRepository()
+        ..nextSignOutResult = const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.connectionUnavailable),
+        );
+      final session = AuthSessionController(auth);
+      await session.start();
+      final data = _DataRepository()
+        ..nextResult = const AccountDeletionProgress(
+          AccountDeletionState.completed,
+          operationId: 'op-scroll',
+        );
+
+      await tester.pumpWidget(
+        PersonalDataRepositoryScope(
+          repository: data,
+          child: AuthRepositoryScope(
+            repository: auth,
+            sessionController: session,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(1.8)),
+                child: child!,
+              ),
+              home: const DeleteAccountPage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getSize(find.byType(AppCard)).width,
+        lessThanOrEqualTo(AppSizes.pageContentCompact),
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('account_deletion_password')))
+            .textInputAction,
+        TextInputAction.next,
+      );
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const Key('account_deletion_confirmation')),
+            )
+            .textInputAction,
+        TextInputAction.done,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('account_deletion_password')),
+        'current-password',
+      );
+      await tester.enterText(
+        find.byKey(const Key('account_deletion_confirmation')),
+        'delete',
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const Key('account_deletion_confirmation')),
+            )
+            .decoration
+            ?.errorText,
+        'Type DELETE in capital letters to confirm.',
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('account_deletion_confirmation')),
+        'DELETE',
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const Key('account_deletion_confirmation')),
+            )
+            .decoration
+            ?.errorText,
+        isNull,
+      );
+
+      tester.view.physicalSize = const Size(360, 480);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('account_deletion_submit')),
+      );
+      await tester.tap(find.byKey(const Key('account_deletion_submit')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('account_deletion_complete_scroll')),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(find.byType(AppCard)).width,
+        lessThanOrEqualTo(AppSizes.pageContentCompact),
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('account_deletion_finish')),
+      );
+      await tester.tap(find.byKey(const Key('account_deletion_finish')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('account_deletion_message')), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
       session.dispose();
       await auth.changes.close();
