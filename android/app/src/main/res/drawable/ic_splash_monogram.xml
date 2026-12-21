@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Centered FitTrack FT monogram sized inside Android 12+ SplashScreen's
+         160dp inner safe-zone circle (within the 288dp icon viewport). -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.85"
+        android:scaleY="0.85">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M29,33.5 L52.5,33.5 L49.5,41 L36.5,41 L36.5,50.5 L49,50.5 L46.2,57.5 L36.5,57.5 L36.5,74.5 L29,74.5 Z" />
+        <path
+            android:fillColor="#A3FF12"
+            android:pathData="M51.5,50.5 L59.5,50.5 L56.7,57.5 L48.7,57.5 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M56.5,33.5 L79,33.5 L79,41 L70,41 L70,74.5 L62.5,74.5 L62.5,41 L53.5,41 Z" />
+    </group>
+</vector>
