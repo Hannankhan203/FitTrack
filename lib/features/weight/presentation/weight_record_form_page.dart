@@ -321,9 +321,10 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
                                 children: [
                                   Text(
                                     'Measurement date',
-                                    style: theme.textTheme.labelMedium?.copyWith(
-                                      color: colors.onSurfaceVariant,
-                                    ),
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: colors.onSurfaceVariant,
+                                        ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(

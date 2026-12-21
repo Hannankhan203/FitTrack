@@ -3,8 +3,7 @@ import '../../profile/domain/profile_values.dart';
 import '../domain/weight_values.dart';
 
 /// Returns the short unit suffix for the given weight unit (`kg` or `lb`).
-String weightUnitSuffix(WeightUnit unit) =>
-    unit == WeightUnit.lb ? 'lb' : 'kg';
+String weightUnitSuffix(WeightUnit unit) => unit == WeightUnit.lb ? 'lb' : 'kg';
 
 /// Returns the readable unit name for accessibility and helper copy.
 String weightUnitName(WeightUnit unit) =>

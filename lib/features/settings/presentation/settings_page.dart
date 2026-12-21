@@ -219,8 +219,7 @@ class SettingsPage extends StatelessWidget {
                           key: const Key('settings_weight_management'),
                           icon: Icons.monitor_weight_outlined,
                           title: 'Weight management',
-                          subtitle:
-                              'Weight history, measurements, and goal, separate from Profile weight',
+                          subtitle: 'Weight history, measurements, and goal, separate from Profile weight',
                           onTap: personalSettingsAvailable
                               ? () {
                                   final navigator = Navigator.of(context);

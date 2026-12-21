@@ -311,167 +311,168 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
           title: Text(isEditing ? 'Edit weight goal' : 'Set weight goal'),
         ),
         body: SafeArea(
-        child: SingleChildScrollView(
-          key: const Key('weight_goal_scroll'),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppSizes.pageContentCompact,
-              ),
-              child: AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SectionHeader(
-                      title: 'Choose your own target',
-                      subtitle: 'Goals can support weight gain or weight loss. FitTrack will not choose a target for you.',
-                      leading: ExcludeSemantics(
-                        child: Icon(
-                          Icons.flag_outlined,
-                          color: colors.primary,
-                          size: AppIconSizes.standard,
+          child: SingleChildScrollView(
+            key: const Key('weight_goal_scroll'),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentCompact,
+                ),
+                child: AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionHeader(
+                        title: 'Choose your own target',
+                        subtitle: 'Goals can support weight gain or weight loss. FitTrack will not choose a target for you.',
+                        leading: ExcludeSemantics(
+                          child: Icon(
+                            Icons.flag_outlined,
+                            color: colors.primary,
+                            size: AppIconSizes.standard,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    _CurrentWeightContext(
-                      latestWeight: _latestWeight,
-                      loading: _loadingLatestWeight,
-                      unit: unit,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      key: const Key('weight_goal_target'),
-                      controller: _target,
-                      enabled: !_saving,
-                      autofocus: !isEditing,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: false,
-                      ),
-                      textInputAction: TextInputAction.done,
-                      onChanged: (_) => setState(() {
-                        _targetError = null;
-                        _saveError = null;
-                      }),
-                      onSubmitted: _saving ? null : (_) => _save(),
-                      decoration: InputDecoration(
-                        labelText: 'Target weight',
-                        suffixText: unitSuffix,
-                        helperText:
-                            'Enter $minLabel–$maxLabel $unitSuffix (up to $weightDecimalPlaces decimal places).',
-                        helperMaxLines: 3,
-                        errorText: _targetError,
-                        errorMaxLines: 3,
-                      ),
-                    ),
-                    if (_latestWeight != null && previewTarget != null) ...[
                       const SizedBox(height: AppSpacing.md),
-                      _GoalDirectionPreview(
-                        currentWeightKg: _latestWeight!.weightKg,
-                        targetWeightKg: previewTarget,
+                      _CurrentWeightContext(
+                        latestWeight: _latestWeight,
+                        loading: _loadingLatestWeight,
                         unit: unit,
                       ),
-                    ],
-                    const SizedBox(height: AppSpacing.md),
-                    OutlinedButton(
-                      key: const Key('weight_goal_choose_date'),
-                      onPressed: _saving ? null : _chooseDate,
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(
-                          AppSizes.minimumTapTarget,
-                          AppSizes.buttonHeight,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md,
-                          vertical: AppSpacing.sm,
-                        ),
-                        alignment: AlignmentDirectional.centerStart,
-                      ),
-                      child: Row(
-                        children: [
-                          const ExcludeSemantics(
-                            child: Icon(
-                              Icons.calendar_today_outlined,
-                              size: AppIconSizes.standard,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'Goal start date',
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  dateLabel,
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Date this goal began (today or earlier). This is not a completion date.',
-                      key: const Key('weight_goal_date_helper'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    if (_dateError != null) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      Semantics(
-                        container: true,
-                        liveRegion: true,
-                        child: Text(
-                          _dateError!,
-                          key: const Key('weight_goal_date_error'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.error,
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (_saveError != null) ...[
                       const SizedBox(height: AppSpacing.md),
-                      _WeightGoalErrorBanner(message: _saveError!),
+                      TextField(
+                        key: const Key('weight_goal_target'),
+                        controller: _target,
+                        enabled: !_saving,
+                        autofocus: !isEditing,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: false,
+                        ),
+                        textInputAction: TextInputAction.done,
+                        onChanged: (_) => setState(() {
+                          _targetError = null;
+                          _saveError = null;
+                        }),
+                        onSubmitted: _saving ? null : (_) => _save(),
+                        decoration: InputDecoration(
+                          labelText: 'Target weight',
+                          suffixText: unitSuffix,
+                          helperText:
+                              'Enter $minLabel–$maxLabel $unitSuffix (up to $weightDecimalPlaces decimal places).',
+                          helperMaxLines: 3,
+                          errorText: _targetError,
+                          errorMaxLines: 3,
+                        ),
+                      ),
+                      if (_latestWeight != null && previewTarget != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _GoalDirectionPreview(
+                          currentWeightKg: _latestWeight!.weightKg,
+                          targetWeightKg: previewTarget,
+                          unit: unit,
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.md),
+                      OutlinedButton(
+                        key: const Key('weight_goal_choose_date'),
+                        onPressed: _saving ? null : _chooseDate,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(
+                            AppSizes.minimumTapTarget,
+                            AppSizes.buttonHeight,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm,
+                          ),
+                          alignment: AlignmentDirectional.centerStart,
+                        ),
+                        child: Row(
+                          children: [
+                            const ExcludeSemantics(
+                              child: Icon(
+                                Icons.calendar_today_outlined,
+                                size: AppIconSizes.standard,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Goal start date',
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    dateLabel,
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Date this goal began (today or earlier). This is not a completion date.',
+                        key: const Key('weight_goal_date_helper'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      if (_dateError != null) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Semantics(
+                          container: true,
+                          liveRegion: true,
+                          child: Text(
+                            _dateError!,
+                            key: const Key('weight_goal_date_error'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (_saveError != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _WeightGoalErrorBanner(message: _saveError!),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      AppActionButton(
+                        key: const Key('weight_goal_save'),
+                        label: _saving
+                            ? 'Saving…'
+                            : (isEditing ? 'Save goal' : 'Set goal'),
+                        leadingIcon: Icons.flag_outlined,
+                        isLoading: _saving,
+                        expand: true,
+                        onPressed: _saving ? null : _save,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      AppActionButton(
+                        label: 'Cancel',
+                        variant: AppButtonVariant.text,
+                        expand: true,
+                        onPressed: _saving ? null : _handlePop,
+                      ),
                     ],
-                    const SizedBox(height: AppSpacing.lg),
-                    AppActionButton(
-                      key: const Key('weight_goal_save'),
-                      label: _saving
-                          ? 'Saving…'
-                          : (isEditing ? 'Save goal' : 'Set goal'),
-                      leadingIcon: Icons.flag_outlined,
-                      isLoading: _saving,
-                      expand: true,
-                      onPressed: _saving ? null : _save,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    AppActionButton(
-                      label: 'Cancel',
-                      variant: AppButtonVariant.text,
-                      expand: true,
-                      onPressed: _saving ? null : _handlePop,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
-    ),
     );
   }
 }

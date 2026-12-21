@@ -609,8 +609,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
     } else {
       setState(() {
         _busy = false;
-        _message =
-            'Your account has been permanently deleted, but local sign-out could not be completed. Your deleted account data cannot be restored. Try signing out again when possible.';
+        _message = 'Your account has been permanently deleted, but local sign-out could not be completed. Your deleted account data cannot be restored. Try signing out again when possible.';
       });
     }
   }
@@ -901,9 +900,8 @@ class _DeletionFeedbackBanner extends StatelessWidget {
                 child: Text(
                   message,
                   key: messageKey,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: foreground),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: foreground),
                 ),
               ),
             ],

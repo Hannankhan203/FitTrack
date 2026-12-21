@@ -796,17 +796,15 @@ void main() {
       'announces live-region feedback when navigation is blocked during save or reload',
       (tester) async {
         final pendingSave = Completer<NutritionGoalsResult<NutritionGoals>>();
-        final repo =
-            _FakeUiGoalsRepository(
-                current: _goals(
-                  calories: 2000,
-                  protein: 140,
-                  carbs: 220,
-                  fat: 65,
-                  updatedAt: DateTime.utc(2026, 5, 1, 10),
-                ),
-              )
-              ..pendingSave = pendingSave;
+        final repo = _FakeUiGoalsRepository(
+          current: _goals(
+            calories: 2000,
+            protein: 140,
+            carbs: 220,
+            fat: 65,
+            updatedAt: DateTime.utc(2026, 5, 1, 10),
+          ),
+        )..pendingSave = pendingSave;
         await tester.pumpWidget(_pushedGoalsApp(repo, onResult: (_) {}));
         await tester.pumpAndSettle();
 
@@ -851,7 +849,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(saveNotice, findsNothing);
 
-        final pendingReload = Completer<NutritionGoalsResult<NutritionGoals?>>();
+        final pendingReload =
+            Completer<NutritionGoalsResult<NutritionGoals?>>();
         repo.pendingLoad = pendingReload;
         await _tapVisible(
           tester,

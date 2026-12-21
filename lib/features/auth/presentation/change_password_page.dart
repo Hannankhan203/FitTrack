@@ -145,59 +145,60 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                const SectionHeader(
-                  title: 'Secure your account',
-                  subtitle: 'Confirm your current password before choosing a new one.',
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _passwordField(
-                        label: 'Current password',
-                        key: const Key('current_password'),
-                        controller: _current,
-                        visible: _currentVisible,
-                        toggleVisibility: () =>
-                            setState(() => _currentVisible = !_currentVisible),
-                        validator: _validateCurrent,
-                        autofillHints: const [AutofillHints.password],
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      _passwordField(
-                        label: 'New password',
-                        key: const Key('signed_in_new_password'),
-                        controller: _newPassword,
-                        visible: _newVisible,
-                        toggleVisibility: () =>
-                            setState(() => _newVisible = !_newVisible),
-                        validator: _validateNew,
-                        autofillHints: const [AutofillHints.newPassword],
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        'At least 8 characters with at least one letter and one number.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      _passwordField(
-                        label: 'Confirm new password',
-                        key: const Key('signed_in_confirm_password'),
-                        controller: _confirmation,
-                        visible: _confirmationVisible,
-                        toggleVisibility: () => setState(
-                          () => _confirmationVisible = !_confirmationVisible,
-                        ),
-                        validator: _validateConfirmation,
-                        autofillHints: const [AutofillHints.newPassword],
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _submit(),
-                      ),
-                    ],
+                  const SectionHeader(
+                    title: 'Secure your account',
+                    subtitle: 'Confirm your current password before choosing a new one.',
                   ),
-                ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _passwordField(
+                          label: 'Current password',
+                          key: const Key('current_password'),
+                          controller: _current,
+                          visible: _currentVisible,
+                          toggleVisibility: () => setState(
+                            () => _currentVisible = !_currentVisible,
+                          ),
+                          validator: _validateCurrent,
+                          autofillHints: const [AutofillHints.password],
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _passwordField(
+                          label: 'New password',
+                          key: const Key('signed_in_new_password'),
+                          controller: _newPassword,
+                          visible: _newVisible,
+                          toggleVisibility: () =>
+                              setState(() => _newVisible = !_newVisible),
+                          validator: _validateNew,
+                          autofillHints: const [AutofillHints.newPassword],
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'At least 8 characters with at least one letter and one number.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _passwordField(
+                          label: 'Confirm new password',
+                          key: const Key('signed_in_confirm_password'),
+                          controller: _confirmation,
+                          visible: _confirmationVisible,
+                          toggleVisibility: () => setState(
+                            () => _confirmationVisible = !_confirmationVisible,
+                          ),
+                          validator: _validateConfirmation,
+                          autofillHints: const [AutofillHints.newPassword],
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _submit(),
+                        ),
+                      ],
+                    ),
+                  ),
                   if (_error != null) ...[
                     const SizedBox(height: AppSpacing.md),
                     Semantics(

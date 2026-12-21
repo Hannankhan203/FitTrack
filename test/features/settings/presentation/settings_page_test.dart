@@ -621,9 +621,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester
-            .getSize(find.byKey(const Key('privacy_manage_profile')))
-            .width,
+        tester.getSize(find.byKey(const Key('privacy_manage_profile'))).width,
         lessThanOrEqualTo(AppSizes.pageContentReading),
       );
       expect(
@@ -962,11 +960,8 @@ class _StubPersonalDataRepository implements PersonalDataRepository {
     String expectedUserId, {
     PersonalDataExportCancellation? cancellation,
     void Function(int completedCategories, int totalCategories)? onProgress,
-  }) async => const PersonalDataExport(
-    [],
-    isComplete: true,
-    unavailableCategories: [],
-  );
+  }) async =>
+      const PersonalDataExport([], isComplete: true, unavailableCategories: []);
 
   @override
   Future<AccountDeletionResult> getAccountDeletionStatus(

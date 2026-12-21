@@ -134,10 +134,7 @@ void main() {
       expect(data.deleteCalls, 2);
       expect(data.operationIds, [firstOperation, firstOperation]);
       expect(find.text('Account deletion completed'), findsOneWidget);
-      expect(
-        find.byKey(const Key('account_deletion_finish')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('account_deletion_finish')), findsOneWidget);
       expect(
         tester.widget<AppActionButton>(
           find.byKey(const Key('account_deletion_finish')),
@@ -696,10 +693,7 @@ void main() {
       expect(find.byType(SectionHeader), findsNWidgets(2));
       expect(find.text('Export your data'), findsOneWidget);
       expect(find.text('Delete your account'), findsOneWidget);
-      expect(
-        find.byType(AppActionButton),
-        findsNWidgets(2),
-      );
+      expect(find.byType(AppActionButton), findsNWidgets(2));
       expect(
         tester.getSize(find.byType(AppCard).first).width,
         lessThanOrEqualTo(AppSizes.pageContentReading),
@@ -738,9 +732,8 @@ void main() {
             child: MaterialApp(
               theme: AppTheme.light,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(1.8)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.8)),
                 child: child!,
               ),
               home: const DeleteAccountPage(),
@@ -756,7 +749,9 @@ void main() {
       );
       expect(
         tester
-            .widget<TextField>(find.byKey(const Key('account_deletion_password')))
+            .widget<TextField>(
+              find.byKey(const Key('account_deletion_password')),
+            )
             .textInputAction,
         TextInputAction.next,
       );
@@ -871,6 +866,7 @@ class _AuthRepository implements AuthRepository {
     if (pending != null) return pending.future;
     return Future.value(nextSignOutResult);
   }
+
   @override
   Future<AuthOperationResult> signInWithPassword(
     String email,
@@ -934,6 +930,7 @@ class _DataRepository implements PersonalDataRepository {
       unavailableCategories: [],
     );
   }
+
   @override
   Future<AccountDeletionResult> requestAccountDeletion({
     required String expectedUserId,

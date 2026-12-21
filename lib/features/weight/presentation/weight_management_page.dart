@@ -126,13 +126,11 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       _profileLoading = true;
       _profileError = null;
     });
-    final initialPersonalProfile =
-        _useInitialPersonalProfile && token == 1
+    final initialPersonalProfile = _useInitialPersonalProfile && token == 1
         ? widget.initialPersonalProfile
         : null;
     _useInitialPersonalProfile = false;
-    final initialFitnessProfile =
-        _useInitialFitnessProfile && token == 1
+    final initialFitnessProfile = _useInitialFitnessProfile && token == 1
         ? widget.initialFitnessProfile
         : null;
     _useInitialFitnessProfile = false;

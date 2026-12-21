@@ -769,9 +769,8 @@ void main() {
         expect(find.byType(WeightManagementPage), findsOneWidget);
         expect(find.byKey(const Key('profile_edit')), findsNothing);
         expect(
-          Navigator.of(
-            tester.element(find.byType(WeightManagementPage)),
-          ).canPop(),
+          Navigator.of(tester.element(find.byType(WeightManagementPage)))
+              .canPop(),
           isFalse,
         );
       },
@@ -854,45 +853,48 @@ void main() {
       expect(formatSignedWeightDeltaKg(-1.25), '-1.25 kg');
     });
 
-    test('converts and formats kg and lb consistently without parallel math', () {
-      expect(weightUnitSuffix(WeightUnit.kg), 'kg');
-      expect(weightUnitSuffix(WeightUnit.lb), 'lb');
-      expect(weightUnitName(WeightUnit.kg), 'kilograms');
-      expect(weightUnitName(WeightUnit.lb), 'pounds');
+    test(
+      'converts and formats kg and lb consistently without parallel math',
+      () {
+        expect(weightUnitSuffix(WeightUnit.kg), 'kg');
+        expect(weightUnitSuffix(WeightUnit.lb), 'lb');
+        expect(weightUnitName(WeightUnit.kg), 'kilograms');
+        expect(weightUnitName(WeightUnit.lb), 'pounds');
 
-      expect(hasAtMostTwoWeightDecimals(75), isTrue);
-      expect(hasAtMostTwoWeightDecimals(165.35), isTrue);
-      expect(hasAtMostTwoWeightDecimals(165.123), isFalse);
+        expect(hasAtMostTwoWeightDecimals(75), isTrue);
+        expect(hasAtMostTwoWeightDecimals(165.35), isTrue);
+        expect(hasAtMostTwoWeightDecimals(165.123), isFalse);
 
-      expect(minWeightForUnit(WeightUnit.kg), 0.01);
-      expect(maxWeightForUnit(WeightUnit.kg), 1000.0);
-      expect(minWeightForUnit(WeightUnit.lb), 0.02);
-      expect(maxWeightForUnit(WeightUnit.lb), 2204.62);
+        expect(minWeightForUnit(WeightUnit.kg), 0.01);
+        expect(maxWeightForUnit(WeightUnit.kg), 1000.0);
+        expect(minWeightForUnit(WeightUnit.lb), 0.02);
+        expect(maxWeightForUnit(WeightUnit.lb), 2204.62);
 
-      expect(formatWeight(75.0, unit: WeightUnit.kg), '75 kg');
-      expect(formatWeight(75.0, unit: WeightUnit.lb), '165.35 lb');
-      expect(formatWeight(1000.0, unit: WeightUnit.lb), '2,204.62 lb');
-      expect(formatWeightInputInUnit(75.0, WeightUnit.lb), '165.35');
-      expect(formatWeightInputInUnit(70.0, WeightUnit.lb), '154.32');
+        expect(formatWeight(75.0, unit: WeightUnit.kg), '75 kg');
+        expect(formatWeight(75.0, unit: WeightUnit.lb), '165.35 lb');
+        expect(formatWeight(1000.0, unit: WeightUnit.lb), '2,204.62 lb');
+        expect(formatWeightInputInUnit(75.0, WeightUnit.lb), '165.35');
+        expect(formatWeightInputInUnit(70.0, WeightUnit.lb), '154.32');
 
-      expect(formatSignedWeightDelta(0.0, unit: WeightUnit.lb), '0 lb');
-      expect(formatSignedWeightDelta(5.0, unit: WeightUnit.lb), '+11.02 lb');
-      expect(formatSignedWeightDelta(-5.0, unit: WeightUnit.lb), '-11.02 lb');
+        expect(formatSignedWeightDelta(0.0, unit: WeightUnit.lb), '0 lb');
+        expect(formatSignedWeightDelta(5.0, unit: WeightUnit.lb), '+11.02 lb');
+        expect(formatSignedWeightDelta(-5.0, unit: WeightUnit.lb), '-11.02 lb');
 
-      expect(weightKgFromInput(150.5, WeightUnit.lb), 68.27);
-      expect(weightKgFromInput(165.35, WeightUnit.lb), 75.0);
-      expect(weightKgFromInput(154.32, WeightUnit.lb), 70.0);
-      expect(weightKgFromInput(0.02, WeightUnit.lb), 0.01);
-      expect(weightKgFromInput(2204.62, WeightUnit.lb), 1000.0);
-      expect(
-        () => weightKgFromInput(0, WeightUnit.lb),
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => weightKgFromInput(-5, WeightUnit.lb),
-        throwsA(isA<FormatException>()),
-      );
-    });
+        expect(weightKgFromInput(150.5, WeightUnit.lb), 68.27);
+        expect(weightKgFromInput(165.35, WeightUnit.lb), 75.0);
+        expect(weightKgFromInput(154.32, WeightUnit.lb), 70.0);
+        expect(weightKgFromInput(0.02, WeightUnit.lb), 0.01);
+        expect(weightKgFromInput(2204.62, WeightUnit.lb), 1000.0);
+        expect(
+          () => weightKgFromInput(0, WeightUnit.lb),
+          throwsA(isA<FormatException>()),
+        );
+        expect(
+          () => weightKgFromInput(-5, WeightUnit.lb),
+          throwsA(isA<FormatException>()),
+        );
+      },
+    );
   });
 
   group('Set Weight Goal form refinements', () {
@@ -1784,7 +1786,10 @@ void main() {
         );
         await tester.tap(find.byKey(const Key('weight_record_save')));
         await tester.pumpAndSettle();
-        expect(find.text('Use no more than two decimal places.'), findsOneWidget);
+        expect(
+          find.text('Use no more than two decimal places.'),
+          findsOneWidget,
+        );
 
         await tester.enterText(
           find.byKey(const Key('weight_record_value')),

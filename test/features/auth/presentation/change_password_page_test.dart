@@ -179,9 +179,7 @@ void main() {
       addTearDown(harness.dispose);
 
       expect(
-        tester
-            .getSize(find.byKey(const Key('change_password_submit')))
-            .width,
+        tester.getSize(find.byKey(const Key('change_password_submit'))).width,
         lessThanOrEqualTo(AppSizes.pageContentCompact),
       );
 
@@ -220,9 +218,7 @@ void main() {
       );
       expect(
         (successBox.decoration as BoxDecoration).color,
-        AppTheme.light
-            .extension<AppSemanticColors>()!
-            .successContainer,
+        AppTheme.light.extension<AppSemanticColors>()!.successContainer,
       );
       expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
     },

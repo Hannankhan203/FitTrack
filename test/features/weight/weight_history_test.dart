@@ -1210,9 +1210,15 @@ void main() {
         expect(find.text('Latest in period: 165.35 lb'), findsOneWidget);
         expect(find.text('Change in period: -11.02 lb'), findsOneWidget);
         expect(find.text('Average: 170.86 lb'), findsOneWidget);
-        expect(find.text('Latest 165.35 lb · Target 154.32 lb'), findsOneWidget);
+        expect(
+          find.text('Latest 165.35 lb · Target 154.32 lb'),
+          findsOneWidget,
+        );
         expect(find.text('11.02 lb above your target'), findsOneWidget);
-        expect(find.textContaining('saved weights (lb) by date'), findsOneWidget);
+        expect(
+          find.textContaining('saved weights (lb) by date'),
+          findsOneWidget,
+        );
         expect(find.textContaining('Newest first · pounds.'), findsOneWidget);
         expect(
           tester
