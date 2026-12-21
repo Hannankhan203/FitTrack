@@ -131,6 +131,8 @@ abstract final class AppTheme {
         foregroundColor: text,
         centerTitle: false,
         elevation: AppElevation.flat,
+        scrolledUnderElevation: AppElevation.flat,
+        surfaceTintColor: Colors.transparent,
         titleTextStyle: textTheme.titleLarge,
       ),
       cardTheme: CardThemeData(
@@ -209,12 +211,27 @@ abstract final class AppTheme {
         indicatorShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.control),
         ),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: selected ? scheme.primary : scheme.onSurfaceVariant,
+            size: AppIconSizes.navigation,
+          );
+        }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return textTheme.labelSmall?.copyWith(
             color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           );
+        }),
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.pressed) ||
+              states.contains(WidgetState.focused) ||
+              states.contains(WidgetState.hovered)) {
+            return scheme.primary.withValues(alpha: 0.08);
+          }
+          return null;
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
@@ -243,11 +260,26 @@ abstract final class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        labelStyle: textTheme.labelLarge,
+        backgroundColor: surfaces.base,
+        selectedColor: scheme.primaryContainer,
+        disabledColor: surfaces.disabled,
+        checkmarkColor: scheme.onPrimaryContainer,
+        labelStyle: textTheme.labelLarge?.copyWith(color: scheme.onSurface),
+        secondaryLabelStyle: textTheme.labelLarge?.copyWith(
+          color: scheme.onPrimaryContainer,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.compact),
         ),
-        side: BorderSide(color: scheme.outlineVariant),
+        side: WidgetStateBorderSide.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return BorderSide(color: surfaces.disabled);
+          }
+          if (states.contains(WidgetState.selected)) {
+            return BorderSide(color: scheme.primary);
+          }
+          return BorderSide(color: scheme.outline);
+        }),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: overlaySurface,

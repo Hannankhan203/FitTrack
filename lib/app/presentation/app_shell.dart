@@ -116,7 +116,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           children: [
             const ExcludeSemantics(child: FitTrackLogoMark(size: 28)),
             const SizedBox(width: 10),
-            Text('FitTrack', style: theme.textTheme.titleLarge),
+            Flexible(
+              child: Text(
+                'FitTrack',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleLarge,
+              ),
+            ),
           ],
         ),
       ),
@@ -134,28 +141,37 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
           return Row(
             children: [
-              NavigationRail(
-                key: const Key('app_navigation_rail'),
-                selectedIndex: _selectedIndex,
-                onDestinationSelected: _selectDestination,
-                labelType: NavigationRailLabelType.all,
-                groupAlignment: -0.8,
-                minWidth: 80,
-                destinations: [
-                  for (final destination in _destinations)
-                    NavigationRailDestination(
-                      icon: FitTrackIcon(
-                        icon: destination.icon,
-                        size: AppIconSizes.navigation,
+              SafeArea(
+                top: false,
+                right: false,
+                child: NavigationRail(
+                  key: const Key('app_navigation_rail'),
+                  selectedIndex: _selectedIndex,
+                  onDestinationSelected: _selectDestination,
+                  labelType: NavigationRailLabelType.all,
+                  groupAlignment: -0.8,
+                  minWidth: 80,
+                  destinations: [
+                    for (final destination in _destinations)
+                      NavigationRailDestination(
+                        icon: FitTrackIcon(
+                          icon: destination.icon,
+                          size: AppIconSizes.navigation,
+                          role: AppIconRole.muted,
+                        ),
+                        selectedIcon: FitTrackIcon(
+                          icon: destination.selectedIcon,
+                          size: AppIconSizes.navigation,
+                          role: AppIconRole.brand,
+                        ),
+                        label: Text(
+                          destination.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      selectedIcon: FitTrackIcon(
-                        icon: destination.selectedIcon,
-                        size: AppIconSizes.navigation,
-                        role: AppIconRole.brand,
-                      ),
-                      label: Text(destination.label),
-                    ),
-                ],
+                  ],
+                ),
               ),
               VerticalDivider(
                 width: 1,
@@ -175,7 +191,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           return DecoratedBox(
             key: const Key('app_navigation_bar_surface'),
             decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
+              color:
+                  theme.navigationBarTheme.backgroundColor ??
+                  theme.colorScheme.surface,
               border: Border(
                 top: BorderSide(color: theme.colorScheme.outlineVariant),
               ),
@@ -198,6 +216,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       role: AppIconRole.brand,
                     ),
                     label: destination.label,
+                    tooltip: destination.label,
                   ),
               ],
             ),

@@ -4,6 +4,8 @@ import '../../account_data/presentation/personal_data_page.dart';
 import '../../account_data/presentation/personal_data_repository_scope.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_surface_colors.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../auth/domain/auth_session.dart';
@@ -54,208 +56,224 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
+  static const _compactPaddingBreakpoint = 360.0;
+
   Widget _content(
     BuildContext context, {
     required bool personalSettingsAvailable,
     required bool accountSecurityAvailable,
   }) {
+    final theme = Theme.of(context);
     final nutritionGoalsRepository = FoodRepositoryScope.goalsOf(context);
     final weightRepositories = WeightRepositoryScope.maybeOf(context);
     final personalDataRepository = PersonalDataRepositoryScope.maybeOf(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppSizes.pageContentCompact,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SectionHeader(
-                    title: 'Privacy',
-                    subtitle: 'Understand how FitTrack stores and protects your information.',
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppCard(
-                    padding: EdgeInsets.zero,
-                    child: SettingsNavigationTile(
-                      key: const Key('settings_privacy_information'),
-                      icon: Icons.shield_outlined,
-                      title: 'Privacy information and controls',
+        child: LayoutBuilder(
+          builder: (context, viewport) => SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: viewport.maxWidth < _compactPaddingBreakpoint
+                  ? AppSpacing.md
+                  : AppSpacing.lg,
+              vertical: AppSpacing.lg,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentCompact,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SectionHeader(
+                      title: 'Privacy',
                       subtitle:
-                          'Data use, storage, export, and account controls',
-                      onTap: () {
-                        final navigator = Navigator.of(context);
-                        var returned = false;
-                        navigator.push<void>(
-                          MaterialPageRoute<void>(
-                            builder: (_) => PrivacyInformationPage(
-                              onEditProfile: () {
-                                if (returned || !navigator.mounted) return;
-                                returned = true;
-                                navigator.pop();
-                                onEditProfile();
-                              },
+                          'Understand how FitTrack stores and protects your information.',
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    AppCard(
+                      padding: EdgeInsets.zero,
+                      child: SettingsNavigationTile(
+                        key: const Key('settings_privacy_information'),
+                        icon: Icons.shield_outlined,
+                        title: 'Privacy information and controls',
+                        subtitle:
+                            'Data use, storage, export, and account controls',
+                        onTap: () {
+                          final navigator = Navigator.of(context);
+                          var returned = false;
+                          navigator.push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => PrivacyInformationPage(
+                                onEditProfile: () {
+                                  if (returned || !navigator.mounted) return;
+                                  returned = true;
+                                  navigator.pop();
+                                  onEditProfile();
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    const SectionHeader(
+                      title: 'App preferences',
+                      subtitle: 'Choose how FitTrack works on this device.',
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    const AppearancePreferencePanel(),
+                    const SizedBox(height: AppSpacing.md),
+                    const NotificationPreferencesPanel(),
+                    if (accountSecurityAvailable) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      const SectionHeader(
+                        title: 'Account security',
+                        subtitle: 'Manage how you access your FitTrack account.',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppCard(
+                        padding: EdgeInsets.zero,
+                        child: SettingsNavigationTile(
+                          key: const Key('settings_change_password'),
+                          icon: Icons.password_rounded,
+                          title: 'Change password',
+                          subtitle:
+                              'Verify your current password before updating it',
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const ChangePasswordPage(),
                             ),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  const SectionHeader(
-                    title: 'App preferences',
-                    subtitle: 'Choose how FitTrack works on this device.',
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  const AppearancePreferencePanel(),
-                  const SizedBox(height: AppSpacing.md),
-                  const NotificationPreferencesPanel(),
-                  if (accountSecurityAvailable) ...[
-                    const SizedBox(height: AppSpacing.lg),
-                    const SectionHeader(
-                      title: 'Account security',
-                      subtitle: 'Manage how you access your FitTrack account.',
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    AppCard(
-                      padding: EdgeInsets.zero,
-                      child: SettingsNavigationTile(
-                        key: const Key('settings_change_password'),
-                        icon: Icons.password_rounded,
-                        title: 'Change password',
+                        ),
+                      ),
+                    ],
+                    if (accountSecurityAvailable) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      const SectionHeader(
+                        title: 'Personal data',
                         subtitle:
-                            'Verify your current password before updating it',
-                        onTap: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const ChangePasswordPage(),
-                          ),
+                            'Export your data or permanently delete your account.',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppCard(
+                        padding: EdgeInsets.zero,
+                        child: SettingsNavigationTile(
+                          key: const Key('settings_personal_data'),
+                          icon: Icons.privacy_tip_outlined,
+                          title: 'Data export and account deletion',
+                          subtitle:
+                              'Download a copy or permanently remove your account',
+                          onTap: personalDataRepository == null
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const PersonalDataPage(),
+                                  ),
+                                ),
                         ),
                       ),
-                    ),
-                  ],
-                  if (accountSecurityAvailable) ...[
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                     const SectionHeader(
-                      title: 'Personal data',
-                      subtitle: 'Export your data or permanently delete your account.',
+                      title: 'Personal settings',
+                      subtitle:
+                          'Manage your profile, fitness information, and goals.',
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: AppSpacing.sm),
                     AppCard(
                       padding: EdgeInsets.zero,
-                      child: SettingsNavigationTile(
-                        key: const Key('settings_personal_data'),
-                        icon: Icons.privacy_tip_outlined,
-                        title: 'Data export and account deletion',
-                        subtitle: 'Download a copy or permanently remove your account',
-                        onTap: personalDataRepository == null
-                            ? null
-                            : () => Navigator.of(context).push<void>(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const PersonalDataPage(),
-                                ),
-                              ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.lg),
-                  const SectionHeader(
-                    title: 'Personal settings',
-                    subtitle:
-                        'Manage your profile, fitness information, and goals.',
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        SettingsNavigationTile(
-                          key: const Key('settings_edit_profile'),
-                          icon: Icons.person_outline_rounded,
-                          title: 'Personal and fitness profile',
-                          subtitle: 'Name, measurements, activity, experience, and goal',
-                          onTap: personalSettingsAvailable
-                              ? onEditProfile
-                              : null,
-                        ),
-                        const Divider(height: 1, indent: 56),
-                        SettingsNavigationTile(
-                          key: const Key('settings_fitness_targets'),
-                          icon: Icons.flag_outlined,
-                          title: 'Fitness goals and targets',
-                          subtitle:
-                              'Fitness goal, weight, calories, and macros',
-                          onTap: personalSettingsAvailable
-                              ? () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const FitnessGoalsPage(),
-                                  ),
-                                )
-                              : null,
-                        ),
-                        const Divider(height: 1, indent: 56),
-                        SettingsNavigationTile(
-                          key: const Key('settings_nutrition_goals'),
-                          icon: Icons.restaurant_outlined,
-                          title: 'Daily nutrition goals',
-                          subtitle:
-                              'Calories and macros used by Home daily progress',
-                          onTap: personalSettingsAvailable
-                              ? () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => NutritionGoalsPage(
-                                      repository: nutritionGoalsRepository,
-                                    ),
-                                  ),
-                                )
-                              : null,
-                        ),
-                        const Divider(height: 1, indent: 56),
-                        SettingsNavigationTile(
-                          key: const Key('settings_weight_management'),
-                          icon: Icons.monitor_weight_outlined,
-                          title: 'Weight management',
-                          subtitle: 'Weight history, measurements, and goal, separate from Profile weight',
-                          onTap: personalSettingsAvailable
-                              ? () {
-                                  final navigator = Navigator.of(context);
-                                  var returned = false;
-                                  navigator.push<void>(
+                      child: Column(
+                        children: [
+                          SettingsNavigationTile(
+                            key: const Key('settings_edit_profile'),
+                            icon: Icons.person_outline_rounded,
+                            title: 'Personal and fitness profile',
+                            subtitle:
+                                'Name, measurements, activity, experience, and goal',
+                            onTap: personalSettingsAvailable
+                                ? onEditProfile
+                                : null,
+                          ),
+                          const Divider(height: 1, indent: 56),
+                          SettingsNavigationTile(
+                            key: const Key('settings_fitness_targets'),
+                            icon: Icons.flag_outlined,
+                            title: 'Fitness goals and targets',
+                            subtitle:
+                                'Fitness goal, weight, calories, and macros',
+                            onTap: personalSettingsAvailable
+                                ? () => Navigator.of(context).push<void>(
                                     MaterialPageRoute<void>(
-                                      builder: (_) => WeightManagementPage(
-                                        repositories: weightRepositories,
-                                        onOpenProfile: () {
-                                          if (returned || !navigator.mounted) {
-                                            return;
-                                          }
-                                          returned = true;
-                                          navigator.pop();
-                                          onEditProfile();
-                                        },
+                                      builder: (_) => const FitnessGoalsPage(),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          const Divider(height: 1, indent: 56),
+                          SettingsNavigationTile(
+                            key: const Key('settings_nutrition_goals'),
+                            icon: Icons.restaurant_outlined,
+                            title: 'Daily nutrition goals',
+                            subtitle:
+                                'Calories and macros used by Home daily progress',
+                            onTap: personalSettingsAvailable
+                                ? () => Navigator.of(context).push<void>(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => NutritionGoalsPage(
+                                        repository: nutritionGoalsRepository,
                                       ),
                                     ),
-                                  );
-                                }
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!personalSettingsAvailable) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'Sign in to access personal and fitness settings.',
-                      key: const Key('settings_signed_out_message'),
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  )
+                                : null,
+                          ),
+                          const Divider(height: 1, indent: 56),
+                          SettingsNavigationTile(
+                            key: const Key('settings_weight_management'),
+                            icon: Icons.monitor_weight_outlined,
+                            title: 'Weight management',
+                            subtitle:
+                                'Weight history, measurements, and goal, separate from Profile weight',
+                            onTap: personalSettingsAvailable
+                                ? () {
+                                    final navigator = Navigator.of(context);
+                                    var returned = false;
+                                    navigator.push<void>(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => WeightManagementPage(
+                                          repositories: weightRepositories,
+                                          onOpenProfile: () {
+                                            if (returned ||
+                                                !navigator.mounted) {
+                                              return;
+                                            }
+                                            returned = true;
+                                            navigator.pop();
+                                            onEditProfile();
+                                          },
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                : null,
+                          ),
+                        ],
                       ),
                     ),
+                    if (!personalSettingsAvailable) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'Sign in to access personal and fitness settings.',
+                        key: const Key('settings_signed_out_message'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -274,26 +292,69 @@ class SettingsNavigationTile extends StatelessWidget {
     super.key,
   });
 
+  static const _tileHorizontalInset = 12.0;
+
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    button: true,
-    label: '$title. $subtitle',
-    enabled: onTap != null,
-    onTap: onTap,
-    child: ExcludeSemantics(
-      child: ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: onTap,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces =
+        theme.extension<AppSurfaceColors>() ??
+        (theme.brightness == Brightness.dark
+            ? AppSurfaceColors.dark
+            : AppSurfaceColors.light);
+    final isEnabled = onTap != null;
+
+    return Semantics(
+      container: true,
+      button: true,
+      label: '$title. $subtitle',
+      enabled: isEnabled,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: ListTile(
+          enabled: isEnabled,
+          minTileHeight: AppSizes.minimumTapTarget,
+          minVerticalPadding: AppSpacing.sm,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: _tileHorizontalInset,
+            vertical: AppSpacing.xs,
+          ),
+          minLeadingWidth: AppIconSizes.large,
+          horizontalTitleGap: _tileHorizontalInset,
+          leading: SizedBox.square(
+            dimension: AppIconSizes.large,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: isEnabled ? surfaces.interactive : surfaces.disabled,
+                borderRadius: BorderRadius.circular(AppRadii.compact),
+              ),
+              child: Center(
+                child: Icon(
+                  icon,
+                  size: AppIconSizes.standard,
+                  color: isEnabled ? colors.primary : surfaces.disabledContent,
+                ),
+              ),
+            ),
+          ),
+          title: Text(title),
+          subtitle: Text(subtitle),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            size: AppIconSizes.standard,
+            color: isEnabled
+                ? colors.onSurfaceVariant
+                : surfaces.disabledContent,
+          ),
+          onTap: onTap,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

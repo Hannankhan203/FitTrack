@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../domain/notification_preference.dart';
 import 'notification_preferences_controller_scope.dart';
@@ -14,6 +15,8 @@ class NotificationPreferencesPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = NotificationPreferencesControllerScope.maybeOf(context);
     if (controller == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
     return AnimatedBuilder(
       animation: controller,
@@ -28,28 +31,33 @@ class NotificationPreferencesPanel extends StatelessWidget {
               child: ExcludeSemantics(
                 child: Text(
                   'Notification preferences',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: theme.textTheme.titleMedium,
                 ),
               ),
             ),
             const SizedBox(height: AppSpacing.xs),
-            const Text(
+            Text(
               'Choose which reminders you would like FitTrack to support.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
               'These choices are saved on this device only. FitTrack does not '
               'currently check OS notification permission or schedule and '
               'deliver reminders.',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            if (!controller.initialized)
+            if (!controller.initialized) ...[
               const LinearProgressIndicator(
                 semanticsLabel: 'Loading notification preferences',
               ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
             for (final preference in NotificationPreference.values)
               SwitchListTile.adaptive(
                 key: Key('notification_${preference.storageKey}'),
@@ -70,11 +78,33 @@ class NotificationPreferencesPanel extends StatelessWidget {
                 liveRegion: true,
                 label: message,
                 child: ExcludeSemantics(
-                  child: Text(
-                    message,
-                    key: const Key('notification_preferences_error'),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.errorContainer,
+                      borderRadius: BorderRadius.circular(AppRadii.control),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: AppIconSizes.standard,
+                            color: colors.onErrorContainer,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              message,
+                              key: const Key('notification_preferences_error'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onErrorContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -45,43 +45,57 @@ class PrivacyInformationPage extends StatelessWidget {
     );
   }
 
+  static const _compactPaddingBreakpoint = 360.0;
+
   Widget _buildScaffold(
     BuildContext context, {
     required bool signedIn,
     required PersonalDataRepository? personalData,
     required ProfileDataRepositories? profiles,
-  }) => Scaffold(
-    appBar: AppBar(title: const Text('Privacy information')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppSizes.pageContentReading,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Semantics(
-                    container: true,
-                    header: true,
-                    label: 'What FitTrack stores and what you can control',
-                    child: ExcludeSemantics(
-                      child: Text(
-                        'What FitTrack stores and what you can control',
-                        style: Theme.of(context).textTheme.headlineSmall,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Privacy information')),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, viewport) => ListView(
+            padding: EdgeInsets.symmetric(
+              horizontal: viewport.maxWidth < _compactPaddingBreakpoint
+                  ? AppSpacing.md
+                  : AppSpacing.lg,
+              vertical: AppSpacing.lg,
+            ),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppSizes.pageContentReading,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Semantics(
+                        container: true,
+                        header: true,
+                        label: 'What FitTrack stores and what you can control',
+                        child: ExcludeSemantics(
+                          child: Text(
+                            'What FitTrack stores and what you can control',
+                            style: theme.textTheme.headlineSmall,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  const Text(
-                    'FitTrack is a personal fitness tracker. The information below '
-                    'describes the features currently present in this app; it is not '
-                    'a statement of legal or regulatory certification.',
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'FitTrack is a personal fitness tracker. The information below '
+                        'describes the features currently present in this app; it is not '
+                        'a statement of legal or regulatory certification.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
                   const _PrivacySection(
                     title: 'Account and profile',
                     body:
@@ -186,21 +200,25 @@ class PrivacyInformationPage extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    'Appearance and reminder preferences are available in Settings '
-                    'and apply to this device. Sign out from your Profile; it does not '
-                    'remove account data.',
-                    style: Theme.of(context).textTheme.bodySmall,
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'Appearance and reminder preferences are available in Settings '
+                        'and apply to this device. Sign out from your Profile; it does not '
+                        'remove account data.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _PrivacySection extends StatelessWidget {
@@ -210,27 +228,32 @@ class _PrivacySection extends StatelessWidget {
   final String body;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-    child: AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            container: true,
-            header: true,
-            label: title,
-            child: ExcludeSemantics(
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              container: true,
+              header: true,
+              label: title,
+              child: ExcludeSemantics(
+                child: Text(title, style: theme.textTheme.titleMedium),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(body),
-        ],
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              body,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
