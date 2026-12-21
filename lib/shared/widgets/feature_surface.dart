@@ -25,14 +25,15 @@ class FeatureSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final surfaces = theme.extension<AppSurfaceColors>()!;
+    final baseSurface =
+        theme.extension<AppSurfaceColors>()?.base ?? theme.colorScheme.surface;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadii.hero),
       side: BorderSide(color: theme.colorScheme.outlineVariant),
     );
 
     return Material(
-      color: gradient == null ? surfaces.base : Colors.transparent,
+      color: gradient == null ? baseSurface : Colors.transparent,
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: Ink(
@@ -44,7 +45,10 @@ class FeatureSurface extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (accentColor != null)
-              SizedBox(height: 4, child: ColoredBox(color: accentColor!)),
+              SizedBox(
+                height: AppSpacing.xs,
+                child: ColoredBox(color: accentColor!),
+              ),
             Padding(padding: padding, child: child),
           ],
         ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_spacing.dart';
+import '../../core/theme/app_iconography.dart';
 
 enum LoadingPresentation { inline, section, page }
 
@@ -17,10 +18,14 @@ class AppLoadingIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final messageStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     final diameter = switch (presentation) {
       LoadingPresentation.inline => 18.0,
-      LoadingPresentation.section => 24.0,
-      LoadingPresentation.page => 32.0,
+      LoadingPresentation.section => AppIconSizes.prominent,
+      LoadingPresentation.page => AppIconSizes.large,
     };
     final spinner = SizedBox.square(
       dimension: diameter,
@@ -31,7 +36,10 @@ class AppLoadingIndicator extends StatelessWidget {
         ? Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: AppSpacing.sm,
-            children: [spinner, Text(message!)],
+            children: [
+              spinner,
+              Text(message!, style: messageStyle),
+            ],
           )
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -39,7 +47,11 @@ class AppLoadingIndicator extends StatelessWidget {
               spinner,
               if (message != null) ...[
                 const SizedBox(height: AppSpacing.md),
-                Text(message!, textAlign: TextAlign.center),
+                Text(
+                  message!,
+                  textAlign: TextAlign.center,
+                  style: messageStyle,
+                ),
               ],
             ],
           );

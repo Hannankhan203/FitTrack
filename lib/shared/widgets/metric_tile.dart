@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_spacing.dart';
+import '../../core/theme/app_iconography.dart';
 import '../../core/theme/app_semantic_colors.dart';
 import '../../core/theme/app_surface_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -35,12 +36,17 @@ class MetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final surfaces = theme.extension<AppSurfaceColors>()!;
-    final semantic = theme.extension<AppSemanticColors>()!;
+    final isDark = theme.brightness == Brightness.dark;
+    final surfaces =
+        theme.extension<AppSurfaceColors>() ??
+        (isDark ? AppSurfaceColors.dark : AppSurfaceColors.light);
+    final semantic =
+        theme.extension<AppSemanticColors>() ??
+        (isDark ? AppSemanticColors.dark : AppSemanticColors.light);
     final valueColor = switch (tone) {
       MetricTone.normal => theme.colorScheme.onSurface,
       MetricTone.success => semantic.success,
-      MetricTone.warning => semantic.onWarningContainer,
+      MetricTone.warning => semantic.warning,
       MetricTone.error => theme.colorScheme.error,
     };
     final alignment = centered
@@ -123,7 +129,11 @@ class MetricTile extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: AppSpacing.xs,
                   children: [
-                    Icon(statusIcon, size: 16, color: valueColor),
+                    Icon(
+                      statusIcon,
+                      size: AppIconSizes.small,
+                      color: valueColor,
+                    ),
                     Text(
                       statusLabel!,
                       style: theme.textTheme.labelSmall?.copyWith(

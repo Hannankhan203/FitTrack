@@ -2,25 +2,29 @@ import 'package:flutter/material.dart';
 
 /// Canonical FitTrack visual identity palette.
 ///
-/// Accent values are kept separate from accessible interactive colors: bright
-/// blue, violet, and coral are used as accents or with dark foregrounds, while
-/// [primary] is dark enough for white text and controls.
+/// Brand signature colors (Midnight Navy and Electric Lime) are kept separate
+/// from accessible interactive and semantic colors so controls and status
+/// feedback maintain WCAG-compliant contrast in both light and dark themes.
 abstract final class AppColors {
   static const Color midnightNavy = Color(0xFF101A2C);
   static const Color electricLime = Color(0xFFA3FF12);
+  static const Color lightLimeAccent = Color(0xFF3E6600);
+  static const Color lightLimeContainer = Color(0xFFE9F7CE);
+  static const Color onLightLimeContainer = Color(0xFF264000);
+  static const Color darkLimeContainer = Color(0xFF1D331B);
+  static const Color onDarkLimeContainer = Color(0xFFD9FF8C);
 
-  static const Color electricBlue = Color(0xFF4778E8);
   static const Color primary = Color(0xFF315FC7);
   static const Color softBlue = Color(0xFFE4ECFA);
   static const Color onSoftBlue = Color(0xFF1A2D50);
 
-  static const Color violet = Color(0xFF9474DB);
   static const Color deepViolet = Color(0xFF6B4AA5);
   static const Color softViolet = Color(0xFFE9E0FA);
   static const Color onSoftViolet = Color(0xFF281552);
 
-  static const Color coral = Color(0xFFF28B68);
   static const Color deepCoral = Color(0xFFB74727);
+  static const Color softCoral = Color(0xFFFFE2D8);
+  static const Color onSoftCoral = Color(0xFF4C2114);
 
   static const Color lightCanvas = Color(0xFFF3F6FA);
   static const Color lightSurface = Color(0xFFFFFFFF);

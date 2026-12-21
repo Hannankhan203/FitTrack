@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_spacing.dart';
+import '../../core/theme/app_iconography.dart';
 
 enum AppButtonVariant { primary, secondary, text, destructive }
 
@@ -60,12 +61,12 @@ class AppActionButton extends StatelessWidget {
           children: [
             if (isLoading) ...[
               const SizedBox.square(
-                dimension: 16,
+                dimension: AppIconSizes.small,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
               const SizedBox(width: AppSpacing.sm),
             ] else if (leadingIcon != null) ...[
-              Icon(leadingIcon, size: 20),
+              Icon(leadingIcon, size: AppIconSizes.standard),
               const SizedBox(width: AppSpacing.sm),
             ],
             Flexible(child: Text(label, textAlign: TextAlign.center)),

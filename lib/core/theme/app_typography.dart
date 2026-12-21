@@ -33,6 +33,36 @@ abstract final class AppTypography {
     );
   }
 
+  /// Material 3 [TextTheme] with explicit `inherit: false` styles matching
+  /// [ThemeData]'s localized typography for safe [TextStyle.lerp] transitions.
+  static TextTheme resolvedTextTheme(
+    Brightness brightness,
+    ColorScheme colorScheme,
+  ) {
+    final baseTypography = Typography.material2021(colorScheme: colorScheme);
+    final base = brightness == Brightness.light
+        ? baseTypography.black
+        : baseTypography.white;
+    final merged = base.merge(textTheme(brightness));
+    return TextTheme(
+      displayLarge: merged.displayLarge?.copyWith(inherit: false),
+      displayMedium: merged.displayMedium?.copyWith(inherit: false),
+      displaySmall: merged.displaySmall?.copyWith(inherit: false),
+      headlineLarge: merged.headlineLarge?.copyWith(inherit: false),
+      headlineMedium: merged.headlineMedium?.copyWith(inherit: false),
+      headlineSmall: merged.headlineSmall?.copyWith(inherit: false),
+      titleLarge: merged.titleLarge?.copyWith(inherit: false),
+      titleMedium: merged.titleMedium?.copyWith(inherit: false),
+      titleSmall: merged.titleSmall?.copyWith(inherit: false),
+      bodyLarge: merged.bodyLarge?.copyWith(inherit: false),
+      bodyMedium: merged.bodyMedium?.copyWith(inherit: false),
+      bodySmall: merged.bodySmall?.copyWith(inherit: false),
+      labelLarge: merged.labelLarge?.copyWith(inherit: false),
+      labelMedium: merged.labelMedium?.copyWith(inherit: false),
+      labelSmall: merged.labelSmall?.copyWith(inherit: false),
+    );
+  }
+
   /// Numeric style for changing metrics, with tabular figures to avoid jitter.
   static TextStyle metricLarge(Brightness brightness) => TextStyle(
     fontFamily: bodyFamily,

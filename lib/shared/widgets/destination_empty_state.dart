@@ -23,7 +23,16 @@ class DestinationEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final surfaces = theme.extension<AppSurfaceColors>()!;
+    final surfaces =
+        theme.extension<AppSurfaceColors>() ??
+        (theme.brightness == Brightness.dark
+            ? AppSurfaceColors.dark
+            : AppSurfaceColors.light);
+    final messageStyle = title == null
+        ? theme.textTheme.bodyMedium
+        : theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          );
     return AppCard(
       color: surfaces.raised,
       child: Column(
@@ -54,7 +63,7 @@ class DestinationEmptyState extends StatelessWidget {
                     if (title != null)
                       Text(title!, style: theme.textTheme.titleMedium),
                     if (title != null) const SizedBox(height: AppSpacing.xs),
-                    Text(message, style: theme.textTheme.bodyMedium),
+                    Text(message, style: messageStyle),
                   ],
                 ),
               ),

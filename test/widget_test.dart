@@ -7,11 +7,11 @@ import 'package:fittrack/app/fit_track_app.dart';
 
 import 'fakes/fake_profile_repositories.dart';
 
+import 'package:fittrack/core/theme/app_brand_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_surface_colors.dart';
 import 'package:fittrack/core/theme/app_typography.dart';
-import 'package:fittrack/core/theme/app_gradients.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
@@ -198,12 +198,8 @@ void main() {
         );
         expect(theme.extension<AppSurfaceColors>(), isNotNull);
         expect(theme.extension<AppSemanticColors>(), isNotNull);
+        expect(theme.extension<AppBrandColors>(), isNotNull);
       }
-
-      expect(AppGradients.brand.colors, [
-        AppColors.electricBlue,
-        AppColors.violet,
-      ]);
       expect(
         AppTypography.metricLarge(Brightness.light).fontFeatures,
         contains(const FontFeature.tabularFigures()),
@@ -783,7 +779,10 @@ void main() {
         greaterThanOrEqualTo(4.5),
       );
       expect(
-        _contrast(AppColors.coral, AppSurfaceColors.dark.base),
+        _contrast(
+          AppTheme.light.colorScheme.tertiary,
+          AppSurfaceColors.light.canvas,
+        ),
         greaterThanOrEqualTo(4.5),
       );
       expect(

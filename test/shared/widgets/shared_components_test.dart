@@ -1,4 +1,8 @@
+import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_iconography.dart';
+import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/core/theme/app_typography.dart';
 import 'package:fittrack/shared/widgets/app_action_button.dart';
 import 'package:fittrack/shared/widgets/app_loading_indicator.dart';
 import 'package:fittrack/shared/widgets/app_progress_indicator.dart';
@@ -6,6 +10,7 @@ import 'package:fittrack/shared/widgets/destination_empty_state.dart';
 import 'package:fittrack/shared/widgets/feature_surface.dart';
 import 'package:fittrack/shared/widgets/metric_tile.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
+import 'package:fittrack/shared/widgets/section_switcher.dart';
 import 'package:fittrack/shared/widgets/timeline_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -789,6 +794,273 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.tapAt(const Offset(8, 8));
         await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'AppActionButton uses AppIconSizes tokens for leading icon and loading spinner',
+      (tester) async {
+        await tester.pumpWidget(
+          _app(
+            AppActionButton(
+              label: 'Add workout',
+              leadingIcon: Icons.add,
+              onPressed: () {},
+            ),
+          ),
+        );
+
+        final leadingIcon = tester.widget<Icon>(find.byIcon(Icons.add));
+        expect(leadingIcon.size, AppIconSizes.standard);
+
+        await tester.pumpWidget(
+          _app(
+            AppActionButton(
+              label: 'Saving',
+              isLoading: true,
+              onPressed: () {},
+            ),
+          ),
+        );
+
+        expect(
+          tester.getSize(find.byType(CircularProgressIndicator)),
+          const Size.square(AppIconSizes.small),
+        );
+      },
+    );
+
+    testWidgets(
+      'AppLoadingIndicator uses token spinner sizes and muted Inter message style',
+      (tester) async {
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            _app(
+              const Column(
+                children: [
+                  AppLoadingIndicator(
+                    message: 'Loading section',
+                    presentation: LoadingPresentation.section,
+                  ),
+                  AppLoadingIndicator(
+                    message: 'Loading page',
+                    presentation: LoadingPresentation.page,
+                  ),
+                ],
+              ),
+              theme: theme,
+            ),
+          );
+
+          final spinners = find.byType(CircularProgressIndicator);
+          expect(spinners, findsNWidgets(2));
+          expect(
+            tester.getSize(spinners.first),
+            const Size.square(AppIconSizes.prominent),
+          );
+          expect(
+            tester.getSize(spinners.last),
+            const Size.square(AppIconSizes.large),
+          );
+
+          final sectionMessage = tester.widget<Text>(
+            find.text('Loading section'),
+          );
+          expect(
+            sectionMessage.style?.color,
+            theme.colorScheme.onSurfaceVariant,
+          );
+          expect(sectionMessage.style?.fontFamily, AppTypography.bodyFamily);
+        }
+      },
+    );
+
+    testWidgets(
+      'AppProgressIndicator uses tabular figures and muted unavailable styling',
+      (tester) async {
+        await tester.pumpWidget(
+          _app(
+            const Column(
+              children: [
+                AppProgressIndicator(
+                  semanticsLabel: 'Weekly goal',
+                  progress: 0.65,
+                  valueLabel: '65%',
+                ),
+                AppProgressIndicator(
+                  semanticsLabel: 'Streak progress',
+                  progress: null,
+                ),
+              ],
+            ),
+          ),
+        );
+
+        final valueText = tester.widget<Text>(find.text('65%'));
+        expect(
+          valueText.style?.fontFeatures,
+          contains(const FontFeature.tabularFigures()),
+        );
+
+        final unavailableText = tester.widget<Text>(
+          find.text('Progress unavailable'),
+        );
+        expect(
+          unavailableText.style?.color,
+          AppTheme.light.colorScheme.onSurfaceVariant,
+        );
+      },
+    );
+
+    testWidgets(
+      'MetricTile uses AppIconSizes.small status icon and semantic.warning tone',
+      (tester) async {
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            _app(
+              const MetricTile(
+                label: 'Recovery',
+                value: '54',
+                unit: '%',
+                tone: MetricTone.warning,
+                statusLabel: 'Needs rest',
+              ),
+              theme: theme,
+            ),
+          );
+
+          final semantic = theme.extension<AppSemanticColors>()!;
+          final statusIcon = tester.widget<Icon>(
+            find.byIcon(Icons.warning_amber_rounded),
+          );
+          expect(statusIcon.size, AppIconSizes.small);
+          expect(statusIcon.color, semantic.warning);
+
+          final valueText = tester.widget<Text>(find.text('54'));
+          expect(valueText.style?.color, semantic.warning);
+          expect(
+            valueText.style?.fontFeatures,
+            contains(const FontFeature.tabularFigures()),
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'DestinationEmptyState mutes supporting copy when a title is present',
+      (tester) async {
+        await tester.pumpWidget(
+          _app(
+            const Column(
+              children: [
+                DestinationEmptyState(
+                  icon: Icons.flag_outlined,
+                  title: 'No goals yet',
+                  message: 'Create a goal to track progress.',
+                ),
+                DestinationEmptyState(
+                  icon: Icons.flag_outlined,
+                  message: 'Standalone guidance copy.',
+                ),
+              ],
+            ),
+          ),
+        );
+
+        final supportingCopy = tester.widget<Text>(
+          find.text('Create a goal to track progress.'),
+        );
+        expect(
+          supportingCopy.style?.color,
+          AppTheme.light.colorScheme.onSurfaceVariant,
+        );
+
+        final standaloneCopy = tester.widget<Text>(
+          find.text('Standalone guidance copy.'),
+        );
+        expect(
+          standaloneCopy.style?.color,
+          AppTheme.light.textTheme.bodyMedium?.color,
+        );
+        expect(
+          standaloneCopy.style?.color,
+          isNot(AppTheme.light.colorScheme.onSurfaceVariant),
+        );
+      },
+    );
+
+    testWidgets(
+      'interactive TimelineRow keeps minimum tap target and shared widgets tolerate plain ThemeData',
+      (tester) async {
+        await tester.pumpWidget(
+          _app(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TimelineRow(
+                  title: 'Morning run',
+                  leading: const Icon(
+                    Icons.bolt_outlined,
+                    size: AppIconSizes.small,
+                  ),
+                  onTap: () {},
+                ),
+                const MetricTile(
+                  label: 'Steps',
+                  value: '8,420',
+                  tone: MetricTone.warning,
+                  statusLabel: 'Below target',
+                ),
+                const DestinationEmptyState(
+                  icon: Icons.fitness_center_outlined,
+                  title: 'No workouts',
+                  message: 'Log a workout to get started.',
+                ),
+                const FeatureSurface(child: Text('Fallback feature surface')),
+                SectionSwitcher(
+                  items: const [
+                    SectionSwitcherItem(value: 0, label: 'Overview'),
+                    SectionSwitcherItem(value: 1, label: 'History'),
+                  ],
+                  selectedValue: 0,
+                  onSelected: (_) {},
+                ),
+              ],
+            ),
+            theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
+          ),
+        );
+
+        expect(tester.takeException(), isNull);
+        final timelineInkWell = find.descendant(
+          of: find.byType(TimelineRow),
+          matching: find.byType(InkWell),
+        );
+        expect(
+          tester.getSize(timelineInkWell).height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+
+        await tester.pumpWidget(
+          _app(
+            SectionSwitcher(
+              items: const [
+                SectionSwitcherItem(value: 0, label: 'Overview'),
+                SectionSwitcherItem(value: 1, label: 'History'),
+              ],
+              selectedValue: 0,
+              onSelected: (_) {},
+            ),
+            theme: AppTheme.light,
+          ),
+        );
+
+        final selectedSegment = tester.widget<Text>(find.text('Overview'));
+        final unselectedSegment = tester.widget<Text>(find.text('History'));
+        expect(selectedSegment.style?.fontFamily, AppTypography.bodyFamily);
+        expect(selectedSegment.style?.fontWeight, FontWeight.w700);
+        expect(unselectedSegment.style?.fontFamily, AppTypography.bodyFamily);
+        expect(unselectedSegment.style?.fontWeight, FontWeight.w500);
       },
     );
   });

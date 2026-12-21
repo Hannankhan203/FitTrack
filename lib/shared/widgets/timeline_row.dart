@@ -63,7 +63,12 @@ class TimelineRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadii.compact),
-        child: content,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: AppSizes.minimumTapTarget,
+          ),
+          child: content,
+        ),
       ),
     );
   }
@@ -77,21 +82,26 @@ class _TimelineMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = Theme.of(context).colorScheme.primary;
-    return SizedBox(
-      width: 16,
-      height: 44,
-      child: Column(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          if (!isLast)
-            Expanded(
-              child: Container(width: 1, color: color.withValues(alpha: 0.35)),
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: AppSpacing.md,
+        height: 44,
+        child: Column(
+          children: [
+            Container(
+              width: AppSpacing.sm,
+              height: AppSpacing.sm,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
-        ],
+            if (!isLast)
+              Expanded(
+                child: Container(
+                  width: 1,
+                  color: color.withValues(alpha: 0.35),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

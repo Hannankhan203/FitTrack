@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_spacing.dart';
-import 'app_colors.dart';
 import 'app_semantic_colors.dart';
 import 'app_surface_colors.dart';
 
@@ -11,7 +10,9 @@ abstract final class AppIconSizes {
   static const double small = 16;
   static const double standard = 20;
   static const double navigation = 24;
+  static const double prominent = 24;
   static const double feature = 28;
+  static const double large = 32;
   static const double emptyState = 40;
   static const double illustration = 48;
 }
@@ -35,14 +36,18 @@ abstract final class AppIconStyle {
   static Color colorFor(BuildContext context, AppIconRole role) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final semantic = theme.extension<AppSemanticColors>()!;
-    final surfaces = theme.extension<AppSurfaceColors>()!;
     final isLight = theme.brightness == Brightness.light;
+    final semantic =
+        theme.extension<AppSemanticColors>() ??
+        (isLight ? AppSemanticColors.light : AppSemanticColors.dark);
+    final surfaces =
+        theme.extension<AppSurfaceColors>() ??
+        (isLight ? AppSurfaceColors.light : AppSurfaceColors.dark);
     return switch (role) {
       AppIconRole.brand ||
       AppIconRole.activity ||
       AppIconRole.workout => colors.primary,
-      AppIconRole.nutrition => isLight ? AppColors.deepCoral : colors.tertiary,
+      AppIconRole.nutrition => colors.tertiary,
       AppIconRole.progress => colors.secondary,
       AppIconRole.success => semantic.success,
       AppIconRole.warning => semantic.warning,

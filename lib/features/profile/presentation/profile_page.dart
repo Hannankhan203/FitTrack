@@ -2045,9 +2045,9 @@ class _ProfilePageState extends State<ProfilePage> {
                     iconColor: navigationLocked ? disabledColor : null,
                     textColor: navigationLocked ? disabledColor : null,
                     subtitleTextStyle: navigationLocked
-                        ? theme.textTheme.bodyMedium?.copyWith(
-                            color: disabledColor,
-                          )
+                        ? (theme.listTileTheme.subtitleTextStyle ??
+                                  theme.textTheme.bodyMedium)
+                              ?.copyWith(inherit: false, color: disabledColor)
                         : null,
                     child: Column(
                       children: [

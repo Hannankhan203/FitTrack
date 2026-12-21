@@ -885,7 +885,7 @@ class _NutritionGoalsSection extends StatelessWidget {
                   semanticsLabel: 'Fat',
                   actual: value.intake.fatG,
                   target: goals.dailyFatG!,
-                  color: isDark ? AppColors.coral : AppColors.deepCoral,
+                  color: theme.colorScheme.tertiary,
                 ),
             ];
             if (caloriesTarget == null && macros.isEmpty) {

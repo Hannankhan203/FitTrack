@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_surface_colors.dart';
+import '../../core/theme/app_typography.dart';
 
 /// A single destination entry displayed inside [SectionSwitcher].
 class SectionSwitcherItem {
@@ -44,7 +45,7 @@ class SectionSwitcher extends StatelessWidget {
     final textDirection = Directionality.of(context);
     final baseLabelStyle =
         theme.textTheme.labelLarge ??
-        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+        AppTypography.textTheme(theme.brightness).labelLarge!;
     final selectedTextStyle = baseLabelStyle.copyWith(
       color: colors.onPrimaryContainer,
       fontWeight: FontWeight.w700,

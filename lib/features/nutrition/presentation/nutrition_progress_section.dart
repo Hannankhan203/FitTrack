@@ -776,9 +776,7 @@ class _MealDistributionRow extends StatelessWidget {
                   minHeight: 6,
                   value: share,
                   backgroundColor: colors.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    AppColors.electricBlue,
-                  ),
+                  valueColor: AlwaysStoppedAnimation<Color>(colors.primary),
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),
@@ -1143,13 +1141,15 @@ double _chartHeight(TextScaler textScaler) =>
     190 + (_chartLabelFontSize(textScaler) - 10) * 2;
 
 Color _nutritionSeriesColor(BuildContext context, NutritionMetric metric) {
-  final dark = Theme.of(context).brightness == Brightness.dark;
+  final theme = Theme.of(context);
+  final colors = theme.colorScheme;
+  final dark = theme.brightness == Brightness.dark;
   return switch (metric) {
-    NutritionMetric.calories => AppColors.electricBlue,
+    NutritionMetric.calories => colors.primary,
     NutritionMetric.protein => dark ? AppColors.darkPrimary : AppColors.primary,
     NutritionMetric.carbohydrates =>
       dark ? AppColors.darkSecondary : AppColors.deepViolet,
-    NutritionMetric.fat => dark ? AppColors.coral : AppColors.deepCoral,
+    NutritionMetric.fat => colors.tertiary,
   };
 }
 

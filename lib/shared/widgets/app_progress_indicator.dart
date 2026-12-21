@@ -40,10 +40,16 @@ class AppProgressIndicator extends StatelessWidget {
   }
 
   Widget _buildIndicator(BuildContext context) {
+    final theme = Theme.of(context);
+    final valueStyle = theme.textTheme.labelMedium?.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     if (progress == null) {
       return Text(
         valueLabel ?? 'Progress unavailable',
-        style: Theme.of(context).textTheme.bodySmall,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
       );
     }
     if (style == ProgressIndicatorStyle.linear) {
@@ -54,7 +60,7 @@ class AppProgressIndicator extends StatelessWidget {
           LinearProgressIndicator(value: progress),
           if (valueLabel != null) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text(valueLabel!, style: Theme.of(context).textTheme.labelMedium),
+            Text(valueLabel!, style: valueStyle),
           ],
         ],
       );
@@ -72,7 +78,7 @@ class AppProgressIndicator extends StatelessWidget {
           Text(
             valueLabel!,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelMedium,
+            style: valueStyle,
           ),
         ],
       ],
