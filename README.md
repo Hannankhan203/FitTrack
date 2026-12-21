@@ -5,7 +5,8 @@ FitTrack is a Flutter application for personal fitness, workout, and nutrition t
 ## Technology
 
 - Flutter 3.47.6 / Dart 3.13.5
-- Material 3 with system-aware light and dark themes
+- Material 3 light and dark themes using FitTrack's Midnight Navy (`#101A2C`), cool slate (`#F3F6FA`), primary blue (`#315FC7`), violet/coral accents, and Electric Lime (`#A3FF12`) brand tokens with bundled Plus Jakarta Sans and Inter variable fonts
+- Branded Android, iOS, and Web launcher icons, native splash/launch themes, and PWA manifest metadata
 - Supabase Flutter SDK for the approved client foundation
 
 ## Local Supabase configuration
