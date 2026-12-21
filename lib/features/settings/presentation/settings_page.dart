@@ -111,11 +111,6 @@ class SettingsPage extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   const AppearancePreferencePanel(),
-                  const SizedBox(height: AppSpacing.lg),
-                  const SectionHeader(
-                    title: 'Notification preferences',
-                    subtitle: 'Choose reminder preferences for this device.',
-                  ),
                   const SizedBox(height: AppSpacing.md),
                   const NotificationPreferencesPanel(),
                   if (accountSecurityAvailable) ...[
@@ -222,7 +217,8 @@ class SettingsPage extends StatelessWidget {
                           key: const Key('settings_weight_management'),
                           icon: Icons.monitor_weight_outlined,
                           title: 'Weight management',
-                          subtitle: 'Weight history, measurements, and goal, separate from Profile weight',
+                          subtitle:
+                              'Weight history, measurements, and goal, separate from Profile weight',
                           onTap: personalSettingsAvailable
                               ? () {
                                   final navigator = Navigator.of(context);

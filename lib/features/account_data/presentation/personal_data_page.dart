@@ -7,6 +7,7 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../auth/domain/auth_session.dart';
+import '../../auth/domain/auth_session_controller.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
 import '../data/supabase_personal_data_repository.dart';
 import '../domain/account_data_repository.dart';
@@ -15,93 +16,134 @@ import 'personal_data_archive_sharer.dart';
 import 'personal_data_repository_scope.dart';
 
 class PersonalDataPage extends StatelessWidget {
-  const PersonalDataPage({this.archiveSharer, super.key});
+  const PersonalDataPage({
+    this.archiveSharer,
+    this.exportCancellationFactory,
+    super.key,
+  });
 
   final PersonalDataArchiveSharer? archiveSharer;
+  final PersonalDataExportCancellation Function()? exportCancellationFactory;
 
   @override
   Widget build(BuildContext context) {
     final repository = PersonalDataRepositoryScope.maybeOf(context);
     final controller = AuthRepositoryScope.maybeControllerOf(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Personal data')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: [
-            const Text(
-              'Your data belongs to you. Export a copy or permanently delete your account and its data.',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Export your data',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  const Text(
-                    'Creates a portable ZIP with a manifest, separate structured JSON data files, documentation, and private progress-photo files when available. Empty and unavailable categories are identified separately.',
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  if (repository == null ||
-                      controller?.status != AuthSessionStatus.authenticated)
-                    const Text('Sign in to access your personal data.')
-                  else
-                    _ExportPanel(
-                      repository: repository,
-                      ownerId: controller!.userId!,
-                      generation: controller.generation,
-                      currentOwner: () => controller.userId,
-                      currentGeneration: () => controller.generation,
-                      archiveSharer: archiveSharer,
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Delete your account',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  const Text(
-                    'Deletion is permanent. It includes your account email, profile and goals, custom exercises and foods, workouts, cardio, steps, meals, hydration, weight history, and private progress photos.',
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  const Text(
-                    'Deletion requires your current password and confirmation. The app reports completion only after the trusted deletion service confirms it. Device-local appearance and reminder preferences remain on this installation.',
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  OutlinedButton.icon(
-                    key: const Key('personal_data_delete_account'),
-                    icon: const Icon(Icons.delete_forever_outlined),
-                    label: const Text('Continue to account deletion'),
-                    onPressed:
-                        repository == null ||
-                            controller?.status !=
-                                AuthSessionStatus.authenticated
-                        ? null
-                        : () => Navigator.of(context).push<void>(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const DeleteAccountPage(),
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+    if (controller == null) {
+      return _buildScaffold(
+        context,
+        repository: repository,
+        controller: null,
+        authenticated: false,
+      );
+    }
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) => _buildScaffold(
+        context,
+        repository: repository,
+        controller: controller,
+        authenticated:
+            controller.status == AuthSessionStatus.authenticated &&
+            controller.userId != null,
       ),
     );
   }
+
+  Widget _buildScaffold(
+    BuildContext context, {
+    required PersonalDataRepository? repository,
+    required AuthSessionController? controller,
+    required bool authenticated,
+  }) => Scaffold(
+    appBar: AppBar(title: const Text('Personal data')),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          const Text(
+            'Your data belongs to you. Export a copy or permanently delete your account and its data.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  container: true,
+                  header: true,
+                  label: 'Export your data',
+                  child: ExcludeSemantics(
+                    child: Text(
+                      'Export your data',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const Text(
+                  'Creates a portable ZIP with a manifest, separate structured JSON data files, documentation, and private progress-photo files when available. Empty and unavailable categories are identified separately.',
+                ),
+                const SizedBox(height: AppSpacing.md),
+                if (repository == null || !authenticated)
+                  const Text('Sign in to access your personal data.')
+                else
+                  _ExportPanel(
+                    repository: repository,
+                    ownerId: controller!.userId!,
+                    generation: controller.generation,
+                    currentOwner: () => controller.userId,
+                    currentGeneration: () => controller.generation,
+                    archiveSharer: archiveSharer,
+                    cancellationFactory: exportCancellationFactory,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  container: true,
+                  header: true,
+                  label: 'Delete your account',
+                  child: ExcludeSemantics(
+                    child: Text(
+                      'Delete your account',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const Text(
+                  'Deletion is permanent. It includes your account email, profile and goals, custom exercises and foods, workouts, cardio, steps, meals, hydration, weight history, and private progress photos.',
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const Text(
+                  'Deletion requires your current password and confirmation. The app reports completion only after the trusted deletion service confirms it. Device-local appearance and reminder preferences remain on this installation.',
+                ),
+                const SizedBox(height: AppSpacing.md),
+                OutlinedButton.icon(
+                  key: const Key('personal_data_delete_account'),
+                  icon: const Icon(Icons.delete_forever_outlined),
+                  label: const Text('Continue to account deletion'),
+                  onPressed: repository == null || !authenticated
+                      ? null
+                      : () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const DeleteAccountPage(),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _ExportPanel extends StatefulWidget {
@@ -112,6 +154,7 @@ class _ExportPanel extends StatefulWidget {
     required this.currentOwner,
     required this.currentGeneration,
     required this.archiveSharer,
+    this.cancellationFactory,
   });
   final PersonalDataRepository repository;
   final String ownerId;
@@ -119,6 +162,7 @@ class _ExportPanel extends StatefulWidget {
   final String? Function() currentOwner;
   final int Function() currentGeneration;
   final PersonalDataArchiveSharer? archiveSharer;
+  final PersonalDataExportCancellation Function()? cancellationFactory;
   @override
   State<_ExportPanel> createState() => _ExportPanelState();
 }
@@ -126,6 +170,7 @@ class _ExportPanel extends StatefulWidget {
 class _ExportPanelState extends State<_ExportPanel> {
   bool _loading = false;
   bool _sharing = false;
+  bool _canceling = false;
   String? _status;
   String? _error;
   PersonalDataExportCancellation? _cancellation;
@@ -134,7 +179,11 @@ class _ExportPanelState extends State<_ExportPanel> {
 
   @override
   void dispose() {
-    _cancellation?.cancel();
+    try {
+      _cancellation?.cancel();
+    } catch (_) {
+      // Ignore cancellation errors during teardown.
+    }
     unawaited(_cleanupOnDispose());
     super.dispose();
   }
@@ -148,11 +197,37 @@ class _ExportPanelState extends State<_ExportPanel> {
     }
   }
 
+  void _requestCancellation() {
+    if (!_loading || _sharing || _canceling) return;
+    final cancellation = _cancellation;
+    if (cancellation == null) return;
+    setState(() {
+      _canceling = true;
+      _error = null;
+      _status = 'Canceling export…';
+    });
+    try {
+      cancellation.cancel();
+    } catch (_) {
+      if (!mounted ||
+          widget.currentOwner() != widget.ownerId ||
+          widget.currentGeneration() != widget.generation) {
+        return;
+      }
+      setState(() {
+        _canceling = false;
+        _error = 'Could not cancel the export. You can try again.';
+      });
+    }
+  }
+
   Future<void> _export() async {
     if (_loading) return;
-    final cancellation = PersonalDataExportCancellation();
+    final cancellation =
+        (widget.cancellationFactory ?? PersonalDataExportCancellation.new)();
     setState(() {
       _loading = true;
+      _canceling = false;
       _error = null;
       _status = null;
     });
@@ -164,6 +239,7 @@ class _ExportPanelState extends State<_ExportPanel> {
         cancellation: cancellation,
         onProgress: (completed, total) {
           if (mounted &&
+              !_canceling &&
               widget.currentOwner() == widget.ownerId &&
               widget.currentGeneration() == widget.generation) {
             setState(
@@ -257,6 +333,8 @@ class _ExportPanelState extends State<_ExportPanel> {
         }
       }
       _sharing = false;
+      _canceling = false;
+      _cancellation = null;
       if (mounted &&
           widget.currentOwner() == widget.ownerId &&
           widget.currentGeneration() == widget.generation) {
@@ -280,24 +358,50 @@ class _ExportPanelState extends State<_ExportPanel> {
             : const Icon(Icons.download_outlined),
         label: Text(
           _loading
-              ? (_sharing ? 'Sharing export…' : 'Preparing export…')
+              ? (_canceling
+                    ? 'Canceling export…'
+                    : _sharing
+                    ? 'Sharing export…'
+                    : 'Preparing export…')
               : 'Prepare and share ZIP export',
         ),
       ),
       if (_loading && !_sharing)
         TextButton(
-          onPressed: () => _cancellation?.cancel(),
-          child: const Text('Cancel export'),
+          key: const Key('personal_data_export_cancel'),
+          onPressed: _canceling ? null : _requestCancellation,
+          child: Text(_canceling ? 'Canceling export…' : 'Cancel export'),
         ),
       if (_error != null)
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.sm),
-          child: Text(_error!, key: const Key('personal_data_export_error')),
+          child: Semantics(
+            container: true,
+            liveRegion: true,
+            label: _error!,
+            child: ExcludeSemantics(
+              child: Text(
+                _error!,
+                key: const Key('personal_data_export_error'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ),
         ),
       if (_status != null)
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.sm),
-          child: Text(_status!, key: const Key('personal_data_export_status')),
+          child: Semantics(
+            container: true,
+            liveRegion: true,
+            label: _status!,
+            child: ExcludeSemantics(
+              child: Text(
+                _status!,
+                key: const Key('personal_data_export_status'),
+              ),
+            ),
+          ),
         ),
     ],
   );
@@ -460,6 +564,23 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
     }
   }
 
+  String _deletionStatusLabel(AccountDeletionState state) => switch (state) {
+    AccountDeletionState.requestAccepted =>
+      'Deletion request accepted and queued.',
+    AccountDeletionState.storageCleanupInProgress =>
+      'Removing private progress-photo files.',
+    AccountDeletionState.storageCleanupCompleted =>
+      'Private progress-photo files removed.',
+    AccountDeletionState.databaseCleanupInProgress =>
+      'Removing account records.',
+    AccountDeletionState.databaseCleanupCompleted => 'Account records removed.',
+    AccountDeletionState.authDeletionInProgress =>
+      'Removing sign-in account identity.',
+    AccountDeletionState.retryableFailure =>
+      'Deletion paused after a temporary issue. You can retry.',
+    AccountDeletionState.completed => 'Account deletion completed.',
+  };
+
   @override
   Widget build(BuildContext context) {
     final canDismiss = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
@@ -492,10 +613,17 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                 children: [
                   const Icon(Icons.check_circle_outline, size: 52),
                   const SizedBox(height: AppSpacing.md),
-                  Text(
-                    'Account deletion completed',
-                    style: theme.textTheme.titleLarge,
-                    textAlign: TextAlign.center,
+                  Semantics(
+                    container: true,
+                    header: true,
+                    label: 'Account deletion completed',
+                    child: ExcludeSemantics(
+                      child: Text(
+                        'Account deletion completed',
+                        style: theme.textTheme.titleLarge,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   const Text(
@@ -572,9 +700,16 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
           child: ListView(
             padding: const EdgeInsets.all(AppSpacing.lg),
             children: [
-              Text(
-                'Permanent account deletion',
-                style: Theme.of(context).textTheme.titleLarge,
+              Semantics(
+                container: true,
+                header: true,
+                label: 'Permanent account deletion',
+                child: ExcludeSemantics(
+                  child: Text(
+                    'Permanent account deletion',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
               ),
             const SizedBox(height: AppSpacing.md),
             const Text(
@@ -627,10 +762,10 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
               Semantics(
                 container: true,
                 liveRegion: true,
-                label: 'Deletion status: ${_state!.name}',
+                label: 'Deletion status: ${_deletionStatusLabel(_state!)}',
                 child: ExcludeSemantics(
                   child: Text(
-                    'Deletion status: ${_state!.name}',
+                    'Deletion status: ${_deletionStatusLabel(_state!)}',
                     key: const Key('account_deletion_status'),
                   ),
                 ),

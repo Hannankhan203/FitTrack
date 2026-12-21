@@ -790,6 +790,102 @@ void main() {
         expect(find.byType(NutritionGoalsPage), findsNothing);
       },
     );
+
+    testWidgets(
+      'announces live-region feedback when navigation is blocked during save or reload',
+      (tester) async {
+        final pendingSave = Completer<NutritionGoalsResult<NutritionGoals>>();
+        final repo =
+            _FakeUiGoalsRepository(
+                current: _goals(
+                  calories: 2000,
+                  protein: 140,
+                  carbs: 220,
+                  fat: 65,
+                  updatedAt: DateTime.utc(2026, 5, 1, 10),
+                ),
+              )
+              ..pendingSave = pendingSave;
+        await tester.pumpWidget(_pushedGoalsApp(repo, onResult: (_) {}));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('open_nutrition_goals')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('nutrition_goals_calories_field')),
+          '2200',
+        );
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('nutrition_goals_save_button')),
+        );
+        await tester.pump();
+
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.byType(NutritionGoalsPage), findsOneWidget);
+        final saveNotice = find.byKey(
+          const Key('nutrition_goals_blocked_navigation_notice'),
+        );
+        expect(saveNotice, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: saveNotice,
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Wait for daily nutrition goals to finish saving before leaving.',
+          ),
+          findsOneWidget,
+        );
+
+        pendingSave.complete(
+          const NutritionGoalsFailure(NutritionGoalsFailureKind.conflict),
+        );
+        await tester.pumpAndSettle();
+        expect(saveNotice, findsNothing);
+
+        final pendingReload = Completer<NutritionGoalsResult<NutritionGoals?>>();
+        repo.pendingLoad = pendingReload;
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('nutrition_goals_reload_button')),
+        );
+        await tester.pump();
+
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.byType(NutritionGoalsPage), findsOneWidget);
+        final reloadNotice = find.byKey(
+          const Key('nutrition_goals_blocked_navigation_notice'),
+        );
+        expect(reloadNotice, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: reloadNotice,
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Wait for daily nutrition goals to finish reloading before leaving.',
+          ),
+          findsOneWidget,
+        );
+
+        pendingReload.complete(NutritionGoalsSuccess(repo.current));
+        await tester.pumpAndSettle();
+        expect(reloadNotice, findsNothing);
+      },
+    );
   });
 }
 
@@ -946,6 +1042,7 @@ class _FakeUiGoalsRepository implements NutritionGoalsRepository {
   NutritionGoals? current;
   NutritionGoalsFailureKind? loadFailure;
   Completer<NutritionGoalsResult<NutritionGoals?>>? pendingLoad;
+  Completer<NutritionGoalsResult<NutritionGoals>>? pendingSave;
   NutritionGoalsResult<NutritionGoals>? saveResult;
   NutritionGoalsDraft? lastDraft;
   DateTime? lastExpectedUpdatedAt;
@@ -971,6 +1068,9 @@ class _FakeUiGoalsRepository implements NutritionGoalsRepository {
     saveCalls++;
     lastDraft = draft;
     lastExpectedUpdatedAt = expectedUpdatedAt;
+    final pending = pendingSave;
+    pendingSave = null;
+    if (pending != null) return pending.future;
     if (saveResult case final result?) return result;
     final saved = NutritionGoals(
       userId: _owner,

@@ -1113,6 +1113,130 @@ void main() {
       expect(data.targets.existingTargets?.targetWeightKg, 67.75);
     },
   );
+
+  testWidgets(
+    'announces live-region feedback when back navigation is blocked during save or reload',
+    (tester) async {
+      final pendingSave = Completer<ProfileDataResult<FitnessProfile>>();
+      final pendingReload = Completer<ProfileDataResult<FitnessProfile?>>();
+      final data = FakeProfileRepositories(
+        existingFitnessProfile: existingFitnessProfile(),
+        existingTargets: FitnessTargets(
+          userId: fakeProfileUserId,
+          dailyCalorieTarget: 2000,
+        ),
+      );
+      final gatedFitness = _GatedFitnessProfileRepository(
+        data.fitness,
+        pendingSave: pendingSave,
+      );
+      final bundle = ProfileDataRepositories(
+        profile: data.profile,
+        fitnessProfile: gatedFitness,
+        fitnessTargets: data.targets,
+      );
+
+      await tester.pumpWidget(
+        ProfileRepositoryScope(
+          repositories: bundle,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const FitnessGoalsPage(),
+                      ),
+                    ),
+                    child: const Text('Open Goals'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Goals'));
+      await tester.pumpAndSettle();
+
+      await _tapEdit(tester);
+      await tester.ensureVisible(find.byKey(const Key('goal_category')));
+      await tester.tap(find.byKey(const Key('goal_category')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gain muscle').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pump();
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byType(FitnessGoalsPage), findsOneWidget);
+      final saveNotice = find.byKey(
+        const Key('goals_blocked_navigation_notice'),
+      );
+      expect(saveNotice, findsOneWidget);
+      _expectLiveRegion(tester, saveNotice);
+      expect(
+        find.text(
+          'Wait for your fitness goals to finish saving before leaving.',
+        ),
+        findsOneWidget,
+      );
+
+      final updated = FitnessProfile(
+        userId: fakeProfileUserId,
+        currentWeightKg: 75,
+        preferredWeightUnit: WeightUnit.kg,
+        activityLevel: ActivityLevel.moderatelyActive,
+        experienceLevel: FitnessExperience.beginner,
+        goalCategory: FitnessGoalCategory.gainMuscle,
+      );
+      data.fitness.existingProfile = updated;
+      pendingSave.complete(ProfileDataSuccess(updated));
+      await tester.pumpAndSettle();
+      expect(saveNotice, findsNothing);
+
+      // Trigger conflict to test blocked navigation notice during reload.
+      data.targets.saveResults.add(
+        const ProfileDataFailure(ProfileFailureKind.conflict),
+      );
+      await _tapEdit(tester);
+      await tester.enterText(find.byKey(const Key('daily_calories')), '2100');
+      await tester.ensureVisible(find.byKey(const Key('goals_save')));
+      await tester.tap(find.byKey(const Key('goals_save')));
+      await tester.pumpAndSettle();
+
+      gatedFitness.pendingLoad = pendingReload;
+      await tester.ensureVisible(find.byKey(const Key('goals_reload_latest')));
+      await tester.tap(find.byKey(const Key('goals_reload_latest')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reload'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byType(FitnessGoalsPage), findsOneWidget);
+      final reloadNotice = find.byKey(
+        const Key('goals_blocked_navigation_notice'),
+      );
+      expect(reloadNotice, findsOneWidget);
+      _expectLiveRegion(tester, reloadNotice);
+      expect(
+        find.text(
+          'Wait for the latest fitness goals to finish loading before leaving.',
+        ),
+        findsOneWidget,
+      );
+
+      pendingReload.complete(ProfileDataSuccess(updated));
+      await tester.pumpAndSettle();
+      expect(reloadNotice, findsNothing);
+    },
+  );
 }
 
 void _expectLiveRegion(WidgetTester tester, Finder finder) {
@@ -1167,7 +1291,7 @@ class _GatedFitnessProfileRepository implements FitnessProfileRepository {
   });
 
   final FakeFitnessProfileRepository _inner;
-  final Completer<ProfileDataResult<FitnessProfile?>>? pendingLoad;
+  Completer<ProfileDataResult<FitnessProfile?>>? pendingLoad;
   final Completer<ProfileDataResult<FitnessProfile>>? pendingSave;
 
   @override

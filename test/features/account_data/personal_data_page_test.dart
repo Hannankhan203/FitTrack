@@ -421,6 +421,259 @@ void main() {
       await auth.changes.close();
     },
   );
+  testWidgets(
+    'PersonalDataPage reacts to session changes and exposes semantic section headers',
+    (tester) async {
+      final auth = _AuthRepository();
+      final session = AuthSessionController(auth);
+      await session.start();
+      final data = _DataRepository();
+      await tester.pumpWidget(_app(session, auth, data));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.header == true &&
+              w.properties.label == 'Export your data',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.header == true &&
+              w.properties.label == 'Delete your account',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('personal_data_export')), findsOneWidget);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(const Key('personal_data_delete_account')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+
+      auth.changes.add(const AuthSession(AuthSessionStatus.unauthenticated));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('personal_data_export')), findsNothing);
+      expect(
+        find.text('Sign in to access your personal data.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(const Key('personal_data_delete_account')),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      auth.emitSession('owner-1');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('personal_data_export')), findsOneWidget);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(const Key('personal_data_delete_account')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
+
+  testWidgets(
+    'export cancellation disables duplicate taps, announces live-region status, and recovers on cancel failure',
+    (tester) async {
+      final auth = _AuthRepository();
+      final session = AuthSessionController(auth);
+      await session.start();
+      final pendingExport = Completer<PersonalDataExport>();
+      final data = _DataRepository()..pendingExport = pendingExport;
+      final cancellation = _ControllableCancellation()..failNextCancel = true;
+
+      await tester.pumpWidget(
+        PersonalDataRepositoryScope(
+          repository: data,
+          child: AuthRepositoryScope(
+            repository: auth,
+            sessionController: session,
+            child: MaterialApp(
+              home: PersonalDataPage(
+                exportCancellationFactory: () => cancellation,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('personal_data_export')));
+      await tester.pump();
+
+      data.lastProgress?.call(1, 20);
+      await tester.pump();
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('personal_data_export_status')),
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Exporting category 1 of 20…'), findsOneWidget);
+
+      // First cancel fails: state recovers and exposes live-region error.
+      await tester.tap(find.byKey(const Key('personal_data_export_cancel')));
+      await tester.pump();
+      expect(cancellation.cancelCalls, 1);
+      expect(
+        tester
+            .widget<TextButton>(
+              find.byKey(const Key('personal_data_export_cancel')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        find.byKey(const Key('personal_data_export_error')),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('personal_data_export_error')),
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      // Retry cancel succeeds: button disables and prevents duplicate calls.
+      cancellation.failNextCancel = false;
+      await tester.tap(find.byKey(const Key('personal_data_export_cancel')));
+      await tester.pump();
+      expect(cancellation.cancelCalls, 2);
+      expect(cancellation.isCancelled, isTrue);
+      expect(
+        tester
+            .widget<TextButton>(
+              find.byKey(const Key('personal_data_export_cancel')),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(find.text('Canceling export…'), findsWidgets);
+
+      // Late progress does not overwrite canceling feedback.
+      data.lastProgress?.call(2, 20);
+      await tester.pump();
+      expect(find.text('Exporting category 2 of 20…'), findsNothing);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('personal_data_export_status')))
+            .data,
+        'Canceling export…',
+      );
+
+      await tester.tap(find.byKey(const Key('personal_data_export_cancel')));
+      await tester.pump();
+      expect(cancellation.cancelCalls, 2);
+
+      pendingExport.completeError(const PersonalDataExportCancelled());
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('personal_data_export_status')))
+            .data,
+        'Export canceled; partial data was cleared.',
+      );
+
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
+
+  testWidgets(
+    'DeleteAccountPage shows friendly deletion status labels and semantic headings',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = _AuthRepository();
+      final session = AuthSessionController(auth);
+      await session.start();
+      final data = _DataRepository()
+        ..nextResult = const AccountDeletionProgress(
+          AccountDeletionState.databaseCleanupInProgress,
+          operationId: 'op-db',
+        );
+      await tester.pumpWidget(_app(session, auth, data));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('personal_data_delete_account')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.header == true &&
+              w.properties.label == 'Permanent account deletion',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.enterText(find.byType(TextField).at(0), 'current-password');
+      await tester.enterText(find.byType(TextField).at(1), 'DELETE');
+      await tester.pump();
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('account_deletion_submit')),
+      );
+      await tester.tap(find.byKey(const Key('account_deletion_submit')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Deletion status: Removing account records.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('databaseCleanupInProgress'), findsNothing);
+
+      data.nextStatusResult = const AccountDeletionProgress(
+        AccountDeletionState.completed,
+        operationId: 'op-db',
+      );
+      await tester.tap(find.text('Check deletion status'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.header == true &&
+              w.properties.label == 'Account deletion completed',
+        ),
+        findsOneWidget,
+      );
+
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
 }
 
 Widget _app(
@@ -503,16 +756,24 @@ class _DataRepository implements PersonalDataRepository {
     'Unavailable.',
     retryable: true,
   );
+  Completer<PersonalDataExport>? pendingExport;
+  void Function(int completedCategories, int totalCategories)? lastProgress;
   @override
   Future<PersonalDataExport> exportPersonalData(
     String expectedUserId, {
     PersonalDataExportCancellation? cancellation,
     void Function(int completedCategories, int totalCategories)? onProgress,
-  }) async => const PersonalDataExport(
-    [80, 75, 3, 4],
-    isComplete: true,
-    unavailableCategories: [],
-  );
+  }) async {
+    lastProgress = onProgress;
+    final pending = pendingExport;
+    pendingExport = null;
+    if (pending != null) return pending.future;
+    return const PersonalDataExport(
+      [80, 75, 3, 4],
+      isComplete: true,
+      unavailableCategories: [],
+    );
+  }
   @override
   Future<AccountDeletionResult> requestAccountDeletion({
     required String expectedUserId,
@@ -539,4 +800,18 @@ class _DataRepository implements PersonalDataRepository {
   Future<AccountDeletionResult> getAccountDeletionStatus(
     String operationId,
   ) async => nextStatusResult ?? nextResult;
+}
+
+class _ControllableCancellation extends PersonalDataExportCancellation {
+  int cancelCalls = 0;
+  bool failNextCancel = false;
+
+  @override
+  void cancel() {
+    cancelCalls++;
+    if (failNextCancel) {
+      throw Exception('cancel failed');
+    }
+    super.cancel();
+  }
 }

@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/features/account_data/domain/account_data_repository.dart';
+import 'package:fittrack/features/account_data/domain/personal_data_export.dart';
+import 'package:fittrack/features/account_data/presentation/personal_data_repository_scope.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/auth/presentation/change_password_page.dart';
 import 'package:fittrack/features/auth/presentation/login_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
@@ -12,6 +16,7 @@ import 'package:fittrack/features/profile/domain/personal_profile.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_page.dart';
+import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/features/settings/domain/appearance_preference.dart';
 import 'package:fittrack/features/settings/domain/notification_preference.dart';
 import 'package:fittrack/features/settings/presentation/notification_preferences_panel.dart';
@@ -616,7 +621,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester.getSize(find.byKey(const Key('privacy_manage_profile'))).width,
+        tester
+            .getSize(find.byKey(const Key('privacy_manage_profile')))
+            .width,
         lessThanOrEqualTo(AppSizes.pageContentReading),
       );
       expect(
@@ -664,6 +671,140 @@ void main() {
               w.properties.label == 'Privacy controls',
         ),
         findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Settings heading hierarchy avoids duplicate Notification preferences headers',
+    (tester) async {
+      final harness = await _openSettings(tester);
+      addTearDown(harness.dispose);
+
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.header == true &&
+              w.properties.label == 'App preferences',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.header == true &&
+              w.properties.label == 'Appearance',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.header == true &&
+              w.properties.label == 'Notification preferences',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Notification preferences'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PrivacyInformationPage updates control availability when auth session changes',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final session = AuthSessionController(auth);
+      await session.start();
+      addTearDown(() {
+        session.dispose();
+        auth.changes.close();
+      });
+      final profiles = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final personalData = _StubPersonalDataRepository();
+
+      await tester.pumpWidget(
+        AuthRepositoryScope(
+          repository: auth,
+          sessionController: session,
+          child: ProfileRepositoryScope(
+            repositories: profiles.bundle,
+            child: PersonalDataRepositoryScope(
+              repository: personalData,
+              child: MaterialApp(
+                home: PrivacyInformationPage(onEditProfile: () {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<SettingsNavigationTile>(
+              find.byKey(const Key('privacy_manage_profile')),
+            )
+            .onTap,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<SettingsNavigationTile>(
+              find.byKey(const Key('privacy_manage_account_data')),
+            )
+            .onTap,
+        isNotNull,
+      );
+
+      auth.emitSession(AuthSessionStatus.unauthenticated);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<SettingsNavigationTile>(
+              find.byKey(const Key('privacy_manage_profile')),
+            )
+            .onTap,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<SettingsNavigationTile>(
+              find.byKey(const Key('privacy_manage_account_data')),
+            )
+            .onTap,
+        isNull,
+      );
+
+      auth.emitSession(
+        AuthSessionStatus.authenticated,
+        userId: fakeProfileUserId,
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<SettingsNavigationTile>(
+              find.byKey(const Key('privacy_manage_profile')),
+            )
+            .onTap,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<SettingsNavigationTile>(
+              find.byKey(const Key('privacy_manage_account_data')),
+            )
+            .onTap,
+        isNotNull,
       );
     },
   );
@@ -788,4 +929,35 @@ class _EmptyWeightGoalRepository implements WeightGoalRepository {
     WeightGoalDraft draft, {
     required DateTime expectedUpdatedAt,
   }) async => const WeightFailure(WeightFailureKind.unavailable);
+}
+
+class _StubPersonalDataRepository implements PersonalDataRepository {
+  @override
+  String? get currentUserId => fakeProfileUserId;
+
+  @override
+  int get identityRevision => 0;
+
+  @override
+  Future<PersonalDataExport> exportPersonalData(
+    String expectedUserId, {
+    PersonalDataExportCancellation? cancellation,
+    void Function(int completedCategories, int totalCategories)? onProgress,
+  }) async => const PersonalDataExport(
+    [],
+    isComplete: true,
+    unavailableCategories: [],
+  );
+
+  @override
+  Future<AccountDeletionResult> getAccountDeletionStatus(
+    String operationId,
+  ) async => const AccountDeletionFailure('Unavailable.');
+
+  @override
+  Future<AccountDeletionResult> requestAccountDeletion({
+    required String expectedUserId,
+    required String currentPassword,
+    required String operationId,
+  }) async => const AccountDeletionFailure('Unavailable.');
 }

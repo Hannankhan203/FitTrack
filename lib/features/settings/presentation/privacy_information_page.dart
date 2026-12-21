@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../account_data/domain/account_data_repository.dart';
 import '../../account_data/presentation/personal_data_page.dart';
 import '../../account_data/presentation/personal_data_repository_scope.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
+import '../../profile/domain/profile_data_repositories.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
 import 'settings_page.dart';
 
@@ -22,10 +24,35 @@ class PrivacyInformationPage extends StatelessWidget {
     final session = AuthRepositoryScope.maybeControllerOf(context);
     final personalData = PersonalDataRepositoryScope.maybeOf(context);
     final profiles = ProfileRepositoryScope.maybeOf(context);
-    final signedIn = session?.status == AuthSessionStatus.authenticated;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Privacy information')),
-      body: SafeArea(
+    if (session == null) {
+      return _buildScaffold(
+        context,
+        signedIn: false,
+        personalData: personalData,
+        profiles: profiles,
+      );
+    }
+    return AnimatedBuilder(
+      animation: session,
+      builder: (context, _) => _buildScaffold(
+        context,
+        signedIn:
+            session.status == AuthSessionStatus.authenticated &&
+            session.userId != null,
+        personalData: personalData,
+        profiles: profiles,
+      ),
+    );
+  }
+
+  Widget _buildScaffold(
+    BuildContext context, {
+    required bool signedIn,
+    required PersonalDataRepository? personalData,
+    required ProfileDataRepositories? profiles,
+  }) => Scaffold(
+    appBar: AppBar(title: const Text('Privacy information')),
+    body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.lg),
           children: [
@@ -55,118 +82,115 @@ class PrivacyInformationPage extends StatelessWidget {
                       'a statement of legal or regulatory certification.',
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    const _PrivacySection(
-                      title: 'Account and profile',
-                      body:
-                          'When you create an account, Supabase Auth stores the account '
-                          'identity and email. Your profile can include your name, '
-                          'date of birth, gender choice, height and unit preference. '
-                          'Optional information stays unset when you leave it blank. '
-                          'FitTrack uses Supabase Auth for sign-in, session restoration, '
-                          'password change and recovery.',
-                    ),
-                    const _PrivacySection(
-                      title: 'Fitness and activity records',
-                      body:
-                          'The signed-in account can store fitness goal and experience '
-                          'details, weight records and targets, workout templates and '
-                          'sessions (including exercise and set details), cardio '
-                          'activities, daily steps and goals, nutrition targets, foods '
-                          'you create, meal entries and saved nutrition snapshots, and '
-                          'hydration entries and goals. These account records are stored '
-                          'remotely in Supabase and are intended to be owner-scoped by '
-                          'the app and database policies.',
-                    ),
-                    const _PrivacySection(
-                      title: 'Progress photos',
-                      body:
-                          'Progress photos are uploaded to the private Supabase Storage '
-                          'bucket with account-owned metadata. Viewing uses short-lived '
-                          'signed URLs held in memory, not public URLs. New JPEG and PNG '
-                          'uploads are re-encoded to remove embedded metadata; WebP '
-                          'metadata chunks are removed while image data is retained. '
-                          'Existing photos are not rewritten by this change and may '
-                          'still contain metadata such as capture details or location.',
-                    ),
-                    const _PrivacySection(
-                      title: 'Device-local preferences and temporary files',
-                      body:
-                          'Appearance and reminder preferences use shared preferences '
-                          'on this installation. They are not synced to your account and '
-                          'remain on this device after sign-out or account changes. '
-                          'Selected source photos are accessed through the operating '
-                          'system picker; FitTrack does not copy them to an app-managed '
-                          'photo archive. Export ZIP files are created temporarily for '
-                          'the system share sheet and the app attempts to remove them '
-                          'when sharing ends or the page closes.',
-                    ),
-                    const _PrivacySection(
-                      title: 'Export, sign-out and deletion',
-                      body:
-                          'You can prepare a ZIP export from account data controls. It '
-                          'includes available account records and privately downloaded '
-                          'photos; the manifest distinguishes unavailable data from an '
-                          'empty category. Signing out ends this app session but does '
-                          'not delete remote data. Account deletion is a separate, '
-                          'permanent action that requires password confirmation and a '
-                          'configured trusted deletion service. Provider-managed backups '
-                          'or logs may retain data according to provider retention; the '
-                          'app cannot control or verify their purge schedule.',
-                    ),
-                    const _PrivacySection(
-                      title: 'Services and features not currently implemented',
-                      body:
-                          'Supabase provides authentication, database and private photo '
-                          'storage. The operating system photo picker and share sheet '
-                          'handle photo selection and export sharing. The app source '
-                          'does not include an analytics, advertising, location, or '
-                          'background activity collection integration. Reminder choices '
-                          'are local preferences only: FitTrack does not currently '
-                          'request notification permission or schedule/deliver reminders. '
-                          'The exercise and built-in food catalogs are bundled app data; '
-                          'charts and summaries are calculated from saved records.',
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const SectionHeader(title: 'Privacy controls'),
-                    const SizedBox(height: AppSpacing.sm),
-                    AppCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(
-                        children: [
-                          SettingsNavigationTile(
-                            key: const Key('privacy_manage_profile'),
-                            icon: Icons.person_outline_rounded,
-                            title: 'Inspect profile and fitness information',
-                            subtitle: 'Open your existing profile details',
-                            onTap: signedIn && profiles != null
-                                ? onEditProfile
-                                : null,
+          const _PrivacySection(
+            title: 'Account and profile',
+            body:
+                'When you create an account, Supabase Auth stores the account '
+                'identity and email. Your profile can include your name, '
+                'date of birth, gender choice, height and unit preference. '
+                'Optional information stays unset when you leave it blank. '
+                'FitTrack uses Supabase Auth for sign-in, session restoration, '
+                'password change and recovery.',
+          ),
+          const _PrivacySection(
+            title: 'Fitness and activity records',
+            body:
+                'The signed-in account can store fitness goal and experience '
+                'details, weight records and targets, workout templates and '
+                'sessions (including exercise and set details), cardio '
+                'activities, daily steps and goals, nutrition targets, foods '
+                'you create, meal entries and saved nutrition snapshots, and '
+                'hydration entries and goals. These account records are stored '
+                'remotely in Supabase and are intended to be owner-scoped by '
+                'the app and database policies.',
+          ),
+          const _PrivacySection(
+            title: 'Progress photos',
+            body:
+                'Progress photos are uploaded to the private Supabase Storage '
+                'bucket with account-owned metadata. Viewing uses short-lived '
+                'signed URLs held in memory, not public URLs. New JPEG and PNG '
+                'uploads are re-encoded to remove embedded metadata; WebP '
+                'metadata chunks are removed while image data is retained. '
+                'Existing photos are not rewritten by this change and may '
+                'still contain metadata such as capture details or location.',
+          ),
+          const _PrivacySection(
+            title: 'Device-local preferences and temporary files',
+            body:
+                'Appearance and reminder preferences use shared preferences '
+                'on this installation. They are not synced to your account and '
+                'remain on this device after sign-out or account changes. '
+                'Selected source photos are accessed through the operating '
+                'system picker; FitTrack does not copy them to an app-managed '
+                'photo archive. Export ZIP files are created temporarily for '
+                'the system share sheet and the app attempts to remove them '
+                'when sharing ends or the page closes.',
+          ),
+          const _PrivacySection(
+            title: 'Export, sign-out and deletion',
+            body:
+                'You can prepare a ZIP export from account data controls. It '
+                'includes available account records and privately downloaded '
+                'photos; the manifest distinguishes unavailable data from an '
+                'empty category. Signing out ends this app session but does '
+                'not delete remote data. Account deletion is a separate, '
+                'permanent action that requires password confirmation and a '
+                'configured trusted deletion service. Provider-managed backups '
+                'or logs may retain data according to provider retention; the '
+                'app cannot control or verify their purge schedule.',
+          ),
+          const _PrivacySection(
+            title: 'Services and features not currently implemented',
+            body:
+                'Supabase provides authentication, database and private photo '
+                'storage. The operating system photo picker and share sheet '
+                'handle photo selection and export sharing. The app source '
+                'does not include an analytics, advertising, location, or '
+                'background activity collection integration. Reminder choices '
+                'are local preferences only: FitTrack does not currently '
+                'request notification permission or schedule/deliver reminders. '
+                'The exercise and built-in food catalogs are bundled app data; '
+                'charts and summaries are calculated from saved records.',
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const SectionHeader(title: 'Privacy controls'),
+          const SizedBox(height: AppSpacing.sm),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                SettingsNavigationTile(
+                  key: const Key('privacy_manage_profile'),
+                  icon: Icons.person_outline_rounded,
+                  title: 'Inspect profile and fitness information',
+                  subtitle: 'Open your existing profile details',
+                  onTap: signedIn && profiles != null ? onEditProfile : null,
+                ),
+                const Divider(height: 1, indent: 56),
+                SettingsNavigationTile(
+                  key: const Key('privacy_manage_account_data'),
+                  icon: Icons.download_for_offline_outlined,
+                  title: 'Export data or delete account',
+                  subtitle: 'Open the existing personal data controls',
+                  onTap: signedIn && personalData != null
+                      ? () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const PersonalDataPage(),
                           ),
-                          const Divider(height: 1, indent: 56),
-                          SettingsNavigationTile(
-                            key: const Key('privacy_manage_account_data'),
-                            icon: Icons.download_for_offline_outlined,
-                            title: 'Export data or delete account',
-                            subtitle:
-                                'Open the existing personal data controls',
-                            onTap: signedIn && personalData != null
-                                ? () => Navigator.of(context).push<void>(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => const PersonalDataPage(),
-                                    ),
-                                  )
-                                : null,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'Appearance and reminder preferences are available in Settings '
-                      'and apply to this device. Sign out from your Profile; it does not '
-                      'remove account data.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                        )
+                      : null,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Appearance and reminder preferences are available in Settings '
+            'and apply to this device. Sign out from your Profile; it does not '
+            'remove account data.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
                   ],
                 ),
               ),
@@ -174,8 +198,7 @@ class PrivacyInformationPage extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
+  );
 }
 
 class _PrivacySection extends StatelessWidget {
@@ -196,10 +219,7 @@ class _PrivacySection extends StatelessWidget {
             header: true,
             label: title,
             child: ExcludeSemantics(
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+              child: Text(title, style: Theme.of(context).textTheme.titleMedium),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),

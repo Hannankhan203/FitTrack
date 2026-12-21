@@ -37,6 +37,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   bool _loadFailed = false;
   bool _editing = false;
   bool _saving = false;
+  bool _reloading = false;
   bool _reloadRequired = false;
   bool _allowPop = false;
   bool _hasLoadedData = false;
@@ -55,6 +56,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   String? _error;
   String? _errorField;
   String? _success;
+  String? _blockedNavigationMessage;
   final _topFeedbackKey = GlobalKey();
   final _scrollTargets = <String, GlobalKey>{
     'weight_unit': GlobalKey(),
@@ -487,11 +489,22 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       _error = null;
       _errorField = null;
       _reloadRequired = false;
+      _blockedNavigationMessage = null;
     });
   }
 
   Future<void> _handlePop() async {
-    if (_saving || _allowPop) return;
+    if (_allowPop) return;
+    if (_saving || _reloading) {
+      final message = _saving
+          ? 'Wait for your fitness goals to finish saving before leaving.'
+          : 'Wait for the latest fitness goals to finish loading before leaving.';
+      if (_blockedNavigationMessage != message) {
+        setState(() => _blockedNavigationMessage = message);
+      }
+      _revealScrollTarget(null);
+      return;
+    }
     if (_editing && _hasChanges()) {
       final discard = await showDialog<bool>(
         context: context,
@@ -657,6 +670,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       _error = null;
       _errorField = null;
       _success = null;
+      _blockedNavigationMessage = null;
     });
     try {
       if (profileChanged) {
@@ -715,12 +729,14 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         _editing = false;
         _saving = false;
         _errorField = null;
+        _blockedNavigationMessage = null;
         _success = 'Fitness goals and targets saved.';
       });
       await _load();
       if (mounted) {
         setState(() {
           _editing = false;
+          _blockedNavigationMessage = null;
           _success = 'Fitness goals and targets saved.';
         });
         _revealScrollTarget(null);
@@ -729,6 +745,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       if (mounted) {
         setState(() {
           _saving = false;
+          _blockedNavigationMessage = null;
           _error = failure.message;
           _errorField = failure.field;
           _reloadRequired = failure.reloadRequired;
@@ -738,6 +755,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       if (mounted) {
         setState(() {
           _saving = false;
+          _blockedNavigationMessage = null;
           _error = profileSaved
               ? 'Your fitness goal was saved, but targets could not be saved. Check your connection and retry.'
               : 'We could not save your goals. Check your connection and retry.';
@@ -768,8 +786,21 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
       ),
     );
     if (approved != true || !mounted) return;
-    setState(() => _editing = false);
-    await _load();
+    setState(() {
+      _editing = false;
+      _reloading = true;
+      _blockedNavigationMessage = null;
+    });
+    try {
+      await _load();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _reloading = false;
+          _blockedNavigationMessage = null;
+        });
+      }
+    }
   }
 
   int? _optionalInt(TextEditingController controller) =>
@@ -954,7 +985,9 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
     final weightUnitDescription = weightUnitLabel ?? 'kg or lb';
 
     return PopScope(
-      canPop: _allowPop || (!_saving && (!_editing || !_hasChanges())),
+      canPop:
+          _allowPop ||
+          (!_saving && !_reloading && (!_editing || !_hasChanges())),
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _handlePop();
       },
@@ -1026,6 +1059,59 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                if (_blockedNavigationMessage != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: AppSpacing.md,
+                                    ),
+                                    child: Semantics(
+                                      key: const Key(
+                                        'goals_blocked_navigation_notice',
+                                      ),
+                                      container: true,
+                                      liveRegion: true,
+                                      label: _blockedNavigationMessage,
+                                      child: ExcludeSemantics(
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: colors.primaryContainer,
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadii.control,
+                                            ),
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(
+                                              AppSpacing.sm,
+                                            ),
+                                            child: Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Icon(
+                                                  Icons.info_outline,
+                                                  size: 18,
+                                                  color:
+                                                      colors.onPrimaryContainer,
+                                                ),
+                                                const SizedBox(
+                                                  width: AppSpacing.xs,
+                                                ),
+                                                Expanded(
+                                                  child: Text(
+                                                    _blockedNavigationMessage!,
+                                                    style: TextStyle(
+                                                      color: colors
+                                                          .onPrimaryContainer,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 if (_success != null)
                                   Padding(
                                     padding: const EdgeInsets.only(

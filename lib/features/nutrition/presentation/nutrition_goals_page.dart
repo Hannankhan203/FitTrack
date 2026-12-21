@@ -54,6 +54,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
   _BannerKind _bannerKind = _BannerKind.none;
   String? _message;
   String? _statusMessage;
+  String? _blockedNavigationMessage;
 
   bool get _isBusy => _saving || _reloading;
 
@@ -114,6 +115,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
     setState(() {
       _reloading = true;
       _statusMessage = null;
+      _blockedNavigationMessage = null;
     });
     try {
       final result = await repository.loadCurrent();
@@ -126,6 +128,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
           _submitted = false;
           _bannerKind = _BannerKind.none;
           _message = null;
+          _blockedNavigationMessage = null;
           _statusMessage = value == null
               ? 'Latest daily nutrition goals loaded. No goals are saved yet.'
               : 'Latest daily nutrition goals loaded.';
@@ -136,6 +139,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
         setState(() {
           _reloading = false;
           _hasConflict = true;
+          _blockedNavigationMessage = null;
           _bannerKind = _BannerKind.reloadError;
           _message = switch (failure.kind) {
             NutritionGoalsFailureKind.unauthenticated ||
@@ -150,6 +154,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
       setState(() {
         _reloading = false;
         _hasConflict = true;
+        _blockedNavigationMessage = null;
         _bannerKind = _BannerKind.reloadError;
         _message = 'Latest daily nutrition goals could not be loaded. Your draft is still here; retry reloading.';
       });
@@ -219,7 +224,10 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
           ) !=
           null;
 
-  bool _targetFieldChanged(TextEditingController controller, double? baseline) {
+  bool _targetFieldChanged(
+    TextEditingController controller,
+    double? baseline,
+  ) {
     final trimmed = controller.text.trim();
     if (trimmed.isEmpty) return baseline != null;
     if (baseline == null) return true;
@@ -240,7 +248,9 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text('Discard changes?'),
-      content: const Text('Your unsaved nutrition goal edits will be lost.'),
+      content: const Text(
+        'Your unsaved nutrition goal edits will be lost.',
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
@@ -255,7 +265,16 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
   );
 
   Future<void> _handlePop() async {
-    if (_isBusy || _handlingPop || _allowPop) return;
+    if (_handlingPop || _allowPop) return;
+    if (_isBusy) {
+      final message = _saving
+          ? 'Wait for daily nutrition goals to finish saving before leaving.'
+          : 'Wait for daily nutrition goals to finish reloading before leaving.';
+      if (_blockedNavigationMessage != message) {
+        setState(() => _blockedNavigationMessage = message);
+      }
+      return;
+    }
     if (_hasUnsavedChanges()) {
       _handlingPop = true;
       final discard = await _confirmDiscardChanges();
@@ -381,6 +400,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
       _bannerKind = _BannerKind.none;
       _message = null;
       _statusMessage = null;
+      _blockedNavigationMessage = null;
     });
     try {
       final draft = NutritionGoalsDraft(
@@ -398,6 +418,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
         _existing = value;
         _hasConflict = false;
         _hasDraftChanges = false;
+        _blockedNavigationMessage = null;
         _allowPop = true;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Daily nutrition goals saved.')),
@@ -409,6 +430,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
         setState(() {
           _saving = false;
           _hasConflict = isConflict;
+          _blockedNavigationMessage = null;
           _bannerKind = isConflict
               ? _BannerKind.conflict
               : _BannerKind.saveError;
@@ -426,12 +448,14 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
     } on FormatException {
       setState(() {
         _saving = false;
+        _blockedNavigationMessage = null;
         _bannerKind = _BannerKind.fieldValidation;
         _message = 'Enter a valid positive number, or leave the field blank.';
       });
     } on ArgumentError {
       setState(() {
         _saving = false;
+        _blockedNavigationMessage = null;
         _bannerKind = _BannerKind.allBlank;
         _message = 'Set at least one valid goal and check the target values.';
       });
@@ -439,6 +463,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
       if (!mounted) return;
       setState(() {
         _saving = false;
+        _blockedNavigationMessage = null;
         _bannerKind = _BannerKind.saveError;
         _message = 'Daily nutrition goals could not be saved. Check your connection and retry.';
       });
@@ -473,345 +498,357 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
       },
       child: Scaffold(
         appBar: AppBar(title: const Text('Daily nutrition goals')),
-        body: SafeArea(
-          child: FutureBuilder<NutritionGoalsResult<NutritionGoals?>>(
-            future: _load,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return Center(
+      body: SafeArea(
+        child: FutureBuilder<NutritionGoalsResult<NutritionGoals?>>(
+          future: _load,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppSizes.pageContentCompact,
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.all(AppSpacing.lg),
+                    child: AppLoadingIndicator(
+                      key: Key('nutrition_goals_loading'),
+                      presentation: LoadingPresentation.page,
+                      message: 'Loading daily nutrition goals…',
+                    ),
+                  ),
+                ),
+              );
+            }
+            final result = snapshot.data;
+            if (result is! NutritionGoalsSuccess<NutritionGoals?>) {
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
                       maxWidth: AppSizes.pageContentCompact,
                     ),
-                    child: const Padding(
-                      padding: EdgeInsets.all(AppSpacing.lg),
-                      child: AppLoadingIndicator(
-                        key: Key('nutrition_goals_loading'),
-                        presentation: LoadingPresentation.page,
-                        message: 'Loading daily nutrition goals…',
-                      ),
-                    ),
-                  ),
-                );
-              }
-              final result = snapshot.data;
-              if (result is! NutritionGoalsSuccess<NutritionGoals?>) {
-                return Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: AppSizes.pageContentCompact,
-                      ),
-                      child: AppCard(
-                        key: const Key('nutrition_goals_status_card'),
-                        color: surfaces?.raised,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  width: AppSizes.compactIconWell,
-                                  height: AppSizes.compactIconWell,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: colors.primaryContainer,
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadii.control,
-                                    ),
-                                  ),
-                                  child: ExcludeSemantics(
-                                    child: Icon(
-                                      Icons.cloud_off_outlined,
-                                      color: colors.primary,
-                                      size: AppIconSizes.standard,
-                                    ),
+                    child: AppCard(
+                      key: const Key('nutrition_goals_status_card'),
+                      color: surfaces?.raised,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: AppSizes.compactIconWell,
+                                height: AppSizes.compactIconWell,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: colors.primaryContainer,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.control,
                                   ),
                                 ),
-                                const SizedBox(width: AppSpacing.md),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        canRetryLoad
-                                            ? 'Saved goals could not be loaded.'
-                                            : 'Daily nutrition goals are unavailable.',
-                                        style: theme.textTheme.titleMedium,
-                                      ),
-                                      const SizedBox(height: AppSpacing.xs),
-                                      Text(
-                                        canRetryLoad
-                                            ? 'Check your connection and try again.'
-                                            : 'Sign in to load and update your daily nutrition goals.',
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                              color: colors.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ],
+                                child: ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.cloud_off_outlined,
+                                    color: colors.primary,
+                                    size: AppIconSizes.standard,
                                   ),
                                 ),
-                              ],
-                            ),
-                            if (canRetryLoad) ...[
-                              const SizedBox(height: AppSpacing.md),
-                              Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: AppActionButton(
-                                  key: const Key('nutrition_goals_retry'),
-                                  label: 'Retry',
-                                  leadingIcon: Icons.refresh,
-                                  variant: AppButtonVariant.secondary,
-                                  onPressed: _retryLoad,
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      canRetryLoad
+                                          ? 'Saved goals could not be loaded.'
+                                          : 'Daily nutrition goals are unavailable.',
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Text(
+                                      canRetryLoad
+                                          ? 'Check your connection and try again.'
+                                          : 'Sign in to load and update your daily nutrition goals.',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
+                          ),
+                          if (canRetryLoad) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: AppActionButton(
+                                key: const Key('nutrition_goals_retry'),
+                                label: 'Retry',
+                                leadingIcon: Icons.refresh,
+                                variant: AppButtonVariant.secondary,
+                                onPressed: _retryLoad,
+                              ),
+                            ),
                           ],
-                        ),
+                        ],
                       ),
                     ),
                   ),
-                );
-              }
-              _populate(result.value);
-              return ListView(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                children: [
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: AppSizes.pageContentCompact,
-                      ),
-                      child: Form(
-                        key: _formKey,
-                        autovalidateMode: _submitted
-                            ? AutovalidateMode.onUserInteraction
-                            : AutovalidateMode.disabled,
-                        child: FocusTraversalGroup(
-                          policy: OrderedTraversalPolicy(),
-                          child: Column(
-                            key: const Key('nutrition_goals_form_content'),
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'Set daily calorie and macro targets. Leave any field blank to skip it, and set at least one.',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
+                ),
+              );
+            }
+            _populate(result.value);
+            return ListView(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppSizes.pageContentCompact,
+                    ),
+                    child: Form(
+                      key: _formKey,
+                      autovalidateMode: _submitted
+                          ? AutovalidateMode.onUserInteraction
+                          : AutovalidateMode.disabled,
+                      child: FocusTraversalGroup(
+                        policy: OrderedTraversalPolicy(),
+                        child: Column(
+                          key: const Key('nutrition_goals_form_content'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Set daily calorie and macro targets. Leave any field blank to skip it, and set at least one.',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
                               ),
-                              if (_existing == null) ...[
-                                const SizedBox(height: AppSpacing.md),
-                                _InlineNotice(
-                                  key: const Key(
-                                    'nutrition_goals_unconfigured',
-                                  ),
-                                  icon: Icons.info_outline,
-                                  backgroundColor:
-                                      surfaces?.selected ??
-                                      colors.primaryContainer,
-                                  foregroundColor: colors.onPrimaryContainer,
-                                  iconColor: colors.onPrimaryContainer,
-                                  text: 'No daily nutrition goals saved yet. Enter at least one target below.',
-                                ),
-                              ],
-                              if (_statusMessage != null) ...[
-                                const SizedBox(height: AppSpacing.md),
-                                Semantics(
-                                  container: true,
-                                  liveRegion: true,
+                            ),
+                            if (_existing == null) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              _InlineNotice(
+                                key: const Key('nutrition_goals_unconfigured'),
+                                icon: Icons.info_outline,
+                                backgroundColor:
+                                    surfaces?.selected ??
+                                    colors.primaryContainer,
+                                foregroundColor: colors.onPrimaryContainer,
+                                iconColor: colors.onPrimaryContainer,
+                                text: 'No daily nutrition goals saved yet. Enter at least one target below.',
+                              ),
+                            ],
+                            if (_blockedNavigationMessage != null) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              Semantics(
+                                container: true,
+                                liveRegion: true,
+                                label: _blockedNavigationMessage,
+                                child: ExcludeSemantics(
                                   child: _InlineNotice(
                                     key: const Key(
-                                      'nutrition_goals_status_banner',
+                                      'nutrition_goals_blocked_navigation_notice',
                                     ),
-                                    icon: Icons.check_circle_outline,
+                                    icon: Icons.info_outline,
                                     backgroundColor:
                                         surfaces?.selected ??
                                         colors.primaryContainer,
                                     foregroundColor: colors.onPrimaryContainer,
                                     iconColor: colors.onPrimaryContainer,
-                                    text: _statusMessage!,
+                                    text: _blockedNavigationMessage!,
                                   ),
                                 ),
-                              ],
-                              const SizedBox(height: AppSpacing.md),
-                              AppCard(
-                                key: const Key(
-                                  'nutrition_goals_calories_section',
-                                ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    const SectionHeader(
-                                      title: 'Daily energy',
-                                      subtitle: 'Up to 100,000 kcal',
-                                      semanticHeader: true,
-                                    ),
-                                    const SizedBox(height: AppSpacing.sm),
-                                    _field(
-                                      fieldKey: const Key(
-                                        'nutrition_goals_calories_field',
-                                      ),
-                                      controller: _calories,
-                                      focusNode: _caloriesFocus,
-                                      nextFocusNode: _proteinFocus,
-                                      order: 1,
-                                      label: 'Daily calories',
-                                      unit: 'kcal',
-                                      max: _maxCaloriesKcal,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              AppCard(
-                                key: const Key(
-                                  'nutrition_goals_macros_section',
-                                ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    const SectionHeader(
-                                      title: 'Macronutrients',
-                                      subtitle: 'Up to 10,000 g each',
-                                      semanticHeader: true,
-                                    ),
-                                    const SizedBox(height: AppSpacing.sm),
-                                    _field(
-                                      fieldKey: const Key(
-                                        'nutrition_goals_protein_field',
-                                      ),
-                                      controller: _protein,
-                                      focusNode: _proteinFocus,
-                                      nextFocusNode: _carbsFocus,
-                                      order: 2,
-                                      label: 'Protein',
-                                      unit: 'g',
-                                      max: _maxMacroGrams,
-                                    ),
-                                    const SizedBox(
-                                      height: AppSpacing.sm + AppSpacing.xs,
-                                    ),
-                                    _field(
-                                      fieldKey: const Key(
-                                        'nutrition_goals_carbs_field',
-                                      ),
-                                      controller: _carbs,
-                                      focusNode: _carbsFocus,
-                                      nextFocusNode: _fatFocus,
-                                      order: 3,
-                                      label: 'Carbohydrates',
-                                      unit: 'g',
-                                      max: _maxMacroGrams,
-                                    ),
-                                    const SizedBox(
-                                      height: AppSpacing.sm + AppSpacing.xs,
-                                    ),
-                                    _field(
-                                      fieldKey: const Key(
-                                        'nutrition_goals_fat_field',
-                                      ),
-                                      controller: _fat,
-                                      focusNode: _fatFocus,
-                                      order: 4,
-                                      label: 'Fat',
-                                      unit: 'g',
-                                      max: _maxMacroGrams,
-                                      textInputAction: TextInputAction.done,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (_message != null) ...[
-                                const SizedBox(height: AppSpacing.md),
-                                Semantics(
-                                  container: true,
-                                  liveRegion: true,
-                                  child: DecoratedBox(
-                                    key: const Key(
-                                      'nutrition_goals_error_banner',
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: colors.errorContainer,
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadii.control,
-                                      ),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(
-                                        AppSpacing.md,
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          ExcludeSemantics(
-                                            child: Icon(
-                                              Icons.error_outline,
-                                              size: AppIconSizes.standard,
-                                              color: colors.onErrorContainer,
-                                            ),
-                                          ),
-                                          const SizedBox(width: AppSpacing.sm),
-                                          Expanded(
-                                            child: Text(
-                                              _message!,
-                                              style: theme.textTheme.bodyMedium
-                                                  ?.copyWith(
-                                                    color:
-                                                        colors.onErrorContainer,
-                                                  ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              if (_hasConflict &&
-                                  widget.repository != null) ...[
-                                const SizedBox(height: AppSpacing.sm),
-                                AppActionButton(
-                                  key: const Key(
-                                    'nutrition_goals_reload_button',
-                                  ),
-                                  label: _reloading
-                                      ? 'Reloading…'
-                                      : 'Reload goals',
-                                  leadingIcon: Icons.refresh,
-                                  variant: AppButtonVariant.secondary,
-                                  isLoading: _reloading,
-                                  expand: true,
-                                  onPressed: _isBusy ? null : _reloadGoals,
-                                ),
-                              ],
-                              const SizedBox(height: AppSpacing.lg),
-                              AppActionButton(
-                                key: const Key('nutrition_goals_save_button'),
-                                label: _saving ? 'Saving…' : 'Save goals',
-                                leadingIcon: Icons.save_outlined,
-                                isLoading: _saving,
-                                expand: true,
-                                onPressed: _isBusy ? null : _save,
                               ),
                             ],
-                          ),
+                            if (_statusMessage != null) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              Semantics(
+                                container: true,
+                                liveRegion: true,
+                                child: _InlineNotice(
+                                  key: const Key(
+                                    'nutrition_goals_status_banner',
+                                  ),
+                                  icon: Icons.check_circle_outline,
+                                  backgroundColor:
+                                      surfaces?.selected ??
+                                      colors.primaryContainer,
+                                  foregroundColor: colors.onPrimaryContainer,
+                                  iconColor: colors.onPrimaryContainer,
+                                  text: _statusMessage!,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.md),
+                            AppCard(
+                              key: const Key(
+                                'nutrition_goals_calories_section',
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const SectionHeader(
+                                    title: 'Daily energy',
+                                    subtitle: 'Up to 100,000 kcal',
+                                    semanticHeader: true,
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  _field(
+                                    fieldKey: const Key(
+                                      'nutrition_goals_calories_field',
+                                    ),
+                                    controller: _calories,
+                                    focusNode: _caloriesFocus,
+                                    nextFocusNode: _proteinFocus,
+                                    order: 1,
+                                    label: 'Daily calories',
+                                    unit: 'kcal',
+                                    max: _maxCaloriesKcal,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            AppCard(
+                              key: const Key('nutrition_goals_macros_section'),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const SectionHeader(
+                                    title: 'Macronutrients',
+                                    subtitle: 'Up to 10,000 g each',
+                                    semanticHeader: true,
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  _field(
+                                    fieldKey: const Key(
+                                      'nutrition_goals_protein_field',
+                                    ),
+                                    controller: _protein,
+                                    focusNode: _proteinFocus,
+                                    nextFocusNode: _carbsFocus,
+                                    order: 2,
+                                    label: 'Protein',
+                                    unit: 'g',
+                                    max: _maxMacroGrams,
+                                  ),
+                                  const SizedBox(
+                                    height: AppSpacing.sm + AppSpacing.xs,
+                                  ),
+                                  _field(
+                                    fieldKey: const Key(
+                                      'nutrition_goals_carbs_field',
+                                    ),
+                                    controller: _carbs,
+                                    focusNode: _carbsFocus,
+                                    nextFocusNode: _fatFocus,
+                                    order: 3,
+                                    label: 'Carbohydrates',
+                                    unit: 'g',
+                                    max: _maxMacroGrams,
+                                  ),
+                                  const SizedBox(
+                                    height: AppSpacing.sm + AppSpacing.xs,
+                                  ),
+                                  _field(
+                                    fieldKey: const Key(
+                                      'nutrition_goals_fat_field',
+                                    ),
+                                    controller: _fat,
+                                    focusNode: _fatFocus,
+                                    order: 4,
+                                    label: 'Fat',
+                                    unit: 'g',
+                                    max: _maxMacroGrams,
+                                    textInputAction: TextInputAction.done,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_message != null) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              Semantics(
+                                container: true,
+                                liveRegion: true,
+                                child: DecoratedBox(
+                                  key: const Key(
+                                    'nutrition_goals_error_banner',
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.errorContainer,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.control,
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(
+                                      AppSpacing.md,
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        ExcludeSemantics(
+                                          child: Icon(
+                                            Icons.error_outline,
+                                            size: AppIconSizes.standard,
+                                            color: colors.onErrorContainer,
+                                          ),
+                                        ),
+                                        const SizedBox(width: AppSpacing.sm),
+                                        Expanded(
+                                          child: Text(
+                                            _message!,
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color:
+                                                      colors.onErrorContainer,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (_hasConflict && widget.repository != null) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              AppActionButton(
+                                key: const Key('nutrition_goals_reload_button'),
+                                label: _reloading
+                                    ? 'Reloading…'
+                                    : 'Reload goals',
+                                leadingIcon: Icons.refresh,
+                                variant: AppButtonVariant.secondary,
+                                isLoading: _reloading,
+                                expand: true,
+                                onPressed: _isBusy ? null : _reloadGoals,
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.lg),
+                            AppActionButton(
+                              key: const Key('nutrition_goals_save_button'),
+                              label: _saving ? 'Saving…' : 'Save goals',
+                              leadingIcon: Icons.save_outlined,
+                              isLoading: _saving,
+                              expand: true,
+                              onPressed: _isBusy ? null : _save,
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                ],
-              );
-            },
-          ),
+                ),
+              ],
+            );
+          },
         ),
+      ),
       ),
     );
   }
