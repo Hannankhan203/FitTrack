@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_semantic_colors.dart';
+import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../profile/presentation/profile_completion_gate.dart';
+import '../../profile/presentation/profile_repository_scope.dart';
+import '../domain/auth_session.dart';
 import '../domain/registration.dart';
 import '../domain/password_policy.dart';
 import 'auth_repository_scope.dart';
@@ -304,7 +308,10 @@ class _SignUpPageState extends State<SignUpPage> {
                 ),
               ],
             )
-          : _RegistrationSuccess(status: _successStatus!),
+          : _RegistrationSuccess(
+              status: _successStatus!,
+              returnToExistingLogin: widget.returnToExistingLogin,
+            ),
       footer: _isSuccess
           ? null
           : Center(
@@ -367,6 +374,47 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
+void _navigateToSignIn(
+  BuildContext context, {
+  required bool returnToExistingLogin,
+}) {
+  final navigator = Navigator.of(context);
+  if (returnToExistingLogin && navigator.canPop()) {
+    navigator.pop();
+    return;
+  }
+  navigator.push<void>(
+    MaterialPageRoute<void>(builder: (_) => const LoginPage()),
+  );
+}
+
+void _continueAfterSignUp(
+  BuildContext context, {
+  required bool returnToExistingLogin,
+}) {
+  final navigator = Navigator.of(context);
+  final controller = AuthRepositoryScope.maybeControllerOf(context);
+  if (controller?.status == AuthSessionStatus.authenticated) {
+    if (navigator.canPop()) {
+      navigator.popUntil((route) => route.isFirst);
+      return;
+    }
+    navigator.pushReplacement<void, void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ProfileCompletionGate(
+          repositories: ProfileRepositoryScope.maybeOf(context),
+          sessionController: controller!,
+        ),
+      ),
+    );
+    return;
+  }
+  _navigateToSignIn(
+    context,
+    returnToExistingLogin: returnToExistingLogin,
+  );
+}
+
 class _FutureSignInAction extends StatelessWidget {
   const _FutureSignInAction({required this.returnToExistingLogin});
 
@@ -379,16 +427,10 @@ class _FutureSignInAction extends StatelessWidget {
     children: [
       const Text('Already have an account?'),
       TextButton(
-        onPressed: () {
-          final navigator = Navigator.of(context);
-          if (returnToExistingLogin && navigator.canPop()) {
-            navigator.pop();
-            return;
-          }
-          navigator.push<void>(
-            MaterialPageRoute<void>(builder: (_) => const LoginPage()),
-          );
-        },
+        onPressed: () => _navigateToSignIn(
+          context,
+          returnToExistingLogin: returnToExistingLogin,
+        ),
         child: const Text('Sign in'),
       ),
     ],
@@ -396,9 +438,13 @@ class _FutureSignInAction extends StatelessWidget {
 }
 
 class _RegistrationSuccess extends StatelessWidget {
-  const _RegistrationSuccess({required this.status});
+  const _RegistrationSuccess({
+    required this.status,
+    required this.returnToExistingLogin,
+  });
 
   final RegistrationStatus status;
+  final bool returnToExistingLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -413,9 +459,32 @@ class _RegistrationSuccess extends StatelessWidget {
               : Icons.check_circle_outline_rounded,
           message: needsConfirmation
               ? 'If an account can be created, a verification email will be sent to the address you provided. Follow its instructions before signing in.'
-              : 'Your account was created and you are signed in. You can return to FitTrack using the back button.',
+              : 'Your account was created and you are signed in. Continue to get started with FitTrack.',
           isSuccess: true,
         ),
+        const SizedBox(height: AppSpacing.lg),
+        if (needsConfirmation)
+          AppActionButton(
+            key: const Key('sign_up_back_to_sign_in'),
+            label: 'Back to Sign in',
+            variant: AppButtonVariant.secondary,
+            expand: true,
+            onPressed: () => _navigateToSignIn(
+              context,
+              returnToExistingLogin: returnToExistingLogin,
+            ),
+          )
+        else
+          AppActionButton(
+            key: const Key('sign_up_continue'),
+            label: 'Continue to FitTrack',
+            variant: AppButtonVariant.primary,
+            expand: true,
+            onPressed: () => _continueAfterSignUp(
+              context,
+              returnToExistingLogin: returnToExistingLogin,
+            ),
+          ),
       ],
     );
   }

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/app/presentation/app_shell.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_repository.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
@@ -14,8 +15,15 @@ import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/auth/presentation/login_page.dart';
 import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
+import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
+import 'package:fittrack/features/nutrition/presentation/food_repository_scope.dart';
+import 'package:fittrack/features/profile/presentation/profile_completion_gate.dart';
+import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
+import 'package:fittrack/features/workouts/data/exercise_repository.dart';
+import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
+import '../../../fakes/fake_profile_repositories.dart';
 
 const _nameKey = Key('sign_up_full_name');
 const _emailKey = Key('sign_up_email');
@@ -155,6 +163,8 @@ void main() {
     expect(find.text('Check your email'), findsOneWidget);
     expect(find.textContaining('If an account can be created'), findsOneWidget);
     expect(find.text('Alex@Example.com'), findsNothing);
+    expect(find.byKey(const Key('sign_up_back_to_sign_in')), findsOneWidget);
+    expect(find.text('Back to Sign in'), findsOneWidget);
   });
 
   testWidgets('passes the configured callback into registration', (
@@ -186,6 +196,9 @@ void main() {
 
     expect(find.text('Account created'), findsOneWidget);
     expect(find.textContaining('you are signed in'), findsOneWidget);
+    expect(find.byKey(const Key('sign_up_continue')), findsOneWidget);
+    expect(find.text('Continue to FitTrack'), findsOneWidget);
+    expect(find.text('Back to Sign in'), findsNothing);
   });
 
   testWidgets('shows safe registration failures without raw exception text', (
@@ -503,6 +516,277 @@ void main() {
       expect(find.text('Check your email'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Back to Sign in returns to an existing LoginPage route after confirmation-required signup',
+    (tester) async {
+      final repository = FakeAuthRepository();
+      final controller = AuthSessionController(repository);
+      final observer = _CountingNavigatorObserver();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        AuthRepositoryScope(
+          repository: repository,
+          sessionController: controller,
+          child: MaterialApp(
+            theme: AppTheme.light,
+            navigatorObservers: [observer],
+            home: const LoginPage(),
+          ),
+        ),
+      );
+
+      await tester.ensureVisible(find.byKey(const Key('login_create_account')));
+      await tester.tap(find.byKey(const Key('login_create_account')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SignUpPage), findsOneWidget);
+
+      await _fillForm(tester, email: 'alex@example.com');
+      await _submit(tester);
+      await tester.pumpAndSettle();
+
+      final backToSignIn = find.byKey(const Key('sign_up_back_to_sign_in'));
+      expect(backToSignIn, findsOneWidget);
+      expect(find.text('Back to Sign in'), findsOneWidget);
+      expect(find.text('alex@example.com'), findsNothing);
+
+      await tester.ensureVisible(backToSignIn);
+      await tester.tap(backToSignIn);
+      await tester.pumpAndSettle();
+
+      expect(observer.pushes, 2);
+      expect(observer.pops, 1);
+      expect(find.byType(SignUpPage), findsNothing);
+      expect(find.byType(LoginPage), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Back to Sign in navigates to LoginPage when no reusable Login route exists',
+    (tester) async {
+      final repository = FakeAuthRepository();
+      await _pumpSignUp(tester, repository);
+      await _fillForm(tester, email: 'alex@example.com');
+      await _submit(tester);
+      await tester.pumpAndSettle();
+
+      final backToSignIn = find.byKey(const Key('sign_up_back_to_sign_in'));
+      expect(backToSignIn, findsOneWidget);
+      await tester.ensureVisible(backToSignIn);
+      await tester.tap(backToSignIn);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.byType(SignUpPage), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Continue to FitTrack returns to the existing authenticated AppShell without duplicating it',
+    (tester) async {
+      final repository = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: fakeProfileUserId,
+        result: const RegistrationSuccess(
+          RegistrationStatus.accountCreatedAndSignedIn,
+        ),
+      );
+      final controller = AuthSessionController(repository);
+      final profiles = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        FitTrackApp(
+          authRepository: repository,
+          profileRepositories: profiles.bundle,
+          sessionController: controller,
+          appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AppShell), findsOneWidget);
+
+      Navigator.of(tester.element(find.byType(AppShell))).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const SignUpPage()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SignUpPage), findsOneWidget);
+
+      await _fillForm(tester, email: 'alex@example.com');
+      await _submit(tester);
+      await tester.pumpAndSettle();
+
+      final continueButton = find.byKey(const Key('sign_up_continue'));
+      expect(find.text('Account created'), findsOneWidget);
+      expect(continueButton, findsOneWidget);
+      expect(find.text('Continue to FitTrack'), findsOneWidget);
+
+      await tester.ensureVisible(continueButton);
+      await tester.tap(continueButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppShell), findsOneWidget);
+      expect(find.byType(SignUpPage), findsNothing);
+      expect(find.byType(LoginPage), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Continue to FitTrack enters authenticated ProfileCompletionGate when no previous route exists',
+    (tester) async {
+      final repository = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: fakeProfileUserId,
+        result: const RegistrationSuccess(
+          RegistrationStatus.accountCreatedAndSignedIn,
+        ),
+      );
+      final controller = AuthSessionController(repository);
+      await controller.start();
+      final profiles = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        FoodRepositoryScope(
+          repository: const BuiltInFoodRepository(),
+          child: ExerciseRepositoryScope(
+            repository: const LocalExerciseRepository(),
+            child: ProfileRepositoryScope(
+              repositories: profiles.bundle,
+              child: AuthRepositoryScope(
+                repository: repository,
+                sessionController: controller,
+                child: MaterialApp(
+                  theme: AppTheme.light,
+                  home: const SignUpPage(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _fillForm(tester, email: 'alex@example.com');
+      await _submit(tester);
+      await tester.pumpAndSettle();
+
+      final continueButton = find.byKey(const Key('sign_up_continue'));
+      expect(continueButton, findsOneWidget);
+      await tester.ensureVisible(continueButton);
+      await tester.tap(continueButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ProfileCompletionGate), findsOneWidget);
+      expect(find.byType(AppShell), findsOneWidget);
+      expect(find.byType(SignUpPage), findsNothing);
+      expect(find.byType(LoginPage), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'registration success actions remain accessible in light and dark themes',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          for (final status in RegistrationStatus.values) {
+            final repository = FakeAuthRepository(
+              result: RegistrationSuccess(status),
+            );
+            await _pumpSignUp(tester, repository, theme: theme);
+            await _fillForm(tester, email: 'alex@example.com');
+            await _submit(tester);
+            await tester.pumpAndSettle();
+
+            final expectedKey =
+                status == RegistrationStatus.emailConfirmationRequired
+                ? const Key('sign_up_back_to_sign_in')
+                : const Key('sign_up_continue');
+            final expectedLabel =
+                status == RegistrationStatus.emailConfirmationRequired
+                ? 'Back to Sign in'
+                : 'Continue to FitTrack';
+
+            final button = find.byKey(expectedKey);
+            expect(button, findsOneWidget);
+            expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+            expect(tester.getSize(button).width, greaterThanOrEqualTo(48));
+
+            final data = tester.getSemantics(button).getSemanticsData();
+            expect(data.label, expectedLabel);
+            expect(data.flagsCollection.isButton, isTrue);
+
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pumpAndSettle();
+          }
+        }
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'registration success content and actions fit a 320px viewport at 200 percent text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final status in RegistrationStatus.values) {
+        final repository = FakeAuthRepository(
+          result: RegistrationSuccess(status),
+        );
+        final controller = AuthSessionController(repository);
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          AuthRepositoryScope(
+            repository: repository,
+            sessionController: controller,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: const SignUpPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await _fillForm(tester, email: 'alex@example.com');
+        await _submit(tester);
+        await tester.pumpAndSettle();
+
+        final actionKey = status == RegistrationStatus.emailConfirmationRequired
+            ? const Key('sign_up_back_to_sign_in')
+            : const Key('sign_up_continue');
+        final action = find.byKey(actionKey);
+        await tester.ensureVisible(action);
+        await tester.pumpAndSettle();
+
+        expect(action, findsOneWidget);
+        expect(tester.getSize(action).width, lessThanOrEqualTo(320));
+        expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+    },
+  );
 }
 
 Future<void> _pumpSignUp(
@@ -565,16 +849,24 @@ Future<void> _submit(WidgetTester tester) async {
 }
 
 class FakeAuthRepository implements AuthRepository {
-  FakeAuthRepository({this.failure, this.pending, this.result});
+  FakeAuthRepository({
+    this.failure,
+    this.pending,
+    this.result,
+    this.initialStatus = AuthSessionStatus.unauthenticated,
+    this.initialUserId,
+  });
 
   final RegistrationFailure? failure;
   final Completer<RegistrationResult>? pending;
   final RegistrationResult? result;
+  final AuthSessionStatus initialStatus;
+  final String? initialUserId;
   int calls = 0;
   RegistrationRequest? lastRequest;
   @override
   Future<AuthSession> restoreSession() async =>
-      const AuthSession(AuthSessionStatus.unauthenticated);
+      AuthSession(initialStatus, userId: initialUserId);
   @override
   Stream<AuthSession> get authStateChanges => const Stream.empty();
   @override
