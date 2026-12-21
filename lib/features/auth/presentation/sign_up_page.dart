@@ -34,6 +34,7 @@ class _SignUpPageState extends State<SignUpPage> {
   static const _submitKey = Key('sign_up_submit');
   static const _passwordKey = Key('sign_up_password');
   static const _confirmPasswordKey = Key('sign_up_confirm_password');
+  static const _compactFormWidthBreakpoint = 360.0;
 
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
@@ -112,9 +113,15 @@ class _SignUpPageState extends State<SignUpPage> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final repository = AuthRepositoryScope.maybeOf(context);
-    if (repository == null) {
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
+    if (repository == null ||
+        controller?.status == AuthSessionStatus.unavailable) {
+      final customUnavailable =
+          AuthRepositoryScope.maybeUnavailableMessageOf(context)?.trim();
       setState(() {
-        _message = AuthRepositoryScope.maybeUnavailableMessageOf(context) ?? 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.';
+        _message = (customUnavailable != null && customUnavailable.isNotEmpty)
+            ? customUnavailable
+            : 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.';
         _isSuccess = false;
       });
       return;
@@ -241,6 +248,7 @@ class _SignUpPageState extends State<SignUpPage> {
                                 hintText: 'Your name',
                                 prefixIcon: Icon(Icons.person_outline_rounded),
                               ),
+                              keyboardType: TextInputType.name,
                               textCapitalization: TextCapitalization.words,
                               textInputAction: TextInputAction.next,
                               autofillHints: const [AutofillHints.name],
@@ -368,6 +376,7 @@ class _SignUpPageState extends State<SignUpPage> {
                               ),
                               decoration: InputDecoration(
                                 labelText: 'Confirm password',
+                                hintText: 'Re-enter your password',
                                 prefixIcon: const Icon(Icons.lock_outline),
                                 suffixIcon: IconButton(
                                   tooltip: _confirmPasswordVisible
@@ -412,7 +421,7 @@ class _SignUpPageState extends State<SignUpPage> {
                               key: _submitKey,
                               label: _isSubmitting
                                   ? 'Creating account…'
-                                  : 'Create Account',
+                                  : 'Create account',
                               isLoading: _isSubmitting,
                               expand: true,
                               onPressed: _isSubmitting ? null : _submit,
@@ -424,7 +433,8 @@ class _SignUpPageState extends State<SignUpPage> {
                     return AppCard(
                       key: const Key('sign_up_form_card'),
                       padding: EdgeInsets.symmetric(
-                        horizontal: constraints.maxWidth < 360
+                        horizontal:
+                            constraints.maxWidth < _compactFormWidthBreakpoint
                             ? AppSpacing.sm
                             : AppSpacing.md,
                         vertical: AppSpacing.md,
@@ -454,13 +464,15 @@ class _SignUpPageState extends State<SignUpPage> {
 class _SignUpBrandHeader extends StatelessWidget {
   const _SignUpBrandHeader();
 
+  static const _compactWidthBreakpoint = 280.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 280;
+        final narrow = constraints.maxWidth < _compactWidthBreakpoint;
         return Wrap(
           spacing: AppSpacing.md,
           runSpacing: AppSpacing.sm,
@@ -502,13 +514,16 @@ class _SignUpBrandHeader extends StatelessWidget {
 class _SignUpBrandPanel extends StatelessWidget {
   const _SignUpBrandPanel();
 
+  static const _minHeight = 560.0;
+  static const _logoSize = 56.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     return Container(
       key: const Key('auth_brand_panel'),
-      constraints: const BoxConstraints(minHeight: 560),
+      constraints: const BoxConstraints(minHeight: _minHeight),
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
         color: AppColors.midnightNavy,
@@ -525,8 +540,8 @@ class _SignUpBrandPanel extends StatelessWidget {
           children: [
             const ExcludeSemantics(
               child: FitTrackLogoMark(
-                size: 56,
-                borderRadius: 16,
+                size: _logoSize,
+                borderRadius: AppRadii.button,
                 showBorder: true,
               ),
             ),
@@ -547,8 +562,8 @@ class _SignUpBrandPanel extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             ExcludeSemantics(
               child: Container(
-                width: 40,
-                height: 4,
+                width: AppSizes.compactIconWell,
+                height: AppSpacing.xs,
                 decoration: BoxDecoration(
                   color: AppColors.electricLime,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -577,6 +592,9 @@ class _SignUpBrandPanel extends StatelessWidget {
 class _BrandHighlight extends StatelessWidget {
   const _BrandHighlight({required this.text});
 
+  static const _iconTopInset = 2.0;
+  static const _iconSize = 18.0;
+
   final String text;
 
   @override
@@ -586,11 +604,11 @@ class _BrandHighlight extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Padding(
-          padding: EdgeInsets.only(top: 2),
+          padding: EdgeInsets.only(top: _iconTopInset),
           child: Icon(
             Icons.check_circle_outline_rounded,
             color: AppColors.electricLime,
-            size: 18,
+            size: _iconSize,
           ),
         ),
         const SizedBox(width: AppSpacing.sm),

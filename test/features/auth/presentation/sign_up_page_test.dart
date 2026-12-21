@@ -1277,6 +1277,206 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'confirm password displays re-entry hint without conflicting with validation or visibility controls',
+    (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+
+      final confirmField = tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(_confirmPasswordKey),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(confirmField.decoration?.hintText, 'Re-enter your password');
+      expect(find.text('Re-enter your password'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(_passwordKey));
+      await tester.enterText(find.byKey(_passwordKey), 'strongpass1');
+      await tester.ensureVisible(find.byKey(_confirmPasswordKey));
+      await tester.enterText(find.byKey(_confirmPasswordKey), 'mismatch1');
+      await tester.pump();
+
+      await tester.ensureVisible(find.byKey(_nameKey));
+      await tester.tap(find.byKey(_nameKey));
+      await tester.pump();
+
+      expect(find.text('Passwords do not match.'), findsOneWidget);
+      await tester.ensureVisible(find.byTooltip('Show confirm password'));
+      await tester.tap(find.byTooltip('Show confirm password'));
+      await tester.pump();
+      expect(_obscureText(tester, _confirmPasswordKey), isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'full name uses name keyboard configuration and advances focus cleanly on Next',
+    (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+
+      final nameField = tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(_nameKey),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(nameField.keyboardType, TextInputType.name);
+      expect(nameField.textInputAction, TextInputAction.next);
+      expect(nameField.textCapitalization, TextCapitalization.words);
+      expect(nameField.autofillHints, contains(AutofillHints.name));
+
+      await tester.ensureVisible(find.byKey(_nameKey));
+      await tester.tap(find.byKey(_nameKey));
+      await tester.pump();
+      final nameFocus = tester.binding.focusManager.primaryFocus;
+
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pump();
+      final emailFocus = tester.binding.focusManager.primaryFocus;
+      expect(emailFocus, isNot(same(nameFocus)));
+      expect(emailFocus?.hasPrimaryFocus, isTrue);
+      expect(
+        find.descendant(
+          of: find.byKey(_emailKey),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is EditableText && widget.focusNode == emailFocus,
+          ),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'SignUpPage uses consistent action labels across form and success states',
+    (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+      expect(find.text('Create account'), findsOneWidget);
+      expect(find.text('Create Account'), findsNothing);
+      expect(find.widgetWithText(TextButton, 'Sign in'), findsOneWidget);
+
+      await _fillForm(tester);
+      await _submit(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Back to Sign in'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+
+      await _pumpSignUp(
+        tester,
+        FakeAuthRepository(
+          result: const RegistrationSuccess(
+            RegistrationStatus.accountCreatedAndSignedIn,
+          ),
+        ),
+      );
+      await _fillForm(tester);
+      await _submit(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Continue to FitTrack'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'unavailable session status and thrown registration errors present safe feedback without duplicate notices',
+    (tester) async {
+      final unavailableRepo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.unavailable,
+      );
+      final unavailableController = AuthSessionController(unavailableRepo);
+      await unavailableController.start();
+      addTearDown(unavailableController.dispose);
+
+      await tester.pumpWidget(
+        AuthRepositoryScope(
+          repository: unavailableRepo,
+          sessionController: unavailableController,
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const SignUpPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _fillForm(tester);
+      await _submit(tester);
+      await tester.pumpAndSettle();
+
+      expect(unavailableRepo.calls, 0);
+      expect(find.byKey(const Key('sign_up_error_notice')), findsOneWidget);
+      expect(
+        find.text(
+          'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+
+      await _pumpSignUp(tester, _ThrowingAuthRepository());
+      await _fillForm(tester);
+      await _submit(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('sign_up_error_notice')), findsOneWidget);
+      expect(
+        find.text(
+          'Something went wrong while creating your account. Please try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('socket closed'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'SignUpPage adapts cleanly across 320px to 1440px viewports in light and dark themes',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const viewports = [
+        Size(320, 720),
+        Size(360, 800),
+        Size(390, 844),
+        Size(720, 900),
+        Size(1024, 900),
+        Size(1440, 900),
+      ];
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        for (final size in viewports) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+
+          await _pumpSignUp(tester, FakeAuthRepository(), theme: theme);
+          await tester.pumpAndSettle();
+
+          expect(
+            Theme.of(tester.element(find.byType(SignUpPage))).brightness,
+            theme.brightness,
+          );
+          final formCard = find.byKey(const Key('sign_up_form_card'));
+          expect(formCard, findsOneWidget);
+          expect(tester.getSize(formCard).width, lessThanOrEqualTo(size.width));
+          expect(
+            find.byKey(const Key('auth_brand_panel')),
+            size.width >= 960 ? findsOneWidget : findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        }
+      }
+    },
+  );
 }
 
 Future<void> _pumpSignUp(
@@ -1399,6 +1599,14 @@ class FakeAuthRepository implements AuthRepository {
             RegistrationStatus.emailConfirmationRequired,
           ),
     );
+  }
+}
+
+class _ThrowingAuthRepository extends FakeAuthRepository {
+  @override
+  Future<RegistrationResult> register(RegistrationRequest request) async {
+    calls++;
+    throw StateError('backend detail: socket closed');
   }
 }
 
