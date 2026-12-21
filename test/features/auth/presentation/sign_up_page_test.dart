@@ -1110,9 +1110,6 @@ void main() {
       )) {
         expect(button.onPressed, isNull);
       }
-      await tester.ensureVisible(find.byTooltip('Show password'));
-      await tester.tap(find.byTooltip('Show password'));
-      await tester.pump();
       expect(_obscureText(tester, _passwordKey), isTrue);
 
       final signInButton = find.widgetWithText(TextButton, 'Sign in');

@@ -597,6 +597,120 @@ void main() {
     );
 
     testWidgets(
+      'action button exposes button semantics and label for compact and expanded variants across idle, loading, and disabled states',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            _app(
+              SizedBox(
+                width: 320,
+                child: Column(
+                  children: [
+                    AppActionButton(
+                      key: const Key('primary_expanded'),
+                      label: 'Continue to FitTrack',
+                      leadingIcon: Icons.arrow_forward,
+                      expand: true,
+                      onPressed: () {},
+                    ),
+                    AppActionButton(
+                      key: const Key('secondary_expanded'),
+                      label: 'Back to Sign in',
+                      variant: AppButtonVariant.secondary,
+                      expand: true,
+                      onPressed: () {},
+                    ),
+                    AppActionButton(
+                      key: const Key('text_compact'),
+                      label: 'Skip for now',
+                      variant: AppButtonVariant.text,
+                      onPressed: () {},
+                    ),
+                    const AppActionButton(
+                      key: Key('destructive_disabled_expanded'),
+                      label: 'Delete account',
+                      variant: AppButtonVariant.destructive,
+                      expand: true,
+                      onPressed: null,
+                    ),
+                    AppActionButton(
+                      key: const Key('primary_loading_expanded'),
+                      label: 'Creating account…',
+                      expand: true,
+                      isLoading: true,
+                      onPressed: () {},
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+
+          expect(find.byIcon(Icons.arrow_forward), findsOneWidget);
+          expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+          for (final entry in const [
+            (
+              Key('primary_expanded'),
+              'Continue to FitTrack',
+              true,
+              false,
+              true,
+            ),
+            (Key('secondary_expanded'), 'Back to Sign in', true, false, true),
+            (Key('text_compact'), 'Skip for now', true, false, false),
+            (
+              Key('destructive_disabled_expanded'),
+              'Delete account',
+              false,
+              false,
+              true,
+            ),
+            (
+              Key('primary_loading_expanded'),
+              'Creating account…',
+              false,
+              true,
+              true,
+            ),
+          ]) {
+            final finder = find.byKey(entry.$1);
+            final expectedLabel = entry.$2;
+            final expectedEnabled = entry.$3;
+            final expectedLiveRegion = entry.$4;
+            final expectedExpanded = entry.$5;
+
+            expect(find.text(expectedLabel), findsOneWidget);
+            expect(find.bySemanticsLabel(expectedLabel), findsOneWidget);
+
+            final size = tester.getSize(finder);
+            expect(size.height, greaterThanOrEqualTo(48));
+            if (expectedExpanded) {
+              expect(size.width, 320);
+            } else {
+              expect(size.width, greaterThanOrEqualTo(48));
+              expect(size.width, lessThan(320));
+            }
+
+            final data = tester.getSemantics(finder).getSemanticsData();
+            expect(data.label, expectedLabel);
+            expect(data.flagsCollection.isButton, isTrue);
+            expect(
+              data.flagsCollection.isEnabled.name,
+              expectedEnabled ? 'isTrue' : 'isFalse',
+            );
+            expect(data.hasAction(SemanticsAction.tap), expectedEnabled);
+            expect(data.flagsCollection.isLiveRegion, expectedLiveRegion);
+          }
+          expect(tester.takeException(), isNull);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
       'shared button, field, dialog and sheet themes render narrowly',
       (tester) async {
         tester.view.physicalSize = const Size(320, 800);

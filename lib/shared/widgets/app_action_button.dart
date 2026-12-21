@@ -27,9 +27,12 @@ class AppActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final effectiveOnPressed = isLoading ? null : onPressed;
     final sizeStyle = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(
-        Size(AppSizes.minimumTapTarget, AppSizes.buttonHeight),
+      minimumSize: WidgetStatePropertyAll(
+        expand
+            ? const Size.fromHeight(AppSizes.buttonHeight)
+            : const Size(AppSizes.minimumTapTarget, AppSizes.buttonHeight),
       ),
     );
     final destructiveStyle = ButtonStyle(
@@ -70,29 +73,28 @@ class AppActionButton extends StatelessWidget {
         ),
       ),
     );
-    final button = switch (variant) {
+
+    return switch (variant) {
       AppButtonVariant.primary => FilledButton(
-        onPressed: isLoading ? null : onPressed,
+        onPressed: effectiveOnPressed,
         style: sizeStyle,
         child: child,
       ),
       AppButtonVariant.secondary => OutlinedButton(
-        onPressed: isLoading ? null : onPressed,
+        onPressed: effectiveOnPressed,
         style: sizeStyle,
         child: child,
       ),
       AppButtonVariant.text => TextButton(
-        onPressed: isLoading ? null : onPressed,
+        onPressed: effectiveOnPressed,
         style: sizeStyle,
         child: child,
       ),
       AppButtonVariant.destructive => OutlinedButton(
-        onPressed: isLoading ? null : onPressed,
+        onPressed: effectiveOnPressed,
         style: sizeStyle.merge(destructiveStyle),
         child: child,
       ),
     };
-
-    return expand ? SizedBox(width: double.infinity, child: button) : button;
   }
 }
