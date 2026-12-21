@@ -404,7 +404,7 @@ class _MealGroupCard extends StatelessWidget {
         : '${meal.label}, ${entries.length} ${entries.length == 1 ? 'entry' : 'entries'}, $groupCaloriesText';
     final titleStyle =
         theme.textTheme.titleMedium ??
-        const TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+        AppTypography.textTheme(theme.brightness).titleMedium!;
     final summaryStyle = AppTypography.metricSmall(theme.brightness);
     final textDirection = Directionality.of(context);
     final textScaler = MediaQuery.textScalerOf(context);
@@ -600,7 +600,13 @@ class _MealEntryTile extends StatelessWidget {
             runSpacing: AppSpacing.xs,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('${entry.quantityGrams.toStringAsFixed(0)} g consumed'),
+              Text(
+                '${entry.quantityGrams.toStringAsFixed(0)} g consumed',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
               Text(
                 _formatKcal(entry.nutrition.caloriesKcal!),
                 style: AppTypography.metricSmall(theme.brightness)
@@ -633,9 +639,11 @@ class _MealEntryTile extends StatelessWidget {
                 key: ValueKey('daily_meals_edit_${entry.id}'),
                 style: actionStyle,
                 onPressed: onEdit,
-                icon: const Icon(
-                  Icons.edit_outlined,
-                  size: AppIconSizes.standard,
+                icon: const ExcludeSemantics(
+                  child: Icon(
+                    Icons.edit_outlined,
+                    size: AppIconSizes.standard,
+                  ),
                 ),
                 label: Semantics(
                   label: 'Edit ${entry.foodName}',
@@ -646,17 +654,21 @@ class _MealEntryTile extends StatelessWidget {
                 key: ValueKey('daily_meals_delete_${entry.id}'),
                 style: actionStyle,
                 onPressed: onDelete,
-                icon: Icon(
-                  Icons.delete_outline,
-                  color: colors.error,
-                  size: AppIconSizes.standard,
+                icon: ExcludeSemantics(
+                  child: Icon(
+                    Icons.delete_outline,
+                    color: colors.error,
+                    size: AppIconSizes.standard,
+                  ),
                 ),
                 label: Semantics(
                   label: 'Delete ${entry.foodName}',
                   child: ExcludeSemantics(
                     child: Text(
                       'Delete',
-                      style: TextStyle(color: colors.error),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.error,
+                      ),
                     ),
                   ),
                 ),
@@ -693,7 +705,12 @@ class _NutritionValue extends StatelessWidget {
               horizontal: AppSpacing.sm,
               vertical: AppSpacing.xs,
             ),
-            child: Text('$label · $text', style: theme.textTheme.labelSmall),
+            child: Text(
+              '$label · $text',
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
         ),
       ),
@@ -739,16 +756,15 @@ class _MealsDateCard extends StatelessWidget {
         .formatMediumDate(date);
     final primaryLabel = isToday ? 'Today' : formattedDate;
     final subtitleLabel = isToday ? formattedDate : 'Selected date';
+    final fallbackTextTheme = AppTypography.textTheme(theme.brightness);
     final titleStyle =
-        theme.textTheme.titleLarge ??
-        const TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+        theme.textTheme.titleLarge ?? fallbackTextTheme.titleLarge!;
     final subtitleStyle =
         (isToday ? theme.textTheme.bodyMedium : theme.textTheme.bodySmall)
             ?.copyWith(color: colors.onSurfaceVariant) ??
-        TextStyle(fontSize: 14, color: colors.onSurfaceVariant);
+        fallbackTextTheme.bodyMedium!.copyWith(color: colors.onSurfaceVariant);
     final buttonLabelStyle =
-        theme.textTheme.labelLarge ??
-        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+        theme.textTheme.labelLarge ?? fallbackTextTheme.labelLarge!;
 
     final dateSummary = Column(
       key: const Key('daily_meals_date_summary'),
@@ -880,25 +896,27 @@ class _MealsUnavailableCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: AppSizes.compactIconWell,
-                  height: AppSizes.compactIconWell,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: colors.errorContainer,
-                    borderRadius: BorderRadius.circular(AppRadii.control),
+                ExcludeSemantics(
+                  child: Container(
+                    width: AppSizes.compactIconWell,
+                    height: AppSizes.compactIconWell,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.errorContainer,
+                      borderRadius: BorderRadius.circular(AppRadii.control),
+                    ),
+                    child: hasExtensions
+                        ? const FitTrackIcon(
+                            icon: Icons.cloud_off_outlined,
+                            role: AppIconRole.error,
+                            size: AppIconSizes.standard,
+                          )
+                        : Icon(
+                            Icons.cloud_off_outlined,
+                            color: colors.error,
+                            size: AppIconSizes.standard,
+                          ),
                   ),
-                  child: hasExtensions
-                      ? const FitTrackIcon(
-                          icon: Icons.cloud_off_outlined,
-                          role: AppIconRole.error,
-                          size: AppIconSizes.standard,
-                        )
-                      : Icon(
-                          Icons.cloud_off_outlined,
-                          color: colors.error,
-                          size: AppIconSizes.standard,
-                        ),
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
@@ -969,7 +987,9 @@ class _MealQuickAddSection extends StatelessWidget {
       key: ValueKey('daily_meals_add_${meal.id}'),
       style: buttonStyle,
       onPressed: () => onSelectMeal(meal),
-      icon: Icon(_mealIcon(meal), size: AppIconSizes.standard),
+      icon: ExcludeSemantics(
+        child: Icon(_mealIcon(meal), size: AppIconSizes.standard),
+      ),
       label: Semantics(
         label: 'Add food to ${meal.label}',
         child: ExcludeSemantics(child: Text(meal.label, softWrap: true)),
@@ -1166,8 +1186,9 @@ class _PopulatedDaySummaryCard extends StatelessWidget {
     final textDirection = Directionality.of(context);
     final textScaler = MediaQuery.textScalerOf(context);
     final countStyle =
-        theme.textTheme.titleMedium ??
-        const TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+        (theme.textTheme.titleMedium ??
+                AppTypography.textTheme(theme.brightness).titleMedium!)
+            .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     final caloriesStyle = AppTypography.metricSmall(theme.brightness)
         .copyWith(color: colors.primary);
     final countText = Text(entryLabel, style: countStyle);

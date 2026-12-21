@@ -1,0 +1,747 @@
+import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_brand_colors.dart';
+import 'package:fittrack/core/theme/app_iconography.dart';
+import 'package:fittrack/core/theme/app_semantic_colors.dart';
+import 'package:fittrack/core/theme/app_surface_colors.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
+import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
+import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
+import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
+import 'package:fittrack/features/nutrition/domain/nutrition_analytics.dart';
+import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
+import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
+import 'package:fittrack/features/nutrition/presentation/custom_food_form_page.dart';
+import 'package:fittrack/features/nutrition/presentation/daily_meals_page.dart';
+import 'package:fittrack/features/nutrition/presentation/daily_nutrition_dashboard_page.dart';
+import 'package:fittrack/features/nutrition/presentation/food_detail_page.dart';
+import 'package:fittrack/features/nutrition/presentation/meal_entry_form_page.dart';
+import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
+import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
+import 'package:fittrack/features/nutrition/presentation/nutrition_progress_section.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _owner = '123e4567-e89b-42d3-a456-426614174000';
+
+void main() {
+  group('NutritionProgressSection chart contrast and semantics', () {
+    for (final entry in <(String, ThemeData)>[
+      ('light', AppTheme.light),
+      ('dark', AppTheme.dark),
+    ]) {
+      final mode = entry.$1;
+      final theme = entry.$2;
+
+      testWidgets(
+        'renders four distinct theme-aware series colors and over-target legend in $mode theme',
+        (tester) async {
+          final today = _today();
+          final analytics = NutritionRangeAnalytics.calculate(
+            entries: [
+              _entry(
+                1,
+                MealType.breakfast,
+                calories: 2400,
+                protein: 150,
+                carbs: 280,
+                fat: 80,
+                date: today.subtract(const Duration(days: 2)),
+              ),
+              _entry(
+                2,
+                MealType.lunch,
+                calories: 1600,
+                protein: 100,
+                carbs: 180,
+                fat: 55,
+                date: today,
+              ),
+            ],
+            from: today.subtract(const Duration(days: 6)),
+            through: today,
+            currentGoals: _goal(
+              calories: 2000,
+              protein: 120,
+              carbs: 240,
+              fat: 70,
+            ),
+            now: today,
+          );
+
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: NutritionProgressSection(
+                    loading: false,
+                    rangeLabel: '7 days',
+                    error: null,
+                    analytics: analytics,
+                    partial: false,
+                    goalsUnavailable: false,
+                    onRetry: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('progress_nutrition_section')),
+              matching: find.byType(Card),
+            ),
+            findsOneWidget,
+          );
+
+          final sectionContext = tester.element(
+            find.byKey(const Key('progress_nutrition_section')),
+          );
+          final caloriesColor = nutritionSeriesColor(
+            sectionContext,
+            NutritionMetric.calories,
+          );
+          final proteinColor = nutritionSeriesColor(
+            sectionContext,
+            NutritionMetric.protein,
+          );
+          final carbsColor = nutritionSeriesColor(
+            sectionContext,
+            NutritionMetric.carbohydrates,
+          );
+          final fatColor = nutritionSeriesColor(
+            sectionContext,
+            NutritionMetric.fat,
+          );
+
+          final brand = theme.extension<AppBrandColors>()!;
+          expect(caloriesColor, brand.accent);
+          expect(proteinColor, theme.colorScheme.primary);
+          expect(carbsColor, theme.colorScheme.secondary);
+          expect(fatColor, theme.colorScheme.tertiary);
+          expect(
+            {caloriesColor, proteinColor, carbsColor, fatColor}.length,
+            4,
+          );
+
+          // Over-target indicator legend renders alongside recorded intake and
+          // target marks on all four charts and never uses error red.
+          for (final slug in const [
+            'daily_calories',
+            'daily_protein',
+            'daily_carbohydrates',
+            'daily_fat',
+          ]) {
+            expect(
+              find.descendant(
+                of: find.byKey(Key('progress_nutrition_legend_$slug')),
+                matching: find.byType(CustomPaint),
+              ),
+              findsNWidgets(3),
+            );
+          }
+          expect(find.text('Above target'), findsNWidgets(4));
+          expect(
+            caloriesColor,
+            isNot(equals(theme.colorScheme.error)),
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'styles partial warning and load error notices semantically and survives 320px at 2.0x text in $mode theme',
+        (tester) async {
+          await tester.binding.setSurfaceSize(const Size(320, 800));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+
+          final today = _today();
+          final analytics = NutritionRangeAnalytics.calculate(
+            entries: [
+              _entry(
+                1,
+                MealType.dinner,
+                calories: 2150,
+                protein: 130,
+                carbs: 220,
+                fat: 65,
+                date: today,
+              ),
+            ],
+            from: today.subtract(const Duration(days: 6)),
+            through: today,
+            currentGoals: _goal(
+              calories: 2000,
+              protein: 120,
+              carbs: 240,
+              fat: 70,
+            ),
+            isPartial: true,
+            now: today,
+          );
+
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 2.0,
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: NutritionProgressSection(
+                    loading: false,
+                    rangeLabel: '7 days',
+                    error: null,
+                    analytics: analytics,
+                    partial: true,
+                    goalsUnavailable: false,
+                    onRetry: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final semantic = theme.extension<AppSemanticColors>()!;
+          final partialBanner = find.byKey(
+            const Key('progress_nutrition_partial'),
+          );
+          expect(partialBanner, findsOneWidget);
+          expect(
+            _panelDecorationColor(tester, partialBanner),
+            semantic.warningContainer,
+          );
+          expect(tester.takeException(), isNull);
+
+          // Error state uses errorContainer and liveRegion semantics.
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 2.0,
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: NutritionProgressSection(
+                    loading: false,
+                    rangeLabel: '7 days',
+                    error: 'Nutrition history could not be loaded.',
+                    analytics: null,
+                    partial: false,
+                    goalsUnavailable: false,
+                    onRetry: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final errorNotice = find.byKey(const Key('progress_nutrition_error'));
+          expect(errorNotice, findsOneWidget);
+          expect(
+            _panelDecorationColor(tester, errorNotice),
+            theme.colorScheme.errorContainer,
+          );
+          expect(
+            find.ancestor(
+              of: errorNotice,
+              matching: find.byWidgetPredicate(
+                (w) => w is Semantics && w.properties.liveRegion == true,
+              ),
+            ),
+            findsWidgets,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  });
+
+  group('DailyNutritionDashboardPage visual and responsive alignment', () {
+    for (final entry in <(String, ThemeData)>[
+      ('light', AppTheme.light),
+      ('dark', AppTheme.dark),
+    ]) {
+      final mode = entry.$1;
+      final theme = entry.$2;
+
+      testWidgets(
+        'shows semantic goal states, meal-specific icons, and errorContainer load failure at 320px/2.0x in $mode theme',
+        (tester) async {
+          await tester.binding.setSurfaceSize(const Size(320, 840));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+
+          final meals = _FakeMeals()
+            ..entries = [
+              _entry(
+                1,
+                MealType.breakfast,
+                calories: 2300,
+                protein: 120,
+                carbs: 180,
+                fat: 40,
+              ),
+            ];
+          final goals = _FakeGoals()
+            ..saved = _goal(
+              calories: 2000,
+              protein: 120,
+              carbs: 240,
+              fat: 70,
+            );
+
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 2.0,
+              child: Scaffold(
+                body: DailyNutritionDashboardPage(
+                  mealRepository: meals,
+                  goalsRepository: goals,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final semantic = theme.extension<AppSemanticColors>()!;
+          final bars = tester
+              .widgetList<LinearProgressIndicator>(
+                find.byType(LinearProgressIndicator),
+              )
+              .toList();
+          expect(bars, hasLength(4));
+          // Over-target calories uses semantic warning amber, never error red.
+          expect(bars[0].color, semantic.warning);
+          expect(bars[0].color, isNot(equals(theme.colorScheme.error)));
+          // Reached protein target uses semantic success.
+          expect(bars[1].color, semantic.success);
+
+          await tester.scrollUntilVisible(
+            find.text('Snacks'),
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byIcon(Icons.wb_sunny_outlined), findsOneWidget);
+          expect(find.byIcon(Icons.lunch_dining_outlined), findsOneWidget);
+          expect(find.byIcon(Icons.dinner_dining_outlined), findsOneWidget);
+          expect(find.byIcon(Icons.cookie_outlined), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          // Load error uses themed errorContainer and liveRegion semantics.
+          final failingMeals = _FakeMeals()..failListForDate = true;
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 2.0,
+              child: Scaffold(
+                body: DailyNutritionDashboardPage(
+                  mealRepository: failingMeals,
+                  goalsRepository: goals,
+                  refreshVersion: 1,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Meals could not be loaded'), findsOneWidget);
+          final errorCard = tester.widget<AppCard>(find.byType(AppCard).first);
+          expect(errorCard.color, theme.colorScheme.errorContainer);
+          expect(
+            find.ancestor(
+              of: find.text('Meals could not be loaded'),
+              matching: find.byWidgetPredicate(
+                (w) => w is Semantics && w.properties.liveRegion == true,
+              ),
+            ),
+            findsWidgets,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  });
+
+  group('Nutrition hub, Foods, Meals, and Forms consistency', () {
+    testWidgets(
+      'NutritionPage, DailyMealsPage, and FoodDetailPage render cleanly at 320px/2.0x in light and dark themes',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final meals = _FakeMeals()
+          ..entries = [
+            _entry(
+              1,
+              MealType.lunch,
+              calories: 480,
+              protein: 32,
+              carbs: 54,
+              fat: 14,
+            ),
+          ];
+        final goals = _FakeGoals()
+          ..saved = _goal(calories: 2000, protein: 120, carbs: 240, fat: 70);
+        final food = builtInFoodCatalog.first;
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 2.0,
+              child: Scaffold(
+                body: NutritionPage(
+                  repository: const BuiltInFoodRepository(),
+                  mealRepository: meals,
+                  goalsRepository: goals,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('nutrition_section_switcher_divider')),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 2.0,
+              child: Scaffold(
+                body: DailyMealsPage(
+                  repository: meals,
+                  foodRepository: const BuiltInFoodRepository(),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Naan'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 2.0,
+              child: FoodDetailPage(
+                food: food,
+                mealRepository: meals,
+                foodRepository: const BuiltInFoodRepository(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(food.englishName), findsWidgets);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'CustomFoodFormPage, MealEntryFormPage, and NutritionGoalsPage apply semantic status surfaces in light and dark themes',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final surfaces = theme.extension<AppSurfaceColors>()!;
+          final semantic = theme.extension<AppSemanticColors>()!;
+
+          // 1. CustomFoodFormPage unavailable surface uses raised surface token.
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 2.0,
+              child: const CustomFoodFormPage(),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final unavailableCard = tester.widget<AppCard>(find.byType(AppCard));
+          expect(unavailableCard.color, surfaces.raised);
+          expect(tester.takeException(), isNull);
+
+          // 2. MealEntryFormPage uses semantic warning AppCard when editing an
+          // entry whose original catalog item is unavailable.
+          final orphanEntry = _entry(
+            99,
+            MealType.dinner,
+            calories: 320,
+            protein: 18,
+            carbs: 40,
+            fat: 9,
+            foodId: 'deleted-custom-food-id',
+          );
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 1.5,
+              child: MealEntryFormPage(
+                date: _today(),
+                repository: const BuiltInFoodRepository(),
+                mealRepository: _FakeMeals(),
+                existing: orphanEntry,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final warningCard = tester.widget<AppCard>(
+            find
+                .ancestor(
+                  of: find.textContaining('is no longer available in the catalog'),
+                  matching: find.byType(AppCard),
+                )
+                .first,
+          );
+          expect(warningCard.color, semantic.warningContainer);
+          expect(tester.takeException(), isNull);
+
+          // 3. NutritionGoalsPage retryable load error uses errorContainer icon
+          // well inside a liveRegion, and successful save uses successContainer.
+          final failingGoals = _FakeGoals()..failLoad = true;
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 2.0,
+              child: NutritionGoalsPage(repository: failingGoals),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final statusCard = find.byKey(
+            const Key('nutrition_goals_status_card'),
+          );
+          expect(statusCard, findsOneWidget);
+          expect(
+            find.ancestor(
+              of: statusCard,
+              matching: find.byWidgetPredicate(
+                (w) => w is Semantics && w.properties.liveRegion == true,
+              ),
+            ),
+            findsWidgets,
+          );
+          final icon = tester.widget<Icon>(
+            find.descendant(
+              of: statusCard,
+              matching: find.byIcon(Icons.cloud_off_outlined),
+            ),
+          );
+          expect(icon.color, theme.colorScheme.onErrorContainer);
+          expect(icon.size, AppIconSizes.standard);
+          expect(tester.takeException(), isNull);
+
+          // Save success confirmation uses semantic successContainer.
+          final workingGoals = _FakeGoals()
+            ..saved = _goal(calories: 2000, protein: 120);
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 1.5,
+              child: NutritionGoalsPage(repository: workingGoals),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const Key('nutrition_goals_calories_field')),
+            '2100',
+          );
+          await tester.scrollUntilVisible(
+            find.byKey(const Key('nutrition_goals_save_button')),
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.tap(
+            find.byKey(const Key('nutrition_goals_save_button')),
+          );
+          await tester.pumpAndSettle();
+          final successBanner = find.byKey(
+            const Key('nutrition_goals_status_banner'),
+          );
+          expect(successBanner, findsOneWidget);
+          final successBox = tester.widget<DecoratedBox>(
+            find
+                .descendant(
+                  of: successBanner,
+                  matching: find.byType(DecoratedBox),
+                )
+                .first,
+          );
+          expect(
+            (successBox.decoration as BoxDecoration).color,
+            semantic.successContainer,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  });
+}
+
+Widget _wrap({
+  required ThemeData theme,
+  required Widget child,
+  double textScale = 1.0,
+}) => MaterialApp(
+  theme: theme,
+  builder: (context, inner) => MediaQuery(
+    data: MediaQuery.of(
+      context,
+    ).copyWith(textScaler: TextScaler.linear(textScale)),
+    child: inner!,
+  ),
+  home: child,
+);
+
+Color? _panelDecorationColor(WidgetTester tester, Finder descendant) {
+  final containers = tester
+      .widgetList<Container>(
+        find.ancestor(of: descendant, matching: find.byType(Container)),
+      )
+      .where((c) => c.decoration is BoxDecoration)
+      .toList();
+  expect(containers, isNotEmpty);
+  return (containers.first.decoration! as BoxDecoration).color;
+}
+
+DateTime _today() {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day);
+}
+
+NutritionGoals _goal({
+  double? calories,
+  double? protein,
+  double? carbs,
+  double? fat,
+}) {
+  final now = DateTime.now().toUtc();
+  return NutritionGoals(
+    userId: _owner,
+    dailyCaloriesKcal: calories,
+    dailyProteinG: protein,
+    dailyCarbohydratesG: carbs,
+    dailyFatG: fat,
+    createdAt: now,
+    updatedAt: now,
+  );
+}
+
+MealEntry _entry(
+  int index,
+  MealType type, {
+  required double calories,
+  required double protein,
+  required double carbs,
+  required double fat,
+  DateTime? date,
+  String foodId = 'naan-plain',
+}) {
+  final now = DateTime.now().toUtc();
+  return MealEntry(
+    id: '123e4567-e89b-42d3-a456-${(index + 16).toString().padLeft(12, '0')}',
+    ownerUserId: _owner,
+    foodId: foodId,
+    foodName: 'Naan',
+    mealType: type,
+    calendarDate: date ?? _today(),
+    quantityGrams: 100,
+    nutrition: FoodNutrition(
+      caloriesKcal: calories,
+      proteinG: protein,
+      carbohydratesG: carbs,
+      fatG: fat,
+    ),
+    createdAt: now,
+    updatedAt: now,
+  );
+}
+
+class _FakeMeals implements MealRepository {
+  List<MealEntry> entries = const [];
+  bool failListForDate = false;
+
+  @override
+  String? get currentUserId => _owner;
+
+  @override
+  Future<MealRepositoryResult<MealEntry>> add(MealEntryDraft draft) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<MealRepositoryResult<void>> delete(
+    String id, {
+    DateTime? expectedUpdatedAt,
+  }) async => const MealRepositorySuccess(null);
+
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listForDate(
+    DateTime date, {
+    MealType? mealType,
+    int limit = 100,
+  }) async {
+    if (failListForDate) {
+      return const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
+    }
+    return MealRepositorySuccess(
+      entries
+          .where((e) => mealType == null || e.mealType == mealType)
+          .take(limit)
+          .toList(),
+    );
+  }
+
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listHistory({
+    required DateTime from,
+    required DateTime through,
+    MealType? mealType,
+    MealEntry? before,
+    int limit = 30,
+  }) async => MealRepositorySuccess(entries.take(limit).toList());
+
+  @override
+  Future<MealRepositoryResult<MealEntry>> update(
+    String id,
+    MealEntryDraft draft, {
+    DateTime? expectedUpdatedAt,
+  }) async => throw UnimplementedError();
+}
+
+class _FakeGoals implements NutritionGoalsRepository {
+  NutritionGoals? saved;
+  bool failLoad = false;
+
+  @override
+  String? get currentUserId => _owner;
+
+  @override
+  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async {
+    if (failLoad) {
+      return const NutritionGoalsFailure(NutritionGoalsFailureKind.unavailable);
+    }
+    return NutritionGoalsSuccess(saved);
+  }
+
+  @override
+  Future<NutritionGoalsResult<NutritionGoals>> save(
+    NutritionGoalsDraft draft, {
+    DateTime? expectedUpdatedAt,
+  }) async {
+    saved = _goal(
+      calories: draft.dailyCaloriesKcal,
+      protein: draft.dailyProteinG,
+      carbs: draft.dailyCarbohydratesG,
+      fat: draft.dailyFatG,
+    );
+    return NutritionGoalsSuccess(saved!);
+  }
+}

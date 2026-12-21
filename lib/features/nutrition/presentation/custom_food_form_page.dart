@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_surface_colors.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/custom_food_repository.dart';
@@ -375,6 +376,7 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
     if (repository == null) {
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
+      final surfaces = theme.extension<AppSurfaceColors>();
       return Scaffold(
         appBar: AppBar(
           title: Text(
@@ -392,7 +394,7 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                 container: true,
                 liveRegion: true,
                 child: AppCard(
-                  color: colors.surfaceContainerLow,
+                  color: surfaces?.raised ?? colors.surfaceContainerLow,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -404,10 +406,12 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                           color: colors.primaryContainer,
                           borderRadius: BorderRadius.circular(AppRadii.control),
                         ),
-                        child: Icon(
-                          Icons.cloud_off_outlined,
-                          color: colors.primary,
-                          size: AppIconSizes.standard,
+                        child: ExcludeSemantics(
+                          child: Icon(
+                            Icons.cloud_off_outlined,
+                            color: colors.primary,
+                            size: AppIconSizes.standard,
+                          ),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.md),
@@ -832,8 +836,12 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                                                 'Remove serving ${index + 1}',
                                             onPressed: () =>
                                                 _removeServing(serving),
-                                            icon: const Icon(
+                                            icon: Icon(
                                               Icons.delete_outline,
+                                              size: AppIconSizes.standard,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.error,
                                             ),
                                           );
                                           if (useTwoColumns) {
@@ -910,7 +918,12 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                                   _ServingFields(id: _nextServingId()),
                                 ),
                               ),
-                              icon: const Icon(Icons.add),
+                              icon: const ExcludeSemantics(
+                                child: Icon(
+                                  Icons.add,
+                                  size: AppIconSizes.standard,
+                                ),
+                              ),
                               label: const Text('Add serving'),
                             ),
                           ),
@@ -935,12 +948,14 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(
-                                    Icons.error_outline,
-                                    size: AppIconSizes.standard,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onErrorContainer,
+                                  ExcludeSemantics(
+                                    child: Icon(
+                                      Icons.error_outline,
+                                      size: AppIconSizes.standard,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onErrorContainer,
+                                    ),
                                   ),
                                   const SizedBox(width: AppSpacing.sm),
                                   Expanded(
@@ -970,14 +985,22 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                             liveRegion: true,
                             child: Text(
                               'Review the highlighted fields above.',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    color: Theme.of(context).colorScheme.error,
+                                  ),
                             ),
                           ),
                         ),
                       const SizedBox(height: AppSpacing.lg),
                       FilledButton(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(
+                            AppSizes.buttonHeight,
+                          ),
+                        ),
                         onPressed: _saving ? null : _save,
                         child: _saving
                             ? Semantics(
@@ -988,7 +1011,7 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     SizedBox.square(
-                                      dimension: 18,
+                                      dimension: AppIconSizes.small,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
                                         color: Theme.of(context)

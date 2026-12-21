@@ -278,6 +278,7 @@ class _DailyNutritionDashboardPageState
             if (meals is MealRepositoryFailure<List<MealEntry>>) ...[
               _constrainDashboardWidth(
                 _errorCard(
+                  context,
                   'Meal data is unavailable',
                   'The dashboard could not load meals for this date.',
                   _refresh,
@@ -288,6 +289,7 @@ class _DailyNutritionDashboardPageState
             if (goalsResult is NutritionGoalsFailure<NutritionGoals?>) ...[
               _constrainDashboardWidth(
                 _errorCard(
+                  context,
                   'Daily goals could not be loaded',
                   'Consumed totals are still shown. Retry to load your saved targets.',
                   _refresh,
@@ -464,16 +466,15 @@ class _DailyNutritionDateCard extends StatelessWidget {
         .formatMediumDate(date);
     final primaryLabel = isToday ? 'Today' : formattedDate;
     final subtitleLabel = isToday ? formattedDate : 'Selected date';
+    final fallbackTextTheme = AppTypography.textTheme(theme.brightness);
     final titleStyle =
-        theme.textTheme.titleLarge ??
-        const TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+        theme.textTheme.titleLarge ?? fallbackTextTheme.titleLarge!;
     final subtitleStyle =
         (isToday ? theme.textTheme.bodyMedium : theme.textTheme.bodySmall)
             ?.copyWith(color: colors.onSurfaceVariant) ??
-        TextStyle(fontSize: 14, color: colors.onSurfaceVariant);
+        fallbackTextTheme.bodyMedium!.copyWith(color: colors.onSurfaceVariant);
     final buttonLabelStyle =
-        theme.textTheme.labelLarge ??
-        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+        theme.textTheme.labelLarge ?? fallbackTextTheme.labelLarge!;
 
     final dateSummary = Column(
       key: const Key('daily_nutrition_date_summary'),
@@ -489,14 +490,18 @@ class _DailyNutritionDateCard extends StatelessWidget {
       ],
     );
 
+    const goalButtonHorizontalPadding = AppSpacing.sm + AppSpacing.xs;
     final goalAction = OutlinedButton.icon(
       key: const Key('daily_nutrition_goals_action'),
       style: OutlinedButton.styleFrom(
         foregroundColor: colors.onSurface,
         side: BorderSide(color: colors.outlineVariant),
-        minimumSize: const Size(AppSizes.minimumTapTarget, 40),
+        minimumSize: const Size(
+          AppSizes.minimumTapTarget,
+          AppSizes.compactIconWell,
+        ),
         padding: const EdgeInsets.symmetric(
-          horizontal: 12,
+          horizontal: goalButtonHorizontalPadding,
           vertical: AppSpacing.sm,
         ),
         tapTargetSize: MaterialTapTargetSize.padded,
@@ -505,7 +510,7 @@ class _DailyNutritionDateCard extends StatelessWidget {
         ),
       ),
       onPressed: onEditGoals,
-      icon: const Icon(Icons.tune, size: 18),
+      icon: const Icon(Icons.tune, size: AppIconSizes.standard),
       label: Text(goalsActionLabel),
     );
 
@@ -540,7 +545,10 @@ class _DailyNutritionDateCard extends StatelessWidget {
         ),
       ),
       onPressed: onPickDate,
-      icon: const Icon(Icons.calendar_month_outlined, size: 18),
+      icon: const Icon(
+        Icons.calendar_month_outlined,
+        size: AppIconSizes.standard,
+      ),
       label: const Text('Choose date', textAlign: TextAlign.center),
     );
 
@@ -555,10 +563,10 @@ class _DailyNutritionDateCard extends StatelessWidget {
             textDirection,
             textScaler,
           ) +
-          18 +
+          AppIconSizes.standard +
           AppSpacing.sm +
-          24 +
-          8,
+          goalButtonHorizontalPadding * 2 +
+          AppSpacing.sm,
       AppSizes.minimumTapTarget,
     );
     final estimatedChooseButtonWidth = math.max(
@@ -568,10 +576,10 @@ class _DailyNutritionDateCard extends StatelessWidget {
             textDirection,
             textScaler,
           ) +
-          18 +
+          AppIconSizes.standard +
           AppSpacing.sm +
           AppSpacing.sm * 2 +
-          8,
+          AppSpacing.sm,
       AppSizes.minimumTapTarget,
     );
 
@@ -854,10 +862,12 @@ class _CaloriesProgressCard extends StatelessWidget {
             builder: (context, constraints) {
               final title = Row(
                 children: [
-                  Icon(
-                    Icons.local_fire_department_rounded,
-                    color: theme.colorScheme.primary,
-                    size: AppIconSizes.feature,
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.local_fire_department_rounded,
+                      color: theme.colorScheme.primary,
+                      size: AppIconSizes.feature,
+                    ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
@@ -923,6 +933,7 @@ class _CaloriesProgressCard extends StatelessWidget {
                       text: hasTarget ? ' / $targetAmount kcal' : ' kcal',
                       style: theme.textTheme.bodyLarge?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -1143,14 +1154,20 @@ class _MacroTile extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: AppSizes.compactIconWell,
-                  height: AppSizes.compactIconWell,
-                  decoration: BoxDecoration(
-                    color: value.color.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(AppRadii.control),
+                ExcludeSemantics(
+                  child: Container(
+                    width: AppSizes.compactIconWell,
+                    height: AppSizes.compactIconWell,
+                    decoration: BoxDecoration(
+                      color: value.color.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(AppRadii.control),
+                    ),
+                    child: Icon(
+                      value.icon,
+                      color: value.color,
+                      size: AppIconSizes.standard,
+                    ),
                   ),
-                  child: Icon(value.icon, color: value.color),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
@@ -1171,6 +1188,7 @@ class _MacroTile extends StatelessWidget {
                     text: hasTarget ? ' / $target g' : ' g',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
@@ -1207,12 +1225,14 @@ class _MacroTile extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: Icon(
-                      statusIcon,
-                      size: AppIconSizes.small,
-                      color: statusColor,
+                  ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Icon(
+                        statusIcon,
+                        size: AppIconSizes.small,
+                        color: statusColor,
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
@@ -1222,6 +1242,7 @@ class _MacroTile extends StatelessWidget {
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: statusColor,
                         fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -1230,7 +1251,10 @@ class _MacroTile extends StatelessWidget {
             else
               Text(
                 status,
-                style: theme.textTheme.bodySmall?.copyWith(color: statusColor),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: statusColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
           ],
         ),
@@ -1251,14 +1275,20 @@ class _EmptyMealsCard extends StatelessWidget {
     final accent = AppIconStyle.colorFor(context, AppIconRole.nutrition);
     final textScale = MediaQuery.textScalerOf(context).scale(1);
 
-    final iconWell = Container(
-      width: AppSizes.compactIconWell,
-      height: AppSizes.compactIconWell,
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(AppRadii.control),
+    final iconWell = ExcludeSemantics(
+      child: Container(
+        width: AppSizes.compactIconWell,
+        height: AppSizes.compactIconWell,
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
+        child: Icon(
+          Icons.restaurant_outlined,
+          color: accent,
+          size: AppIconSizes.standard,
+        ),
       ),
-      child: Icon(Icons.restaurant_outlined, color: accent),
     );
 
     final copy = Column(
@@ -1374,15 +1404,19 @@ class _NutritionBadge extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 14, color: foreground),
+          ExcludeSemantics(
+            child: Icon(icon, size: AppIconSizes.small, color: foreground),
+          ),
           const SizedBox(width: AppSpacing.xs),
         ],
         Flexible(
           child: Text(
             label,
             softWrap: true,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: foreground),
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: foreground,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ],
@@ -1400,23 +1434,129 @@ class _MealBreakdownCard extends StatelessWidget {
   final Map<MealType, double> calories;
   final VoidCallback onTap;
 
+  IconData _mealIcon(MealType meal) => switch (meal) {
+    MealType.breakfast => Icons.wb_sunny_outlined,
+    MealType.lunch => Icons.lunch_dining_outlined,
+    MealType.dinner => Icons.dinner_dining_outlined,
+    MealType.snacks => Icons.cookie_outlined,
+  };
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final nutritionAccent = AppIconStyle.colorFor(
+      context,
+      AppIconRole.nutrition,
+    );
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
     return Card(
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           for (var index = 0; index < MealType.values.length; index++) ...[
-            if (index > 0) const Divider(height: 1, indent: 16, endIndent: 16),
-            ListTile(
-              leading: const Icon(Icons.restaurant_menu),
-              title: Text(MealType.values[index].label),
-              subtitle: Text(
-                '${counts[MealType.values[index]]} ${counts[MealType.values[index]] == 1 ? 'entry' : 'entries'}',
+            if (index > 0)
+              const Divider(
+                height: 1,
+                indent: AppSpacing.md,
+                endIndent: AppSpacing.md,
               ),
-              trailing: Text(
-                '${calories[MealType.values[index]]!.toStringAsFixed(0)} kcal',
-              ),
-              onTap: onTap,
+            Builder(
+              builder: (context) {
+                final meal = MealType.values[index];
+                final count = counts[meal] ?? 0;
+                final kcal = calories[meal] ?? 0;
+                final countLabel = '$count ${count == 1 ? 'entry' : 'entries'}';
+                final kcalLabel = '${kcal.toStringAsFixed(0)} kcal';
+                final leading = ExcludeSemantics(
+                  child: Container(
+                    width: AppSizes.compactIconWell,
+                    height: AppSizes.compactIconWell,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: nutritionAccent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(AppRadii.control),
+                    ),
+                    child: Icon(
+                      _mealIcon(meal),
+                      size: AppIconSizes.standard,
+                      color: nutritionAccent,
+                    ),
+                  ),
+                );
+                final titleAndCount = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(meal.label, style: theme.textTheme.titleSmall),
+                    const SizedBox(height: AppSpacing.xs / 2),
+                    Text(
+                      countLabel,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                );
+                final calorieValue = Text(
+                  kcalLabel,
+                  style: AppTypography.metricSmall(theme.brightness).copyWith(
+                    color: count > 0
+                        ? colors.onSurface
+                        : colors.onSurfaceVariant,
+                  ),
+                );
+                return InkWell(
+                  onTap: onTap,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: AppSizes.minimumTapTarget,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm + AppSpacing.xs,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final stackTrailing =
+                              constraints.maxWidth < 260 || textScale >= 1.6;
+                          if (stackTrailing) {
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                leading,
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      titleAndCount,
+                                      const SizedBox(height: AppSpacing.xs),
+                                      calorieValue,
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              leading,
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(child: titleAndCount),
+                              const SizedBox(width: AppSpacing.sm),
+                              calorieValue,
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ],
         ],
@@ -1432,15 +1572,65 @@ Widget _constrainDashboardWidth(Widget child) => Center(
   ),
 );
 
-Widget _errorCard(String title, String message, VoidCallback retry) => Card(
-  child: ListTile(
-    leading: const Icon(Icons.cloud_off),
-    title: Text(title),
-    subtitle: Text(message),
-    trailing: IconButton(
-      tooltip: 'Retry loading nutrition data',
-      onPressed: retry,
-      icon: const Icon(Icons.refresh),
+Widget _errorCard(
+  BuildContext context,
+  String title,
+  String message,
+  VoidCallback retry,
+) {
+  final theme = Theme.of(context);
+  final colors = theme.colorScheme;
+  return Semantics(
+    container: true,
+    liveRegion: true,
+    child: Card(
+      color: colors.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
+                child: Icon(
+                  Icons.cloud_off_outlined,
+                  size: AppIconSizes.standard,
+                  color: colors.onErrorContainer,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    message,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            IconButton(
+              tooltip: 'Retry loading nutrition data',
+              color: colors.onErrorContainer,
+              onPressed: retry,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+      ),
     ),
-  ),
-);
+  );
+}

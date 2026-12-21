@@ -322,9 +322,11 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
                     runSpacing: AppSpacing.xs,
                     children: [
                       Chip(
-                        avatar: const Icon(
-                          Icons.restaurant_menu,
-                          size: AppIconSizes.small,
+                        avatar: const ExcludeSemantics(
+                          child: Icon(
+                            Icons.restaurant_menu,
+                            size: AppIconSizes.small,
+                          ),
                         ),
                         label: Text(food.category.label),
                       ),
@@ -343,7 +345,12 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
                         children: [
                           FilledButton.icon(
                             onPressed: _deleting ? null : () => _log(food),
-                            icon: const Icon(Icons.add),
+                            icon: const ExcludeSemantics(
+                              child: Icon(
+                                Icons.add,
+                                size: AppIconSizes.standard,
+                              ),
+                            ),
                             label: Semantics(
                               hint: food.nutrition == null
                                   ? 'Nutrition values are unavailable for this food'
@@ -357,6 +364,9 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
                                 : 'Pre-fills ${_formatServingWeight(_weight)} g',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
@@ -386,9 +396,11 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
                               tapTargetSize: MaterialTapTargetSize.padded,
                             ),
                             onPressed: _deleting ? null : () => _edit(food),
-                            icon: const Icon(
-                              Icons.edit_outlined,
-                              size: AppIconSizes.small,
+                            icon: const ExcludeSemantics(
+                              child: Icon(
+                                Icons.edit_outlined,
+                                size: AppIconSizes.small,
+                              ),
                             ),
                             label: const Text('Edit custom food'),
                           ),
@@ -413,9 +425,11 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
                                       strokeWidth: 2,
                                     ),
                                   )
-                                : const Icon(
-                                    Icons.delete_outline,
-                                    size: AppIconSizes.small,
+                                : const ExcludeSemantics(
+                                    child: Icon(
+                                      Icons.delete_outline,
+                                      size: AppIconSizes.small,
+                                    ),
                                   ),
                             label: _deleting
                                 ? Semantics(
@@ -473,7 +487,9 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
                     const SizedBox(height: AppSpacing.sm),
                     Text(
                       '${_formatServingWeight(_weight)} g serving',
-                      style: theme.textTheme.labelLarge,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     _nutritionCard(context, nutrition!),
@@ -795,25 +811,27 @@ Widget _detailMessage(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: AppSizes.compactIconWell + AppSpacing.sm,
-                  height: AppSizes.compactIconWell + AppSpacing.sm,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: iconWellColor,
-                    borderRadius: BorderRadius.circular(AppRadii.control),
+                ExcludeSemantics(
+                  child: Container(
+                    width: AppSizes.compactIconWell + AppSpacing.sm,
+                    height: AppSizes.compactIconWell + AppSpacing.sm,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: iconWellColor,
+                      borderRadius: BorderRadius.circular(AppRadii.control),
+                    ),
+                    child: hasIconTheme
+                        ? FitTrackIcon(
+                            icon: icon,
+                            role: iconRole,
+                            size: AppIconSizes.navigation,
+                          )
+                        : Icon(
+                            icon,
+                            color: fallbackIconColor,
+                            size: AppIconSizes.navigation,
+                          ),
                   ),
-                  child: hasIconTheme
-                      ? FitTrackIcon(
-                          icon: icon,
-                          role: iconRole,
-                          size: AppIconSizes.navigation,
-                        )
-                      : Icon(
-                          icon,
-                          color: fallbackIconColor,
-                          size: AppIconSizes.navigation,
-                        ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(

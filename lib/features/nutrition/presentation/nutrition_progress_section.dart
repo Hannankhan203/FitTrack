@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -160,11 +162,16 @@ class NutritionProgressSection extends StatelessWidget {
                   : 'Averages use recorded nutrition days only · missing dates are omitted.',
             ),
             if (loading)
-              const Padding(
-                padding: EdgeInsets.all(AppSpacing.md),
-                child: Center(
-                  child: CircularProgressIndicator(
-                    key: Key('progress_nutrition_loading'),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Semantics(
+                  container: true,
+                  liveRegion: true,
+                  label: 'Loading nutrition trends',
+                  child: const Center(
+                    child: CircularProgressIndicator(
+                      key: Key('progress_nutrition_loading'),
+                    ),
                   ),
                 ),
               )
@@ -184,15 +191,24 @@ class NutritionProgressSection extends StatelessWidget {
               if (effectivePartial)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.md),
-                  child: _NutritionNoticePanel(
-                    icon: Icons.info_outline,
-                    child: Text(
-                      'Showing partial nutrition history. Some saved meal pages could not be read safely; totals and averages reflect loaded meals only and do not represent the full reporting period.',
-                      key: const Key('progress_nutrition_partial'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurface,
-                      ),
-                    ),
+                  child: Builder(
+                    builder: (context) {
+                      final semantic = _nutritionSemantics(theme);
+                      return _NutritionNoticePanel(
+                        icon: Icons.info_outline,
+                        backgroundColor: semantic.warningContainer,
+                        foregroundColor: semantic.onWarningContainer,
+                        borderColor: semantic.warning.withValues(alpha: 0.35),
+                        liveRegion: true,
+                        child: Text(
+                          'Showing partial nutrition history. Some saved meal pages could not be read safely; totals and averages reflect loaded meals only and do not represent the full reporting period.',
+                          key: const Key('progress_nutrition_partial'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: semantic.onWarningContainer,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               if (data.recordedDays == 0) ...[
@@ -286,32 +302,51 @@ class NutritionProgressSection extends StatelessWidget {
 }
 
 class _NutritionNoticePanel extends StatelessWidget {
-  const _NutritionNoticePanel({required this.icon, required this.child});
+  const _NutritionNoticePanel({
+    required this.icon,
+    required this.child,
+    this.backgroundColor,
+    this.foregroundColor,
+    this.borderColor,
+    this.liveRegion = false,
+  });
 
   final IconData icon;
   final Widget child;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+  final Color? borderColor;
+  final bool liveRegion;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
-    return Container(
+    final panel = Container(
       padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
       decoration: BoxDecoration(
-        color: surfaces?.raised ?? colors.surfaceContainerLow,
+        color: backgroundColor ?? surfaces?.raised ?? colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(color: colors.outlineVariant),
+        border: Border.all(color: borderColor ?? colors.outlineVariant),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: colors.onSurfaceVariant),
+          ExcludeSemantics(
+            child: Icon(
+              icon,
+              size: AppIconSizes.standard,
+              color: foregroundColor ?? colors.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(child: child),
         ],
       ),
     );
+    if (!liveRegion) return panel;
+    return Semantics(container: true, liveRegion: true, child: panel);
   }
 }
 
@@ -323,22 +358,32 @@ class _NutritionLoadError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.md),
       child: _NutritionNoticePanel(
         icon: Icons.error_outline,
+        backgroundColor: colors.errorContainer,
+        foregroundColor: colors.onErrorContainer,
+        borderColor: colors.error.withValues(alpha: 0.3),
+        liveRegion: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               message,
               key: const Key('progress_nutrition_error'),
-              style: theme.textTheme.bodyMedium,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onErrorContainer,
+              ),
             ),
             const SizedBox(height: AppSpacing.xs),
             TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: colors.onErrorContainer,
+              ),
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(Icons.refresh, size: AppIconSizes.standard),
               label: const Text('Retry nutrition history'),
             ),
           ],
@@ -614,12 +659,14 @@ class _NutritionGoalRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 5),
-            child: Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs + 1),
+              child: Container(
+                width: AppSpacing.sm,
+                height: AppSpacing.sm,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -629,6 +676,7 @@ class _NutritionGoalRow extends StatelessWidget {
               key: Key('progress_nutrition_goal_${metric.name}'),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colors.onSurface,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -784,6 +832,7 @@ class _MealDistributionRow extends StatelessWidget {
                 entryLabel,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -816,13 +865,17 @@ class _NutritionChartCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
+    final semantic = _nutritionSemantics(theme);
     final slug = title.toLowerCase().replaceAll(' ', '_');
+    final hasOverTarget =
+        target != null && days.any((day) => value(day) > target!);
+    final chartSurfaceColor = surfaces?.raised ?? colors.surfaceContainerLow;
 
     return Container(
       margin: const EdgeInsets.only(top: AppSpacing.sm),
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: surfaces?.raised ?? colors.surfaceContainerLow,
+        color: chartSurfaceColor,
         borderRadius: BorderRadius.circular(AppRadii.control),
         border: Border.all(color: colors.outlineVariant),
       ),
@@ -830,7 +883,7 @@ class _NutritionChartCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 2),
+          const SizedBox(height: AppSpacing.xs / 2),
           Text(
             subtitle,
             style: theme.textTheme.bodySmall?.copyWith(
@@ -851,7 +904,14 @@ class _NutritionChartCard extends StatelessWidget {
                 _NutritionLegendItem(
                   color: color,
                   label: 'Current target · ${_number(target!)} $unit',
-                  dashed: true,
+                  mark: _LegendMarkKind.dashed,
+                ),
+              if (hasOverTarget)
+                _NutritionLegendItem(
+                  color: color,
+                  ringColor: semantic.warning,
+                  label: 'Above target',
+                  mark: _LegendMarkKind.overTargetRing,
                 ),
             ],
           ),
@@ -862,6 +922,8 @@ class _NutritionChartCard extends StatelessWidget {
             value: value,
             unit: unit,
             color: color,
+            surfaceColor: chartSurfaceColor,
+            overTargetColor: semantic.warning,
             target: target,
           ),
         ],
@@ -870,43 +932,65 @@ class _NutritionChartCard extends StatelessWidget {
   }
 }
 
+enum _LegendMarkKind { point, dashed, overTargetRing }
+
 class _NutritionLegendItem extends StatelessWidget {
   const _NutritionLegendItem({
     required this.color,
     required this.label,
-    this.dashed = false,
+    this.ringColor,
+    this.mark = _LegendMarkKind.point,
   });
 
   final Color color;
+  final Color? ringColor;
   final String label;
-  final bool dashed;
+  final _LegendMarkKind mark;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: label,
-    child: ExcludeSemantics(
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: AppSpacing.xs,
-        children: [
-          SizedBox(
-            width: 22,
-            height: 12,
-            child: CustomPaint(
-              painter: _LegendMarkPainter(color: color, dashed: dashed),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: label,
+      child: ExcludeSemantics(
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.xs,
+          children: [
+            SizedBox(
+              width: 22,
+              height: 14,
+              child: CustomPaint(
+                painter: _LegendMarkPainter(
+                  color: color,
+                  ringColor: ringColor,
+                  mark: mark,
+                ),
+              ),
             ),
-          ),
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-        ],
+            Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _LegendMarkPainter extends CustomPainter {
-  const _LegendMarkPainter({required this.color, required this.dashed});
+  const _LegendMarkPainter({
+    required this.color,
+    required this.mark,
+    this.ringColor,
+  });
   final Color color;
-  final bool dashed;
+  final Color? ringColor;
+  final _LegendMarkKind mark;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -914,18 +998,32 @@ class _LegendMarkPainter extends CustomPainter {
       ..color = color
       ..strokeWidth = 2;
     final centerY = size.height / 2;
-    if (dashed) {
-      canvas.drawLine(Offset(0, centerY), Offset(5, centerY), paint);
-      canvas.drawLine(Offset(9, centerY), Offset(14, centerY), paint);
-      canvas.drawLine(Offset(18, centerY), Offset(size.width, centerY), paint);
-    } else {
-      canvas.drawCircle(Offset(size.width / 2, centerY), 3.5, paint);
+    switch (mark) {
+      case _LegendMarkKind.dashed:
+        canvas.drawLine(Offset(0, centerY), Offset(5, centerY), paint);
+        canvas.drawLine(Offset(9, centerY), Offset(14, centerY), paint);
+        canvas.drawLine(Offset(18, centerY), Offset(size.width, centerY), paint);
+      case _LegendMarkKind.point:
+        canvas.drawCircle(Offset(size.width / 2, centerY), 3.75, paint);
+      case _LegendMarkKind.overTargetRing:
+        final center = Offset(size.width / 2, centerY);
+        canvas.drawCircle(center, 3.25, paint);
+        canvas.drawCircle(
+          center,
+          5.75,
+          Paint()
+            ..color = ringColor ?? color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.75,
+        );
     }
   }
 
   @override
   bool shouldRepaint(covariant _LegendMarkPainter oldDelegate) =>
-      color != oldDelegate.color || dashed != oldDelegate.dashed;
+      color != oldDelegate.color ||
+      ringColor != oldDelegate.ringColor ||
+      mark != oldDelegate.mark;
 }
 
 class _NutritionTrendChart extends StatelessWidget {
@@ -935,6 +1033,8 @@ class _NutritionTrendChart extends StatelessWidget {
     required this.value,
     required this.unit,
     required this.color,
+    required this.surfaceColor,
+    required this.overTargetColor,
     this.target,
   });
 
@@ -943,14 +1043,25 @@ class _NutritionTrendChart extends StatelessWidget {
   final double Function(DailyNutritionSummary) value;
   final String unit;
   final Color color;
+  final Color surfaceColor;
+  final Color overTargetColor;
   final double? target;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     if (days.isEmpty) {
-      return const SizedBox(
+      return SizedBox(
         height: 80,
-        child: Center(child: Text('No recorded meal days for this chart.')),
+        child: Center(
+          child: Text(
+            'No recorded meal days for this chart.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ),
       );
     }
     final localizations = MaterialLocalizations.of(context);
@@ -974,7 +1085,11 @@ class _NutritionTrendChart extends StatelessWidget {
             days: days,
             value: value,
             color: color,
-            labelColor: Theme.of(context).colorScheme.onSurfaceVariant,
+            surfaceColor: surfaceColor,
+            overTargetColor: overTargetColor,
+            labelColor: colors.onSurfaceVariant,
+            gridColor: colors.outline.withValues(alpha: 0.48),
+            baselineColor: colors.outline.withValues(alpha: 0.85),
             target: target,
             unit: unit,
             dateLabels: [
@@ -995,7 +1110,11 @@ class _NutritionTrendPainter extends CustomPainter {
     required this.days,
     required this.value,
     required this.color,
+    required this.surfaceColor,
+    required this.overTargetColor,
     required this.labelColor,
+    required this.gridColor,
+    required this.baselineColor,
     required this.target,
     required this.unit,
     required this.dateLabels,
@@ -1004,7 +1123,12 @@ class _NutritionTrendPainter extends CustomPainter {
 
   final List<DailyNutritionSummary> days;
   final double Function(DailyNutritionSummary) value;
-  final Color color, labelColor;
+  final Color color;
+  final Color surfaceColor;
+  final Color overTargetColor;
+  final Color labelColor;
+  final Color gridColor;
+  final Color baselineColor;
   final double? target;
   final String unit;
   final List<String> dateLabels;
@@ -1019,7 +1143,7 @@ class _NutritionTrendPainter extends CustomPainter {
     final textStyle = AppTypography.chartLabel(
       color: labelColor,
       fontSize: labelFontSize,
-    );
+    ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     final yPainters = <TextPainter>[
       for (final tickLabel in axis.labels)
         TextPainter(
@@ -1032,18 +1156,27 @@ class _NutritionTrendPainter extends CustomPainter {
       (maxWidth, painter) => math.max(maxWidth, painter.width),
     );
     final left = math.max(40.0, widestLabel + 8.0);
-    const right = 8.0, top = 12.0;
-    final bottom = labelFontSize * 2 + 12;
+    const right = 14.0;
+    final top = math.max(14.0, labelFontSize * 0.8);
+    final bottom = (labelFontSize * 1.35 * 2) + 14.0;
     final width = math.max(1.0, size.width - left - right);
     final height = math.max(1.0, size.height - top - bottom);
     final scale = axis.max;
     final grid = Paint()
-      ..color = labelColor.withValues(alpha: .2)
+      ..color = gridColor
       ..strokeWidth = 1;
+    final baseline = Paint()
+      ..color = baselineColor
+      ..strokeWidth = 1.25;
 
     for (var index = 0; index <= axis.divisions; index++) {
       final y = top + height * index / axis.divisions;
-      canvas.drawLine(Offset(left, y), Offset(left + width, y), grid);
+      final isBaseline = index == axis.divisions;
+      canvas.drawLine(
+        Offset(left, y),
+        Offset(left + width, y),
+        isBaseline ? baseline : grid,
+      );
       final label = yPainters[index];
       label.paint(canvas, Offset(left - 6 - label.width, y - label.height / 2));
     }
@@ -1053,28 +1186,42 @@ class _NutritionTrendPainter extends CustomPainter {
         top + height,
       );
       final dash = Paint()
-        ..color = color.withValues(alpha: .75)
-        ..strokeWidth = 1.5;
-      for (var x = left; x < left + width; x += 9) {
+        ..color = color.withValues(alpha: 0.9)
+        ..strokeWidth = 1.75
+        ..strokeCap = StrokeCap.round;
+      for (var x = left; x < left + width; x += 10) {
         canvas.drawLine(
           Offset(x, y),
-          Offset(math.min(x + 5, left + width), y),
+          Offset(math.min(x + 6, left + width), y),
           dash,
         );
       }
     }
+    final haloPaint = Paint()..color = surfaceColor;
+    final dotPaint = Paint()..color = color;
+    final overTargetRingPaint = Paint()
+      ..color = overTargetColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.75;
     final first = days.first.date;
     final last = days.last.date;
     final span = last.difference(first).inDays;
     for (final day in days) {
+      final dayValue = value(day);
       final x = span == 0
           ? left + width / 2
           : left + width * day.date.difference(first).inDays / span;
-      final y = (top + height - value(day) / scale * height).clamp(
+      final y = (top + height - dayValue / scale * height).clamp(
         top,
         top + height,
       );
-      canvas.drawCircle(Offset(x, y), 4, Paint()..color = color);
+      final center = Offset(x, y);
+      final isOverTarget = target != null && dayValue > target!;
+      canvas.drawCircle(center, isOverTarget ? 8.5 : 6.0, haloPaint);
+      canvas.drawCircle(center, 4.5, dotPaint);
+      if (isOverTarget) {
+        canvas.drawCircle(center, 7.25, overTargetRingPaint);
+      }
     }
     if (span == 0) {
       final label = TextPainter(
@@ -1096,6 +1243,7 @@ class _NutritionTrendPainter extends CustomPainter {
       double.negativeInfinity,
       double.negativeInfinity,
     ];
+    final rowStep = labelFontSize * 1.3 + 2;
     for (final index in selectedIndices) {
       final label = TextPainter(
         text: TextSpan(text: dateLabels[index], style: textStyle),
@@ -1116,7 +1264,7 @@ class _NutritionTrendPainter extends CustomPainter {
       if (row < 0) continue;
       label.paint(
         canvas,
-        Offset(labelX, top + height + 6 + row * (labelFontSize + 2)),
+        Offset(labelX, top + height + 6 + row * rowStep),
       );
       rowRightEdges[row] = labelX + label.width;
     }
@@ -1126,7 +1274,11 @@ class _NutritionTrendPainter extends CustomPainter {
   bool shouldRepaint(covariant _NutritionTrendPainter oldDelegate) =>
       oldDelegate.days != days ||
       oldDelegate.color != color ||
+      oldDelegate.surfaceColor != surfaceColor ||
+      oldDelegate.overTargetColor != overTargetColor ||
       oldDelegate.labelColor != labelColor ||
+      oldDelegate.gridColor != gridColor ||
+      oldDelegate.baselineColor != baselineColor ||
       oldDelegate.target != target ||
       oldDelegate.unit != unit ||
       oldDelegate.labelFontSize != labelFontSize ||
@@ -1138,17 +1290,24 @@ double _chartLabelFontSize(TextScaler textScaler) =>
     textScaler.scale(10).clamp(10.0, 18.0).toDouble();
 
 double _chartHeight(TextScaler textScaler) =>
-    190 + (_chartLabelFontSize(textScaler) - 10) * 2;
+    math.max(192.0, 154.0 + _chartLabelFontSize(textScaler) * 3.8);
+
+AppSemanticColors _nutritionSemantics(ThemeData theme) =>
+    theme.extension<AppSemanticColors>() ??
+    (theme.brightness == Brightness.dark
+        ? AppSemanticColors.dark
+        : AppSemanticColors.light);
+
+Color nutritionSeriesColor(BuildContext context, NutritionMetric metric) =>
+    _nutritionSeriesColor(context, metric);
 
 Color _nutritionSeriesColor(BuildContext context, NutritionMetric metric) {
-  final theme = Theme.of(context);
-  final colors = theme.colorScheme;
-  final dark = theme.brightness == Brightness.dark;
+  final colors = Theme.of(context).colorScheme;
+  final brand = context.brandColors;
   return switch (metric) {
-    NutritionMetric.calories => colors.primary,
-    NutritionMetric.protein => dark ? AppColors.darkPrimary : AppColors.primary,
-    NutritionMetric.carbohydrates =>
-      dark ? AppColors.darkSecondary : AppColors.deepViolet,
+    NutritionMetric.calories => brand.accent,
+    NutritionMetric.protein => colors.primary,
+    NutritionMetric.carbohydrates => colors.secondary,
     NutritionMetric.fat => colors.tertiary,
   };
 }

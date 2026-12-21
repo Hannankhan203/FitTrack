@@ -384,42 +384,119 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                       const SizedBox(height: AppSpacing.sm),
                       Text('Editing ${widget.existing!.foodName}'),
                       if (_originalLoading) const LinearProgressIndicator(),
-                      if (_originalUnavailable)
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Text(
-                              'The original food “${widget.existing!.foodName}” is no longer available in the catalog. Its saved meal snapshot is preserved. Choose another food only if you want to replace it.',
-                            ),
-                          ),
-                        ),
-                      if (_originalLookupFailed)
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
+                      if (_originalUnavailable) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Semantics(
+                          container: true,
+                          liveRegion: true,
+                          child: AppCard(
+                            color:
+                                theme
+                                    .extension<AppSemanticColors>()
+                                    ?.warningContainer ??
+                                colors.errorContainer,
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'The original catalog item could not be checked. Its saved meal snapshot is preserved; you can retry or intentionally choose a replacement.',
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.info_outline,
+                                    size: AppIconSizes.standard,
+                                    color:
+                                        theme
+                                            .extension<AppSemanticColors>()
+                                            ?.onWarningContainer ??
+                                        colors.onErrorContainer,
+                                  ),
                                 ),
-                                TextButton(
-                                  onPressed: _originalLoading
-                                      ? null
-                                      : () {
-                                          setState(
-                                            () => _originalLoading = true,
-                                          );
-                                          unawaited(_resolveOriginalFood());
-                                        },
-                                  child: const Text(
-                                    'Retry original food lookup',
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    'The original food “${widget.existing!.foodName}” is no longer available in the catalog. Its saved meal snapshot is preserved. Choose another food only if you want to replace it.',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color:
+                                          theme
+                                              .extension<AppSemanticColors>()
+                                              ?.onWarningContainer ??
+                                          colors.onErrorContainer,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
                         ),
+                      ],
+                      if (_originalLookupFailed) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Semantics(
+                          container: true,
+                          liveRegion: true,
+                          child: AppCard(
+                            color:
+                                theme
+                                    .extension<AppSemanticColors>()
+                                    ?.warningContainer ??
+                                colors.errorContainer,
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.cloud_off_outlined,
+                                    size: AppIconSizes.standard,
+                                    color:
+                                        theme
+                                            .extension<AppSemanticColors>()
+                                            ?.onWarningContainer ??
+                                        colors.onErrorContainer,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'The original catalog item could not be checked. Its saved meal snapshot is preserved; you can retry or intentionally choose a replacement.',
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              color:
+                                                  theme
+                                                      .extension<
+                                                        AppSemanticColors
+                                                      >()
+                                                      ?.onWarningContainer ??
+                                                  colors.onErrorContainer,
+                                            ),
+                                      ),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      TextButton(
+                                        onPressed: _originalLoading
+                                            ? null
+                                            : () {
+                                                setState(
+                                                  () => _originalLoading = true,
+                                                );
+                                                unawaited(
+                                                  _resolveOriginalFood(),
+                                                );
+                                              },
+                                        child: const Text(
+                                          'Retry original food lookup',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                     const SizedBox(height: AppSpacing.lg),
                     const SectionHeader(
@@ -567,12 +644,17 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                               : _loadMore,
                           icon: _loadingMore
                               ? const SizedBox.square(
-                                  dimension: 16,
+                                  dimension: AppIconSizes.small,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Icon(Icons.expand_more),
+                              : const ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.expand_more,
+                                    size: AppIconSizes.standard,
+                                  ),
+                                ),
                           label: Text(
                             _loadingMore ? 'Loading…' : 'Load more foods',
                           ),
@@ -722,10 +804,36 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                       Semantics(
                         container: true,
                         liveRegion: true,
-                        child: Text(
-                          _error!,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.error,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.errorContainer,
+                            borderRadius: BorderRadius.circular(
+                              AppRadii.control,
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.error_outline,
+                                    size: AppIconSizes.standard,
+                                    color: colors.onErrorContainer,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    _error!,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colors.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -746,7 +854,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                                   ? 'Saving meal'
                                   : 'Saving changes',
                               child: const SizedBox.square(
-                                dimension: 20,
+                                dimension: AppIconSizes.standard,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                 ),
@@ -1373,8 +1481,8 @@ class _PreviewValue extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: AppSpacing.xs + 2,
-                      height: AppSpacing.xs + 2,
+                      width: AppSpacing.sm,
+                      height: AppSpacing.sm,
                       decoration: BoxDecoration(
                         color: accentColor,
                         shape: BoxShape.circle,

@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -125,7 +126,7 @@ class _NutritionPageState extends State<NutritionPage> {
     final textDirection = Directionality.of(context);
     final selectedStyle =
         (theme.textTheme.labelLarge ??
-                const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))
+                AppTypography.textTheme(theme.brightness).labelLarge!)
             .copyWith(fontWeight: FontWeight.w700);
     var totalLabelWidth = 0.0;
     for (final item in _sections) {
@@ -743,13 +744,20 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
                             Text(
                               '$_totalCount ${_totalCount == 1 ? 'food' : 'foods'} found',
                               key: const Key('food_library_result_count'),
-                              style: theme.textTheme.labelLarge,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
                             if (hasPagination)
                               Text(
                                 'Showing ${_foods.length} of $_totalCount',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colors.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                           ],
@@ -757,32 +765,45 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
                       ),
                       if (_customUnavailable) ...[
                         const SizedBox(height: AppSpacing.sm),
-                        Semantics(
-                          container: true,
-                          liveRegion: true,
-                          child: AppCard(
-                            color:
-                                theme.extension<AppSurfaceColors>()?.base ??
-                                colors.surfaceContainerLow,
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const FitTrackIcon(
-                                  icon: Icons.info_outline,
-                                  role: AppIconRole.warning,
-                                  size: AppIconSizes.standard,
+                        Builder(
+                          builder: (context) {
+                            final semantic =
+                                theme.extension<AppSemanticColors>() ??
+                                (theme.brightness == Brightness.dark
+                                    ? AppSemanticColors.dark
+                                    : AppSemanticColors.light);
+                            return Semantics(
+                              container: true,
+                              liveRegion: true,
+                              child: AppCard(
+                                color: semantic.warningContainer,
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    ExcludeSemantics(
+                                      child: Icon(
+                                        Icons.info_outline,
+                                        color: semantic.onWarningContainer,
+                                        size: AppIconSizes.standard,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Text(
+                                        'Your custom foods could not be loaded. Fruit entries remain available; retry after checking your connection and sign-in.',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color:
+                                                  semantic.onWarningContainer,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Expanded(
-                                  child: Text(
-                                    'Your custom foods could not be loaded. Fruit entries remain available; retry after checking your connection and sign-in.',
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                              ),
+                            );
+                          },
                         ),
                       ],
                       const SizedBox(height: AppSpacing.sm),
@@ -957,7 +978,7 @@ class _FoodCard extends StatelessWidget {
                 value: 'delete',
                 child: Text(
                   'Delete',
-                  style: TextStyle(
+                  style: Theme.of(menuContext).textTheme.labelLarge?.copyWith(
                     color: Theme.of(menuContext).colorScheme.error,
                   ),
                 ),
@@ -1196,7 +1217,9 @@ class _FoodTag extends StatelessWidget {
         spacing: AppSpacing.xs,
         children: [
           if (icon != null)
-            Icon(icon, size: AppIconSizes.small - 2, color: fgColor),
+            ExcludeSemantics(
+              child: Icon(icon, size: AppIconSizes.small, color: fgColor),
+            ),
           Text(
             label,
             softWrap: true,
@@ -1339,6 +1362,24 @@ class _StatusMessageCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
+    final semantic =
+        theme.extension<AppSemanticColors>() ??
+        (theme.brightness == Brightness.dark
+            ? AppSemanticColors.dark
+            : AppSemanticColors.light);
+    final iconWellColor = switch (iconRole) {
+      AppIconRole.error => colors.errorContainer,
+      AppIconRole.warning => semantic.warningContainer,
+      AppIconRole.success => semantic.successContainer,
+      AppIconRole.nutrition => colors.tertiaryContainer,
+      _ => surfaces?.selected ?? colors.primaryContainer,
+    };
+    final iconColor = switch (iconRole) {
+      AppIconRole.error => colors.onErrorContainer,
+      AppIconRole.warning => semantic.onWarningContainer,
+      AppIconRole.success => semantic.onSuccessContainer,
+      _ => null,
+    };
     return Semantics(
       container: true,
       liveRegion: true,
@@ -1351,18 +1392,26 @@ class _StatusMessageCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: AppSizes.compactIconWell,
-                  height: AppSizes.compactIconWell,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: surfaces?.selected ?? colors.primaryContainer,
-                    borderRadius: BorderRadius.circular(AppRadii.control),
-                  ),
-                  child: FitTrackIcon(
-                    icon: icon,
-                    role: iconRole,
-                    size: AppIconSizes.standard,
+                ExcludeSemantics(
+                  child: Container(
+                    width: AppSizes.compactIconWell,
+                    height: AppSizes.compactIconWell,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: iconWellColor,
+                      borderRadius: BorderRadius.circular(AppRadii.control),
+                    ),
+                    child: iconColor != null
+                        ? Icon(
+                            icon,
+                            color: iconColor,
+                            size: AppIconSizes.standard,
+                          )
+                        : FitTrackIcon(
+                            icon: icon,
+                            role: iconRole,
+                            size: AppIconSizes.standard,
+                          ),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.md),
@@ -1419,7 +1468,7 @@ class _FoodLibraryHeader extends StatelessWidget {
               tapTargetSize: MaterialTapTargetSize.padded,
             ),
             onPressed: onCreateCustomFood,
-            icon: const Icon(Icons.add, size: 16),
+            icon: const Icon(Icons.add, size: AppIconSizes.small),
             label: const Text('Create custom food'),
           );
 

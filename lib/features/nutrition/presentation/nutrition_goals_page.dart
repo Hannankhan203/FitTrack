@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -484,6 +485,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
+    final semantic = theme.extension<AppSemanticColors>();
     final canRetryLoad = widget.repository != null;
 
     return PopScope(
@@ -523,75 +525,83 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                       constraints: const BoxConstraints(
                         maxWidth: AppSizes.pageContentCompact,
                       ),
-                      child: AppCard(
-                        key: const Key('nutrition_goals_status_card'),
-                        color: surfaces?.raised,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  width: AppSizes.compactIconWell,
-                                  height: AppSizes.compactIconWell,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: colors.primaryContainer,
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadii.control,
+                      child: Semantics(
+                        container: true,
+                        liveRegion: true,
+                        child: AppCard(
+                          key: const Key('nutrition_goals_status_card'),
+                          color: surfaces?.raised,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: AppSizes.compactIconWell,
+                                    height: AppSizes.compactIconWell,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: canRetryLoad
+                                          ? colors.errorContainer
+                                          : colors.primaryContainer,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadii.control,
+                                      ),
+                                    ),
+                                    child: ExcludeSemantics(
+                                      child: Icon(
+                                        Icons.cloud_off_outlined,
+                                        color: canRetryLoad
+                                            ? colors.onErrorContainer
+                                            : colors.primary,
+                                        size: AppIconSizes.standard,
+                                      ),
                                     ),
                                   ),
-                                  child: ExcludeSemantics(
-                                    child: Icon(
-                                      Icons.cloud_off_outlined,
-                                      color: colors.primary,
-                                      size: AppIconSizes.standard,
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          canRetryLoad
+                                              ? 'Saved goals could not be loaded.'
+                                              : 'Daily nutrition goals are unavailable.',
+                                          style: theme.textTheme.titleMedium,
+                                        ),
+                                        const SizedBox(height: AppSpacing.xs),
+                                        Text(
+                                          canRetryLoad
+                                              ? 'Check your connection and try again.'
+                                              : 'Sign in to load and update your daily nutrition goals.',
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: AppSpacing.md),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        canRetryLoad
-                                            ? 'Saved goals could not be loaded.'
-                                            : 'Daily nutrition goals are unavailable.',
-                                        style: theme.textTheme.titleMedium,
-                                      ),
-                                      const SizedBox(height: AppSpacing.xs),
-                                      Text(
-                                        canRetryLoad
-                                            ? 'Check your connection and try again.'
-                                            : 'Sign in to load and update your daily nutrition goals.',
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                              color: colors.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ],
+                                ],
+                              ),
+                              if (canRetryLoad) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: AppActionButton(
+                                    key: const Key('nutrition_goals_retry'),
+                                    label: 'Retry',
+                                    leadingIcon: Icons.refresh,
+                                    variant: AppButtonVariant.secondary,
+                                    onPressed: _retryLoad,
                                   ),
                                 ),
                               ],
-                            ),
-                            if (canRetryLoad) ...[
-                              const SizedBox(height: AppSpacing.md),
-                              Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: AppActionButton(
-                                  key: const Key('nutrition_goals_retry'),
-                                  label: 'Retry',
-                                  leadingIcon: Icons.refresh,
-                                  variant: AppButtonVariant.secondary,
-                                  onPressed: _retryLoad,
-                                ),
-                              ),
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -673,10 +683,15 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                     ),
                                     icon: Icons.check_circle_outline,
                                     backgroundColor:
+                                        semantic?.successContainer ??
                                         surfaces?.selected ??
                                         colors.primaryContainer,
-                                    foregroundColor: colors.onPrimaryContainer,
-                                    iconColor: colors.onPrimaryContainer,
+                                    foregroundColor:
+                                        semantic?.onSuccessContainer ??
+                                        colors.onPrimaryContainer,
+                                    iconColor:
+                                        semantic?.onSuccessContainer ??
+                                        colors.onPrimaryContainer,
                                     text: _statusMessage!,
                                   ),
                                 ),
