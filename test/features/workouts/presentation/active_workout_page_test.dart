@@ -756,9 +756,23 @@ void main() {
     );
     expect(find.byType(ActiveWorkoutPage), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    final completeButton = find.byKey(const Key('complete_workout'));
+    final listScrollable = find
+        .descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      completeButton,
+      200,
+      scrollable: listScrollable,
+    );
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('complete_workout')), findsOneWidget);
+    expect(completeButton, findsOneWidget);
+    final buttonRect = tester.getRect(completeButton);
+    expect(buttonRect.top, greaterThanOrEqualTo(0));
+    expect(buttonRect.bottom, lessThanOrEqualTo(640));
   });
 
   testWidgets('set editor stacks mass fields in a narrow dialog', (

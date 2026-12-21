@@ -72,7 +72,10 @@ void main() {
         );
         final heroDecoration = heroBox.decoration as BoxDecoration;
         expect(heroDecoration.color, brand.surface);
-        expect(heroDecoration.borderRadius, BorderRadius.circular(AppRadii.hero));
+        expect(
+          heroDecoration.borderRadius,
+          BorderRadius.circular(AppRadii.hero),
+        );
 
         final heroIcon = tester.widget<Icon>(
           find.descendant(
@@ -143,7 +146,9 @@ void main() {
         );
         expect(dailyPartialText, findsOneWidget);
         final dailyPartialCard = tester.widget<Card>(
-          find.ancestor(of: dailyPartialText, matching: find.byType(Card)).first,
+          find
+              .ancestor(of: dailyPartialText, matching: find.byType(Card))
+              .first,
         );
         expect(dailyPartialCard.color, semantic.warningContainer);
         expect(
@@ -306,9 +311,8 @@ void main() {
           MaterialApp(
             theme: theme,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: const TextScaler.linear(2.0),
-              ),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
             home: Scaffold(
@@ -339,9 +343,8 @@ void main() {
           MaterialApp(
             theme: theme,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: const TextScaler.linear(2.0),
-              ),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
             home: const Scaffold(
@@ -476,9 +479,7 @@ HomeDashboardDailySummary _buildSummary({
         ),
       ),
     ),
-    fitnessTargets: HomeDashboardAvailable(
-      FitnessTargets(userId: _owner),
-    ),
+    fitnessTargets: HomeDashboardAvailable(FitnessTargets(userId: _owner)),
   );
 }
 

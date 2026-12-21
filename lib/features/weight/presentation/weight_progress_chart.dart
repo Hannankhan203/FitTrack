@@ -103,10 +103,13 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
                   ),
                   axisInset: axisInset,
                   textScaler: textScaler,
-                  textStyle: AppTypography.chartLabel(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontSize: 11,
-                  ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                  textStyle:
+                      AppTypography.chartLabel(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 11,
+                      ).copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                 ),
                 child: const SizedBox.expand(),
               ),

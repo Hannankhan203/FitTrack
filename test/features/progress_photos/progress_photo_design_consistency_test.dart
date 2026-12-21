@@ -45,7 +45,8 @@ void main() {
             of: find.byKey(const Key('progress_photo_section_loading')),
             matching: find.byWidgetPredicate(
               (widget) =>
-                  widget is Semantics && (widget.properties.liveRegion ?? false),
+                  widget is Semantics &&
+                  (widget.properties.liveRegion ?? false),
             ),
           ),
           findsOneWidget,
@@ -111,9 +112,8 @@ void main() {
             theme: theme,
             home: Builder(
               builder: (context) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: ProgressPhotoUploadPage(
                   repositories: _repos(_Metadata([])),
                   picker: const _Picker(ProgressPhotoPickCancelled()),
@@ -138,9 +138,8 @@ void main() {
             theme: theme,
             home: Builder(
               builder: (context) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: ProgressPhotoUploadPage(
                   key: ValueKey(('denied', theme.brightness)),
                   repositories: _repos(_Metadata([])),
@@ -235,9 +234,8 @@ void main() {
             theme: theme,
             home: Builder(
               builder: (context) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: ProgressPhotoDetailPage(
                   photoId: _id1,
                   repositories: repos,
@@ -268,12 +266,14 @@ void main() {
 
         expect(find.text('Edit photo details'), findsOneWidget);
         for (final label in const ['2026-12-02', 'Cancel', 'Save']) {
-          final button = find.ancestor(
-            of: find.text(label),
-            matching: find.byWidgetPredicate(
-              (w) => w is TextButton || w is FilledButton,
-            ),
-          ).first;
+          final button = find
+              .ancestor(
+                of: find.text(label),
+                matching: find.byWidgetPredicate(
+                  (w) => w is TextButton || w is FilledButton,
+                ),
+              )
+              .first;
           expect(
             tester.getSize(button).height,
             greaterThanOrEqualTo(AppSizes.minimumTapTarget),
@@ -338,11 +338,12 @@ void main() {
   );
 }
 
-ProgressPhotoRepositories _repos(_Metadata metadata) => ProgressPhotoRepositories(
-  metadata: metadata,
-  storage: _Storage(),
-  authenticatedUserId: () => _owner,
-);
+ProgressPhotoRepositories _repos(_Metadata metadata) =>
+    ProgressPhotoRepositories(
+      metadata: metadata,
+      storage: _Storage(),
+      authenticatedUserId: () => _owner,
+    );
 
 ProgressPhoto _photo(String id, DateTime date) => ProgressPhoto(
   id: id,

@@ -276,6 +276,7 @@ void main() {
           await tester.binding.setSurfaceSize(const Size(320, 840));
           addTearDown(() => tester.binding.setSurfaceSize(null));
 
+          final today = _today();
           final meals = _FakeMeals()
             ..entries = [
               _entry(
@@ -285,6 +286,7 @@ void main() {
                 protein: 120,
                 carbs: 180,
                 fat: 40,
+                date: today,
               ),
             ];
           final goals = _FakeGoals()
@@ -301,8 +303,12 @@ void main() {
               textScale: 2.0,
               child: Scaffold(
                 body: DailyNutritionDashboardPage(
+                  key: ValueKey('dashboard_loaded_$mode'),
+                  date: today,
+                  onDateChanged: (_) {},
                   mealRepository: meals,
                   goalsRepository: goals,
+                  onViewMeals: () {},
                 ),
               ),
             ),
@@ -310,22 +316,58 @@ void main() {
           await tester.pumpAndSettle();
 
           final semantic = theme.extension<AppSemanticColors>()!;
-          final bars = tester
-              .widgetList<LinearProgressIndicator>(
-                find.byType(LinearProgressIndicator),
-              )
-              .toList();
-          expect(bars, hasLength(4));
+          final dashboardScrollable = find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          );
+          final caloriesBarFinder = find.byKey(
+            const ValueKey('nutrition_calories_progress_bar'),
+          );
+          await tester.scrollUntilVisible(
+            caloriesBarFinder,
+            200,
+            scrollable: dashboardScrollable,
+          );
+          await tester.pumpAndSettle();
+          final caloriesBar = tester.widget<LinearProgressIndicator>(
+            caloriesBarFinder,
+          );
           // Over-target calories uses semantic warning amber, never error red.
-          expect(bars[0].color, semantic.warning);
-          expect(bars[0].color, isNot(equals(theme.colorScheme.error)));
+          expect(caloriesBar.color, semantic.warning);
+          expect(caloriesBar.color, isNot(equals(theme.colorScheme.error)));
+
+          final proteinBarFinder = find.byKey(
+            const ValueKey('nutrition_macro_progress_protein'),
+          );
+          await tester.scrollUntilVisible(
+            proteinBarFinder,
+            200,
+            scrollable: dashboardScrollable,
+          );
+          await tester.pumpAndSettle();
+          final proteinBar = tester.widget<LinearProgressIndicator>(
+            proteinBarFinder,
+          );
           // Reached protein target uses semantic success.
-          expect(bars[1].color, semantic.success);
+          expect(proteinBar.color, semantic.success);
+
+          for (final macroKey in const [
+            ValueKey('nutrition_macro_progress_carbohydrates'),
+            ValueKey('nutrition_macro_progress_fat'),
+          ]) {
+            final macroBarFinder = find.byKey(macroKey);
+            await tester.scrollUntilVisible(
+              macroBarFinder,
+              200,
+              scrollable: dashboardScrollable,
+            );
+            await tester.pumpAndSettle();
+            expect(macroBarFinder, findsOneWidget);
+          }
 
           await tester.scrollUntilVisible(
             find.text('Snacks'),
             300,
-            scrollable: find.byType(Scrollable).first,
+            scrollable: dashboardScrollable,
           );
           await tester.pumpAndSettle();
 
@@ -336,15 +378,19 @@ void main() {
           expect(tester.takeException(), isNull);
 
           // Load error uses themed errorContainer and liveRegion semantics.
-          final failingMeals = _FakeMeals()..failListForDate = true;
+          final failingMeals = _FakeMeals()..failListHistory = true;
           await tester.pumpWidget(
             _wrap(
               theme: theme,
               textScale: 2.0,
               child: Scaffold(
                 body: DailyNutritionDashboardPage(
+                  key: ValueKey('dashboard_error_$mode'),
+                  date: today,
+                  onDateChanged: (_) {},
                   mealRepository: failingMeals,
                   goalsRepository: goals,
+                  onViewMeals: () {},
                   refreshVersion: 1,
                 ),
               ),
@@ -352,12 +398,23 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.text('Meals could not be loaded'), findsOneWidget);
-          final errorCard = tester.widget<AppCard>(find.byType(AppCard).first);
+          final errorTitleFinder = find.text('Meal data is unavailable');
+          await tester.scrollUntilVisible(
+            errorTitleFinder,
+            200,
+            scrollable: dashboardScrollable,
+          );
+          await tester.pumpAndSettle();
+          expect(errorTitleFinder, findsOneWidget);
+          final errorCard = tester.widget<Card>(
+            find
+                .ancestor(of: errorTitleFinder, matching: find.byType(Card))
+                .first,
+          );
           expect(errorCard.color, theme.colorScheme.errorContainer);
           expect(
             find.ancestor(
-              of: find.text('Meals could not be loaded'),
+              of: errorTitleFinder,
               matching: find.byWidgetPredicate(
                 (w) => w is Semantics && w.properties.liveRegion == true,
               ),
@@ -393,15 +450,47 @@ void main() {
         final food = builtInFoodCatalog.first;
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
+          // At 320px and 2.0x text scale, NutritionPage unpins the switcher into
+          // the active scrollable and intentionally omits the pinned divider.
+          await tester.binding.setSurfaceSize(const Size(320, 800));
           await tester.pumpWidget(
             _wrap(
               theme: theme,
               textScale: 2.0,
               child: Scaffold(
                 body: NutritionPage(
+                  key: ValueKey('nutrition_narrow_${theme.brightness}'),
                   repository: const BuiltInFoodRepository(),
                   mealRepository: meals,
-                  goalsRepository: goals,
+                  nutritionGoalsRepository: goals,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('nutrition_section_switcher')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('nutrition_section_switcher_divider')),
+            findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+
+          // At a standard width where the switcher is pinned, scrolling reveals
+          // the pinned divider cleanly.
+          await tester.binding.setSurfaceSize(const Size(480, 800));
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              textScale: 1.0,
+              child: Scaffold(
+                body: NutritionPage(
+                  key: ValueKey('nutrition_pinned_${theme.brightness}'),
+                  repository: const BuiltInFoodRepository(),
+                  mealRepository: meals,
+                  nutritionGoalsRepository: goals,
                 ),
               ),
             ),
@@ -409,9 +498,20 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             find.byKey(const Key('nutrition_section_switcher_divider')),
+            findsNothing,
+          );
+          await tester.drag(
+            find.byType(ListView).hitTestable().first,
+            const Offset(0, -240),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('nutrition_section_switcher_divider')),
             findsOneWidget,
           );
           expect(tester.takeException(), isNull);
+
+          await tester.binding.setSurfaceSize(const Size(320, 800));
 
           await tester.pumpWidget(
             _wrap(
@@ -434,9 +534,10 @@ void main() {
               theme: theme,
               textScale: 2.0,
               child: FoodDetailPage(
-                food: food,
+                foodId: food.id,
+                repository: const BuiltInFoodRepository(),
+                date: _today(),
                 mealRepository: meals,
-                foodRepository: const BuiltInFoodRepository(),
               ),
             ),
           );
@@ -506,13 +607,17 @@ void main() {
           expect(tester.takeException(), isNull);
 
           // 3. NutritionGoalsPage retryable load error uses errorContainer icon
-          // well inside a liveRegion, and successful save uses successContainer.
+          // well inside a liveRegion, and conflict reload status confirmation
+          // uses semantic successContainer inside a liveRegion.
           final failingGoals = _FakeGoals()..failLoad = true;
           await tester.pumpWidget(
             _wrap(
               theme: theme,
               textScale: 2.0,
-              child: NutritionGoalsPage(repository: failingGoals),
+              child: NutritionGoalsPage(
+                key: ValueKey('nutrition_goals_error_${theme.brightness}'),
+                repository: failingGoals,
+              ),
             ),
           );
           await tester.pumpAndSettle();
@@ -539,14 +644,18 @@ void main() {
           expect(icon.size, AppIconSizes.standard);
           expect(tester.takeException(), isNull);
 
-          // Save success confirmation uses semantic successContainer.
-          final workingGoals = _FakeGoals()
-            ..saved = _goal(calories: 2000, protein: 120);
+          // Conflict reload status banner uses semantic successContainer.
+          final conflictGoals = _FakeGoals()
+            ..saved = _goal(calories: 2000, protein: 120)
+            ..saveFailure = NutritionGoalsFailureKind.conflict;
           await tester.pumpWidget(
             _wrap(
               theme: theme,
               textScale: 1.5,
-              child: NutritionGoalsPage(repository: workingGoals),
+              child: NutritionGoalsPage(
+                key: ValueKey('nutrition_goals_conflict_${theme.brightness}'),
+                repository: conflictGoals,
+              ),
             ),
           );
           await tester.pumpAndSettle();
@@ -554,19 +663,60 @@ void main() {
             find.byKey(const Key('nutrition_goals_calories_field')),
             '2100',
           );
+          final verticalScrollable = find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          );
+          final saveButton = find.byKey(
+            const Key('nutrition_goals_save_button'),
+          );
           await tester.scrollUntilVisible(
-            find.byKey(const Key('nutrition_goals_save_button')),
-            300,
-            scrollable: find.byType(Scrollable).first,
+            saveButton,
+            200,
+            scrollable: verticalScrollable,
           );
-          await tester.tap(
-            find.byKey(const Key('nutrition_goals_save_button')),
-          );
+          await tester.ensureVisible(saveButton);
           await tester.pumpAndSettle();
+          await tester.tap(saveButton);
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const Key('nutrition_goals_error_banner')),
+            findsOneWidget,
+          );
+          final reloadButton = find.byKey(
+            const Key('nutrition_goals_reload_button'),
+          );
+          expect(reloadButton, findsOneWidget);
+
+          conflictGoals
+            ..saveFailure = null
+            ..saved = _goal(calories: 2200, protein: 130);
+          await tester.scrollUntilVisible(
+            reloadButton,
+            200,
+            scrollable: verticalScrollable,
+          );
+          await tester.ensureVisible(reloadButton);
+          await tester.pumpAndSettle();
+          await tester.tap(reloadButton);
+          await tester.pumpAndSettle();
+
+          tester.state<ScrollableState>(verticalScrollable).position.jumpTo(0);
+          await tester.pumpAndSettle();
+
           final successBanner = find.byKey(
             const Key('nutrition_goals_status_banner'),
           );
           expect(successBanner, findsOneWidget);
+          expect(
+            find.ancestor(
+              of: successBanner,
+              matching: find.byWidgetPredicate(
+                (w) => w is Semantics && w.properties.liveRegion == true,
+              ),
+            ),
+            findsOneWidget,
+          );
           final successBox = tester.widget<DecoratedBox>(
             find
                 .descendant(
@@ -579,6 +729,13 @@ void main() {
             (successBox.decoration as BoxDecoration).color,
             semantic.successContainer,
           );
+          final successIcon = tester.widget<Icon>(
+            find.descendant(
+              of: successBanner,
+              matching: find.byIcon(Icons.check_circle_outline),
+            ),
+          );
+          expect(successIcon.color, semantic.onSuccessContainer);
           expect(tester.takeException(), isNull);
         }
       },
@@ -668,6 +825,7 @@ MealEntry _entry(
 class _FakeMeals implements MealRepository {
   List<MealEntry> entries = const [];
   bool failListForDate = false;
+  bool failListHistory = false;
 
   @override
   String? get currentUserId => _owner;
@@ -706,7 +864,12 @@ class _FakeMeals implements MealRepository {
     MealType? mealType,
     MealEntry? before,
     int limit = 30,
-  }) async => MealRepositorySuccess(entries.take(limit).toList());
+  }) async {
+    if (failListHistory) {
+      return const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
+    }
+    return MealRepositorySuccess(entries.take(limit).toList());
+  }
 
   @override
   Future<MealRepositoryResult<MealEntry>> update(
@@ -719,6 +882,7 @@ class _FakeMeals implements MealRepository {
 class _FakeGoals implements NutritionGoalsRepository {
   NutritionGoals? saved;
   bool failLoad = false;
+  NutritionGoalsFailureKind? saveFailure;
 
   @override
   String? get currentUserId => _owner;
@@ -736,6 +900,9 @@ class _FakeGoals implements NutritionGoalsRepository {
     NutritionGoalsDraft draft, {
     DateTime? expectedUpdatedAt,
   }) async {
+    if (saveFailure case final kind?) {
+      return NutritionGoalsFailure(kind);
+    }
     saved = _goal(
       calories: draft.dailyCaloriesKcal,
       protein: draft.dailyProteinG,

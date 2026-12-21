@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -14,10 +12,8 @@ import 'package:fittrack/features/progress/presentation/progress_activity_histor
 import 'package:fittrack/features/progress/presentation/progress_goal_completion_section.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/features/progress/presentation/weekly_progress_section.dart';
-import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
-import 'package:fittrack/features/workouts/domain/workout_analytics.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
@@ -274,12 +270,6 @@ void main() {
         );
 
         if (width == 320.0 && scale >= 2.0) {
-          final sessionsTile = tester.getRect(
-            find.ancestor(
-              of: completedWorkoutsLabel,
-              matching: find.byType(AppCard),
-            ).first,
-          );
           final setsLabel = find.text('Completed sets');
           await tester.scrollUntilVisible(
             setsLabel,
@@ -287,12 +277,19 @@ void main() {
             scrollable: _progressScrollable(),
           );
           await tester.pumpAndSettle();
+          final sessionsTile = tester.getRect(
+            find.ancestor(
+              of: completedWorkoutsLabel,
+              matching: find.byType(AppCard),
+            ).first,
+          );
           final setsTile = tester.getRect(
             find.ancestor(
               of: setsLabel,
               matching: find.byType(AppCard),
             ).first,
           );
+          expect(setsTile.width, closeTo(sessionsTile.width, 1.0));
           expect(setsTile.top, greaterThan(sessionsTile.bottom - 1.0));
         }
 
@@ -321,6 +318,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: theme,
+            themeAnimationDuration: Duration.zero,
             home: Scaffold(
               body: SingleChildScrollView(
                 child: ProgressGoalCompletionSection(
@@ -388,8 +386,12 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 100));
 
+        expect(
+          find.byKey(const Key('goal_completion_source_loading')),
+          findsOneWidget,
+        );
         final indicator = tester.widget<LinearProgressIndicator>(
           find.byKey(const Key('goal_completion_calories_indicator')),
         );

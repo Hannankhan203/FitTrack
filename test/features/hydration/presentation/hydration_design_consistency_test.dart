@@ -49,9 +49,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: HydrationPage(
@@ -69,10 +68,7 @@ void main() {
             find.byKey(const Key('hydration_goal_achieved')),
           );
           expect(achieved.data, 'Goal achieved · 250 ml over target');
-          expect(
-            achieved.style?.color,
-            theme.colorScheme.onPrimaryContainer,
-          );
+          expect(achieved.style?.color, theme.colorScheme.onPrimaryContainer);
           expect(
             achieved.style?.fontFeatures,
             contains(const FontFeature.tabularFigures()),
@@ -87,9 +83,7 @@ void main() {
             find.byKey(const Key('hydration_add_entry')),
           );
           expect(
-            tester
-                .getSize(find.byKey(const Key('hydration_add_entry')))
-                .height,
+            tester.getSize(find.byKey(const Key('hydration_add_entry'))).height,
             greaterThanOrEqualTo(AppSizes.buttonHeight),
           );
 
@@ -139,9 +133,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: HydrationHistoryPage(
@@ -157,9 +150,7 @@ void main() {
           );
           expect(banner, findsOneWidget);
           expect(
-            tester
-                .widget<AppCard>(banner)
-                .color,
+            tester.widget<AppCard>(banner).color,
             theme.colorScheme.errorContainer,
           );
           final bannerSemantics = tester.getSemantics(banner);

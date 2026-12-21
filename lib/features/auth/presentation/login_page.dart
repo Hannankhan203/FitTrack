@@ -56,9 +56,8 @@ class _LoginPageState extends State<LoginPage> {
       _error = null;
     });
     try {
-      final result = await AuthRepositoryScope.controllerOf(
-        context,
-      ).signIn(_email.text.trim(), _password.text);
+      final result = await AuthRepositoryScope.controllerOf(context)
+          .signIn(_email.text.trim(), _password.text);
       if (!mounted) return;
       if (result case AuthOperationFailed(:final failure)) {
         setState(() => _error = failure.userMessage);
@@ -95,9 +94,7 @@ class _LoginPageState extends State<LoginPage> {
             AuthStatusCard(
               key: const Key('login_unavailable_notice'),
               tone: AuthStatusTone.info,
-              message:
-                  AuthRepositoryScope.maybeUnavailableMessageOf(context) ??
-                  'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
+              message: AuthRepositoryScope.maybeUnavailableMessageOf(context) ?? 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
             ),
             const SizedBox(height: AppSpacing.md),
           ],

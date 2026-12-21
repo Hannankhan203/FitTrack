@@ -309,10 +309,7 @@ class HomeDashboardContent extends StatelessWidget {
               const _SectionIcon(icon: Icons.track_changes_outlined),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: Text(
-                  'Daily goals',
-                  style: theme.textTheme.titleLarge,
-                ),
+                child: Text('Daily goals', style: theme.textTheme.titleLarge),
               ),
             ],
           ),
@@ -371,15 +368,17 @@ class HomeDashboardContent extends StatelessWidget {
   }
 
   List<Widget> _hydrationGoalRows(BuildContext context) {
-    final mutedStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
+    final mutedStyle = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     switch (summary.hydration) {
       case HomeDashboardUnavailable<HomeDashboardHydrationSummary>(
         :final reason,
       ):
         return [
-          Text('Hydration data: ${_unavailableLabel(reason)}', style: mutedStyle),
+          Text(
+            'Hydration data: ${_unavailableLabel(reason)}',
+            style: mutedStyle,
+          ),
         ];
       case HomeDashboardAvailable<HomeDashboardHydrationSummary>(:final value):
         switch (value.goal) {
@@ -428,9 +427,8 @@ class HomeDashboardContent extends StatelessWidget {
   }
 
   List<Widget> _stepsGoalRows(BuildContext context) {
-    final mutedStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
+    final mutedStyle = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     switch (summary.steps) {
       case HomeDashboardUnavailable<HomeDashboardStepsSummary>(:final reason):
         return [
@@ -1050,7 +1048,8 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
         ? 'Calories: $actualText of $targetText, ${_percentage(progress.percentage!)} percent'
         : 'Calories: $actualText of $targetText; progress unavailable';
     final overColor = isDark ? colors.tertiary : AppColors.deepCoral;
-    final isExactGoal = progressAvailable && progress.isComplete && !progress.isOverTarget;
+    final isExactGoal =
+        progressAvailable && progress.isComplete && !progress.isOverTarget;
     final statusText = !progressAvailable
         ? null
         : progress.isOverTarget
@@ -1251,7 +1250,8 @@ class _NutritionMacroGoalItem extends StatelessWidget {
         ? '${data.semanticsLabel}: $actualText of $targetText, ${_percentage(progress.percentage!)} percent'
         : '${data.semanticsLabel}: $actualText of $targetText; progress unavailable';
     final overColor = isDark ? colors.tertiary : AppColors.deepCoral;
-    final isExactGoal = progressAvailable && progress.isComplete && !progress.isOverTarget;
+    final isExactGoal =
+        progressAvailable && progress.isComplete && !progress.isOverTarget;
     final statusText = !progressAvailable
         ? null
         : progress.isOverTarget

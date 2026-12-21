@@ -27,57 +27,55 @@ import '../../../fakes/fake_profile_repositories.dart';
 
 void main() {
   group('AppTheme shell, navigation, and chip theme consistency', () {
-    test(
-      'AppBar, NavigationBar, NavigationRail, and Chip themes stay aligned in light and dark modes',
-      () {
-        for (final theme in [AppTheme.light, AppTheme.dark]) {
-          final scheme = theme.colorScheme;
-          final surfaces = theme.extension<AppSurfaceColors>()!;
+    test('AppBar, NavigationBar, NavigationRail, and Chip themes stay aligned in light and dark modes', () {
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final scheme = theme.colorScheme;
+        final surfaces = theme.extension<AppSurfaceColors>()!;
 
-          // AppBar remains flat with no M3 blue tint on scroll.
-          expect(theme.appBarTheme.elevation, AppElevation.flat);
-          expect(theme.appBarTheme.scrolledUnderElevation, AppElevation.flat);
-          expect(theme.appBarTheme.surfaceTintColor, Colors.transparent);
+        // AppBar remains flat with no M3 blue tint on scroll.
+        expect(theme.appBarTheme.elevation, AppElevation.flat);
+        expect(theme.appBarTheme.scrolledUnderElevation, AppElevation.flat);
+        expect(theme.appBarTheme.surfaceTintColor, Colors.transparent);
 
-          // NavigationBar icon theme aligns with NavigationRail icon theme.
-          final navBarSelectedIcon = theme.navigationBarTheme.iconTheme!
-              .resolve({WidgetState.selected})!;
-          final navBarUnselectedIcon = theme.navigationBarTheme.iconTheme!
-              .resolve({})!;
-          expect(
-            navBarSelectedIcon.color,
-            theme.navigationRailTheme.selectedIconTheme!.color,
-          );
-          expect(
-            navBarUnselectedIcon.color,
-            theme.navigationRailTheme.unselectedIconTheme!.color,
-          );
-          expect(navBarSelectedIcon.size, AppIconSizes.navigation);
-          expect(navBarUnselectedIcon.size, AppIconSizes.navigation);
+        // NavigationBar icon theme aligns with NavigationRail icon theme.
+        final navBarSelectedIcon = theme.navigationBarTheme.iconTheme!.resolve({
+          WidgetState.selected,
+        })!;
+        final navBarUnselectedIcon = theme.navigationBarTheme.iconTheme!
+            .resolve({})!;
+        expect(
+          navBarSelectedIcon.color,
+          theme.navigationRailTheme.selectedIconTheme!.color,
+        );
+        expect(
+          navBarUnselectedIcon.color,
+          theme.navigationRailTheme.unselectedIconTheme!.color,
+        );
+        expect(navBarSelectedIcon.size, AppIconSizes.navigation);
+        expect(navBarUnselectedIcon.size, AppIconSizes.navigation);
 
-          // ChipTheme enforces distinct resting, selected, and disabled states.
-          expect(theme.chipTheme.backgroundColor, surfaces.base);
-          expect(theme.chipTheme.selectedColor, scheme.primaryContainer);
-          expect(theme.chipTheme.disabledColor, surfaces.disabled);
-          expect(theme.chipTheme.checkmarkColor, scheme.onPrimaryContainer);
-          final restingSide = WidgetStateProperty.resolveAs<BorderSide?>(
-            theme.chipTheme.side,
-            const <WidgetState>{},
-          );
-          final selectedSide = WidgetStateProperty.resolveAs<BorderSide?>(
-            theme.chipTheme.side,
-            const <WidgetState>{WidgetState.selected},
-          );
-          final disabledSide = WidgetStateProperty.resolveAs<BorderSide?>(
-            theme.chipTheme.side,
-            const <WidgetState>{WidgetState.disabled},
-          );
-          expect(restingSide?.color, scheme.outline);
-          expect(selectedSide?.color, scheme.primary);
-          expect(disabledSide?.color, surfaces.disabled);
-        }
-      },
-    );
+        // ChipTheme enforces distinct resting, selected, and disabled states.
+        expect(theme.chipTheme.backgroundColor, surfaces.base);
+        expect(theme.chipTheme.selectedColor, scheme.primaryContainer);
+        expect(theme.chipTheme.disabledColor, surfaces.disabled);
+        expect(theme.chipTheme.checkmarkColor, scheme.onPrimaryContainer);
+        final restingSide = WidgetStateProperty.resolveAs<BorderSide?>(
+          theme.chipTheme.side,
+          const <WidgetState>{},
+        );
+        final selectedSide = WidgetStateProperty.resolveAs<BorderSide?>(
+          theme.chipTheme.side,
+          const <WidgetState>{WidgetState.selected},
+        );
+        final disabledSide = WidgetStateProperty.resolveAs<BorderSide?>(
+          theme.chipTheme.side,
+          const <WidgetState>{WidgetState.disabled},
+        );
+        expect(restingSide?.color, scheme.outline);
+        expect(selectedSide?.color, scheme.primary);
+        expect(disabledSide?.color, surfaces.disabled);
+      }
+    });
   });
 
   group('AppShell navigation parity, semantics, and breakpoints', () {
@@ -354,7 +352,10 @@ void main() {
           Key('settings_weight_management'),
         ]) {
           final tile = tester.widget<ListTile>(
-            find.descendant(of: find.byKey(key), matching: find.byType(ListTile)),
+            find.descendant(
+              of: find.byKey(key),
+              matching: find.byType(ListTile),
+            ),
           );
           expect(tile.enabled, isFalse);
         }
@@ -427,7 +428,9 @@ void main() {
 
         final pages = <String, Widget>{
           'SettingsPage': SettingsPage(onEditProfile: () {}),
-          'PrivacyInformationPage': PrivacyInformationPage(onEditProfile: () {}),
+          'PrivacyInformationPage': PrivacyInformationPage(
+            onEditProfile: () {},
+          ),
           'PersonalDataPage': const PersonalDataPage(),
           'DeleteAccountPage': const DeleteAccountPage(),
         };
@@ -445,9 +448,8 @@ void main() {
                     child: MaterialApp(
                       theme: theme,
                       builder: (context, child) => MediaQuery(
-                        data: MediaQuery.of(
-                          context,
-                        ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                        data: MediaQuery.of(context)
+                            .copyWith(textScaler: const TextScaler.linear(2.0)),
                         child: child!,
                       ),
                       home: entry.value,

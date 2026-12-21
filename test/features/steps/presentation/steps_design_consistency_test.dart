@@ -58,9 +58,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: DailyStepsPage(repository: repo),
@@ -82,9 +81,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: StepGoalFormPage(repository: repo),
@@ -119,9 +117,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: DailyStepsHistoryPage(repository: repo),
@@ -135,14 +132,18 @@ void main() {
 
           final zeroCount = tester.widget<Text>(
             find.byKey(
-              const Key('step_history_count_123e4567-e89b-42d3-a456-300000000001'),
+              const Key(
+                'step_history_count_123e4567-e89b-42d3-a456-300000000001',
+              ),
             ),
           );
           expect(zeroCount.style?.color, theme.colorScheme.onSurfaceVariant);
 
           final positiveCount = tester.widget<Text>(
             find.byKey(
-              const Key('step_history_count_123e4567-e89b-42d3-a456-300000000002'),
+              const Key(
+                'step_history_count_123e4567-e89b-42d3-a456-300000000002',
+              ),
             ),
           );
           expect(positiveCount.style?.color, theme.colorScheme.primary);
@@ -174,9 +175,7 @@ void main() {
         await tester.tap(find.text('Retry'));
         await tester.pumpAndSettle();
         expect(
-          tester
-              .widget<Icon>(find.byIcon(Icons.directions_walk_outlined))
-              .size,
+          tester.widget<Icon>(find.byIcon(Icons.directions_walk_outlined)).size,
           AppIconSizes.emptyState,
         );
       },
@@ -201,9 +200,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: DailyStepsRecordFormPage(
@@ -219,8 +217,7 @@ void main() {
           expect(
             find.byWidgetPredicate(
               (w) =>
-                  w is OutlinedButton &&
-                  w.key == const Key('step_record_date'),
+                  w is OutlinedButton && w.key == const Key('step_record_date'),
             ),
             findsOneWidget,
           );
@@ -237,15 +234,11 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
-              home: StepRecordDetailsPage(
-                repository: repo,
-                record: zeroRecord,
-              ),
+              home: StepRecordDetailsPage(repository: repo, record: zeroRecord),
             ),
           );
           await tester.pumpAndSettle();

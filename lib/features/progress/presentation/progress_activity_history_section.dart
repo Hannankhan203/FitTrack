@@ -209,7 +209,7 @@ class _ProgressActivityHistorySectionState
               ),
             ),
             if (_loading)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(AppSpacing.md),
                 child: Center(
                   child: Semantics(

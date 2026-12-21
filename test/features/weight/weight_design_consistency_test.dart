@@ -65,9 +65,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: const Scaffold(
@@ -122,9 +121,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: Scaffold(
@@ -183,19 +181,16 @@ void main() {
           existingFitnessProfile: existingFitnessProfile(),
         );
 
-        final records = _FakeWeightRepo([
-          _record(0, 72.3),
-          _record(2, 73.1),
-        ])..goal = _goal(70);
+        final records = _FakeWeightRepo([_record(0, 72.3), _record(2, 73.1)])
+          ..goal = _goal(70);
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: AuthRepositoryScope(
@@ -229,17 +224,16 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(
-            tester.widget<Text>(find.byKey(const Key('weight_bmi_category'))).data,
+            tester
+                .widget<Text>(find.byKey(const Key('weight_bmi_category')))
+                .data,
             'Healthy weight',
           );
           final bmiIcon = tester.widget<Icon>(
             find.byIcon(Icons.check_circle_outline),
           );
           expect(bmiIcon.size, AppIconSizes.standard);
-          expect(
-            bmiIcon.color,
-            theme.extension<AppSemanticColors>()!.success,
-          );
+          expect(bmiIcon.color, theme.extension<AppSemanticColors>()!.success);
           expect(tester.takeException(), isNull);
         }
       },
@@ -253,19 +247,16 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final records = _FakeWeightRepo([
-          _record(0, 72),
-          _record(5, 76),
-        ])..goal = _goal(70);
+        final records = _FakeWeightRepo([_record(0, 72), _record(5, 76)])
+          ..goal = _goal(70);
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: WeightHistoryPage(
@@ -288,9 +279,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: WeightRecordFormPage(
@@ -306,9 +296,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: WeightGoalFormPage(

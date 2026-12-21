@@ -231,9 +231,8 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isEditing = widget.requireExistingRecord || _recordId != null;
-    final dateLabel = MaterialLocalizations.of(
-      context,
-    ).formatMediumDate(_selectedDate);
+    final dateLabel = MaterialLocalizations.of(context)
+        .formatMediumDate(_selectedDate);
     return Scaffold(
       appBar: AppBar(title: Text(isEditing ? 'Update steps' : 'Record steps')),
       body: SafeArea(
@@ -251,7 +250,9 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SectionHeader(
-                        title: isEditing ? 'Update step record' : 'Record daily steps',
+                        title: isEditing
+                            ? 'Update step record'
+                            : 'Record daily steps',
                         subtitle: 'Enter a whole-number step count for today or a past date.',
                         leading: ExcludeSemantics(
                           child: Icon(
@@ -388,9 +389,8 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
                                     Align(
                                       alignment: AlignmentDirectional.centerEnd,
                                       child: AppActionButton(
-                                        label: _error!.contains(
-                                                'Reload the date',
-                                              )
+                                        label:
+                                            _error!.contains('Reload the date')
                                             ? 'Reload date'
                                             : 'Retry loading',
                                         leadingIcon: Icons.refresh,

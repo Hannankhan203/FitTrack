@@ -585,10 +585,9 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                                 if (_active)
                                   Text(
                                     'Elapsed $_elapsed',
-                                    style:
-                                        AppTypography.metricMedium(
-                                          theme.brightness,
-                                        ).copyWith(color: brand.onSurface),
+                                    style: AppTypography.metricMedium(
+                                      theme.brightness,
+                                    ).copyWith(color: brand.onSurface),
                                   )
                                 else if (_session.status ==
                                     WorkoutSessionStatus.completed)
@@ -687,7 +686,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                       title: 'Exercises',
                       metadata:
                           '${_exercises.length} ${_exercises.length == 1 ? 'exercise' : 'exercises'}',
-                      trailing: _active
+                      action: _active
                           ? FilledButton.icon(
                               key: const Key('active_add_exercise'),
                               onPressed: _addExercise,
@@ -1139,9 +1138,8 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
               liveRegion: true,
               child: Text(
                 _error!,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.error,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.error),
               ),
             ),
         ],

@@ -632,7 +632,9 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
           value: _experience,
           keyName: 'experience',
           onChanged: (v) => setState(() => _experience = v),
-          items: [for (final v in FitnessExperience.values) _item(v, _label(v))],
+          items: [
+            for (final v in FitnessExperience.values) _item(v, _label(v)),
+          ],
         ),
         const SizedBox(height: AppSpacing.md),
         _dropdown<FitnessGoalCategory>(

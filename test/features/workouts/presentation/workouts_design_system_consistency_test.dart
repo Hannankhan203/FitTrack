@@ -6,7 +6,6 @@ import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
-import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
 import 'package:fittrack/features/workouts/presentation/active_workout_page.dart';
@@ -310,9 +309,20 @@ void main() {
               );
           expect(constrained, isNotEmpty);
 
-          final abandonButton = tester.widget<OutlinedButton>(
-            find.byKey(const Key('abandon_workout')),
+          final abandonFinder = find.byKey(const Key('abandon_workout'));
+          await tester.scrollUntilVisible(
+            abandonFinder,
+            200,
+            scrollable: find
+                .descendant(
+                  of: find.byType(ListView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
           );
+          await tester.pumpAndSettle();
+
+          final abandonButton = tester.widget<OutlinedButton>(abandonFinder);
           expect(
             abandonButton.style?.foregroundColor?.resolve(<WidgetState>{}),
             entry.value.colorScheme.error,
@@ -366,6 +376,7 @@ void main() {
           _wrapApp(
             theme: AppTheme.dark,
             home: ActiveWorkoutPage(
+              key: const ValueKey('active_workout_read_failure'),
               session: completed,
               sessionRepository: failingSessions,
               setRepository: sets,
@@ -379,6 +390,7 @@ void main() {
             .widgetList<AppCard>(find.byType(AppCard))
             .where((card) => card.color == AppTheme.dark.colorScheme.errorContainer);
         expect(errorCards, isNotEmpty);
+        expect(find.text('Retry'), findsOneWidget);
       },
     );
 
@@ -497,6 +509,19 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
+        await tester.scrollUntilVisible(
+          find.byType(AppCard),
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const Key('workout_history_list')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
         final errorCards = tester
             .widgetList<AppCard>(find.byType(AppCard))
             .where((card) => card.color == AppTheme.light.colorScheme.errorContainer);
@@ -585,6 +610,121 @@ void main() {
                   decoration.color == brand.surface;
             });
         expect(decoratedAncestor, isNotEmpty);
+
+        final dailyBars = find.byKey(const Key('today_daily_bars'));
+        await tester.scrollUntilVisible(
+          dailyBars,
+          250,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const Key('workout_logging_scroll')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(dailyBars, findsOneWidget);
+        final cardioLabel = find.descendant(
+          of: dailyBars,
+          matching: find.text('Cardio'),
+        );
+        final cardioUnavailable = find.descendant(
+          of: dailyBars,
+          matching: find.text('Unavailable'),
+        );
+        expect(cardioLabel, findsOneWidget);
+        expect(cardioUnavailable, findsOneWidget);
+        final cardioLabelRect = tester.getRect(cardioLabel);
+        final cardioValueRect = tester.getRect(cardioUnavailable);
+        expect(cardioValueRect.top, greaterThan(cardioLabelRect.bottom - 1.0));
+      },
+    );
+
+    testWidgets(
+      'keeps _DailyBars label and value horizontal when wider viewport has space',
+      (tester) async {
+        tester.view.physicalSize = const Size(840, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final today = DateTime.now();
+        final completedToday = WorkoutSession(
+          id: _sessionId,
+          ownerId: _ownerId,
+          name: 'Morning Lift',
+          startedAt: DateTime(today.year, today.month, today.day, 8).toUtc(),
+          completedAt: DateTime(today.year, today.month, today.day, 8, 30).toUtc(),
+          recordedDurationSeconds: 1800,
+          durationSource: WorkoutDurationSource.userEntered,
+          status: WorkoutSessionStatus.completed,
+        );
+        final sessions = _FakeWorkoutSessionRepository(
+          session: completedToday,
+          exercises: [sampleExercise()],
+        );
+        final sets = _FakeWorkoutSetRepository(
+          setsByExercise: {_exerciseRowId: [sampleSet()]},
+        );
+        final dashboard = HomeDashboardRepository(
+          currentUserId: () => _ownerId,
+          workouts: sessions,
+        );
+
+        await tester.pumpWidget(
+          ExerciseRepositoryScope(
+            repository: exerciseRepository,
+            child: WorkoutRepositoryScope(
+              repositories: WorkoutRepositories(
+                templates: _FakeTemplateRepository(),
+                sessions: sessions,
+                sets: sets,
+              ),
+              child: _wrapApp(
+                theme: AppTheme.light,
+                textScale: 1.0,
+                home: Scaffold(
+                  body: WorkoutLoggingPage(
+                    exercises: exerciseRepository,
+                    sessions: sessions,
+                    sets: sets,
+                    history: sessions,
+                    cardio: null,
+                    dashboard: dashboard,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final dailyBars = find.byKey(const Key('today_daily_bars'));
+        await tester.scrollUntilVisible(
+          dailyBars,
+          250,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const Key('workout_logging_scroll')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final cardioLabelRect = tester.getRect(
+          find.descendant(of: dailyBars, matching: find.text('Cardio')),
+        );
+        final cardioValueRect = tester.getRect(
+          find.descendant(of: dailyBars, matching: find.text('Unavailable')),
+        );
+        expect(cardioValueRect.left, greaterThan(cardioLabelRect.right));
+        expect(cardioValueRect.top, lessThan(cardioLabelRect.bottom));
       },
     );
 

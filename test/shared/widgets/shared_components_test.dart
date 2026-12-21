@@ -815,11 +815,7 @@ void main() {
 
         await tester.pumpWidget(
           _app(
-            AppActionButton(
-              label: 'Saving',
-              isLoading: true,
-              onPressed: () {},
-            ),
+            AppActionButton(label: 'Saving', isLoading: true, onPressed: () {}),
           ),
         );
 

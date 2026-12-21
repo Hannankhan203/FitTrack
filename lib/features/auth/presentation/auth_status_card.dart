@@ -56,9 +56,7 @@ class AuthStatusCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: surfaceColor,
         borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.6),
-        ),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -91,10 +89,6 @@ class AuthStatusCard extends StatelessWidget {
       return card;
     }
 
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: card,
-    );
+    return Semantics(container: true, liveRegion: true, child: card);
   }
 }

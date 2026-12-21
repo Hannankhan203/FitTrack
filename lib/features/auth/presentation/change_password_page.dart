@@ -163,8 +163,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 children: [
                   const SectionHeader(
                     title: 'Secure your account',
-                    subtitle:
-                        'Confirm your current password before choosing a new one.',
+                    subtitle: 'Confirm your current password before choosing a new one.',
                     prominent: true,
                   ),
                   const SizedBox(height: AppSpacing.lg),

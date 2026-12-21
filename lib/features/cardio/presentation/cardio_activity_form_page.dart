@@ -311,8 +311,7 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                 ? const Center(child: CircularProgressIndicator())
                 : repository == null
                 ? const _UnavailableFormState(
-                    message:
-                        'An available account service is needed to save cardio activities.',
+                    message: 'An available account service is needed to save cardio activities.',
                   )
                 : _notFound
                 ? _UnavailableFormState(
@@ -418,9 +417,8 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                         _sectionLabel(context, 'Date and start time'),
                         LayoutBuilder(
                           builder: (context, constraints) {
-                            final textScale = MediaQuery.textScalerOf(
-                              context,
-                            ).scale(1);
+                            final textScale = MediaQuery.textScalerOf(context)
+                                .scale(1);
                             final stacked =
                                 constraints.maxWidth < 360 || textScale >= 1.4;
                             final dateButton = OutlinedButton.icon(
@@ -433,9 +431,8 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                                 ),
                               ),
                               label: Text(
-                                MaterialLocalizations.of(
-                                  context,
-                                ).formatMediumDate(_activityAt),
+                                MaterialLocalizations.of(context)
+                                    .formatMediumDate(_activityAt),
                               ),
                             );
                             final timeButton = OutlinedButton.icon(
@@ -448,11 +445,10 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                                 ),
                               ),
                               label: Text(
-                                MaterialLocalizations.of(
-                                  context,
-                                ).formatTimeOfDay(
-                                  TimeOfDay.fromDateTime(_activityAt),
-                                ),
+                                MaterialLocalizations.of(context)
+                                    .formatTimeOfDay(
+                                      TimeOfDay.fromDateTime(_activityAt),
+                                    ),
                               ),
                             );
                             if (stacked) {

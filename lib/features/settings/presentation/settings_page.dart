@@ -88,8 +88,7 @@ class SettingsPage extends StatelessWidget {
                   children: [
                     const SectionHeader(
                       title: 'Privacy',
-                      subtitle:
-                          'Understand how FitTrack stores and protects your information.',
+                      subtitle: 'Understand how FitTrack stores and protects your information.',
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     AppCard(
@@ -131,7 +130,8 @@ class SettingsPage extends StatelessWidget {
                       const SizedBox(height: AppSpacing.lg),
                       const SectionHeader(
                         title: 'Account security',
-                        subtitle: 'Manage how you access your FitTrack account.',
+                        subtitle:
+                            'Manage how you access your FitTrack account.',
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       AppCard(
@@ -154,8 +154,7 @@ class SettingsPage extends StatelessWidget {
                       const SizedBox(height: AppSpacing.lg),
                       const SectionHeader(
                         title: 'Personal data',
-                        subtitle:
-                            'Export your data or permanently delete your account.',
+                        subtitle: 'Export your data or permanently delete your account.',
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       AppCard(
@@ -164,8 +163,7 @@ class SettingsPage extends StatelessWidget {
                           key: const Key('settings_personal_data'),
                           icon: Icons.privacy_tip_outlined,
                           title: 'Data export and account deletion',
-                          subtitle:
-                              'Download a copy or permanently remove your account',
+                          subtitle: 'Download a copy or permanently remove your account',
                           onTap: personalDataRepository == null
                               ? null
                               : () => Navigator.of(context).push<void>(
@@ -179,8 +177,7 @@ class SettingsPage extends StatelessWidget {
                     const SizedBox(height: AppSpacing.lg),
                     const SectionHeader(
                       title: 'Personal settings',
-                      subtitle:
-                          'Manage your profile, fitness information, and goals.',
+                      subtitle: 'Manage your profile, fitness information, and goals.',
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     AppCard(
@@ -191,8 +188,7 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_edit_profile'),
                             icon: Icons.person_outline_rounded,
                             title: 'Personal and fitness profile',
-                            subtitle:
-                                'Name, measurements, activity, experience, and goal',
+                            subtitle: 'Name, measurements, activity, experience, and goal',
                             onTap: personalSettingsAvailable
                                 ? onEditProfile
                                 : null,
@@ -217,8 +213,7 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_nutrition_goals'),
                             icon: Icons.restaurant_outlined,
                             title: 'Daily nutrition goals',
-                            subtitle:
-                                'Calories and macros used by Home daily progress',
+                            subtitle: 'Calories and macros used by Home daily progress',
                             onTap: personalSettingsAvailable
                                 ? () => Navigator.of(context).push<void>(
                                     MaterialPageRoute<void>(
@@ -234,8 +229,7 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_weight_management'),
                             icon: Icons.monitor_weight_outlined,
                             title: 'Weight management',
-                            subtitle:
-                                'Weight history, measurements, and goal, separate from Profile weight',
+                            subtitle: 'Weight history, measurements, and goal, separate from Profile weight',
                             onTap: personalSettingsAvailable
                                 ? () {
                                     final navigator = Navigator.of(context);

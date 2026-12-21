@@ -22,12 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../fakes/fake_auth_repository.dart';
 
 class _PendingAuthRepository extends FakeAuthRepository {
-  _PendingAuthRepository({
-    super.initialStatus,
-    super.loginResult,
-    super.recoveryResult,
-    super.passwordResult,
-  });
+  _PendingAuthRepository({super.initialStatus});
 
   Completer<AuthOperationResult>? loginCompleter;
   Completer<AuthOperationResult>? recoveryCompleter;
@@ -201,7 +196,10 @@ void main() {
           expect(tester.takeException(), isNull);
 
           DecoratedBox boxOf(Key key) => tester.widget<DecoratedBox>(
-            find.descendant(of: find.byKey(key), matching: find.byType(DecoratedBox)),
+            find.descendant(
+              of: find.byKey(key),
+              matching: find.byType(DecoratedBox),
+            ),
           );
 
           expect(
@@ -618,9 +616,8 @@ void main() {
                 child: MaterialApp(
                   theme: theme,
                   builder: (context, child) => MediaQuery(
-                    data: MediaQuery.of(
-                      context,
-                    ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(2.0)),
                     child: child!,
                   ),
                   home: entry.value,

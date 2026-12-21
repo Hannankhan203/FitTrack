@@ -326,7 +326,8 @@ class _NutritionNoticePanel extends StatelessWidget {
     final panel = Container(
       padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
       decoration: BoxDecoration(
-        color: backgroundColor ?? surfaces?.raised ?? colors.surfaceContainerLow,
+        color:
+            backgroundColor ?? surfaces?.raised ?? colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(AppRadii.control),
         border: Border.all(color: borderColor ?? colors.outlineVariant),
       ),
@@ -1002,7 +1003,11 @@ class _LegendMarkPainter extends CustomPainter {
       case _LegendMarkKind.dashed:
         canvas.drawLine(Offset(0, centerY), Offset(5, centerY), paint);
         canvas.drawLine(Offset(9, centerY), Offset(14, centerY), paint);
-        canvas.drawLine(Offset(18, centerY), Offset(size.width, centerY), paint);
+        canvas.drawLine(
+          Offset(18, centerY),
+          Offset(size.width, centerY),
+          paint,
+        );
       case _LegendMarkKind.point:
         canvas.drawCircle(Offset(size.width / 2, centerY), 3.75, paint);
       case _LegendMarkKind.overTargetRing:
@@ -1262,10 +1267,7 @@ class _NutritionTrendPainter extends CustomPainter {
         (rightEdge) => labelX >= rightEdge + 6,
       );
       if (row < 0) continue;
-      label.paint(
-        canvas,
-        Offset(labelX, top + height + 6 + row * rowStep),
-      );
+      label.paint(canvas, Offset(labelX, top + height + 6 + row * rowStep));
       rowRightEdges[row] = labelX + label.width;
     }
   }

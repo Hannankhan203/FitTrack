@@ -51,9 +51,8 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
       _error = null;
     });
     try {
-      final result = await AuthRepositoryScope.controllerOf(
-        context,
-      ).updatePassword(_password.text);
+      final result = await AuthRepositoryScope.controllerOf(context)
+          .updatePassword(_password.text);
       if (!mounted) return;
       if (result case AuthOperationFailed(:final failure)) {
         setState(() => _error = failure.userMessage);
@@ -67,8 +66,7 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => _error =
-              'We could not update your password. Request a new reset link and try again.',
+          () => _error = 'We could not update your password. Request a new reset link and try again.',
         );
       }
     } finally {
@@ -83,9 +81,8 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
       _error = null;
     });
     try {
-      final result = await AuthRepositoryScope.controllerOf(
-        context,
-      ).cancelPasswordRecovery();
+      final result = await AuthRepositoryScope.controllerOf(context)
+          .cancelPasswordRecovery();
       if (!mounted) return;
       if (result case AuthOperationFailed(:final failure)) {
         setState(() => _error = failure.userMessage);
@@ -240,8 +237,7 @@ class PasswordRecoveryUnavailablePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AuthPageLayout(
     title: 'Reset link unavailable',
-    subtitle:
-        'This password reset link is invalid or has expired. Request a new link to continue.',
+    subtitle: 'This password reset link is invalid or has expired. Request a new link to continue.',
     content: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -249,8 +245,7 @@ class PasswordRecoveryUnavailablePage extends StatelessWidget {
           key: Key('recovery_unavailable_notice'),
           tone: AuthStatusTone.error,
           icon: Icons.link_off_rounded,
-          message:
-              'Request a new password reset link from the sign-in screen to choose a new password.',
+          message: 'Request a new password reset link from the sign-in screen to choose a new password.',
         ),
         const SizedBox(height: AppSpacing.lg),
         AppActionButton(

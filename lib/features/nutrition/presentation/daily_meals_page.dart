@@ -640,10 +640,7 @@ class _MealEntryTile extends StatelessWidget {
                 style: actionStyle,
                 onPressed: onEdit,
                 icon: const ExcludeSemantics(
-                  child: Icon(
-                    Icons.edit_outlined,
-                    size: AppIconSizes.standard,
-                  ),
+                  child: Icon(Icons.edit_outlined, size: AppIconSizes.standard),
                 ),
                 label: Semantics(
                   label: 'Edit ${entry.foodName}',

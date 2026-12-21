@@ -78,237 +78,226 @@ void main() {
             );
             expect(style.fontSize, isNotNull);
             expect(style.height, isNotNull);
-            expect(
-              style.fontVariations,
-              [FontVariation('opsz', style.fontSize!.clamp(14, 32).toDouble())],
-              reason: '${entry.key} optical size ($brightness)',
-            );
+            expect(style.fontVariations, [
+              FontVariation('opsz', style.fontSize!.clamp(14, 32).toDouble()),
+            ], reason: '${entry.key} optical size ($brightness)');
           }
         }
       },
     );
 
-    test(
-      'resolvedTextTheme preserves FitTrack families with inherit false on every slot',
-      () {
-        for (final theme in [AppTheme.light, AppTheme.dark]) {
-          final brightness = theme.brightness;
-          final raw = AppTypography.textTheme(brightness);
-          final resolved = AppTypography.resolvedTextTheme(
-            brightness,
-            theme.colorScheme,
-          );
+    test('resolvedTextTheme preserves FitTrack families with inherit false on every slot', () {
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final brightness = theme.brightness;
+        final raw = AppTypography.textTheme(brightness);
+        final resolved = AppTypography.resolvedTextTheme(
+          brightness,
+          theme.colorScheme,
+        );
 
-          final pairs = <(String, TextStyle?, TextStyle?, String)>[
-            (
-              'displayLarge',
-              raw.displayLarge,
-              resolved.displayLarge,
-              AppTypography.headingFamily,
-            ),
-            (
-              'displayMedium',
-              raw.displayMedium,
-              resolved.displayMedium,
-              AppTypography.headingFamily,
-            ),
-            (
-              'displaySmall',
-              raw.displaySmall,
-              resolved.displaySmall,
-              AppTypography.headingFamily,
-            ),
-            (
-              'headlineLarge',
-              raw.headlineLarge,
-              resolved.headlineLarge,
-              AppTypography.headingFamily,
-            ),
-            (
-              'headlineMedium',
-              raw.headlineMedium,
-              resolved.headlineMedium,
-              AppTypography.headingFamily,
-            ),
-            (
-              'headlineSmall',
-              raw.headlineSmall,
-              resolved.headlineSmall,
-              AppTypography.headingFamily,
-            ),
-            (
-              'titleLarge',
-              raw.titleLarge,
-              resolved.titleLarge,
-              AppTypography.headingFamily,
-            ),
-            (
-              'titleMedium',
-              raw.titleMedium,
-              resolved.titleMedium,
-              AppTypography.bodyFamily,
-            ),
-            (
-              'titleSmall',
-              raw.titleSmall,
-              resolved.titleSmall,
-              AppTypography.bodyFamily,
-            ),
-            (
-              'bodyLarge',
-              raw.bodyLarge,
-              resolved.bodyLarge,
-              AppTypography.bodyFamily,
-            ),
-            (
-              'bodyMedium',
-              raw.bodyMedium,
-              resolved.bodyMedium,
-              AppTypography.bodyFamily,
-            ),
-            (
-              'bodySmall',
-              raw.bodySmall,
-              resolved.bodySmall,
-              AppTypography.bodyFamily,
-            ),
-            (
-              'labelLarge',
-              raw.labelLarge,
-              resolved.labelLarge,
-              AppTypography.bodyFamily,
-            ),
-            (
-              'labelMedium',
-              raw.labelMedium,
-              resolved.labelMedium,
-              AppTypography.bodyFamily,
-            ),
-            (
-              'labelSmall',
-              raw.labelSmall,
-              resolved.labelSmall,
-              AppTypography.bodyFamily,
-            ),
-          ];
-
-          for (final (name, rawStyle, resolvedStyle, expectedFamily) in pairs) {
-            expect(resolvedStyle, isNotNull, reason: '$name ($brightness)');
-            expect(
-              resolvedStyle!.inherit,
-              isFalse,
-              reason: '$name inherit ($brightness)',
-            );
-            expect(
-              resolvedStyle.fontFamily,
-              expectedFamily,
-              reason: '$name family ($brightness)',
-            );
-            expect(
-              resolvedStyle.fontSize,
-              rawStyle!.fontSize,
-              reason: '$name size ($brightness)',
-            );
-            expect(
-              resolvedStyle.fontWeight,
-              rawStyle.fontWeight,
-              reason: '$name weight ($brightness)',
-            );
-          }
-
-          final lerped = TextStyle.lerp(
+        final pairs = <(String, TextStyle?, TextStyle?, String)>[
+          (
+            'displayLarge',
+            raw.displayLarge,
+            resolved.displayLarge,
+            AppTypography.headingFamily,
+          ),
+          (
+            'displayMedium',
+            raw.displayMedium,
+            resolved.displayMedium,
+            AppTypography.headingFamily,
+          ),
+          (
+            'displaySmall',
+            raw.displaySmall,
+            resolved.displaySmall,
+            AppTypography.headingFamily,
+          ),
+          (
+            'headlineLarge',
+            raw.headlineLarge,
+            resolved.headlineLarge,
+            AppTypography.headingFamily,
+          ),
+          (
+            'headlineMedium',
+            raw.headlineMedium,
+            resolved.headlineMedium,
+            AppTypography.headingFamily,
+          ),
+          (
+            'headlineSmall',
+            raw.headlineSmall,
+            resolved.headlineSmall,
+            AppTypography.headingFamily,
+          ),
+          (
+            'titleLarge',
+            raw.titleLarge,
+            resolved.titleLarge,
+            AppTypography.headingFamily,
+          ),
+          (
+            'titleMedium',
+            raw.titleMedium,
+            resolved.titleMedium,
+            AppTypography.bodyFamily,
+          ),
+          (
+            'titleSmall',
+            raw.titleSmall,
+            resolved.titleSmall,
+            AppTypography.bodyFamily,
+          ),
+          (
+            'bodyLarge',
+            raw.bodyLarge,
+            resolved.bodyLarge,
+            AppTypography.bodyFamily,
+          ),
+          (
+            'bodyMedium',
+            raw.bodyMedium,
             resolved.bodyMedium,
-            resolved.bodyMedium!.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            0.5,
-          );
-          expect(lerped, isNotNull);
-          expect(lerped!.inherit, isFalse);
-        }
-      },
-    );
-
-    test(
-      'metric styles and chartLabel use Inter with tabular figures and optical sizing',
-      () {
-        for (final brightness in Brightness.values) {
-          final expectedColor = brightness == Brightness.light
-              ? AppColors.midnightNavy
-              : AppColors.darkText;
-          final metrics = <(TextStyle, double)>[
-            (AppTypography.metricLarge(brightness), 32),
-            (AppTypography.metricMedium(brightness), 20),
-            (AppTypography.metricCompact(brightness), 16),
-            (AppTypography.metricSmall(brightness), 14),
-          ];
-
-          for (final (style, expectedSize) in metrics) {
-            expect(style.fontFamily, AppTypography.bodyFamily);
-            expect(style.fontSize, expectedSize);
-            expect(style.fontWeight, FontWeight.w700);
-            expect(style.color, expectedColor);
-            expect(
-              style.fontFeatures,
-              contains(const FontFeature.tabularFigures()),
-            );
-            expect(style.fontVariations, [FontVariation('opsz', expectedSize)]);
-          }
-        }
-
-        final compactChart = AppTypography.chartLabel(
-          color: AppColors.slateMuted,
-          fontSize: 11,
-        );
-        expect(compactChart.fontFamily, AppTypography.bodyFamily);
-        expect(compactChart.fontSize, 11);
-        expect(compactChart.fontWeight, FontWeight.w400);
-        expect(compactChart.color, AppColors.slateMuted);
-        expect(compactChart.fontVariations, const [FontVariation('opsz', 14)]);
-
-        final largerChart = AppTypography.chartLabel(
-          color: AppColors.darkMuted,
-          fontSize: 18,
-        );
-        expect(largerChart.fontVariations, const [FontVariation('opsz', 18)]);
-      },
-    );
-
-    test(
-      'AppTheme input hints, elevated buttons, and list tiles stay on Inter typography',
-      () {
-        for (final theme in [AppTheme.light, AppTheme.dark]) {
-          expect(
-            theme.inputDecorationTheme.hintStyle?.fontFamily,
             AppTypography.bodyFamily,
-          );
-          expect(
-            theme.elevatedButtonTheme.style?.textStyle
-                ?.resolve(const <WidgetState>{})
-                ?.fontFamily,
+          ),
+          (
+            'bodySmall',
+            raw.bodySmall,
+            resolved.bodySmall,
             AppTypography.bodyFamily,
-          );
-          expect(theme.listTileTheme.titleTextStyle?.inherit, isFalse);
-          expect(theme.listTileTheme.subtitleTextStyle?.inherit, isFalse);
+          ),
+          (
+            'labelLarge',
+            raw.labelLarge,
+            resolved.labelLarge,
+            AppTypography.bodyFamily,
+          ),
+          (
+            'labelMedium',
+            raw.labelMedium,
+            resolved.labelMedium,
+            AppTypography.bodyFamily,
+          ),
+          (
+            'labelSmall',
+            raw.labelSmall,
+            resolved.labelSmall,
+            AppTypography.bodyFamily,
+          ),
+        ];
+
+        for (final (name, rawStyle, resolvedStyle, expectedFamily) in pairs) {
+          expect(resolvedStyle, isNotNull, reason: '$name ($brightness)');
           expect(
-            theme.listTileTheme.leadingAndTrailingTextStyle?.inherit,
+            resolvedStyle!.inherit,
             isFalse,
+            reason: '$name inherit ($brightness)',
           );
           expect(
-            theme.listTileTheme.titleTextStyle?.fontFamily,
-            AppTypography.bodyFamily,
+            resolvedStyle.fontFamily,
+            expectedFamily,
+            reason: '$name family ($brightness)',
           );
           expect(
-            theme.listTileTheme.subtitleTextStyle?.fontFamily,
-            AppTypography.bodyFamily,
+            resolvedStyle.fontSize,
+            rawStyle!.fontSize,
+            reason: '$name size ($brightness)',
           );
           expect(
-            theme.listTileTheme.leadingAndTrailingTextStyle?.fontFamily,
-            AppTypography.bodyFamily,
+            resolvedStyle.fontWeight,
+            rawStyle.fontWeight,
+            reason: '$name weight ($brightness)',
           );
         }
-      },
-    );
+
+        final lerped = TextStyle.lerp(
+          resolved.bodyMedium,
+          resolved.bodyMedium!.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          0.5,
+        );
+        expect(lerped, isNotNull);
+        expect(lerped!.inherit, isFalse);
+      }
+    });
+
+    test('metric styles and chartLabel use Inter with tabular figures and optical sizing', () {
+      for (final brightness in Brightness.values) {
+        final expectedColor = brightness == Brightness.light
+            ? AppColors.midnightNavy
+            : AppColors.darkText;
+        final metrics = <(TextStyle, double)>[
+          (AppTypography.metricLarge(brightness), 32),
+          (AppTypography.metricMedium(brightness), 20),
+          (AppTypography.metricCompact(brightness), 16),
+          (AppTypography.metricSmall(brightness), 14),
+        ];
+
+        for (final (style, expectedSize) in metrics) {
+          expect(style.fontFamily, AppTypography.bodyFamily);
+          expect(style.fontSize, expectedSize);
+          expect(style.fontWeight, FontWeight.w700);
+          expect(style.color, expectedColor);
+          expect(
+            style.fontFeatures,
+            contains(const FontFeature.tabularFigures()),
+          );
+          expect(style.fontVariations, [FontVariation('opsz', expectedSize)]);
+        }
+      }
+
+      final compactChart = AppTypography.chartLabel(
+        color: AppColors.muted,
+        fontSize: 11,
+      );
+      expect(compactChart.fontFamily, AppTypography.bodyFamily);
+      expect(compactChart.fontSize, 11);
+      expect(compactChart.fontWeight, FontWeight.w400);
+      expect(compactChart.color, AppColors.muted);
+      expect(compactChart.fontVariations, const [FontVariation('opsz', 14)]);
+
+      final largerChart = AppTypography.chartLabel(
+        color: AppColors.darkMuted,
+        fontSize: 18,
+      );
+      expect(largerChart.fontVariations, const [FontVariation('opsz', 18)]);
+    });
+
+    test('AppTheme input hints, elevated buttons, and list tiles stay on Inter typography', () {
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        expect(
+          theme.inputDecorationTheme.hintStyle?.fontFamily,
+          AppTypography.bodyFamily,
+        );
+        expect(
+          theme.elevatedButtonTheme.style?.textStyle
+              ?.resolve(const <WidgetState>{})
+              ?.fontFamily,
+          AppTypography.bodyFamily,
+        );
+        expect(theme.listTileTheme.titleTextStyle?.inherit, isFalse);
+        expect(theme.listTileTheme.subtitleTextStyle?.inherit, isFalse);
+        expect(
+          theme.listTileTheme.leadingAndTrailingTextStyle?.inherit,
+          isFalse,
+        );
+        expect(
+          theme.listTileTheme.titleTextStyle?.fontFamily,
+          AppTypography.bodyFamily,
+        );
+        expect(
+          theme.listTileTheme.subtitleTextStyle?.fontFamily,
+          AppTypography.bodyFamily,
+        );
+        expect(
+          theme.listTileTheme.leadingAndTrailingTextStyle?.fontFamily,
+          AppTypography.bodyFamily,
+        );
+      }
+    });
   });
 
   group('AppIconography', () {

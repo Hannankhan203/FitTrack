@@ -75,11 +75,7 @@ class AppProgressIndicator extends StatelessWidget {
         ),
         if (valueLabel != null) ...[
           const SizedBox(height: AppSpacing.xs),
-          Text(
-            valueLabel!,
-            textAlign: TextAlign.center,
-            style: valueStyle,
-          ),
+          Text(valueLabel!, textAlign: TextAlign.center, style: valueStyle),
         ],
       ],
     );

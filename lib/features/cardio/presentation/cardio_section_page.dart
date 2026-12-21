@@ -349,8 +349,7 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
                     key: Key('cardio_unavailable_state'),
                     icon: Icons.cloud_off_outlined,
                     title: 'Cardio history is unavailable',
-                    message:
-                        'Connect to an available FitTrack account service to view and manage cardio activities.',
+                    message: 'Connect to an available FitTrack account service to view and manage cardio activities.',
                   )
                 : RefreshIndicator(
                     onRefresh: _refresh,
@@ -796,40 +795,44 @@ class _MessageState extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExcludeSemantics(
-                child: Container(
-                  width: 56,
-                  height: 56,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: iconBackground ?? colors.primaryContainer,
-                    borderRadius: BorderRadius.circular(AppRadii.button),
-                  ),
-                  child: Icon(
-                    icon,
-                    size: AppIconSizes.feature,
-                    color: foregroundColor ?? colors.onPrimaryContainer,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ExcludeSemantics(
+                  child: Container(
+                    width: 56,
+                    height: 56,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: iconBackground ?? colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(AppRadii.button),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: AppIconSizes.feature,
+                      color: foregroundColor ?? colors.onPrimaryContainer,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(color: titleColor),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: messageColor,
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: titleColor,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: messageColor,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

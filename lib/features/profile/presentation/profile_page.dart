@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_semantic_colors.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
@@ -2065,10 +2066,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     subtitleTextStyle: navigationLocked
                         ? (theme.listTileTheme.subtitleTextStyle ??
                                   theme.textTheme.bodyMedium)
-                              ?.copyWith(
-                                inherit: false,
-                                color: disabledColor,
-                              )
+                              ?.copyWith(inherit: false, color: disabledColor)
                         : null,
                     child: Column(
                       children: [

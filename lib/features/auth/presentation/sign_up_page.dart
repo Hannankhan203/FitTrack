@@ -162,8 +162,7 @@ class _SignUpPageState extends State<SignUpPage> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _message =
-            'Something went wrong while creating your account. Please try again.';
+        _message = 'Something went wrong while creating your account. Please try again.';
         _isSuccess = false;
       });
     } finally {
@@ -225,8 +224,7 @@ class _SignUpPageState extends State<SignUpPage> {
                   key: Key('sign_up_info_notice'),
                   tone: AuthStatusTone.info,
                   icon: Icons.mark_email_unread_outlined,
-                  message:
-                      'Email verification may be required before you can sign in.',
+                  message: 'Email verification may be required before you can sign in.',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 LayoutBuilder(
@@ -376,9 +374,9 @@ class _SignUpPageState extends State<SignUpPage> {
                               key: const Key('sign_up_password_requirements'),
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                             ),
                             const SizedBox(height: AppSpacing.md),

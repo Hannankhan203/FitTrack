@@ -143,25 +143,25 @@ class BmiRangeIndicator extends StatelessWidget {
                   'Underweight <18.5',
                   Icons.south_east_rounded,
                   color: underweightAccent,
-                  active: category == BmiCategory.underweight,
+                  active: category == AdultBmiCategory.underweight,
                 ),
                 _LegendLabel(
                   'Healthy 18.5–<25',
                   Icons.check_circle_outline,
                   color: healthyAccent,
-                  active: category == BmiCategory.healthyWeight,
+                  active: category == AdultBmiCategory.healthyWeight,
                 ),
                 _LegendLabel(
                   'Overweight 25–<30',
                   Icons.north_east_rounded,
                   color: overweightAccent,
-                  active: category == BmiCategory.overweight,
+                  active: category == AdultBmiCategory.overweight,
                 ),
                 _LegendLabel(
                   'Obesity ≥30',
                   Icons.warning_amber_rounded,
                   color: obesityAccent,
-                  active: category == BmiCategory.obesity,
+                  active: category == AdultBmiCategory.obesity,
                 ),
               ],
             ),
@@ -196,13 +196,13 @@ class _LegendLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.xs,
       children: [
         ExcludeSemantics(
           child: Icon(icon, size: AppIconSizes.small, color: color),
         ),
-        const SizedBox(width: AppSpacing.xs),
         Text(
           label,
           style: theme.textTheme.labelSmall?.copyWith(

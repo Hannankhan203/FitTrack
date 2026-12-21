@@ -161,23 +161,37 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('analytics_range_sevenDays')),
-          250,
-          scrollable: _progressScrollable(),
+        final sevenDaysChip = find.byKey(
+          const Key('analytics_range_sevenDays'),
         );
-        await tester.ensureVisible(
-          find.byKey(const Key('analytics_range_sevenDays')),
+        await Scrollable.ensureVisible(
+          tester.element(sevenDaysChip),
+          alignment: 0.5,
         );
-        await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
         await tester.pumpAndSettle();
+        final chipRect = tester.getRect(sevenDaysChip);
+        expect(chipRect.top, greaterThanOrEqualTo(0));
+        expect(chipRect.bottom, lessThanOrEqualTo(760));
+        await tester.tap(sevenDaysChip);
+        await tester.pumpAndSettle();
+        expect(tester.widget<ChoiceChip>(sevenDaysChip).selected, isTrue);
+        expect(
+          repository.requestedRanges.last.$1,
+          _today().subtract(const Duration(days: 6)),
+        );
+        expect(repository.requestedRanges.last.$2, _today());
         await tester.scrollUntilVisible(
           find.byKey(const Key('progress_steps_history_chart')),
           300,
           scrollable: _progressScrollable(),
         );
+        await tester.pumpAndSettle();
 
         expect(find.text('7 days'), findsOneWidget);
+        expect(
+          find.text('7 days · manually recorded entries'),
+          findsOneWidget,
+        );
         expect(find.text('Recorded steps · steps'), findsOneWidget);
         expect(find.text('Current goal · 900 steps'), findsOneWidget);
         final label = tester

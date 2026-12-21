@@ -1,15 +1,10 @@
-import 'dart:async';
-
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
-import 'package:fittrack/features/profile/domain/personal_profile.dart';
-import 'package:fittrack/features/profile/domain/profile_data_repositories.dart';
 import 'package:fittrack/features/profile/domain/profile_data_result.dart';
-import 'package:fittrack/features/profile/domain/profile_repository.dart';
 import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_completion_gate.dart';
 import 'package:fittrack/features/profile/presentation/profile_onboarding_page.dart';
@@ -17,7 +12,6 @@ import 'package:fittrack/features/profile/presentation/profile_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/shared/widgets/app_action_button.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
-import 'package:fittrack/shared/widgets/app_loading_indicator.dart';
 import 'package:fittrack/shared/widgets/app_progress_indicator.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
 import 'package:flutter/material.dart';
@@ -49,47 +43,49 @@ void main() {
           );
 
         final semantics = tester.ensureSemantics();
-        addTearDown(semantics.dispose);
-
-        for (final theme in [AppTheme.light, AppTheme.dark]) {
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
+        try {
+          for (final theme in [AppTheme.light, AppTheme.dark]) {
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: ProfileCompletionGate(
+                  repositories: data.bundle,
+                  sessionController: session,
+                ),
               ),
-              home: ProfileCompletionGate(
-                repositories: data.bundle,
-                sessionController: session,
-              ),
-            ),
-          );
-          await tester.pumpAndSettle();
+            );
+            await tester.pumpAndSettle();
 
-          expect(find.byType(AppCard), findsOneWidget);
-          expect(
-            tester
-                .widget<Icon>(find.byIcon(Icons.cloud_off_outlined))
-                .size,
-            AppIconSizes.emptyState,
-          );
-          final errorSemantics = tester.getSemantics(
-            find.byKey(const Key('profile_gate_error')),
-          );
-          expect(errorSemantics.flagsCollection.isLiveRegion, isTrue);
+            expect(find.byType(AppCard), findsOneWidget);
+            expect(
+              tester
+                  .widget<Icon>(find.byIcon(Icons.cloud_off_outlined))
+                  .size,
+              AppIconSizes.emptyState,
+            );
+            final errorSemantics = tester.getSemantics(
+              find.byKey(const Key('profile_gate_error')),
+            );
+            expect(errorSemantics.flagsCollection.isLiveRegion, isTrue);
 
-          final retry = tester.widget<AppActionButton>(
-            find.byKey(const Key('profile_gate_retry')),
-          );
-          final signOut = tester.widget<AppActionButton>(
-            find.byKey(const Key('profile_gate_sign_out')),
-          );
-          expect(retry.expand, isTrue);
-          expect(signOut.expand, isTrue);
-          expect(tester.takeException(), isNull);
+            final retry = tester.widget<AppActionButton>(
+              find.byKey(const Key('profile_gate_retry')),
+            );
+            final signOut = tester.widget<AppActionButton>(
+              find.byKey(const Key('profile_gate_sign_out')),
+            );
+            expect(retry.expand, isTrue);
+            expect(signOut.expand, isTrue);
+            expect(tester.takeException(), isNull);
+          }
+        } finally {
+          semantics.dispose();
         }
       },
     );
@@ -118,6 +114,7 @@ void main() {
                 child: child!,
               ),
               home: ProfileOnboardingPage(
+                key: UniqueKey(),
                 repositories: data.bundle,
                 onCompleted: () {},
               ),
@@ -290,7 +287,9 @@ void main() {
                 sessionController: session,
                 child: ProfileRepositoryScope(
                   repositories: failData.bundle,
-                  child: const FitnessGoalsPage(),
+                  child: FitnessGoalsPage(
+                    key: ValueKey('goals_fail_${theme.brightness}'),
+                  ),
                 ),
               ),
             ),
@@ -316,7 +315,9 @@ void main() {
                 sessionController: session,
                 child: ProfileRepositoryScope(
                   repositories: data.bundle,
-                  child: const FitnessGoalsPage(),
+                  child: FitnessGoalsPage(
+                    key: ValueKey('goals_healthy_${theme.brightness}'),
+                  ),
                 ),
               ),
             ),
@@ -337,22 +338,4 @@ void main() {
       },
     );
   });
-}
-
-class _PendingProfileRepo implements ProfileRepository {
-  _PendingProfileRepo(this.inner, this.pending);
-  final FakeProfileRepository inner;
-  final Completer<ProfileDataResult<PersonalProfile?>> pending;
-
-  @override
-  String? get currentUserId => inner.currentUserId;
-
-  @override
-  Future<ProfileDataResult<PersonalProfile?>> loadCurrentProfile() =>
-      pending.future;
-
-  @override
-  Future<ProfileDataResult<PersonalProfile>> saveProfile(
-    PersonalProfile profile,
-  ) => inner.saveProfile(profile);
 }

@@ -806,24 +806,24 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     ],
   );
 
-  Widget _bmiCategoryRow(BuildContext context, BmiCategory category) {
+  Widget _bmiCategoryRow(BuildContext context, AdultBmiCategory category) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final semantic = theme.extension<AppSemanticColors>();
     final (icon, accent) = switch (category) {
-      BmiCategory.underweight => (
+      AdultBmiCategory.underweight => (
         Icons.south_east_rounded,
         semantic?.info ?? colors.primary,
       ),
-      BmiCategory.healthyWeight => (
+      AdultBmiCategory.healthyWeight => (
         Icons.check_circle_outline,
         semantic?.success ?? colors.primary,
       ),
-      BmiCategory.overweight => (
+      AdultBmiCategory.overweight => (
         Icons.north_east_rounded,
         semantic?.warning ?? colors.secondary,
       ),
-      BmiCategory.obesity => (Icons.warning_amber_rounded, colors.error),
+      AdultBmiCategory.obesity => (Icons.warning_amber_rounded, colors.error),
     };
     return Row(
       children: [

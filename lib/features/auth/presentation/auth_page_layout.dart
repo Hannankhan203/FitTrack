@@ -219,9 +219,7 @@ class _BrandHighlight extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: brand.onSurface,
-            ),
+            style: theme.textTheme.bodyMedium?.copyWith(color: brand.onSurface),
           ),
         ),
       ],

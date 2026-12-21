@@ -239,10 +239,7 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.byType(SectionHeader), findsOneWidget);
-          expect(
-            find.byKey(const Key('save_cardio_activity')),
-            findsOneWidget,
-          );
+          expect(find.byKey(const Key('save_cardio_activity')), findsOneWidget);
           expect(
             tester.widget<FilledButton>(
               find.byKey(const Key('save_cardio_activity')),

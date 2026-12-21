@@ -2583,7 +2583,7 @@ class _ProgressPageState extends State<ProgressPage> {
                     const SizedBox(height: AppSpacing.sm),
                     if (_loading)
                       _constrainProgressWidth(
-                        const Center(
+                        Center(
                           child: Padding(
                             padding: EdgeInsets.all(AppSpacing.lg),
                             child: Semantics(
@@ -3015,8 +3015,7 @@ class _ProgressPageState extends State<ProgressPage> {
               const SizedBox(height: AppSpacing.md),
               _ChartCard(
                 title: '${exercise?.name ?? 'Exercise'} performance trend',
-                subtitle:
-                    'Estimated 1RM in total external kg · Epley estimate',
+                subtitle: 'Estimated 1RM in total external kg · Epley estimate',
                 child: _TrendChart(
                   points: selected.trend,
                   color: theme.colorScheme.secondary,
@@ -3055,18 +3054,13 @@ class _ProgressPageState extends State<ProgressPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Most frequently performed',
-            style: theme.textTheme.titleMedium,
-          ),
+          Text('Most frequently performed', style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.xs),
           for (final entry in entries.take(5))
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              title: Text(
-                _catalog[entry.key]?.name ?? 'Unavailable exercise',
-              ),
+              title: Text(_catalog[entry.key]?.name ?? 'Unavailable exercise'),
               trailing: Text(
                 '${entry.value}',
                 style: AppTypography.metricSmall(theme.brightness),
@@ -4244,7 +4238,7 @@ class _CardioProgressSection extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         if (loading)
-          const Center(
+          Center(
             child: Padding(
               padding: EdgeInsets.all(AppSpacing.lg),
               child: Semantics(

@@ -190,7 +190,8 @@ class _StepRecordDetailsPageState extends State<StepRecordDetailsPage> {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          MaterialLocalizations.of(context).formatFullDate(date),
+                          MaterialLocalizations.of(context)
+                              .formatFullDate(date),
                           key: const Key('step_record_details_date'),
                           style: theme.textTheme.titleLarge?.copyWith(
                             fontFeatures: const [FontFeature.tabularFigures()],

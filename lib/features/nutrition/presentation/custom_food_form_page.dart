@@ -383,62 +383,83 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
             widget.existing == null ? 'Create custom food' : 'Edit custom food',
           ),
         ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppSizes.pageContentCompact,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Semantics(
-                container: true,
-                liveRegion: true,
-                child: AppCard(
-                  color: surfaces?.raised ?? colors.surfaceContainerLow,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: AppSizes.compactIconWell,
-                        height: AppSizes.compactIconWell,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: colors.primaryContainer,
-                          borderRadius: BorderRadius.circular(AppRadii.control),
-                        ),
-                        child: ExcludeSemantics(
-                          child: Icon(
-                            Icons.cloud_off_outlined,
-                            color: colors.primary,
-                            size: AppIconSizes.standard,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Custom foods are unavailable',
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              'Sign in or open this form from your Nutrition library to manage custom foods.',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(1);
+              final useVerticalLayout =
+                  constraints.maxWidth < 420 || textScale > 1.5;
+
+              final icon = Container(
+                width: AppSizes.compactIconWell,
+                height: AppSizes.compactIconWell,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                ),
+                child: ExcludeSemantics(
+                  child: Icon(
+                    Icons.cloud_off_outlined,
+                    color: colors.primary,
+                    size: AppIconSizes.standard,
                   ),
                 ),
-              ),
-            ),
+              );
+              final copy = Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Custom foods are unavailable',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Sign in or open this form from your Nutrition library to manage custom foods.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              );
+
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppSizes.pageContentCompact,
+                    ),
+                    child: Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: AppCard(
+                        color: surfaces?.raised ?? colors.surfaceContainerLow,
+                        child: useVerticalLayout
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  icon,
+                                  const SizedBox(height: AppSpacing.md),
+                                  copy,
+                                ],
+                              )
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  icon,
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(child: copy),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       );
@@ -839,9 +860,9 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                                             icon: Icon(
                                               Icons.delete_outline,
                                               size: AppIconSizes.standard,
-                                              color: Theme.of(
-                                                context,
-                                              ).colorScheme.error,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .error,
                                             ),
                                           );
                                           if (useTwoColumns) {
@@ -985,9 +1006,7 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
                             liveRegion: true,
                             child: Text(
                               'Review the highlighted fields above.',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
+                              style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
                                     color: Theme.of(context).colorScheme.error,
                                   ),

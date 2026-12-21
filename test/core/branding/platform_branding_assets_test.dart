@@ -27,11 +27,16 @@ _PngHeader _readPngHeader(String relativePath) {
     greaterThanOrEqualTo(26),
     reason: 'Truncated PNG asset: $relativePath',
   );
-  expect(
-    bytes.sublist(0, 8),
-    const <int>[137, 80, 78, 71, 13, 10, 26, 10],
-    reason: 'Invalid PNG signature: $relativePath',
-  );
+  expect(bytes.sublist(0, 8), const <int>[
+    137,
+    80,
+    78,
+    71,
+    13,
+    10,
+    26,
+    10,
+  ], reason: 'Invalid PNG signature: $relativePath');
   final data = ByteData.sublistView(bytes);
   return _PngHeader(
     width: data.getUint32(16),
@@ -43,39 +48,41 @@ _PngHeader _readPngHeader(String relativePath) {
 
 void main() {
   group('Android branding assets and configuration', () {
-    test('adaptive icon XML references background, foreground, and monochrome', () {
-      final adaptiveXml = File(
-        'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
-      ).readAsStringSync();
-      expect(adaptiveXml, contains('@drawable/ic_launcher_background'));
-      expect(adaptiveXml, contains('@drawable/ic_launcher_foreground'));
-      expect(adaptiveXml, contains('@drawable/ic_launcher_monochrome'));
+    test(
+      'adaptive icon XML references background, foreground, and monochrome',
+      () {
+        final adaptiveXml = File(
+          'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
+        ).readAsStringSync();
+        expect(adaptiveXml, contains('@drawable/ic_launcher_background'));
+        expect(adaptiveXml, contains('@drawable/ic_launcher_foreground'));
+        expect(adaptiveXml, contains('@drawable/ic_launcher_monochrome'));
 
-      final colorsXml = File(
-        'android/app/src/main/res/values/colors.xml',
-      ).readAsStringSync();
-      expect(
-        colorsXml,
-        contains('<color name="ic_launcher_background">#101A2C</color>'),
-      );
-      expect(
-        colorsXml,
-        contains('<color name="launch_background_color">#101A2C</color>'),
-      );
+        final colorsXml = File('android/app/src/main/res/values/colors.xml')
+            .readAsStringSync();
+        expect(
+          colorsXml,
+          contains('<color name="ic_launcher_background">#101A2C</color>'),
+        );
+        expect(
+          colorsXml,
+          contains('<color name="launch_background_color">#101A2C</color>'),
+        );
 
-      final foregroundXml = File(
-        'android/app/src/main/res/drawable/ic_launcher_foreground.xml',
-      ).readAsStringSync();
-      expect(foregroundXml, contains('#FFFFFF'));
-      expect(foregroundXml, contains('#A3FF12'));
+        final foregroundXml = File(
+          'android/app/src/main/res/drawable/ic_launcher_foreground.xml',
+        ).readAsStringSync();
+        expect(foregroundXml, contains('#FFFFFF'));
+        expect(foregroundXml, contains('#A3FF12'));
 
-      final monochromeXml = File(
-        'android/app/src/main/res/drawable/ic_launcher_monochrome.xml',
-      ).readAsStringSync();
-      expect(monochromeXml, contains('android:fillColor="#FFFFFF"'));
-      expect(monochromeXml, contains('android:fillAlpha="0.60"'));
-      expect(monochromeXml, isNot(contains('#101A2C')));
-    });
+        final monochromeXml = File(
+          'android/app/src/main/res/drawable/ic_launcher_monochrome.xml',
+        ).readAsStringSync();
+        expect(monochromeXml, contains('android:fillColor="#FFFFFF"'));
+        expect(monochromeXml, contains('android:fillAlpha="0.60"'));
+        expect(monochromeXml, isNot(contains('#101A2C')));
+      },
+    );
 
     test('legacy mipmaps and launch logos exist with exact dimensions', () {
       const expectedMipmaps = <String, int>{
@@ -129,9 +136,8 @@ void main() {
         expect(xml, contains('@drawable/ic_splash_monogram'));
       }
 
-      final manifest = File(
-        'android/app/src/main/AndroidManifest.xml',
-      ).readAsStringSync();
+      final manifest = File('android/app/src/main/AndroidManifest.xml')
+          .readAsStringSync();
       expect(manifest, contains('android:label="FitTrack"'));
       expect(manifest, contains('android:icon="@mipmap/ic_launcher"'));
       expect(manifest, contains('android:scheme="com.example.fittrack"'));
@@ -139,87 +145,98 @@ void main() {
   });
 
   group('iOS branding assets and metadata', () {
-    test('AppIcon.appiconset entries exist as opaque RGB PNGs at exact sizes', () {
-      const iconDir = 'ios/Runner/Assets.xcassets/AppIcon.appiconset';
-      final contents =
-          jsonDecode(File('$iconDir/Contents.json').readAsStringSync())
-              as Map<String, dynamic>;
-      final images = (contents['images'] as List<dynamic>)
-          .cast<Map<String, dynamic>>();
-      expect(images, isNotEmpty);
+    test(
+      'AppIcon.appiconset entries exist as opaque RGB PNGs at exact sizes',
+      () {
+        const iconDir = 'ios/Runner/Assets.xcassets/AppIcon.appiconset';
+        final contents = jsonDecode(
+          File('$iconDir/Contents.json').readAsStringSync(),
+        ) as Map<String, dynamic>;
+        final images = (contents['images'] as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        expect(images, isNotEmpty);
 
-      for (final image in images) {
-        final filename = image['filename'] as String;
-        final sizePts = double.parse((image['size'] as String).split('x').first);
-        final scale = int.parse((image['scale'] as String).replaceAll('x', ''));
-        final expectedPx = (sizePts * scale).round();
-        final header = _readPngHeader('$iconDir/$filename');
-        expect(header.width, expectedPx, reason: filename);
-        expect(header.height, expectedPx, reason: filename);
-        expect(header.bitDepth, 8, reason: filename);
+        for (final image in images) {
+          final filename = image['filename'] as String;
+          final sizePts = double.parse(
+            (image['size'] as String).split('x').first,
+          );
+          final scale = int.parse(
+            (image['scale'] as String).replaceAll('x', ''),
+          );
+          final expectedPx = (sizePts * scale).round();
+          final header = _readPngHeader('$iconDir/$filename');
+          expect(header.width, expectedPx, reason: filename);
+          expect(header.height, expectedPx, reason: filename);
+          expect(header.bitDepth, 8, reason: filename);
+          expect(
+            header.colorType,
+            2,
+            reason: 'iOS AppIcon must be opaque RGB without alpha: $filename',
+          );
+        }
+      },
+    );
+
+    test(
+      'LaunchImage, LaunchScreen.storyboard, and Info.plist match brand',
+      () {
+        const launchDir = 'ios/Runner/Assets.xcassets/LaunchImage.imageset';
+        final contents = jsonDecode(
+          File('$launchDir/Contents.json').readAsStringSync(),
+        ) as Map<String, dynamic>;
+        final images = (contents['images'] as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        expect(images.length, 3);
+
+        const expectedSizes = <String, int>{
+          'LaunchImage.png': 120,
+          'LaunchImage@2x.png': 240,
+          'LaunchImage@3x.png': 360,
+        };
+        for (final image in images) {
+          final filename = image['filename'] as String;
+          final header = _readPngHeader('$launchDir/$filename');
+          expect(header.width, expectedSizes[filename], reason: filename);
+          expect(header.height, expectedSizes[filename], reason: filename);
+          expect(header.colorType, 6, reason: 'Transparent RGBA: $filename');
+        }
+
+        final storyboard = File('ios/Runner/Base.lproj/LaunchScreen.storyboard')
+            .readAsStringSync();
         expect(
-          header.colorType,
-          2,
-          reason: 'iOS AppIcon must be opaque RGB without alpha: $filename',
+          storyboard,
+          contains(
+            'red="0.062745098039215685" green="0.10196078431372549" blue="0.17254901960784313"',
+          ),
         );
-      }
-    });
+        expect(
+          storyboard,
+          contains('<image name="LaunchImage" width="120" height="120"/>'),
+        );
 
-    test('LaunchImage, LaunchScreen.storyboard, and Info.plist match brand', () {
-      const launchDir = 'ios/Runner/Assets.xcassets/LaunchImage.imageset';
-      final contents =
-          jsonDecode(File('$launchDir/Contents.json').readAsStringSync())
-              as Map<String, dynamic>;
-      final images = (contents['images'] as List<dynamic>)
-          .cast<Map<String, dynamic>>();
-      expect(images.length, 3);
-
-      const expectedSizes = <String, int>{
-        'LaunchImage.png': 120,
-        'LaunchImage@2x.png': 240,
-        'LaunchImage@3x.png': 360,
-      };
-      for (final image in images) {
-        final filename = image['filename'] as String;
-        final header = _readPngHeader('$launchDir/$filename');
-        expect(header.width, expectedSizes[filename], reason: filename);
-        expect(header.height, expectedSizes[filename], reason: filename);
-        expect(header.colorType, 6, reason: 'Transparent RGBA: $filename');
-      }
-
-      final storyboard = File(
-        'ios/Runner/Base.lproj/LaunchScreen.storyboard',
-      ).readAsStringSync();
-      expect(
-        storyboard,
-        contains(
-          'red="0.062745098039215685" green="0.10196078431372549" blue="0.17254901960784313"',
-        ),
-      );
-      expect(
-        storyboard,
-        contains('<image name="LaunchImage" width="120" height="120"/>'),
-      );
-
-      final infoPlist = File('ios/Runner/Info.plist').readAsStringSync();
-      expect(
-        infoPlist,
-        contains('<key>CFBundleDisplayName</key>\n\t<string>FitTrack</string>'),
-      );
-      expect(
-        infoPlist,
-        contains(
-          '<key>CFBundleIdentifier</key>\n\t<string>\$(PRODUCT_BUNDLE_IDENTIFIER)</string>',
-        ),
-      );
-    });
+        final infoPlist = File('ios/Runner/Info.plist').readAsStringSync();
+        expect(
+          infoPlist,
+          contains(
+            '<key>CFBundleDisplayName</key>\n\t<string>FitTrack</string>',
+          ),
+        );
+        expect(
+          infoPlist,
+          contains(
+            '<key>CFBundleIdentifier</key>\n\t<string>\$(PRODUCT_BUNDLE_IDENTIFIER)</string>',
+          ),
+        );
+      },
+    );
   });
 
   group('Web branding icons and metadata', () {
     test('manifest, index.html, and icons align with FitTrack identity', () {
-      final manifest =
-          jsonDecode(File('web/manifest.json').readAsStringSync())
-              as Map<String, dynamic>;
+      final manifest = jsonDecode(
+        File('web/manifest.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
       expect(manifest['name'], 'FitTrack');
       expect(manifest['short_name'], 'FitTrack');
       expect(manifest['background_color'], '#101A2C');

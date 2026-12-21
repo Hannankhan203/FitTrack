@@ -910,9 +910,8 @@ class _PersonalDataFeedbackBanner extends StatelessWidget {
                 child: Text(
                   message,
                   key: messageKey,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: foreground),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: foreground),
                 ),
               ),
             ],

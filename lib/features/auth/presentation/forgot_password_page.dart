@@ -79,9 +79,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     return AuthPageLayout(
       appBar: AppBar(title: const Text('Password recovery')),
       title: _sent ? 'Check your email' : 'Forgot password',
-      subtitle: _sent
-          ? 'Your password reset request has been received.'
-          : 'Enter your account email and we’ll send instructions to reset your password.',
+      subtitle: _sent ? 'Your password reset request has been received.' : 'Enter your account email and we’ll send instructions to reset your password.',
       content: _sent
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -90,8 +88,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                   key: Key('recovery_success_notice'),
                   tone: AuthStatusTone.success,
                   icon: Icons.mark_email_read_outlined,
-                  message:
-                      'If the address is eligible, password reset instructions will be sent. Check your inbox and follow the secure link.',
+                  message: 'If the address is eligible, password reset instructions will be sent. Check your inbox and follow the secure link.',
                   liveRegion: true,
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -165,7 +162,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
           ? null
           : Center(
               child: TextButton(
-                onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
                 child: const Text('Back to Sign in'),
               ),
             ),

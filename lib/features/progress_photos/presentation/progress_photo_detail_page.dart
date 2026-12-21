@@ -765,9 +765,8 @@ class _EditPhotoDialogState extends State<_EditPhotoDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final spokenDate = MaterialLocalizations.of(
-      context,
-    ).formatFullDate(_captureDate);
+    final spokenDate = MaterialLocalizations.of(context)
+        .formatFullDate(_captureDate);
     return AlertDialog(
       scrollable: true,
       title: const Text('Edit photo details'),

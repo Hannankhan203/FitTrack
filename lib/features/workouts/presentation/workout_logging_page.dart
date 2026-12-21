@@ -3397,28 +3397,65 @@ class _DailyBars extends StatelessWidget {
               final fraction = item.seconds == null || item.count == 0
                   ? 0.0
                   : item.seconds! / maxValue;
+              final labelStyle = DefaultTextStyle.of(context).style.merge(
+                theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              );
+              final valueStyle = DefaultTextStyle.of(
+                context,
+              ).style.merge(AppTypography.metricSmall(theme.brightness));
+              final textScaler = MediaQuery.textScalerOf(context);
+              final textDirection = Directionality.of(context);
               return Semantics(
                 label: '${item.label} recorded duration: $valueText',
                 child: ExcludeSemantics(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              item.label,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final labelPainter = TextPainter(
+                            text: TextSpan(text: item.label, style: labelStyle),
+                            textDirection: textDirection,
+                            textScaler: textScaler,
+                            maxLines: 1,
+                          )..layout();
+                          final valuePainter = TextPainter(
+                            text: TextSpan(text: valueText, style: valueStyle),
+                            textDirection: textDirection,
+                            textScaler: textScaler,
+                            maxLines: 1,
+                          )..layout();
+                          final shouldStack =
+                              constraints.maxWidth.isFinite &&
+                              labelPainter.width.ceilToDouble() +
+                                      AppSpacing.sm +
+                                      valuePainter.width.ceilToDouble() >
+                                  constraints.maxWidth;
+                          labelPainter.dispose();
+                          valuePainter.dispose();
+
+                          if (shouldStack) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(item.label, style: labelStyle),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(valueText, style: valueStyle),
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(
+                                child: Text(item.label, style: labelStyle),
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(
-                            valueText,
-                            style: AppTypography.metricSmall(theme.brightness),
-                          ),
-                        ],
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(valueText, style: valueStyle),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       ClipRRect(

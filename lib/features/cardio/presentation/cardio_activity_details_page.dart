@@ -187,8 +187,7 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
                             ),
                             const SizedBox(height: AppSpacing.xs),
                             Text(
-                              _error ??
-                                  'It may have been removed or is no longer accessible.',
+                              _error ?? 'It may have been removed or is no longer accessible.',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: colors.onSurfaceVariant,

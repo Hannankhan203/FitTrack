@@ -132,7 +132,7 @@ class WeeklyProgressSection extends StatelessWidget {
           ),
           if (data == null && loading) ...[
             const SizedBox(height: AppSpacing.xs),
-            const Semantics(
+            Semantics(
               liveRegion: true,
               child: LinearProgressIndicator(
                 key: Key('weekly_progress_loading'),

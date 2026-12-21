@@ -745,9 +745,7 @@ class _ChartPartialNotice extends StatelessWidget {
         decoration: BoxDecoration(
           color: semantic.warningContainer.withValues(alpha: 0.85),
           borderRadius: BorderRadius.circular(AppRadii.compact),
-          border: Border.all(
-            color: semantic.warning.withValues(alpha: 0.28),
-          ),
+          border: Border.all(color: semantic.warning.withValues(alpha: 0.28)),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(

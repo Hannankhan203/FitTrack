@@ -616,7 +616,8 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
                           builder: (context) {
                             final theme = Theme.of(context);
                             final colors = theme.colorScheme;
-                            final semantic = theme.extension<AppSemanticColors>();
+                            final semantic = theme
+                                .extension<AppSemanticColors>();
                             final bg =
                                 semantic?.infoContainer ??
                                 colors.surfaceContainerHighest;
