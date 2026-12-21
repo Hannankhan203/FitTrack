@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/destination_empty_state.dart';
 import '../domain/exercise.dart';
@@ -681,7 +682,13 @@ class _TemplateStatusBanner extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(icon, size: 20, color: foreground),
+                  ExcludeSemantics(
+                    child: Icon(
+                      icon,
+                      size: AppIconSizes.standard,
+                      color: foreground,
+                    ),
+                  ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Column(
@@ -726,13 +733,18 @@ class _TemplateStatusBanner extends StatelessWidget {
                     ),
                     icon: retrying
                         ? SizedBox.square(
-                            dimension: 16,
+                            dimension: AppIconSizes.small,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: foreground,
                             ),
                           )
-                        : const Icon(Icons.refresh, size: 18),
+                        : const ExcludeSemantics(
+                            child: Icon(
+                              Icons.refresh,
+                              size: AppIconSizes.standard,
+                            ),
+                          ),
                     label: Text(retrying ? 'Retrying…' : 'Retry'),
                   ),
                 ),
@@ -1050,10 +1062,12 @@ class _TemplateExerciseCard extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.directions_run_outlined,
-                        size: 16,
-                        color: colorScheme.onSecondaryContainer,
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.directions_run_outlined,
+                          size: AppIconSizes.small,
+                          color: colorScheme.onSecondaryContainer,
+                        ),
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       Expanded(
@@ -1307,12 +1321,14 @@ class _UnavailableExerciseCard extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        isMissingReference
-                            ? Icons.warning_amber_rounded
-                            : Icons.cloud_off_outlined,
-                        size: 18,
-                        color: foreground,
+                      ExcludeSemantics(
+                        child: Icon(
+                          isMissingReference
+                              ? Icons.warning_amber_rounded
+                              : Icons.cloud_off_outlined,
+                          size: AppIconSizes.standard,
+                          color: foreground,
+                        ),
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       Expanded(
@@ -1372,10 +1388,12 @@ class _TemplateFormErrorBanner extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.error_outline,
-                size: 20,
-                color: colorScheme.onErrorContainer,
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.error_outline,
+                  size: AppIconSizes.standard,
+                  color: colorScheme.onErrorContainer,
+                ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
@@ -1421,7 +1439,7 @@ class _TemplateEditorFooter extends StatelessWidget {
               liveRegion: true,
               label: 'Saving template',
               child: SizedBox.square(
-                dimension: 18,
+                dimension: AppIconSizes.small,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   color: colorScheme.onSurfaceVariant,
@@ -1873,10 +1891,12 @@ class _ExercisePickerState extends State<_ExercisePicker> {
                     child: Column(
                       key: const Key('template_picker_empty_state'),
                       children: [
-                        Icon(
-                          Icons.search_off_outlined,
-                          size: 32,
-                          color: colorScheme.onSurfaceVariant,
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.search_off_outlined,
+                            size: AppIconSizes.large,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
@@ -1970,10 +1990,12 @@ class _ExercisePickerState extends State<_ExercisePicker> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(
-                                      Icons.check,
-                                      size: 14,
-                                      color: colorScheme.onSecondaryContainer,
+                                    ExcludeSemantics(
+                                      child: Icon(
+                                        Icons.check,
+                                        size: AppIconSizes.small,
+                                        color: colorScheme.onSecondaryContainer,
+                                      ),
                                     ),
                                     const SizedBox(width: AppSpacing.xs),
                                     Text(

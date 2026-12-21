@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/safe_integer.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_surface_colors.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../../workouts/domain/workout_models.dart';
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
@@ -289,6 +293,8 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
     final repository = _repository;
     final editing = widget.activityId != null;
     return Scaffold(
@@ -298,12 +304,15 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.pageContentReading,
+            ),
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : repository == null
-                ? _UnavailableFormState(
-                    message: 'An available account service is needed to save cardio activities.',
+                ? const _UnavailableFormState(
+                    message:
+                        'An available account service is needed to save cardio activities.',
                   )
                 : _notFound
                 ? _UnavailableFormState(
@@ -317,58 +326,54 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       children: [
-                        Text(
-                          'Activity details',
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        const SectionHeader(title: 'Activity details'),
                         const SizedBox(height: AppSpacing.md),
                         if (editing &&
                             _exerciseReference != null &&
                             _exerciseNameSnapshot != null) ...[
-                          Card(
+                          AppCard(
                             key: const Key('cardio_linked_exercise_banner'),
-                            margin: EdgeInsets.zero,
-                            child: Padding(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Linked library exercise',
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
+                            color: surfaces?.raised ?? colors.surfaceContainer,
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Linked library exercise',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  '$_exerciseNameSnapshot · ${_exerciseReference!.isCustom ? 'Custom' : 'Built-in'}',
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  'Saved exercise identity is kept when you edit this activity.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                TextButton.icon(
+                                  key: const Key('clear_cardio_exercise_link'),
+                                  onPressed: _saving
+                                      ? null
+                                      : () => setState(() {
+                                          _exerciseReference = null;
+                                          _exerciseNameSnapshot = null;
+                                        }),
+                                  icon: const ExcludeSemantics(
+                                    child: Icon(
+                                      Icons.link_off_outlined,
+                                      size: AppIconSizes.standard,
                                     ),
                                   ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Text(
-                                    '$_exerciseNameSnapshot · ${_exerciseReference!.isCustom ? 'Custom' : 'Built-in'}',
-                                    style: theme.textTheme.titleMedium,
-                                  ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Text(
-                                    'Saved exercise identity is kept when you edit this activity.',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  TextButton.icon(
-                                    key: const Key(
-                                      'clear_cardio_exercise_link',
-                                    ),
-                                    onPressed: _saving
-                                        ? null
-                                        : () => setState(() {
-                                            _exerciseReference = null;
-                                            _exerciseNameSnapshot = null;
-                                          }),
-                                    icon: const Icon(Icons.link_off_outlined),
-                                    label: const Text('Clear library link'),
-                                  ),
-                                ],
-                              ),
+                                  label: const Text('Clear library link'),
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
@@ -378,7 +383,6 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                           initialValue: _activityType,
                           decoration: const InputDecoration(
                             labelText: 'Activity type',
-                            border: OutlineInputBorder(),
                           ),
                           items: [
                             for (final type in CardioActivityTypes.all)
@@ -404,7 +408,6 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                           decoration: const InputDecoration(
                             labelText: 'Title (optional)',
                             hintText: 'For example, Morning run',
-                            border: OutlineInputBorder(),
                           ),
                           validator: (value) =>
                               (value?.trim().length ?? 0) > 100
@@ -413,42 +416,76 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         _sectionLabel(context, 'Date and start time'),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                key: const Key('cardio_choose_date'),
-                                onPressed: _saving ? null : _chooseDate,
-                                icon: const Icon(Icons.calendar_today_outlined),
-                                label: Text(
-                                  MaterialLocalizations.of(context)
-                                      .formatMediumDate(_activityAt),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final textScale = MediaQuery.textScalerOf(
+                              context,
+                            ).scale(1);
+                            final stacked =
+                                constraints.maxWidth < 360 || textScale >= 1.4;
+                            final dateButton = OutlinedButton.icon(
+                              key: const Key('cardio_choose_date'),
+                              onPressed: _saving ? null : _chooseDate,
+                              icon: const ExcludeSemantics(
+                                child: Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: AppIconSizes.standard,
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                key: const Key('cardio_choose_time'),
-                                onPressed: _saving ? null : _chooseTime,
-                                icon: const Icon(Icons.schedule_outlined),
-                                label: Text(
-                                  MaterialLocalizations.of(context)
-                                      .formatTimeOfDay(
-                                        TimeOfDay.fromDateTime(_activityAt),
-                                      ),
+                              label: Text(
+                                MaterialLocalizations.of(
+                                  context,
+                                ).formatMediumDate(_activityAt),
+                              ),
+                            );
+                            final timeButton = OutlinedButton.icon(
+                              key: const Key('cardio_choose_time'),
+                              onPressed: _saving ? null : _chooseTime,
+                              icon: const ExcludeSemantics(
+                                child: Icon(
+                                  Icons.schedule_outlined,
+                                  size: AppIconSizes.standard,
                                 ),
                               ),
-                            ),
-                          ],
+                              label: Text(
+                                MaterialLocalizations.of(
+                                  context,
+                                ).formatTimeOfDay(
+                                  TimeOfDay.fromDateTime(_activityAt),
+                                ),
+                              ),
+                            );
+                            if (stacked) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  dateButton,
+                                  const SizedBox(height: AppSpacing.sm),
+                                  timeButton,
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: dateButton),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(child: timeButton),
+                              ],
+                            );
+                          },
                         ),
                         if (_activityAtError != null)
                           Padding(
                             padding: const EdgeInsets.only(top: AppSpacing.xs),
-                            child: Text(
-                              _activityAtError!,
-                              key: const Key('cardio_activity_at_error'),
-                              style: TextStyle(color: theme.colorScheme.error),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _activityAtError!,
+                                key: const Key('cardio_activity_at_error'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.error,
+                                ),
+                              ),
                             ),
                           ),
                         const SizedBox(height: AppSpacing.md),
@@ -489,10 +526,15 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                         if (_durationError != null)
                           Padding(
                             padding: const EdgeInsets.only(top: AppSpacing.xs),
-                            child: Text(
-                              _durationError!,
-                              key: const Key('cardio_duration_error'),
-                              style: TextStyle(color: theme.colorScheme.error),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _durationError!,
+                                key: const Key('cardio_duration_error'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.error,
+                                ),
+                              ),
                             ),
                           ),
                         const SizedBox(height: AppSpacing.md),
@@ -504,7 +546,6 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                           ),
                           decoration: const InputDecoration(
                             labelText: 'Distance (km, optional)',
-                            border: OutlineInputBorder(),
                           ),
                           validator: (value) {
                             if (value == null || value.trim().isEmpty) {
@@ -529,7 +570,6 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                             labelText: 'Calories burned (kcal, optional)',
                             helperText:
                                 'Enter a value only when manually recorded.',
-                            border: OutlineInputBorder(),
                           ),
                           validator: (value) => _wholeNumber(
                             value,
@@ -547,7 +587,6 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                           textCapitalization: TextCapitalization.sentences,
                           decoration: const InputDecoration(
                             labelText: 'Notes (optional)',
-                            border: OutlineInputBorder(),
                           ),
                           validator: (value) =>
                               (value?.trim().length ?? 0) > 1000
@@ -556,10 +595,42 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                         ),
                         if (_pageError != null) ...[
                           const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            _pageError!,
-                            key: const Key('cardio_form_error'),
-                            style: TextStyle(color: theme.colorScheme.error),
+                          Semantics(
+                            liveRegion: true,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colors.errorContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.control,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    ExcludeSemantics(
+                                      child: Icon(
+                                        Icons.error_outline,
+                                        size: AppIconSizes.standard,
+                                        color: colors.onErrorContainer,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Text(
+                                        _pageError!,
+                                        key: const Key('cardio_form_error'),
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              color: colors.onErrorContainer,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                         const SizedBox(height: AppSpacing.md),
@@ -568,12 +639,17 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                           onPressed: _saving ? null : _save,
                           icon: _saving
                               ? const SizedBox.square(
-                                  dimension: 18,
+                                  dimension: AppIconSizes.small,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Icon(Icons.save_outlined),
+                              : const ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.save_outlined,
+                                    size: AppIconSizes.standard,
+                                  ),
+                                ),
                           label: Text(_saving ? 'Saving…' : 'Save activity'),
                         ),
                         const SizedBox(height: AppSpacing.sm),
@@ -608,10 +684,7 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
     controller: controller,
     keyboardType: TextInputType.number,
     textInputAction: TextInputAction.next,
-    decoration: InputDecoration(
-      labelText: label,
-      border: const OutlineInputBorder(),
-    ),
+    decoration: InputDecoration(labelText: label),
     validator: validator,
   );
 }
@@ -621,22 +694,48 @@ class _UnavailableFormState extends StatelessWidget {
   final String message;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.cloud_off_outlined, size: 40),
-          const SizedBox(height: AppSpacing.sm),
-          Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: AppSpacing.sm),
-          TextButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            child: const Text('Back to Cardio'),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: AppSizes.pageContentCompact,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Semantics(
+            liveRegion: true,
+            child: AppCard(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.cloud_off_outlined,
+                      size: AppIconSizes.emptyState,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    child: const Text('Back to Cardio'),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

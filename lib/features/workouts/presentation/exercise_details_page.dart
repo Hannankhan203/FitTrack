@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
@@ -134,21 +135,30 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
     if (exercise == null || _deleting) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete custom exercise?'),
-        content: Text('“${exercise.name}” will be removed from your library.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+      builder: (context) {
+        final colors = Theme.of(context).colorScheme;
+        return AlertDialog(
+          title: const Text('Delete custom exercise?'),
+          content: Text(
+            '“${exercise.name}” will be removed from your library.',
           ),
-          FilledButton(
-            key: const Key('confirm_delete_custom_exercise'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('confirm_delete_custom_exercise'),
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
     );
     if (confirmed != true || !mounted) return;
     final repository = ExerciseRepositoryScope.of(context);
@@ -209,10 +219,13 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
               onPressed: _deleting ? null : _deleteExercise,
               icon: _deleting
                   ? const SizedBox.square(
-                      dimension: 18,
+                      dimension: AppIconSizes.small,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.delete_outline),
+                  : Icon(
+                      Icons.delete_outline,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
             ),
           ],
         ],
@@ -432,10 +445,12 @@ class _ExerciseDetailsContent extends StatelessWidget {
                         )
                     ? Row(
                         children: [
-                          Icon(
-                            Icons.self_improvement_outlined,
-                            size: 20,
-                            color: theme.colorScheme.onSurfaceVariant,
+                          ExcludeSemantics(
+                            child: Icon(
+                              Icons.self_improvement_outlined,
+                              size: AppIconSizes.standard,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
@@ -454,7 +469,12 @@ class _ExerciseDetailsContent extends StatelessWidget {
                             (equipment) => equipment != Equipment.none,
                           ))
                             Chip(
-                              avatar: Icon(_equipmentIcon(equipment), size: 18),
+                              avatar: ExcludeSemantics(
+                                child: Icon(
+                                  _equipmentIcon(equipment),
+                                  size: AppIconSizes.small,
+                                ),
+                              ),
                               label: Text(exerciseEquipmentLabel(equipment)),
                             ),
                         ],
@@ -518,7 +538,13 @@ class _ExerciseAttribute extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: theme.colorScheme.primary),
+          ExcludeSemantics(
+            child: Icon(
+              icon,
+              size: AppIconSizes.standard,
+              color: theme.colorScheme.primary,
+            ),
+          ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
@@ -781,23 +807,51 @@ class _DetailsError extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.info_outline, size: 40),
-          const SizedBox(height: AppSpacing.md),
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: AppSpacing.sm),
-          Text(message, textAlign: TextAlign.center),
-          if (canRetry && onRetry != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            FilledButton(onPressed: onRetry, child: const Text('Retry')),
-          ],
-        ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: AppSizes.pageContentCompact,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Semantics(
+            liveRegion: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.info_outline,
+                    size: AppIconSizes.emptyState,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                if (canRetry && onRetry != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  FilledButton(onPressed: onRetry, child: const Text('Retry')),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

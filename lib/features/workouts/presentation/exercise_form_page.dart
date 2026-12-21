@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
@@ -398,10 +399,12 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.info_outline,
-                                size: 20,
-                                color: colors.onSecondaryContainer,
+                              ExcludeSemantics(
+                                child: Icon(
+                                  Icons.info_outline,
+                                  size: AppIconSizes.standard,
+                                  color: colors.onSecondaryContainer,
+                                ),
                               ),
                               const SizedBox(width: AppSpacing.sm),
                               Expanded(
@@ -733,9 +736,11 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                             for (final equipment in Equipment.values)
                               FilterChip(
                                 key: Key('equipment_chip_${equipment.name}'),
-                                avatar: Icon(
-                                  _equipmentIcon(equipment),
-                                  size: 18,
+                                avatar: ExcludeSemantics(
+                                  child: Icon(
+                                    _equipmentIcon(equipment),
+                                    size: AppIconSizes.small,
+                                  ),
                                 ),
                                 label: Text(_equipmentLabel(equipment)),
                                 selected: _equipment.contains(equipment),
@@ -887,10 +892,12 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(
-                                  Icons.error_outline,
-                                  size: 20,
-                                  color: colors.onErrorContainer,
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.error_outline,
+                                    size: AppIconSizes.standard,
+                                    color: colors.onErrorContainer,
+                                  ),
                                 ),
                                 const SizedBox(width: AppSpacing.sm),
                                 Expanded(
@@ -925,7 +932,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                           onPressed: _saving ? null : _save,
                           icon: _saving
                               ? const SizedBox.square(
-                                  dimension: 18,
+                                  dimension: AppIconSizes.small,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                   ),
@@ -1207,10 +1214,12 @@ class _CategoryMenuRow extends StatelessWidget {
     final theme = Theme.of(context);
     return Row(
       children: [
-        Icon(
-          exerciseCategoryIcon(category),
-          size: 18,
-          color: theme.colorScheme.primary,
+        ExcludeSemantics(
+          child: Icon(
+            exerciseCategoryIcon(category),
+            size: AppIconSizes.standard,
+            color: theme.colorScheme.primary,
+          ),
         ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
@@ -1383,7 +1392,9 @@ class _MuscleEditorSubsection extends StatelessWidget {
             children: [
               for (final suggestion in suggestions)
                 ActionChip(
-                  avatar: const Icon(Icons.add, size: 16),
+                  avatar: const ExcludeSemantics(
+                    child: Icon(Icons.add, size: AppIconSizes.small),
+                  ),
                   label: Text(suggestion),
                   onPressed: canAdd
                       ? () => onSelectSuggestion(suggestion)

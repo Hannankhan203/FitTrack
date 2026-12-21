@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/safe_integer.dart';
+import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
@@ -1246,7 +1248,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
             child: TextButton.icon(
               key: const Key('strength_manage_in_library'),
               onPressed: widget.onLibraryPressed,
-              icon: const Icon(Icons.library_books_outlined, size: 18),
+              icon: const ExcludeSemantics(
+                child: Icon(
+                  Icons.library_books_outlined,
+                  size: AppIconSizes.standard,
+                ),
+              ),
               label: const Text('Create or edit exercises in Library'),
             ),
           ),
@@ -1429,10 +1436,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.schedule_outlined,
-                      size: 20,
-                      color: theme.colorScheme.primary,
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.schedule_outlined,
+                        size: AppIconSizes.standard,
+                        color: theme.colorScheme.primary,
+                      ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
@@ -1746,7 +1755,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 child: TextButton.icon(
                   key: const Key('cardio_manage_in_library'),
                   onPressed: widget.onLibraryPressed,
-                  icon: const Icon(Icons.library_books_outlined, size: 18),
+                  icon: const ExcludeSemantics(
+                    child: Icon(
+                      Icons.library_books_outlined,
+                      size: AppIconSizes.standard,
+                    ),
+                  ),
                   label: const Text('Create or edit exercises in Library'),
                 ),
               ),
@@ -2023,10 +2037,15 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                         message: _templateError!,
                         onRetry: _loadCustomExercises,
                       )
-                    : Text(
-                        _templateError!,
-                        key: const Key('template_log_error'),
-                        style: TextStyle(color: theme.colorScheme.error),
+                    : Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _templateError!,
+                          key: const Key('template_log_error'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
                       ),
               ),
             Form(
@@ -2552,10 +2571,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                       color: surfaces?.selected ?? colors.primaryContainer,
                       borderRadius: BorderRadius.circular(AppRadii.control),
                     ),
-                    child: Icon(
-                      Icons.event_note_outlined,
-                      size: 20,
-                      color: colors.primary,
+                    child: ExcludeSemantics(
+                      child: Icon(
+                        Icons.event_note_outlined,
+                        size: AppIconSizes.standard,
+                        color: colors.primary,
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
@@ -2623,7 +2644,9 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
           sliver: SliverToBoxAdapter(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 840),
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentWide,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -2869,10 +2892,12 @@ class _ActivitySummary extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.event_note_outlined,
-                    size: 20,
-                    color: colors.onSurfaceVariant,
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.event_note_outlined,
+                      size: AppIconSizes.standard,
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
@@ -2963,10 +2988,12 @@ class _ActivitySummary extends StatelessWidget {
                   title: entry.activityType.label,
                   metadata:
                       '${entry.activityCount} ${entry.activityCount == 1 ? 'activity' : 'activities'} · ${_duration(entry.durationSeconds)}',
-                  leading: Icon(
-                    Icons.directions_run_outlined,
-                    color: cardioColor,
-                    size: 20,
+                  leading: ExcludeSemantics(
+                    child: Icon(
+                      Icons.directions_run_outlined,
+                      color: cardioColor,
+                      size: AppIconSizes.standard,
+                    ),
                   ),
                   isLast: index == cardioEntries.length - 1,
                 ),
@@ -3144,13 +3171,19 @@ class _ActivityCountCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   SizedBox.square(
-                    dimension: 32,
+                    dimension: AppIconSizes.large,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: iconBackground,
                         borderRadius: BorderRadius.circular(AppRadii.compact),
                       ),
-                      child: Icon(icon, size: 18, color: iconColor),
+                      child: ExcludeSemantics(
+                        child: Icon(
+                          icon,
+                          size: AppIconSizes.standard,
+                          color: iconColor,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -3197,15 +3230,12 @@ class _DurationTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
+    final brand = context.brandColors;
     final background = emphasized
-        ? colors.primaryContainer
+        ? brand.surface
         : surfaces?.raised ?? colors.surfaceContainer;
-    final labelColor = emphasized
-        ? colors.onPrimaryContainer
-        : colors.onSurfaceVariant;
-    final valueColor = emphasized
-        ? colors.onPrimaryContainer
-        : colors.onSurface;
+    final labelColor = emphasized ? brand.onSurface : colors.onSurfaceVariant;
+    final valueColor = emphasized ? brand.electricLime : colors.onSurface;
     return Semantics(
       container: true,
       label: '$label: $value',
@@ -3257,50 +3287,57 @@ class _InlineErrorNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: colors.errorContainer,
-        borderRadius: BorderRadius.circular(AppRadii.control),
-      ),
-      child: Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.xs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.error_outline,
-                size: 18,
-                color: colors.onErrorContainer,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Flexible(
-                child: Text(
-                  message,
-                  style: theme.textTheme.bodySmall?.copyWith(
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: colors.errorContainer,
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
+        child: Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.error_outline,
+                    size: AppIconSizes.standard,
                     color: colors.onErrorContainer,
                   ),
                 ),
-              ),
-            ],
-          ),
-          TextButton.icon(
-            key: retryKey,
-            onPressed: onRetry,
-            style: TextButton.styleFrom(
-              foregroundColor: colors.onErrorContainer,
-              visualDensity: VisualDensity.compact,
+                const SizedBox(width: AppSpacing.sm),
+                Flexible(
+                  child: Text(
+                    message,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            icon: const Icon(Icons.refresh, size: 16),
-            label: const Text('Retry'),
-          ),
-        ],
+            TextButton.icon(
+              key: retryKey,
+              onPressed: onRetry,
+              style: TextButton.styleFrom(
+                foregroundColor: colors.onErrorContainer,
+                visualDensity: VisualDensity.compact,
+              ),
+              icon: const ExcludeSemantics(
+                child: Icon(Icons.refresh, size: AppIconSizes.small),
+              ),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -3454,10 +3491,13 @@ class _WeeklyBars extends StatelessWidget {
                                   color: unavailable
                                       ? colors.onSurfaceVariant
                                       : colors.onSurface,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: AppSpacing.xs),
                             Expanded(
                               child: Align(
                                 alignment: Alignment.bottomCenter,
@@ -3469,7 +3509,9 @@ class _WeeklyBars extends StatelessWidget {
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
                                       color: colors.primary,
-                                      borderRadius: BorderRadius.circular(5),
+                                      borderRadius: BorderRadius.circular(
+                                        AppSpacing.xs,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -4199,7 +4241,13 @@ class _RecentWorkoutLogCard extends StatelessWidget {
                         color: iconBackground,
                         borderRadius: BorderRadius.circular(AppRadii.control),
                       ),
-                      child: Icon(icon, size: 20, color: accentColor),
+                      child: ExcludeSemantics(
+                        child: Icon(
+                          icon,
+                          size: AppIconSizes.standard,
+                          color: accentColor,
+                        ),
+                      ),
                     ),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
@@ -4228,12 +4276,18 @@ class _RecentWorkoutLogCard extends StatelessWidget {
                               tooltip: 'Delete $title log',
                               onPressed: onDelete,
                               visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.delete_outline),
+                              icon: Icon(
+                                Icons.delete_outline,
+                                color: colors.error,
+                              ),
                             ),
                           if (onTap != null)
-                            Icon(
-                              Icons.chevron_right,
-                              color: colors.onSurfaceVariant,
+                            ExcludeSemantics(
+                              child: Icon(
+                                Icons.chevron_right,
+                                size: AppIconSizes.standard,
+                                color: colors.onSurfaceVariant,
+                              ),
                             ),
                         ],
                       ),
@@ -4273,7 +4327,13 @@ class _RecentLogFact extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 15, color: colors.onSurfaceVariant),
+        ExcludeSemantics(
+          child: Icon(
+            icon,
+            size: AppIconSizes.small,
+            color: colors.onSurfaceVariant,
+          ),
+        ),
         const SizedBox(width: AppSpacing.xs),
         Flexible(
           child: Text(

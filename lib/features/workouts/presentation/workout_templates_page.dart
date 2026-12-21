@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/destination_empty_state.dart';
@@ -256,35 +258,47 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                     ),
                     if (_customExercisesError != null) ...[
                       const SizedBox(height: AppSpacing.xs),
-                      Material(
-                        key: const Key('templates_custom_exercise_error'),
-                        color: theme.colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                            vertical: AppSpacing.sm,
-                          ),
-                          child: Wrap(
-                            spacing: AppSpacing.sm,
-                            runSpacing: AppSpacing.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                _customExercisesError!,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onErrorContainer,
+                      Semantics(
+                        liveRegion: true,
+                        child: Material(
+                          key: const Key('templates_custom_exercise_error'),
+                          color: theme.colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(AppRadii.control),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.sm,
+                            ),
+                            child: Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.xs,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  _customExercisesError!,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onErrorContainer,
+                                  ),
                                 ),
-                              ),
-                              TextButton.icon(
-                                key: const Key(
-                                  'templates_custom_exercise_retry',
+                                TextButton.icon(
+                                  key: const Key(
+                                    'templates_custom_exercise_retry',
+                                  ),
+                                  onPressed: _load,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor:
+                                        theme.colorScheme.onErrorContainer,
+                                  ),
+                                  icon: const ExcludeSemantics(
+                                    child: Icon(
+                                      Icons.refresh,
+                                      size: AppIconSizes.small,
+                                    ),
+                                  ),
+                                  label: const Text('Retry'),
                                 ),
-                                onPressed: _load,
-                                icon: const Icon(Icons.refresh, size: 16),
-                                label: const Text('Retry'),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -311,19 +325,39 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.cloud_off_outlined, size: 40),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(_error!, textAlign: TextAlign.center),
-                    const SizedBox(height: AppSpacing.md),
-                    OutlinedButton.icon(
-                      onPressed: _load,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Retry'),
-                    ),
-                  ],
+                child: Semantics(
+                  liveRegion: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.cloud_off_outlined,
+                          size: AppIconSizes.emptyState,
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      OutlinedButton.icon(
+                        onPressed: _load,
+                        icon: const ExcludeSemantics(
+                          child: Icon(
+                            Icons.refresh,
+                            size: AppIconSizes.standard,
+                          ),
+                        ),
+                        label: const Text('Retry'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -406,12 +440,11 @@ class _WorkoutTemplatesHeader extends StatelessWidget {
   bool _canFitInline(BuildContext context, ThemeData theme, double maxWidth) {
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
+    final fallbackTextTheme = AppTypography.textTheme(theme.brightness);
     final titleStyle =
-        theme.textTheme.headlineSmall ??
-        const TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+        theme.textTheme.headlineSmall ?? fallbackTextTheme.headlineSmall!;
     final buttonStyle =
-        theme.textTheme.labelLarge ??
-        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+        theme.textTheme.labelLarge ?? fallbackTextTheme.labelLarge!;
 
     final titlePainter = TextPainter(
       text: TextSpan(text: title, style: titleStyle),
@@ -459,7 +492,9 @@ class _WorkoutTemplatesHeader extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.padded,
       ),
       onPressed: onActionPressed,
-      icon: const Icon(Icons.add, size: 16),
+      icon: const ExcludeSemantics(
+        child: Icon(Icons.add, size: AppIconSizes.small),
+      ),
       label: Text(actionLabel),
     );
 
@@ -637,10 +672,12 @@ class _WorkoutTemplateCard extends StatelessWidget {
                     children: [
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Icon(
-                          Icons.info_outline,
-                          size: 15,
-                          color: colors.onSurfaceVariant,
+                        child: ExcludeSemantics(
+                          child: Icon(
+                            Icons.info_outline,
+                            size: AppIconSizes.small,
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.xs),
@@ -729,8 +766,8 @@ class _TemplateCardFooter extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback? onLogTemplate;
 
-  static const double _iconSize = 18;
-  static const double _iconGap = 8;
+  static const double _iconSize = AppIconSizes.standard;
+  static const double _iconGap = AppSpacing.sm;
   static const double _primaryHorizontalPadding = 14;
   static const double _secondaryHorizontalPadding = 10;
 
@@ -763,9 +800,9 @@ class _TemplateCardFooter extends StatelessWidget {
     if (onLogTemplate == null) return false;
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
+    final fallbackTextTheme = AppTypography.textTheme(theme.brightness);
     final labelStyle =
-        theme.textTheme.labelLarge ??
-        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+        theme.textTheme.labelLarge ?? fallbackTextTheme.labelLarge!;
 
     final primaryWidth = _estimateIconButtonWidth(
       'Log from Template',

@@ -4,6 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/safe_integer.dart';
+import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
 import '../domain/workout_models.dart';
@@ -220,22 +226,29 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
   Future<void> _removeExercise(WorkoutSessionExercise item) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove exercise?'),
-        content: const Text(
-          'Logged sets for this exercise will also be removed.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+      builder: (context) {
+        final colors = Theme.of(context).colorScheme;
+        return AlertDialog(
+          title: const Text('Remove exercise?'),
+          content: const Text(
+            'Logged sets for this exercise will also be removed.',
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Remove'),
+            ),
+          ],
+        );
+      },
     );
     if (confirmed != true || !mounted) return;
     final result = await widget.sessionRepository.removeExercise(
@@ -321,20 +334,27 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
   Future<void> _deleteSet(WorkoutSet set) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete set?'),
-        content: Text('Set ${set.setNumber} will be removed.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      builder: (context) {
+        final colors = Theme.of(context).colorScheme;
+        return AlertDialog(
+          title: const Text('Delete set?'),
+          content: Text('Set ${set.setNumber} will be removed.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
     );
     if (confirmed != true || !mounted) return;
     final result = await widget.setRepository.deleteSet(set.id);
@@ -350,24 +370,33 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
   Future<void> _finish({required bool complete}) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('${complete ? 'Complete' : 'Abandon'} workout?'),
-        content: Text(
-          complete
-              ? 'Finish this workout and keep all logged sets?'
-              : 'Abandon this workout? Logged sets will be kept.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep going'),
+      builder: (context) {
+        final colors = Theme.of(context).colorScheme;
+        return AlertDialog(
+          title: Text('${complete ? 'Complete' : 'Abandon'} workout?'),
+          content: Text(
+            complete
+                ? 'Finish this workout and keep all logged sets?'
+                : 'Abandon this workout? Logged sets will be kept.',
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(complete ? 'Complete' : 'Abandon'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep going'),
+            ),
+            FilledButton(
+              style: complete
+                  ? null
+                  : FilledButton.styleFrom(
+                      backgroundColor: colors.error,
+                      foregroundColor: colors.onError,
+                    ),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(complete ? 'Complete' : 'Abandon'),
+            ),
+          ],
+        );
+      },
     );
     if (confirmed != true || !mounted) return;
     setState(() => _saving = true);
@@ -407,6 +436,13 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final brand = context.brandColors;
+    final semantic =
+        theme.extension<AppSemanticColors>() ??
+        (theme.brightness == Brightness.dark
+            ? AppSemanticColors.dark
+            : AppSemanticColors.light);
     return Scaffold(
       appBar: AppBar(
         title: Text(_session.name),
@@ -429,119 +465,296 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
           ? const Center(child: CircularProgressIndicator())
           : _error != null
           ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error!, textAlign: TextAlign.center),
-                    const SizedBox(height: AppSpacing.md),
-                    OutlinedButton.icon(
-                      onPressed: _load,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Retry'),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentCompact,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: AppCard(
+                      color: colors.errorContainer,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ExcludeSemantics(
+                            child: Icon(
+                              Icons.error_outline,
+                              size: AppIconSizes.emptyState,
+                              color: colors.onErrorContainer,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            _error!,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onErrorContainer,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          OutlinedButton.icon(
+                            onPressed: _load,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: colors.onErrorContainer,
+                              side: BorderSide(
+                                color: colors.onErrorContainer.withValues(
+                                  alpha: 0.4,
+                                ),
+                              ),
+                            ),
+                            icon: const ExcludeSemantics(
+                              child: Icon(
+                                Icons.refresh,
+                                size: AppIconSizes.standard,
+                              ),
+                            ),
+                            label: const Text('Retry'),
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             )
-          : ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_statusLabel, style: theme.textTheme.titleMedium),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text('Started ${_session.startedAt.toLocal()}'),
-                        if (_active)
-                          Text('Elapsed $_elapsed')
-                        else if (_session.status ==
-                            WorkoutSessionStatus.completed)
-                          Text(formatWorkoutSessionDuration(_session)),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          '$_completedSets of $_totalSets logged sets completed',
-                        ),
-                        if (_active) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          TextField(
-                            controller: _name,
-                            maxLength: 100,
-                            decoration: const InputDecoration(
-                              labelText: 'Workout name',
-                            ),
-                          ),
-                          TextField(
-                            controller: _notes,
-                            maxLines: 2,
-                            maxLength: 1000,
-                            decoration: const InputDecoration(
-                              labelText: 'Workout notes (optional)',
-                            ),
-                          ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: FilledButton.tonal(
-                              onPressed: _saving ? null : _saveDetails,
-                              child: Text(_saving ? 'Saving…' : 'Save details'),
-                            ),
-                          ),
-                        ] else if (_session.notes?.isNotEmpty == true)
-                          Text(_session.notes!),
-                      ],
-                    ),
-                  ),
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentWide,
                 ),
-                const SizedBox(height: AppSpacing.md),
-                Row(
+                child: ListView(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   children: [
-                    Expanded(
-                      child: Text(
-                        'Exercises',
-                        style: theme.textTheme.titleLarge,
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            key: const Key('active_workout_status_header'),
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            color: _active
+                                ? brand.surface
+                                : _session.status ==
+                                      WorkoutSessionStatus.completed
+                                ? semantic.successContainer
+                                : colors.surfaceContainerHighest,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    ExcludeSemantics(
+                                      child: Container(
+                                        width: AppSpacing.sm,
+                                        height: AppSpacing.sm,
+                                        decoration: BoxDecoration(
+                                          color: _active
+                                              ? brand.electricLime
+                                              : _session.status ==
+                                                    WorkoutSessionStatus
+                                                        .completed
+                                              ? semantic.success
+                                              : colors.onSurfaceVariant,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Text(
+                                        _statusLabel,
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                              color: _active
+                                                  ? brand.electricLime
+                                                  : _session.status ==
+                                                        WorkoutSessionStatus
+                                                            .completed
+                                                  ? semantic.onSuccessContainer
+                                                  : colors.onSurface,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                if (_active)
+                                  Text(
+                                    'Elapsed $_elapsed',
+                                    style:
+                                        AppTypography.metricMedium(
+                                          theme.brightness,
+                                        ).copyWith(color: brand.onSurface),
+                                  )
+                                else if (_session.status ==
+                                    WorkoutSessionStatus.completed)
+                                  Text(
+                                    formatWorkoutSessionDuration(_session),
+                                    style:
+                                        AppTypography.metricCompact(
+                                          theme.brightness,
+                                        ).copyWith(
+                                          color: semantic.onSuccessContainer,
+                                        ),
+                                  ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  'Started ${_session.startedAt.toLocal()}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: _active
+                                        ? brand.onSurface.withValues(
+                                            alpha: 0.82,
+                                          )
+                                        : _session.status ==
+                                              WorkoutSessionStatus.completed
+                                        ? semantic.onSuccessContainer
+                                        : colors.onSurfaceVariant,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  '$_completedSets of $_totalSets logged sets completed',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: _active
+                                        ? brand.onSurface
+                                        : _session.status ==
+                                              WorkoutSessionStatus.completed
+                                        ? semantic.onSuccessContainer
+                                        : colors.onSurface,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_active || _session.notes?.isNotEmpty == true)
+                            Padding(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (_active) ...[
+                                    TextField(
+                                      controller: _name,
+                                      maxLength: 100,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Workout name',
+                                      ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    TextField(
+                                      controller: _notes,
+                                      maxLines: 2,
+                                      maxLength: 1000,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Workout notes (optional)',
+                                      ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: FilledButton.tonal(
+                                        onPressed: _saving
+                                            ? null
+                                            : _saveDetails,
+                                        child: Text(
+                                          _saving ? 'Saving…' : 'Save details',
+                                        ),
+                                      ),
+                                    ),
+                                  ] else if (_session.notes?.isNotEmpty == true)
+                                    Text(
+                                      _session.notes!,
+                                      style: theme.textTheme.bodyMedium,
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    if (_active)
-                      FilledButton.icon(
-                        key: const Key('active_add_exercise'),
-                        onPressed: _addExercise,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add'),
+                    const SizedBox(height: AppSpacing.lg),
+                    SectionHeader(
+                      title: 'Exercises',
+                      metadata:
+                          '${_exercises.length} ${_exercises.length == 1 ? 'exercise' : 'exercises'}',
+                      trailing: _active
+                          ? FilledButton.icon(
+                              key: const Key('active_add_exercise'),
+                              onPressed: _addExercise,
+                              icon: const ExcludeSemantics(
+                                child: Icon(
+                                  Icons.add,
+                                  size: AppIconSizes.standard,
+                                ),
+                              ),
+                              label: const Text('Add'),
+                            )
+                          : null,
+                    ),
+                    if (_exercises.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.md,
+                        ),
+                        child: Text(
+                          'No exercises in this workout yet.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
                       ),
+                    for (var index = 0; index < _exercises.length; index++)
+                      _exerciseCard(index),
+                    if (_active) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      FilledButton.icon(
+                        key: const Key('complete_workout'),
+                        onPressed: _saving
+                            ? null
+                            : () => _finish(complete: true),
+                        icon: const ExcludeSemantics(
+                          child: Icon(
+                            Icons.check_circle_outline,
+                            size: AppIconSizes.standard,
+                          ),
+                        ),
+                        label: const Text('Complete workout'),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      OutlinedButton(
+                        key: const Key('abandon_workout'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors.error,
+                          side: BorderSide(
+                            color: colors.error.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        onPressed: _saving
+                            ? null
+                            : () => _finish(complete: false),
+                        child: const Text('Abandon workout'),
+                      ),
+                    ],
                   ],
                 ),
-                if (_exercises.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-                    child: Text('No exercises in this workout yet.'),
-                  ),
-                for (var index = 0; index < _exercises.length; index++)
-                  _exerciseCard(index),
-                if (_active) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  FilledButton.icon(
-                    key: const Key('complete_workout'),
-                    onPressed: _saving ? null : () => _finish(complete: true),
-                    icon: const Icon(Icons.check_circle_outline),
-                    label: const Text('Complete workout'),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  OutlinedButton(
-                    key: const Key('abandon_workout'),
-                    onPressed: _saving ? null : () => _finish(complete: false),
-                    child: const Text('Abandon workout'),
-                  ),
-                ],
-              ],
+              ),
             ),
     );
   }
 
   Widget _exerciseCard(int index) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final item = _exercises[index];
     final sets = _sets[item.id] ?? const <WorkoutSet>[];
     final key =
@@ -564,7 +777,9 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                 Expanded(
                   child: Text(
                     '${index + 1}. $label',
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 if (_active) ...[
@@ -585,16 +800,30 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                   IconButton(
                     tooltip: 'Remove exercise',
                     onPressed: () => _removeExercise(item),
-                    icon: const Icon(Icons.delete_outline),
+                    icon: Icon(Icons.delete_outline, color: colors.error),
                   ),
                 ],
               ],
             ),
-            Text(_planLabel(item)),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              _planLabel(item),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
             Text(
               '${sets.where((set) => set.isCompleted).length}/${item.plannedSets} planned sets complete · ${sets.length} logged',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-            if (item.notes?.isNotEmpty == true) Text(item.notes!),
+            if (item.notes?.isNotEmpty == true) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(item.notes!, style: theme.textTheme.bodySmall),
+            ],
             for (final set in sets)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -605,6 +834,9 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                 ),
                 title: Text(
                   'Set ${set.setNumber}: ${formatWorkoutSetLoad(set)} × ${set.repetitions} reps',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
                 subtitle: set.notes == null ? null : Text(set.notes!),
                 trailing: _active
@@ -618,19 +850,26 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                           IconButton(
                             tooltip: 'Delete set ${set.setNumber}',
                             onPressed: () => _deleteSet(set),
-                            icon: const Icon(Icons.delete_outline),
+                            icon: Icon(
+                              Icons.delete_outline,
+                              color: colors.error,
+                            ),
                           ),
                         ],
                       )
                     : null,
               ),
-            if (_active)
+            if (_active) ...[
+              const SizedBox(height: AppSpacing.xs),
               OutlinedButton.icon(
                 key: Key('log_set_${item.id}'),
                 onPressed: () => _editSet(item),
-                icon: const Icon(Icons.add),
+                icon: const ExcludeSemantics(
+                  child: Icon(Icons.add, size: AppIconSizes.standard),
+                ),
                 label: const Text('Log set'),
               ),
+            ],
           ],
         ),
       ),
@@ -896,9 +1135,14 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
             contentPadding: EdgeInsets.zero,
           ),
           if (_error != null)
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _error!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
             ),
         ],
       ),

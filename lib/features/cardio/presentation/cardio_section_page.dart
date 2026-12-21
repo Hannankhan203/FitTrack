@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_surface_colors.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
 import 'cardio_activity_details_page.dart';
 import 'cardio_activity_form_page.dart';
+import 'cardio_activity_icons.dart';
 import 'cardio_repository_scope.dart';
 
 /// Owner-scoped cardio history. The repository bounds every page request.
@@ -306,6 +311,7 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final repository = _repository;
     return Scaffold(
       appBar: AppBar(
@@ -315,7 +321,12 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
             TextButton.icon(
               key: const Key('clear_cardio_filters'),
               onPressed: _loading || _loadingMore ? null : _clearFilters,
-              icon: const Icon(Icons.filter_alt_off_outlined),
+              icon: const ExcludeSemantics(
+                child: Icon(
+                  Icons.filter_alt_off_outlined,
+                  size: AppIconSizes.standard,
+                ),
+              ),
               label: const Text('Clear'),
             ),
           IconButton(
@@ -330,13 +341,16 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 800),
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.pageContentWide,
+            ),
             child: repository == null
                 ? const _MessageState(
                     key: Key('cardio_unavailable_state'),
                     icon: Icons.cloud_off_outlined,
                     title: 'Cardio history is unavailable',
-                    message: 'Connect to an available FitTrack account service to view and manage cardio activities.',
+                    message:
+                        'Connect to an available FitTrack account service to view and manage cardio activities.',
                   )
                 : RefreshIndicator(
                     onRefresh: _refresh,
@@ -357,116 +371,194 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
                               Text(
                                 'Record cardio separately from strength workouts.',
                                 style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
+                                  color: colors.onSurfaceVariant,
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.md),
                               FilledButton.icon(
                                 key: const Key('log_cardio_activity'),
                                 onPressed: _loading ? null : () => _openForm(),
-                                icon: const Icon(Icons.add),
+                                icon: const ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.add,
+                                    size: AppIconSizes.standard,
+                                  ),
+                                ),
                                 label: const Text('Log cardio activity'),
                               ),
                               const SizedBox(height: AppSpacing.lg),
-                              Text(
-                                'Filter history',
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
+                              const SectionHeader(title: 'Filter history'),
                               const SizedBox(height: AppSpacing.sm),
-                              DropdownButtonFormField<CardioActivityType?>(
-                                key: const Key('cardio_history_type_filter'),
-                                isExpanded: true,
-                                initialValue: _activityType,
-                                decoration: const InputDecoration(
-                                  labelText: 'Activity type',
-                                  border: OutlineInputBorder(),
-                                ),
-                                items: [
-                                  const DropdownMenuItem<CardioActivityType?>(
-                                    value: null,
-                                    child: Text('All activity types'),
-                                  ),
-                                  for (final type in CardioActivityTypes.all)
-                                    DropdownMenuItem<CardioActivityType?>(
-                                      value: type,
-                                      child: Text(type.label),
+                              AppCard(
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    DropdownButtonFormField<
+                                      CardioActivityType?
+                                    >(
+                                      key: const Key(
+                                        'cardio_history_type_filter',
+                                      ),
+                                      isExpanded: true,
+                                      initialValue: _activityType,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Activity type',
+                                      ),
+                                      items: [
+                                        const DropdownMenuItem<
+                                          CardioActivityType?
+                                        >(
+                                          value: null,
+                                          child: Text('All activity types'),
+                                        ),
+                                        for (final type
+                                            in CardioActivityTypes.all)
+                                          DropdownMenuItem<CardioActivityType?>(
+                                            value: type,
+                                            child: Text(type.label),
+                                          ),
+                                      ],
+                                      onChanged: _loading || _loadingMore
+                                          ? null
+                                          : _changeType,
                                     ),
-                                ],
-                                onChanged: _loading || _loadingMore
-                                    ? null
-                                    : _changeType,
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Wrap(
+                                      spacing: AppSpacing.sm,
+                                      runSpacing: AppSpacing.sm,
+                                      children: [
+                                        OutlinedButton.icon(
+                                          key: const Key(
+                                            'cardio_start_date_filter',
+                                          ),
+                                          onPressed: _loading || _loadingMore
+                                              ? null
+                                              : () => _selectDate(start: true),
+                                          icon: const ExcludeSemantics(
+                                            child: Icon(
+                                              Icons.calendar_today_outlined,
+                                              size: AppIconSizes.standard,
+                                            ),
+                                          ),
+                                          label: Text(
+                                            'From: ${_dateLabel(_startDate)}',
+                                          ),
+                                        ),
+                                        OutlinedButton.icon(
+                                          key: const Key(
+                                            'cardio_end_date_filter',
+                                          ),
+                                          onPressed: _loading || _loadingMore
+                                              ? null
+                                              : () => _selectDate(start: false),
+                                          icon: const ExcludeSemantics(
+                                            child: Icon(
+                                              Icons.event_outlined,
+                                              size: AppIconSizes.standard,
+                                            ),
+                                          ),
+                                          label: Text(
+                                            'Through: ${_dateLabel(_endDate)}',
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (_filterError != null) ...[
+                                      const SizedBox(height: AppSpacing.sm),
+                                      Semantics(
+                                        liveRegion: true,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: colors.errorContainer,
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadii.control,
+                                            ),
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(
+                                              AppSpacing.sm,
+                                            ),
+                                            child: Text(
+                                              _filterError!,
+                                              key: const Key(
+                                                'cardio_filter_error',
+                                              ),
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        colors.onErrorContainer,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    if (_hasFilters) ...[
+                                      const SizedBox(height: AppSpacing.sm),
+                                      Text(
+                                        _activeFilterLabel(),
+                                        key: const Key('cardio_active_filters'),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ),
-                              const SizedBox(height: AppSpacing.sm),
-                              Wrap(
-                                spacing: AppSpacing.sm,
-                                runSpacing: AppSpacing.sm,
-                                children: [
-                                  OutlinedButton.icon(
-                                    key: const Key('cardio_start_date_filter'),
-                                    onPressed: _loading || _loadingMore
-                                        ? null
-                                        : () => _selectDate(start: true),
-                                    icon: const Icon(
-                                      Icons.calendar_today_outlined,
-                                    ),
-                                    label: Text(
-                                      'From: ${_dateLabel(_startDate)}',
-                                    ),
-                                  ),
-                                  OutlinedButton.icon(
-                                    key: const Key('cardio_end_date_filter'),
-                                    onPressed: _loading || _loadingMore
-                                        ? null
-                                        : () => _selectDate(start: false),
-                                    icon: const Icon(Icons.event_outlined),
-                                    label: Text(
-                                      'Through: ${_dateLabel(_endDate)}',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (_filterError != null) ...[
-                                const SizedBox(height: AppSpacing.xs),
-                                Text(
-                                  _filterError!,
-                                  key: const Key('cardio_filter_error'),
-                                  style: TextStyle(
-                                    color: theme.colorScheme.error,
-                                  ),
-                                ),
-                              ],
-                              if (_hasFilters) ...[
-                                const SizedBox(height: AppSpacing.xs),
-                                Text(
-                                  _activeFilterLabel(),
-                                  key: const Key('cardio_active_filters'),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
                               const SizedBox(height: AppSpacing.lg),
-                              Text(
-                                'Activities',
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
+                              const SectionHeader(title: 'Activities'),
                               if (_loadError != null) ...[
                                 const SizedBox(height: AppSpacing.sm),
-                                _MessageState(
-                                  key: const Key('cardio_history_error'),
-                                  icon: Icons.sync_problem_outlined,
-                                  title: 'Could not load cardio history',
-                                  message: _loadError!,
-                                ),
-                                OutlinedButton.icon(
-                                  key: const Key('retry_cardio_history'),
-                                  onPressed: _loading ? null : _refresh,
-                                  icon: const Icon(Icons.refresh),
-                                  label: const Text('Retry'),
+                                Semantics(
+                                  liveRegion: true,
+                                  child: AppCard(
+                                    color: colors.errorContainer,
+                                    padding: const EdgeInsets.all(
+                                      AppSpacing.md,
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        _MessageState(
+                                          key: const Key(
+                                            'cardio_history_error',
+                                          ),
+                                          icon: Icons.sync_problem_outlined,
+                                          title:
+                                              'Could not load cardio history',
+                                          message: _loadError!,
+                                          foregroundColor:
+                                              colors.onErrorContainer,
+                                          iconBackground: colors.error
+                                              .withValues(alpha: 0.14),
+                                        ),
+                                        OutlinedButton.icon(
+                                          key: const Key(
+                                            'retry_cardio_history',
+                                          ),
+                                          onPressed: _loading ? null : _refresh,
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor:
+                                                colors.onErrorContainer,
+                                            side: BorderSide(
+                                              color: colors.onErrorContainer
+                                                  .withValues(alpha: 0.4),
+                                            ),
+                                          ),
+                                          icon: const ExcludeSemantics(
+                                            child: Icon(
+                                              Icons.refresh,
+                                              size: AppIconSizes.standard,
+                                            ),
+                                          ),
+                                          label: const Text('Retry'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ],
                             ],
@@ -537,6 +629,8 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
   }
 
   Widget _paginationFooter() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     if (_loadingMore) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.lg),
@@ -544,16 +638,38 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
       );
     }
     if (_moreError != null) {
-      return Column(
-        children: [
-          Text(_moreError!, textAlign: TextAlign.center),
-          OutlinedButton.icon(
-            key: const Key('retry_cardio_load_more'),
-            onPressed: _loadMore,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Retry loading more'),
+      return Semantics(
+        liveRegion: true,
+        child: AppCard(
+          color: colors.errorContainer,
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            children: [
+              Text(
+                _moreError!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onErrorContainer,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              OutlinedButton.icon(
+                key: const Key('retry_cardio_load_more'),
+                onPressed: _loadMore,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colors.onErrorContainer,
+                  side: BorderSide(
+                    color: colors.onErrorContainer.withValues(alpha: 0.4),
+                  ),
+                ),
+                icon: const ExcludeSemantics(
+                  child: Icon(Icons.refresh, size: AppIconSizes.standard),
+                ),
+                label: const Text('Retry loading more'),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     }
     if (_hasMore) {
@@ -576,6 +692,8 @@ class _ActivityListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
     final local = activity.activityAt.toLocal();
     final dateTime =
         '${MaterialLocalizations.of(context).formatMediumDate(local)} · '
@@ -595,6 +713,8 @@ class _ActivityListTile extends StatelessWidget {
         ? ''
         : '${metadataTags.join(', ')}, ';
     return Card(
+      color: surfaces?.raised ?? colors.surfaceContainerLow,
+      clipBehavior: Clip.antiAlias,
       child: Semantics(
         button: true,
         label:
@@ -602,17 +722,44 @@ class _ActivityListTile extends StatelessWidget {
             '${_formatDuration(activity.durationSeconds)}, $optionalFacts',
         child: ListTile(
           key: Key('cardio_history_item_${activity.id}'),
-          leading: Icon(
-            Icons.directions_run_outlined,
-            color: theme.colorScheme.primary,
+          leading: ExcludeSemantics(
+            child: Container(
+              width: AppSizes.compactIconWell,
+              height: AppSizes.compactIconWell,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.primaryContainer,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: Icon(
+                cardioActivityTypeIcon(activity.activityType),
+                size: AppIconSizes.standard,
+                color: colors.onPrimaryContainer,
+              ),
+            ),
           ),
-          title: Text(label),
+          title: Text(
+            label,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           subtitle: Text(
             '$metadataLine\n'
             '${_formatDuration(activity.durationSeconds)} · $optionalFacts',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
           isThreeLine: true,
-          trailing: const Icon(Icons.chevron_right),
+          trailing: ExcludeSemantics(
+            child: Icon(
+              Icons.chevron_right,
+              size: AppIconSizes.standard,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
           onTap: onTap,
         ),
       ),
@@ -625,29 +772,69 @@ class _MessageState extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.message,
+    this.foregroundColor,
+    this.iconBackground,
     super.key,
   });
 
   final IconData icon;
   final String title;
   final String message;
+  final Color? foregroundColor;
+  final Color? iconBackground;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 36, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: AppSpacing.sm),
-          Text(title, textAlign: TextAlign.center),
-          const SizedBox(height: AppSpacing.xs),
-          Text(message, textAlign: TextAlign.center),
-        ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final titleColor = foregroundColor ?? colors.onSurface;
+    final messageColor = foregroundColor ?? colors.onSurfaceVariant;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: AppSizes.pageContentCompact,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Container(
+                  width: 56,
+                  height: 56,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: iconBackground ?? colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.button),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: AppIconSizes.feature,
+                    color: foregroundColor ?? colors.onPrimaryContainer,
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(color: titleColor),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: messageColor,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 String _formatDuration(int seconds) {

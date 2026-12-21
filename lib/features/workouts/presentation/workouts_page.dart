@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/section_switcher.dart';
 import '../../cardio/presentation/cardio_repository_scope.dart';
 import '../../home/presentation/home_dashboard_repository_scope.dart';
@@ -280,10 +282,11 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     final theme = Theme.of(context);
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
+    final fallbackTextTheme = AppTypography.textTheme(theme.brightness);
     final selectedStyle =
-        (theme.textTheme.labelLarge ??
-                const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))
-            .copyWith(fontWeight: FontWeight.w700);
+        (theme.textTheme.labelLarge ?? fallbackTextTheme.labelLarge!).copyWith(
+          fontWeight: FontWeight.w700,
+        );
     var totalLabelWidth = 0.0;
     for (final item in _sections) {
       final painter = TextPainter(
@@ -517,30 +520,40 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                     ),
                     if (_customError case final error?) ...[
                       const SizedBox(height: AppSpacing.sm),
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.xs,
-                        children: [
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 520),
-                            child: Text(
-                              error,
-                              key: const Key('custom_exercise_load_error'),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                      Semantics(
+                        liveRegion: true,
+                        child: Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.xs,
+                          children: [
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: AppSizes.pageContentCompact,
+                              ),
+                              child: Text(
+                                error,
+                                key: const Key('custom_exercise_load_error'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
                             ),
-                          ),
-                          TextButton.icon(
-                            key: const Key('custom_exercise_retry'),
-                            onPressed: _customLoading
-                                ? null
-                                : _loadCustomExercises,
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('Retry'),
-                          ),
-                        ],
+                            TextButton.icon(
+                              key: const Key('custom_exercise_retry'),
+                              onPressed: _customLoading
+                                  ? null
+                                  : _loadCustomExercises,
+                              icon: const ExcludeSemantics(
+                                child: Icon(
+                                  Icons.refresh,
+                                  size: AppIconSizes.small,
+                                ),
+                              ),
+                              label: const Text('Retry'),
+                            ),
+                          ],
+                        ),
                       ),
                     ] else if (_customLoading) ...[
                       const SizedBox(height: AppSpacing.sm),
@@ -934,23 +947,27 @@ class _LibraryMessage extends StatelessWidget {
     final theme = Theme.of(context);
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
+        constraints: const BoxConstraints(
+          maxWidth: AppSizes.pageContentCompact,
+        ),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(AppRadii.button),
-                ),
-                child: Icon(
-                  icon,
-                  size: 28,
-                  color: theme.colorScheme.onPrimaryContainer,
+              ExcludeSemantics(
+                child: Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.button),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: AppIconSizes.feature,
+                    color: theme.colorScheme.onPrimaryContainer,
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -993,12 +1010,11 @@ class _ExerciseLibraryHeader extends StatelessWidget {
   bool _canFitInline(BuildContext context, ThemeData theme, double maxWidth) {
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
+    final fallbackTextTheme = AppTypography.textTheme(theme.brightness);
     final titleStyle =
-        theme.textTheme.headlineSmall ??
-        const TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+        theme.textTheme.headlineSmall ?? fallbackTextTheme.headlineSmall!;
     final buttonStyle =
-        theme.textTheme.labelLarge ??
-        const TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+        theme.textTheme.labelLarge ?? fallbackTextTheme.labelLarge!;
 
     final titlePainter = TextPainter(
       text: TextSpan(text: title, style: titleStyle),
@@ -1046,7 +1062,9 @@ class _ExerciseLibraryHeader extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.padded,
       ),
       onPressed: onActionPressed,
-      icon: const Icon(Icons.add, size: 16),
+      icon: const ExcludeSemantics(
+        child: Icon(Icons.add, size: AppIconSizes.small),
+      ),
       label: Text(actionLabel),
     );
 

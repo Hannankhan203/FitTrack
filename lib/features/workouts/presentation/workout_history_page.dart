@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/destination_empty_state.dart';
 import '../../../shared/widgets/metric_tile.dart';
@@ -201,137 +204,170 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage> {
       appBar: AppBar(title: const Text('Workout History')),
       body: RefreshIndicator(
         onRefresh: () => _load(reset: true),
-        child: ListView(
-          key: const Key('workout_history_list'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: [
-            const SectionHeader(
-              title: 'Workout History',
-              prominent: true,
-              subtitle:
-                  'Completed and abandoned workouts, ordered newest first.',
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.pageContentWide,
             ),
-            const SizedBox(height: AppSpacing.md),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            child: ListView(
+              key: const Key('workout_history_list'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               children: [
-                ChoiceChip(
-                  key: const Key('history_filter_all'),
-                  label: const Text('Completed'),
-                  selected: _status == WorkoutSessionStatus.completed,
-                  onSelected: (_) {
-                    setState(() => _status = WorkoutSessionStatus.completed);
-                    _load(reset: true);
-                  },
+                const SectionHeader(
+                  title: 'Workout History',
+                  prominent: true,
+                  subtitle:
+                      'Completed and abandoned workouts, ordered newest first.',
                 ),
-                ChoiceChip(
-                  key: const Key('history_filter_abandoned'),
-                  label: const Text('Abandoned'),
-                  selected: _status == WorkoutSessionStatus.abandoned,
-                  onSelected: (_) {
-                    setState(() => _status = WorkoutSessionStatus.abandoned);
-                    _load(reset: true);
-                  },
+                const SizedBox(height: AppSpacing.md),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    ChoiceChip(
+                      key: const Key('history_filter_all'),
+                      label: const Text('Completed'),
+                      selected: _status == WorkoutSessionStatus.completed,
+                      onSelected: (_) {
+                        setState(
+                          () => _status = WorkoutSessionStatus.completed,
+                        );
+                        _load(reset: true);
+                      },
+                    ),
+                    ChoiceChip(
+                      key: const Key('history_filter_abandoned'),
+                      label: const Text('Abandoned'),
+                      selected: _status == WorkoutSessionStatus.abandoned,
+                      onSelected: (_) {
+                        setState(
+                          () => _status = WorkoutSessionStatus.abandoned,
+                        );
+                        _load(reset: true);
+                      },
+                    ),
+                    OutlinedButton.icon(
+                      key: const Key('history_date_filter'),
+                      onPressed: _chooseRange,
+                      icon: const ExcludeSemantics(
+                        child: Icon(
+                          Icons.date_range,
+                          size: AppIconSizes.standard,
+                        ),
+                      ),
+                      label: Text(
+                        _range == null
+                            ? 'Date range'
+                            : '${_date(_range!.start)} – ${_date(_range!.end)}',
+                      ),
+                    ),
+                    if (_range != null)
+                      TextButton(
+                        onPressed: () {
+                          setState(() => _range = null);
+                          _load(reset: true);
+                        },
+                        child: const Text('Clear dates'),
+                      ),
+                  ],
                 ),
-                OutlinedButton.icon(
-                  key: const Key('history_date_filter'),
-                  onPressed: _chooseRange,
-                  icon: const Icon(Icons.date_range),
-                  label: Text(
-                    _range == null
-                        ? 'Date range'
+                const SizedBox(height: AppSpacing.md),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.all(AppSpacing.lg),
+                    child: AppLoadingIndicator(
+                      key: Key('history_loading'),
+                      message: 'Loading workout history…',
+                      presentation: LoadingPresentation.section,
+                    ),
+                  ),
+                if (!_loading && _error != null)
+                  _ErrorPanel(
+                    message: _error!,
+                    onRetry: () => _load(reset: _items.isEmpty),
+                  ),
+                if (!_loading && _error == null && _items.isEmpty)
+                  DestinationEmptyState(
+                    key: const Key('history_empty'),
+                    icon: Icons.history,
+                    title: _status == WorkoutSessionStatus.abandoned
+                        ? 'No abandoned workouts'
+                        : 'No completed workouts',
+                    message: _status == WorkoutSessionStatus.abandoned
+                        ? 'No abandoned workouts in this range.'
+                        : 'No completed workouts in this range.',
+                  ),
+                if (_items.isNotEmpty) ...[
+                  SectionHeader(
+                    title: _status == WorkoutSessionStatus.abandoned
+                        ? 'Abandoned workouts'
+                        : 'Completed workouts',
+                    metadata: _range == null
+                        ? 'Most recent records first'
                         : '${_date(_range!.start)} – ${_date(_range!.end)}',
                   ),
-                ),
-                if (_range != null)
-                  TextButton(
-                    onPressed: () {
-                      setState(() => _range = null);
-                      _load(reset: true);
-                    },
-                    child: const Text('Clear dates'),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
+                for (final item in _items)
+                  Card(
+                    key: Key('history_${item.session.id}'),
+                    child: TimelineRow(
+                      title: item.session.name,
+                      metadata:
+                          '${_date(item.session.startedAt)} · ${_historyTiming(item.session)} · ${_statusLabel(item.session.status)}\n${item.exercises.length} ${item.exercises.length == 1 ? 'exercise' : 'exercises'} · ${item.completedSets} completed ${item.completedSets == 1 ? 'set' : 'sets'} · ${item.repetitions} reps · ${_duration(item.session)}',
+                      leading: ExcludeSemantics(
+                        child: CircleAvatar(
+                          backgroundColor:
+                              item.session.status ==
+                                  WorkoutSessionStatus.completed
+                              ? theme.colorScheme.primaryContainer
+                              : theme.colorScheme.secondaryContainer,
+                          foregroundColor:
+                              item.session.status ==
+                                  WorkoutSessionStatus.completed
+                              ? theme.colorScheme.onPrimaryContainer
+                              : theme.colorScheme.onSecondaryContainer,
+                          child: Icon(
+                            item.session.isManualLog
+                                ? Icons.edit_note_outlined
+                                : Icons.fitness_center_outlined,
+                            size: AppIconSizes.standard,
+                          ),
+                        ),
+                      ),
+                      trailing: ExcludeSemantics(
+                        child: Icon(
+                          Icons.chevron_right,
+                          size: AppIconSizes.standard,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      onTap: () => _open(item.session),
+                    ),
+                  ),
+                if (_moreLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                if (_error == null && _hasMore && !_loading && !_moreLoading)
+                  Center(
+                    child: TextButton.icon(
+                      key: const Key('history_load_more'),
+                      onPressed: () => _load(reset: false),
+                      icon: const ExcludeSemantics(
+                        child: Icon(
+                          Icons.expand_more,
+                          size: AppIconSizes.standard,
+                        ),
+                      ),
+                      label: const Text('Load older workouts'),
+                    ),
                   ),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(AppSpacing.lg),
-                child: AppLoadingIndicator(
-                  key: Key('history_loading'),
-                  message: 'Loading workout history…',
-                  presentation: LoadingPresentation.section,
-                ),
-              ),
-            if (!_loading && _error != null)
-              _ErrorPanel(
-                message: _error!,
-                onRetry: () => _load(reset: _items.isEmpty),
-              ),
-            if (!_loading && _error == null && _items.isEmpty)
-              DestinationEmptyState(
-                key: const Key('history_empty'),
-                icon: Icons.history,
-                title: _status == WorkoutSessionStatus.abandoned
-                    ? 'No abandoned workouts'
-                    : 'No completed workouts',
-                message: _status == WorkoutSessionStatus.abandoned
-                    ? 'No abandoned workouts in this range.'
-                    : 'No completed workouts in this range.',
-              ),
-            if (_items.isNotEmpty) ...[
-              SectionHeader(
-                title: _status == WorkoutSessionStatus.abandoned
-                    ? 'Abandoned workouts'
-                    : 'Completed workouts',
-                metadata: _range == null
-                    ? 'Most recent records first'
-                    : '${_date(_range!.start)} – ${_date(_range!.end)}',
-              ),
-              const SizedBox(height: AppSpacing.xs),
-            ],
-            for (final item in _items)
-              Card(
-                key: Key('history_${item.session.id}'),
-                child: TimelineRow(
-                  title: item.session.name,
-                  metadata:
-                      '${_date(item.session.startedAt)} · ${_historyTiming(item.session)} · ${_statusLabel(item.session.status)}\n${item.exercises.length} ${item.exercises.length == 1 ? 'exercise' : 'exercises'} · ${item.completedSets} completed ${item.completedSets == 1 ? 'set' : 'sets'} · ${item.repetitions} reps · ${_duration(item.session)}',
-                  leading: CircleAvatar(
-                    backgroundColor:
-                        item.session.status == WorkoutSessionStatus.completed
-                        ? theme.colorScheme.primaryContainer
-                        : theme.colorScheme.secondaryContainer,
-                    foregroundColor:
-                        item.session.status == WorkoutSessionStatus.completed
-                        ? theme.colorScheme.onPrimaryContainer
-                        : theme.colorScheme.onSecondaryContainer,
-                    child: Icon(
-                      item.session.isManualLog
-                          ? Icons.edit_note_outlined
-                          : Icons.fitness_center_outlined,
-                    ),
-                  ),
-                  trailing: Icon(
-                    Icons.chevron_right,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  onTap: () => _open(item.session),
-                ),
-              ),
-            if (_moreLoading) const Center(child: CircularProgressIndicator()),
-            if (_error == null && _hasMore && !_loading && !_moreLoading)
-              Center(
-                child: TextButton.icon(
-                  key: const Key('history_load_more'),
-                  onPressed: () => _load(reset: false),
-                  icon: const Icon(Icons.expand_more),
-                  label: const Text('Load older workouts'),
-                ),
-              ),
-          ],
+          ),
         ),
       ),
     );
@@ -510,92 +546,111 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-          ? _ErrorPanel(message: _error!, onRetry: _load)
-          : ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              children: [
-                SectionHeader(
-                  title: _session!.name,
-                  prominent: true,
-                  subtitle:
-                      '${_statusLabel(_session!.status)} · ${_date(_session!.startedAt)}',
-                  metadata: _historyTiming(_session!),
-                  key: const Key('completed_workout_heading'),
+          ? Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentCompact,
                 ),
-                const SizedBox(height: AppSpacing.md),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    const spacing = AppSpacing.sm;
-                    final columns = constraints.maxWidth >= 720
-                        ? 4
-                        : constraints.maxWidth >= 420
-                        ? 2
-                        : 1;
-                    final width =
-                        (constraints.maxWidth - spacing * (columns - 1)) /
-                        columns;
-                    final completedSets = _sets
-                        .where((set) => set.isCompleted)
-                        .length;
-                    final repetitions = _sets.fold<int>(
-                      0,
-                      (total, set) => total + set.repetitions,
-                    );
-                    return Wrap(
-                      spacing: spacing,
-                      runSpacing: spacing,
-                      children: [
-                        SizedBox(
-                          width: width,
-                          child: MetricTile(
-                            label: 'Exercises',
-                            value: '${_entries.length}',
-                          ),
-                        ),
-                        SizedBox(
-                          width: width,
-                          child: MetricTile(
-                            label: 'Completed sets',
-                            value: '$completedSets',
-                          ),
-                        ),
-                        SizedBox(
-                          width: width,
-                          child: MetricTile(
-                            label: 'Repetitions',
-                            value: '$repetitions',
-                          ),
-                        ),
-                        SizedBox(
-                          width: width,
-                          child: MetricTile(
-                            label: formatWorkoutDurationTileLabel(_session!),
-                            value:
-                                _session!.recordedDurationSeconds == null ||
-                                    _session!.durationSource ==
-                                        WorkoutDurationSource.none
-                                ? 'Not recorded'
-                                : formatWorkoutDurationValue(
-                                    _session!.recordedDurationSeconds!,
-                                  ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: _ErrorPanel(message: _error!, onRetry: _load),
                 ),
-                if (_session!.notes != null)
-                  _section('Workout notes', Text(_session!.notes!)),
-                const SizedBox(height: AppSpacing.sm),
-                const SectionHeader(
-                  title: 'Exercises and sets',
-                  subtitle: 'Recorded values are shown as saved.',
+              ),
+            )
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentWide,
                 ),
-                for (final entry
-                    in (_entries.toList()
-                      ..sort((a, b) => a.order.compareTo(b.order))))
-                  _exerciseCard(entry, theme),
-              ],
+                child: ListView(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  children: [
+                    SectionHeader(
+                      title: _session!.name,
+                      prominent: true,
+                      subtitle:
+                          '${_statusLabel(_session!.status)} · ${_date(_session!.startedAt)}',
+                      metadata: _historyTiming(_session!),
+                      key: const Key('completed_workout_heading'),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        const spacing = AppSpacing.sm;
+                        final columns = constraints.maxWidth >= 720
+                            ? 4
+                            : constraints.maxWidth >= 420
+                            ? 2
+                            : 1;
+                        final width =
+                            (constraints.maxWidth - spacing * (columns - 1)) /
+                            columns;
+                        final completedSets = _sets
+                            .where((set) => set.isCompleted)
+                            .length;
+                        final repetitions = _sets.fold<int>(
+                          0,
+                          (total, set) => total + set.repetitions,
+                        );
+                        return Wrap(
+                          spacing: spacing,
+                          runSpacing: spacing,
+                          children: [
+                            SizedBox(
+                              width: width,
+                              child: MetricTile(
+                                label: 'Exercises',
+                                value: '${_entries.length}',
+                              ),
+                            ),
+                            SizedBox(
+                              width: width,
+                              child: MetricTile(
+                                label: 'Completed sets',
+                                value: '$completedSets',
+                              ),
+                            ),
+                            SizedBox(
+                              width: width,
+                              child: MetricTile(
+                                label: 'Repetitions',
+                                value: '$repetitions',
+                              ),
+                            ),
+                            SizedBox(
+                              width: width,
+                              child: MetricTile(
+                                label: formatWorkoutDurationTileLabel(
+                                  _session!,
+                                ),
+                                value:
+                                    _session!.recordedDurationSeconds == null ||
+                                        _session!.durationSource ==
+                                            WorkoutDurationSource.none
+                                    ? 'Not recorded'
+                                    : formatWorkoutDurationValue(
+                                        _session!.recordedDurationSeconds!,
+                                      ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    if (_session!.notes != null)
+                      _section('Workout notes', Text(_session!.notes!)),
+                    const SizedBox(height: AppSpacing.md),
+                    const SectionHeader(
+                      title: 'Exercises and sets',
+                      subtitle: 'Recorded values are shown as saved.',
+                    ),
+                    for (final entry
+                        in (_entries.toList()
+                          ..sort((a, b) => a.order.compareTo(b.order))))
+                      _exerciseCard(entry, theme),
+                  ],
+                ),
+              ),
             ),
     );
   }
@@ -646,9 +701,14 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
               ),
             ),
             if (entry.notes != null) Text('Exercise notes: ${entry.notes}'),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.sm),
             if (sets.isEmpty)
-              const Text('No sets logged.')
+              Text(
+                'No sets logged.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              )
             else
               for (final set in sets)
                 TimelineRow(
@@ -659,7 +719,11 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                     set.isCompleted ? 'Completed' : 'Not completed',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: set.isCompleted
-                          ? theme.colorScheme.primary
+                          ? (theme.extension<AppSemanticColors>() ??
+                                    (theme.brightness == Brightness.dark
+                                        ? AppSemanticColors.dark
+                                        : AppSemanticColors.light))
+                                .success
                           : theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -670,24 +734,38 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
               'Previous completed session',
               style: theme.textTheme.titleSmall,
             ),
+            const SizedBox(height: AppSpacing.xs),
             if (previous?.previousSession == null ||
                 previous?.previousExercise == null)
-              const Text(
+              Text(
                 'No earlier completed performance for this exact exercise.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             if (previous?.previousSession != null &&
                 previous?.previousExercise != null) ...[
               Text(
                 '${previous!.previousSession!.name} · ${_date(previous.previousSession!.startedAt)}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
               for (final priorSet
                   in (_previousSets[previous.previousExercise!.id] ??
                       const <WorkoutSet>[]))
                 Text(
                   'Set ${priorSet.setNumber}: ${formatWorkoutSetLoad(priorSet)} × ${priorSet.repetitions} reps${priorSet.isCompleted ? '' : ' · Not completed'}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              const Text(
+              const SizedBox(height: AppSpacing.xs),
+              Text(
                 'Compare the logged values above; no improvement is inferred.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ],
@@ -724,18 +802,39 @@ class _ErrorPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      child: Padding(
+    final colors = theme.colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: AppCard(
+        color: colors.errorContainer,
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cloud_off_outlined, color: theme.colorScheme.error),
+            ExcludeSemantics(
+              child: Icon(
+                Icons.cloud_off_outlined,
+                size: AppIconSizes.large,
+                color: colors.onErrorContainer,
+              ),
+            ),
             const SizedBox(height: AppSpacing.sm),
-            Text(message, textAlign: TextAlign.center),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onErrorContainer,
+              ),
+            ),
             const SizedBox(height: AppSpacing.sm),
             TextButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
+              style: TextButton.styleFrom(
+                foregroundColor: colors.onErrorContainer,
+              ),
+              icon: const ExcludeSemantics(
+                child: Icon(Icons.refresh, size: AppIconSizes.small),
+              ),
               label: const Text('Retry'),
             ),
           ],

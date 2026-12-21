@@ -70,7 +70,7 @@ class WorkoutLoadFields extends StatelessWidget {
             padding: const EdgeInsets.all(AppSpacing.sm),
             decoration: BoxDecoration(
               color: colors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadii.compact),
             ),
             child: Text(
               'Historical load basis is unspecified. Select Total or Per hand (or clear the target) before saving.',
@@ -150,6 +150,7 @@ class WorkoutLoadFields extends StatelessWidget {
               key: Key('${keyPrefix}_canonical_preview'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -197,9 +198,12 @@ class WorkoutLoadFields extends StatelessWidget {
         if (errorText != null &&
             (loadType == null || loadType == WorkoutLoadType.bodyweight)) ...[
           const SizedBox(height: AppSpacing.xs),
-          Text(
-            errorText!,
-            style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              errorText!,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+            ),
           ),
         ],
       ],
