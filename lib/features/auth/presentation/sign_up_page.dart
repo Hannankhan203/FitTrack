@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/fit_track_logo_mark.dart';
 import '../../profile/presentation/profile_completion_gate.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
 import '../domain/auth_session.dart';
@@ -194,6 +197,8 @@ class _SignUpPageState extends State<SignUpPage> {
     final needsConfirmation =
         _successStatus == RegistrationStatus.emailConfirmationRequired;
     return AuthPageLayout(
+      brandHeader: const _SignUpBrandHeader(),
+      brandPanel: const _SignUpBrandPanel(),
       title: _isSuccess
           ? needsConfirmation
                 ? 'Check your email'
@@ -209,8 +214,10 @@ class _SignUpPageState extends State<SignUpPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const _StatusCard(
+                  key: Key('sign_up_info_notice'),
                   icon: Icons.mark_email_unread_outlined,
-                  message: 'Email verification may be required before you can sign in.',
+                  message:
+                      'Email verification may be required before you can sign in.',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 LayoutBuilder(
@@ -225,6 +232,7 @@ class _SignUpPageState extends State<SignUpPage> {
                               key: const Key('sign_up_full_name'),
                               controller: _nameController,
                               focusNode: _nameFocusNode,
+                              enabled: !_isSubmitting,
                               autovalidateMode: _autovalidateModeFor(
                                 _SignUpField.fullName,
                               ),
@@ -237,12 +245,25 @@ class _SignUpPageState extends State<SignUpPage> {
                               textInputAction: TextInputAction.next,
                               autofillHints: const [AutofillHints.name],
                               maxLength: 80,
+                              maxLengthEnforcement: MaxLengthEnforcement.none,
                               buildCounter: (
                                 context, {
                                 required currentLength,
                                 required isFocused,
                                 maxLength,
-                              }) => null,
+                              }) => Text(
+                                '$currentLength/$maxLength characters',
+                                key: const Key('sign_up_full_name_counter'),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: maxLength != null &&
+                                              currentLength > maxLength
+                                          ? Theme.of(context).colorScheme.error
+                                          : Theme.of(
+                                              context,
+                                            ).colorScheme.onSurfaceVariant,
+                                    ),
+                              ),
                               validator: _validateName,
                               onChanged: (_) => _clearMessage(),
                             ),
@@ -251,6 +272,7 @@ class _SignUpPageState extends State<SignUpPage> {
                               key: const Key('sign_up_email'),
                               controller: _emailController,
                               focusNode: _emailFocusNode,
+                              enabled: !_isSubmitting,
                               autovalidateMode: _autovalidateModeFor(
                                 _SignUpField.email,
                               ),
@@ -271,6 +293,7 @@ class _SignUpPageState extends State<SignUpPage> {
                               key: _passwordKey,
                               controller: _passwordController,
                               focusNode: _passwordFocusNode,
+                              enabled: !_isSubmitting,
                               autovalidateMode: _autovalidateModeFor(
                                 _SignUpField.password,
                               ),
@@ -282,9 +305,12 @@ class _SignUpPageState extends State<SignUpPage> {
                                   tooltip: _passwordVisible
                                       ? 'Hide password'
                                       : 'Show password',
-                                  onPressed: () => setState(
-                                    () => _passwordVisible = !_passwordVisible,
-                                  ),
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : () => setState(
+                                          () => _passwordVisible =
+                                              !_passwordVisible,
+                                        ),
                                   icon: Icon(
                                     _passwordVisible
                                         ? Icons.visibility_off_outlined
@@ -298,7 +324,27 @@ class _SignUpPageState extends State<SignUpPage> {
                               enableSuggestions: false,
                               textInputAction: TextInputAction.next,
                               validator: _validatePassword,
-                              onChanged: (_) => _clearMessage(),
+                              onChanged: (_) {
+                                _clearMessage();
+                                if (_confirmPasswordController
+                                    .text
+                                    .isNotEmpty) {
+                                  if (!_validatedFields.contains(
+                                    _SignUpField.confirmPassword,
+                                  )) {
+                                    setState(
+                                      () => _validatedFields.add(
+                                        _SignUpField.confirmPassword,
+                                      ),
+                                    );
+                                  }
+                                  _confirmPasswordFocusNode.context
+                                      ?.findAncestorStateOfType<
+                                        FormFieldState<String>
+                                      >()
+                                      ?.validate();
+                                }
+                              },
                             ),
                             const SizedBox(height: AppSpacing.xs),
                             Text(
@@ -316,6 +362,7 @@ class _SignUpPageState extends State<SignUpPage> {
                               key: _confirmPasswordKey,
                               controller: _confirmPasswordController,
                               focusNode: _confirmPasswordFocusNode,
+                              enabled: !_isSubmitting,
                               autovalidateMode: _autovalidateModeFor(
                                 _SignUpField.confirmPassword,
                               ),
@@ -324,12 +371,14 @@ class _SignUpPageState extends State<SignUpPage> {
                                 prefixIcon: const Icon(Icons.lock_outline),
                                 suffixIcon: IconButton(
                                   tooltip: _confirmPasswordVisible
-                                      ? 'Hide password'
-                                      : 'Show password',
-                                  onPressed: () => setState(
-                                    () => _confirmPasswordVisible =
-                                        !_confirmPasswordVisible,
-                                  ),
+                                      ? 'Hide confirm password'
+                                      : 'Show confirm password',
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : () => setState(
+                                          () => _confirmPasswordVisible =
+                                              !_confirmPasswordVisible,
+                                        ),
                                   icon: Icon(
                                     _confirmPasswordVisible
                                         ? Icons.visibility_off_outlined
@@ -349,9 +398,13 @@ class _SignUpPageState extends State<SignUpPage> {
                             if (_message != null) ...[
                               const SizedBox(height: AppSpacing.md),
                               _StatusCard(
-                                icon: Icons.info_outline_rounded,
+                                key: const Key('sign_up_error_notice'),
+                                icon: _isSuccess
+                                    ? Icons.check_circle_outline_rounded
+                                    : Icons.error_outline_rounded,
                                 message: _message!,
                                 isError: !_isSuccess,
+                                liveRegion: true,
                               ),
                             ],
                             const SizedBox(height: AppSpacing.lg),
@@ -391,8 +444,165 @@ class _SignUpPageState extends State<SignUpPage> {
           : Center(
               child: _FutureSignInAction(
                 returnToExistingLogin: widget.returnToExistingLogin,
+                enabled: !_isSubmitting,
               ),
             ),
+    );
+  }
+}
+
+class _SignUpBrandHeader extends StatelessWidget {
+  const _SignUpBrandHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 280;
+        return Wrap(
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const ExcludeSemantics(
+              child: FitTrackLogoMark(size: AppSizes.compactIconWell),
+            ),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'FitTrack',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colors.primary,
+                    ),
+                  ),
+                  if (!narrow)
+                    Text(
+                      'Your fitness, in one place.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SignUpBrandPanel extends StatelessWidget {
+  const _SignUpBrandPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return Container(
+      key: const Key('auth_brand_panel'),
+      constraints: const BoxConstraints(minHeight: 560),
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      decoration: BoxDecoration(
+        color: AppColors.midnightNavy,
+        borderRadius: BorderRadius.circular(AppRadii.hero),
+        border: isDark
+            ? Border.all(color: AppColors.darkOutlineVariant)
+            : null,
+      ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const ExcludeSemantics(
+              child: FitTrackLogoMark(
+                size: 56,
+                borderRadius: 16,
+                showBorder: true,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'FitTrack',
+              style: theme.textTheme.headlineLarge?.copyWith(
+                color: AppColors.darkText,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Your fitness, in one place.',
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: AppColors.darkMuted,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            ExcludeSemantics(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.electricLime,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            const _BrandHighlight(
+              text: 'Log workouts and track personal progress',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            const _BrandHighlight(
+              text: 'Monitor daily nutrition, hydration, and steps',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            const _BrandHighlight(
+              text: 'Keep your fitness profile synced across sessions',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BrandHighlight extends StatelessWidget {
+  const _BrandHighlight({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 2),
+          child: Icon(
+            Icons.check_circle_outline_rounded,
+            color: AppColors.electricLime,
+            size: 18,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            text,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: AppColors.darkText,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -403,12 +613,15 @@ class _StatusCard extends StatelessWidget {
     required this.message,
     this.isError = false,
     this.isSuccess = false,
+    this.liveRegion = false,
+    super.key,
   });
 
   final IconData icon;
   final String message;
   final bool isError;
   final bool isSuccess;
+  final bool liveRegion;
 
   @override
   Widget build(BuildContext context) {
@@ -425,25 +638,31 @@ class _StatusCard extends StatelessWidget {
         ? semantic?.successContainer ?? colors.primaryContainer
         : semantic?.infoContainer ?? colors.primaryContainer;
 
+    final card = AppCard(
+      color: surfaceColor,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (!liveRegion) {
+      return card;
+    }
+
     return Semantics(
       liveRegion: true,
-      child: AppCard(
-        color: surfaceColor,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: color),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Text(
-                message,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: color),
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: card,
     );
   }
 }
@@ -490,9 +709,13 @@ void _continueAfterSignUp(
 }
 
 class _FutureSignInAction extends StatelessWidget {
-  const _FutureSignInAction({required this.returnToExistingLogin});
+  const _FutureSignInAction({
+    required this.returnToExistingLogin,
+    this.enabled = true,
+  });
 
   final bool returnToExistingLogin;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -501,10 +724,12 @@ class _FutureSignInAction extends StatelessWidget {
     children: [
       const Text('Already have an account?'),
       TextButton(
-        onPressed: () => _navigateToSignIn(
-          context,
-          returnToExistingLogin: returnToExistingLogin,
-        ),
+        onPressed: enabled
+            ? () => _navigateToSignIn(
+                context,
+                returnToExistingLogin: returnToExistingLogin,
+              )
+            : null,
         child: const Text('Sign in'),
       ),
     ],
@@ -528,6 +753,7 @@ class _RegistrationSuccess extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _StatusCard(
+          key: const Key('sign_up_success_notice'),
           icon: needsConfirmation
               ? Icons.mark_email_read_outlined
               : Icons.check_circle_outline_rounded,
@@ -535,6 +761,7 @@ class _RegistrationSuccess extends StatelessWidget {
               ? 'If an account can be created, a verification email will be sent to the address you provided. Follow its instructions before signing in.'
               : 'Your account was created and you are signed in. Continue to get started with FitTrack.',
           isSuccess: true,
+          liveRegion: true,
         ),
         const SizedBox(height: AppSpacing.lg),
         if (needsConfirmation)

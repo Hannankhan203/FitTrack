@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/app/presentation/app_shell.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_repository.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
@@ -23,6 +24,7 @@ import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 import 'package:fittrack/shared/widgets/app_action_button.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
+import 'package:fittrack/shared/widgets/fit_track_logo_mark.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
@@ -968,6 +970,310 @@ void main() {
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'static info notice omits live region while dynamic error and success statuses announce as live regions with error icon',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await _pumpSignUp(
+          tester,
+          FakeAuthRepository(
+            failure: const RegistrationFailure(
+              RegistrationFailureKind.unexpected,
+            ),
+          ),
+        );
+
+        final infoNotice = find.byKey(const Key('sign_up_info_notice'));
+        expect(infoNotice, findsOneWidget);
+        expect(
+          tester.getSemantics(infoNotice).flagsCollection.isLiveRegion,
+          isFalse,
+        );
+
+        await _fillForm(tester);
+        await _submit(tester);
+        await tester.pumpAndSettle();
+
+        final errorNotice = find.byKey(const Key('sign_up_error_notice'));
+        expect(errorNotice, findsOneWidget);
+        expect(
+          tester.getSemantics(errorNotice).flagsCollection.isLiveRegion,
+          isTrue,
+        );
+        expect(
+          find.descendant(
+            of: errorNotice,
+            matching: find.byIcon(Icons.error_outline_rounded),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: errorNotice,
+            matching: find.byIcon(Icons.info_outline_rounded),
+          ),
+          findsNothing,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+
+        await _pumpSignUp(
+          tester,
+          FakeAuthRepository(
+            result: const RegistrationSuccess(
+              RegistrationStatus.accountCreatedAndSignedIn,
+            ),
+          ),
+        );
+        await _fillForm(tester);
+        await _submit(tester);
+        await tester.pumpAndSettle();
+
+        final successNotice = find.byKey(const Key('sign_up_success_notice'));
+        expect(successNotice, findsOneWidget);
+        expect(
+          tester.getSemantics(successNotice).flagsCollection.isLiveRegion,
+          isTrue,
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'editing password revalidates entered confirmation without premature error when confirmation is empty',
+    (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+
+      await tester.ensureVisible(find.byKey(_passwordKey));
+      await tester.enterText(find.byKey(_passwordKey), 'strongpass1');
+      await tester.pump();
+      expect(find.text('Confirm your password.'), findsNothing);
+      expect(find.text('Passwords do not match.'), findsNothing);
+
+      await tester.ensureVisible(find.byKey(_confirmPasswordKey));
+      await tester.enterText(find.byKey(_confirmPasswordKey), 'strongpass1');
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(_nameKey));
+      await tester.tap(find.byKey(_nameKey));
+      await tester.pump();
+      expect(find.text('Passwords do not match.'), findsNothing);
+
+      await tester.ensureVisible(find.byKey(_passwordKey));
+      await tester.enterText(find.byKey(_passwordKey), 'strongpass2');
+      await tester.pump();
+      expect(find.text('Passwords do not match.'), findsOneWidget);
+
+      await tester.enterText(find.byKey(_passwordKey), 'strongpass1');
+      await tester.pump();
+      expect(find.text('Passwords do not match.'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'disables inputs, visibility toggles, and Sign in link while submitting and restores them on failure',
+    (tester) async {
+      final pending = Completer<RegistrationResult>();
+      final repository = FakeAuthRepository(pending: pending);
+      await _pumpSignUp(tester, repository);
+      await _fillForm(tester);
+
+      await _submit(tester);
+      await tester.pump();
+
+      for (final key in [
+        _nameKey,
+        _emailKey,
+        _passwordKey,
+        _confirmPasswordKey,
+      ]) {
+        expect(tester.widget<TextFormField>(find.byKey(key)).enabled, isFalse);
+      }
+
+      final passwordToggleFinder = find.widgetWithIcon(
+        IconButton,
+        Icons.visibility_outlined,
+      );
+      expect(passwordToggleFinder, findsNWidgets(2));
+      for (final button in tester.widgetList<IconButton>(passwordToggleFinder)) {
+        expect(button.onPressed, isNull);
+      }
+      await tester.ensureVisible(find.byTooltip('Show password'));
+      await tester.tap(find.byTooltip('Show password'));
+      await tester.pump();
+      expect(_obscureText(tester, _passwordKey), isTrue);
+
+      final signInButton = find.widgetWithText(TextButton, 'Sign in');
+      expect(tester.widget<TextButton>(signInButton).onPressed, isNull);
+
+      pending.complete(
+        const RegistrationFailed(
+          RegistrationFailure(RegistrationFailureKind.unexpected),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final key in [
+        _nameKey,
+        _emailKey,
+        _passwordKey,
+        _confirmPasswordKey,
+      ]) {
+        expect(tester.widget<TextFormField>(find.byKey(key)).enabled, isTrue);
+      }
+      for (final button in tester.widgetList<IconButton>(passwordToggleFinder)) {
+        expect(button.onPressed, isNotNull);
+      }
+      expect(tester.widget<TextButton>(signInButton).onPressed, isNotNull);
+
+      await tester.ensureVisible(find.byTooltip('Show password'));
+      await tester.tap(find.byTooltip('Show password'));
+      await tester.pump();
+      expect(_obscureText(tester, _passwordKey), isFalse);
+    },
+  );
+
+  testWidgets(
+    'SignUpPage displays FitTrackLogoMark branding cleanly across mobile, desktop, and dark mode',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        tester.view.physicalSize = const Size(320, 568);
+        tester.view.devicePixelRatio = 1;
+        await tester.pumpWidget(
+          AuthRepositoryScope(
+            repository: FakeAuthRepository(),
+            sessionController: AuthSessionController(FakeAuthRepository()),
+            child: MaterialApp(
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: const SignUpPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(FitTrackLogoMark), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+
+        tester.view.physicalSize = const Size(1280, 900);
+        await _pumpSignUp(tester, FakeAuthRepository(), theme: theme);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('auth_brand_panel')), findsOneWidget);
+        expect(find.byType(FitTrackLogoMark), findsOneWidget);
+        expect(
+          find.text('Log workouts and track personal progress'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'full name shows visible character counter and validates over-limit input without silent truncation',
+    (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+
+      expect(find.byKey(const Key('sign_up_full_name_counter')), findsOneWidget);
+      expect(find.text('0/80 characters'), findsOneWidget);
+
+      final overLimitName = List.filled(81, 'B').join();
+      await tester.enterText(find.byKey(_nameKey), overLimitName);
+      await tester.pump();
+
+      expect(
+        tester.widget<TextFormField>(find.byKey(_nameKey)).controller?.text,
+        overLimitName,
+      );
+      expect(find.text('81/80 characters'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(_emailKey));
+      await tester.tap(find.byKey(_emailKey));
+      await tester.pump();
+
+      expect(find.text('Name must be 80 characters or fewer.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'password and confirm password visibility toggles expose distinct tooltips and accessible tap targets',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await _pumpSignUp(tester, FakeAuthRepository());
+
+        final showPassword = find.byTooltip('Show password');
+        final showConfirm = find.byTooltip('Show confirm password');
+        expect(showPassword, findsOneWidget);
+        expect(showConfirm, findsOneWidget);
+        expect(tester.getSemantics(showPassword).tooltip, 'Show password');
+        expect(
+          tester.getSemantics(showConfirm).tooltip,
+          'Show confirm password',
+        );
+
+        final passwordButtonSize = tester.getSize(showPassword);
+        final confirmButtonSize = tester.getSize(showConfirm);
+        expect(
+          passwordButtonSize.width,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          passwordButtonSize.height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          confirmButtonSize.width,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          confirmButtonSize.height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+
+        await tester.ensureVisible(showPassword);
+        await tester.tap(showPassword);
+        await tester.pump();
+        expect(_obscureText(tester, _passwordKey), isFalse);
+        expect(_obscureText(tester, _confirmPasswordKey), isTrue);
+        expect(find.byTooltip('Hide password'), findsOneWidget);
+        expect(
+          tester.getSemantics(find.byTooltip('Hide password')).tooltip,
+          'Hide password',
+        );
+        expect(find.byTooltip('Show confirm password'), findsOneWidget);
+
+        await tester.ensureVisible(showConfirm);
+        await tester.tap(showConfirm);
+        await tester.pump();
+        expect(_obscureText(tester, _confirmPasswordKey), isFalse);
+        expect(find.byTooltip('Hide confirm password'), findsOneWidget);
+        expect(
+          tester.getSemantics(find.byTooltip('Hide confirm password')).tooltip,
+          'Hide confirm password',
+        );
+      } finally {
+        semantics.dispose();
       }
     },
   );

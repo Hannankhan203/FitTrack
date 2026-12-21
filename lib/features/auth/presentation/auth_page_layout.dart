@@ -13,6 +13,8 @@ class AuthPageLayout extends StatelessWidget {
     required this.subtitle,
     required this.content,
     this.footer,
+    this.brandHeader,
+    this.brandPanel,
     super.key,
   });
 
@@ -20,6 +22,8 @@ class AuthPageLayout extends StatelessWidget {
   final String subtitle;
   final Widget content;
   final Widget? footer;
+  final Widget? brandHeader;
+  final Widget? brandPanel;
 
   static const _desktopBreakpoint = 960.0;
   static const _desktopContentWidth = 1040.0;
@@ -65,7 +69,7 @@ class AuthPageLayout extends StatelessWidget {
   Widget _mobileLayout(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const AuthBrandHeader(),
+      brandHeader ?? const AuthBrandHeader(),
       const SizedBox(height: AppSpacing.xl),
       SectionHeader(title: title, subtitle: subtitle, prominent: true),
       const SizedBox(height: AppSpacing.lg),
@@ -77,11 +81,11 @@ class AuthPageLayout extends StatelessWidget {
   Widget _desktopLayout(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Expanded(
+      Expanded(
         flex: 5,
         child: Padding(
-          padding: EdgeInsetsDirectional.only(end: AppSpacing.xl),
-          child: _AuthBrandPanel(),
+          padding: const EdgeInsetsDirectional.only(end: AppSpacing.xl),
+          child: brandPanel ?? const _AuthBrandPanel(),
         ),
       ),
       Expanded(
