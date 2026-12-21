@@ -3,7 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -20,6 +23,18 @@ import '../../steps/domain/step_goal.dart';
 import '../../steps/domain/step_goal_progress.dart';
 import '../domain/home_dashboard.dart';
 import 'home_dashboard_weekly_section.dart';
+
+AppSurfaceColors _dashboardSurfaces(ThemeData theme) =>
+    theme.extension<AppSurfaceColors>() ??
+    (theme.brightness == Brightness.dark
+        ? AppSurfaceColors.dark
+        : AppSurfaceColors.light);
+
+AppSemanticColors _dashboardSemantics(ThemeData theme) =>
+    theme.extension<AppSemanticColors>() ??
+    (theme.brightness == Brightness.dark
+        ? AppSemanticColors.dark
+        : AppSemanticColors.light);
 
 /// Daily snapshot presentation. Values and availability come only from the
 /// aggregate summary; this widget does not load or calculate feature data.
@@ -52,7 +67,7 @@ class HomeDashboardContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final semantic = _dashboardSemantics(theme);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -119,18 +134,32 @@ class HomeDashboardContent extends StatelessWidget {
           Semantics(
             liveRegion: true,
             child: Card(
-              color: colors.tertiaryContainer,
+              color: semantic.warningContainer,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadii.card),
+                side: BorderSide(
+                  color: semantic.warning.withValues(alpha: 0.3),
+                ),
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline, color: colors.onTertiaryContainer),
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.info_outline,
+                        size: AppIconSizes.standard,
+                        color: semantic.onWarningContainer,
+                      ),
+                    ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
                         'Some dashboard information is unavailable. Other loaded sections are still shown.',
-                        style: TextStyle(color: colors.onTertiaryContainer),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: semantic.onWarningContainer,
+                        ),
                       ),
                     ),
                   ],
@@ -245,7 +274,15 @@ class HomeDashboardContent extends StatelessWidget {
               child: OutlinedButton.icon(
                 key: action.key,
                 onPressed: action.callback,
-                icon: Icon(action.icon),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(
+                    AppSizes.minimumTapTarget,
+                    AppSizes.buttonHeight,
+                  ),
+                ),
+                icon: ExcludeSemantics(
+                  child: Icon(action.icon, size: AppIconSizes.standard),
+                ),
                 label: Text(action.label, textAlign: TextAlign.center),
               ),
             ),
@@ -255,6 +292,8 @@ class HomeDashboardContent extends StatelessWidget {
   );
 
   Widget _dailyGoalsCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final completion = summary.dailyGoalCompletion;
     final nutritionChildren = <Widget>[
       _NutritionGoalsSection(section: summary.nutrition),
@@ -267,12 +306,12 @@ class HomeDashboardContent extends StatelessWidget {
         children: [
           Row(
             children: [
-              _SectionIcon(icon: Icons.track_changes_outlined),
+              const _SectionIcon(icon: Icons.track_changes_outlined),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
                   'Daily goals',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: theme.textTheme.titleLarge,
                 ),
               ),
             ],
@@ -281,12 +320,19 @@ class HomeDashboardContent extends StatelessWidget {
           Text(
             _completionLabel(completion),
             key: const Key('home_daily_goal_completion'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
           if (completion.hasUnavailableData) ...[
             const SizedBox(height: AppSpacing.xs),
-            const Text(
+            Text(
               'Some goal or activity data is unavailable. It is excluded from the completion count.',
-              key: Key('home_daily_goals_partial'),
+              key: const Key('home_daily_goals_partial'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ],
           const SizedBox(height: AppSpacing.md),
@@ -325,17 +371,27 @@ class HomeDashboardContent extends StatelessWidget {
   }
 
   List<Widget> _hydrationGoalRows(BuildContext context) {
+    final mutedStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
     switch (summary.hydration) {
       case HomeDashboardUnavailable<HomeDashboardHydrationSummary>(
         :final reason,
       ):
-        return [Text('Hydration data: ${_unavailableLabel(reason)}')];
+        return [
+          Text('Hydration data: ${_unavailableLabel(reason)}', style: mutedStyle),
+        ];
       case HomeDashboardAvailable<HomeDashboardHydrationSummary>(:final value):
         switch (value.goal) {
           case HomeDashboardUnavailable<HydrationGoal?>(:final reason):
-            return [Text('Hydration goal: ${_unavailableLabel(reason)}')];
+            return [
+              Text(
+                'Hydration goal: ${_unavailableLabel(reason)}',
+                style: mutedStyle,
+              ),
+            ];
           case HomeDashboardAvailable<HydrationGoal?>(value: null):
-            return const [Text('Daily water goal not set.')];
+            return [Text('Daily water goal not set.', style: mutedStyle)];
           case HomeDashboardAvailable<HydrationGoal?>(value: final goal?):
             final progress = HydrationGoalProgress.calculate(
               consumedMl: value.consumedMl,
@@ -372,15 +428,25 @@ class HomeDashboardContent extends StatelessWidget {
   }
 
   List<Widget> _stepsGoalRows(BuildContext context) {
+    final mutedStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
     switch (summary.steps) {
       case HomeDashboardUnavailable<HomeDashboardStepsSummary>(:final reason):
-        return [Text('Steps data: ${_unavailableLabel(reason)}')];
+        return [
+          Text('Steps data: ${_unavailableLabel(reason)}', style: mutedStyle),
+        ];
       case HomeDashboardAvailable<HomeDashboardStepsSummary>(:final value):
         switch (value.goal) {
           case HomeDashboardUnavailable<StepGoal?>(:final reason):
-            return [Text('Steps goal: ${_unavailableLabel(reason)}')];
+            return [
+              Text(
+                'Steps goal: ${_unavailableLabel(reason)}',
+                style: mutedStyle,
+              ),
+            ];
           case HomeDashboardAvailable<StepGoal?>(value: null):
-            return const [Text('Daily steps goal not set.')];
+            return [Text('Daily steps goal not set.', style: mutedStyle)];
           case HomeDashboardAvailable<StepGoal?>(value: final goal?):
             final recordedSteps = value.record?.stepCount;
             if (recordedSteps == null) {
@@ -430,7 +496,13 @@ class HomeDashboardContent extends StatelessWidget {
     children: [
       Row(
         children: [
-          Icon(icon, color: Theme.of(context).colorScheme.primary, size: 20),
+          ExcludeSemantics(
+            child: Icon(
+              icon,
+              color: Theme.of(context).colorScheme.primary,
+              size: AppIconSizes.standard,
+            ),
+          ),
           const SizedBox(width: AppSpacing.xs),
           Expanded(
             child: Text(title, style: Theme.of(context).textTheme.titleMedium),
@@ -447,7 +519,15 @@ class HomeDashboardContent extends StatelessWidget {
         child: TextButton.icon(
           key: actionKey,
           onPressed: onManage,
-          icon: const Icon(Icons.tune),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(
+              AppSizes.minimumTapTarget,
+              AppSizes.minimumTapTarget,
+            ),
+          ),
+          icon: const ExcludeSemantics(
+            child: Icon(Icons.tune, size: AppIconSizes.standard),
+          ),
           label: Text(actionLabel),
         ),
       ),
@@ -781,7 +861,9 @@ class _LoadingBlock extends StatelessWidget {
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(rounded ? AppRadii.pill : 14),
+        borderRadius: BorderRadius.circular(
+          rounded ? AppRadii.pill : AppRadii.control,
+        ),
       ),
     ),
   );
@@ -818,9 +900,7 @@ class _LoadingSection extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(
-                    featureCard ? AppRadii.compact : 8,
-                  ),
+                  borderRadius: BorderRadius.circular(AppRadii.compact),
                 ),
               ),
             ),
@@ -841,20 +921,29 @@ class _NutritionGoalsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final mutedStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     switch (section) {
       case HomeDashboardUnavailable<HomeDashboardNutritionSummary>(
         :final reason,
       ):
-        return Text('Nutrition data: ${_unavailableLabel(reason)}');
+        return Text(
+          'Nutrition data: ${_unavailableLabel(reason)}',
+          style: mutedStyle,
+        );
       case HomeDashboardAvailable<HomeDashboardNutritionSummary>(
         :final value,
         :final partial,
       ):
         switch (value.goals) {
           case HomeDashboardUnavailable<NutritionGoals?>(:final reason):
-            return Text('Nutrition goals: ${_unavailableLabel(reason)}');
+            return Text(
+              'Nutrition goals: ${_unavailableLabel(reason)}',
+              style: mutedStyle,
+            );
           case HomeDashboardAvailable<NutritionGoals?>(value: null):
-            return const Text('No nutrition targets set.');
+            return Text('No nutrition targets set.', style: mutedStyle);
           case HomeDashboardAvailable<NutritionGoals?>(value: final goals?):
             final caloriesTarget = goals.dailyCaloriesKcal;
             final macros = <_NutritionMacroGoalData>[
@@ -889,7 +978,7 @@ class _NutritionGoalsSection extends StatelessWidget {
                 ),
             ];
             if (caloriesTarget == null && macros.isEmpty) {
-              return const Text('No nutrition targets set.');
+              return Text('No nutrition targets set.', style: mutedStyle);
             }
             final recorded = value.intake.entryCount > 0;
             final sharedNotice = partial
@@ -950,7 +1039,8 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
+    final semantic = _dashboardSemantics(theme);
     final isDark = theme.brightness == Brightness.dark;
     final progress = NutritionProgress(consumed: actual, target: target);
     final progressAvailable = !partial && recorded;
@@ -960,6 +1050,7 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
         ? 'Calories: $actualText of $targetText, ${_percentage(progress.percentage!)} percent'
         : 'Calories: $actualText of $targetText; progress unavailable';
     final overColor = isDark ? colors.tertiary : AppColors.deepCoral;
+    final isExactGoal = progressAvailable && progress.isComplete && !progress.isOverTarget;
     final statusText = !progressAvailable
         ? null
         : progress.isOverTarget
@@ -973,7 +1064,7 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
       label: semantics,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: surfaces?.raised ?? colors.surfaceContainer,
+          color: surfaces.raised,
           borderRadius: BorderRadius.circular(AppRadii.control),
           border: Border.all(
             color: colors.outlineVariant.withValues(alpha: 0.5),
@@ -1016,6 +1107,7 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
                     '/ $targetText',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
@@ -1027,7 +1119,11 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
                   value: progress.visualProgress,
                   minHeight: 8,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
-                  color: progress.isOverTarget ? overColor : colors.primary,
+                  color: progress.isOverTarget
+                      ? overColor
+                      : isExactGoal
+                      ? semantic.success
+                      : colors.primary,
                   backgroundColor: colors.surfaceContainerHighest,
                   semanticsLabel: 'Calories progress',
                   // Flutter's progress semantics value is numeric and bounded
@@ -1041,10 +1137,13 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: progress.isOverTarget
                         ? overColor
+                        : isExactGoal
+                        ? semantic.success
                         : colors.onSurfaceVariant,
-                    fontWeight: progress.isOverTarget
+                    fontWeight: progress.isOverTarget || isExactGoal
                         ? FontWeight.w600
                         : FontWeight.w400,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -1138,7 +1237,8 @@ class _NutritionMacroGoalItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
+    final semantic = _dashboardSemantics(theme);
     final isDark = theme.brightness == Brightness.dark;
     final progress = NutritionProgress(
       consumed: data.actual,
@@ -1151,6 +1251,7 @@ class _NutritionMacroGoalItem extends StatelessWidget {
         ? '${data.semanticsLabel}: $actualText of $targetText, ${_percentage(progress.percentage!)} percent'
         : '${data.semanticsLabel}: $actualText of $targetText; progress unavailable';
     final overColor = isDark ? colors.tertiary : AppColors.deepCoral;
+    final isExactGoal = progressAvailable && progress.isComplete && !progress.isOverTarget;
     final statusText = !progressAvailable
         ? null
         : progress.isOverTarget
@@ -1164,7 +1265,7 @@ class _NutritionMacroGoalItem extends StatelessWidget {
       label: semantics,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: surfaces?.raised ?? colors.surfaceContainer,
+          color: surfaces.raised,
           borderRadius: BorderRadius.circular(AppRadii.compact),
           border: Border.all(
             color: colors.outlineVariant.withValues(alpha: 0.5),
@@ -1193,6 +1294,7 @@ class _NutritionMacroGoalItem extends StatelessWidget {
                 'of $targetText',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               if (progressAvailable) ...[
@@ -1216,10 +1318,13 @@ class _NutritionMacroGoalItem extends StatelessWidget {
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: progress.isOverTarget
                         ? overColor
+                        : isExactGoal
+                        ? semantic.success
                         : colors.onSurfaceVariant,
-                    fontWeight: progress.isOverTarget
+                    fontWeight: progress.isOverTarget || isExactGoal
                         ? FontWeight.w600
                         : FontWeight.w400,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -1256,7 +1361,11 @@ class _GoalProgressRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = _dashboardSemantics(theme);
     final percent = achievedPercent;
+    final isAchieved = percent != null && percent >= 100;
     final semantics = percent == null
         ? '$label: $actualText of $targetText; progress unavailable'
         : '$label: $actualText of $targetText, ${_percentage(percent)} percent';
@@ -1272,13 +1381,15 @@ class _GoalProgressRow extends StatelessWidget {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.xs,
             children: [
-              Text(label, style: Theme.of(context).textTheme.titleSmall),
+              Text(label, style: theme.textTheme.titleSmall),
               DecoratedBox(
                 decoration: BoxDecoration(
                   color: percent == null
-                      ? Theme.of(context).colorScheme.surfaceContainerHighest
-                      : Theme.of(context).colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(999),
+                      ? colors.surfaceContainerHighest
+                      : isAchieved
+                      ? semantic.successContainer
+                      : colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -1289,11 +1400,14 @@ class _GoalProgressRow extends StatelessWidget {
                     percent == null
                         ? 'Not available'
                         : '${_percentage(percent)}%',
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    style: theme.textTheme.labelLarge?.copyWith(
                       color: percent == null
-                          ? Theme.of(context).colorScheme.onSurface
-                          : Theme.of(context).colorScheme.onPrimaryContainer,
+                          ? colors.onSurface
+                          : isAchieved
+                          ? semantic.onSuccessContainer
+                          : colors.onPrimaryContainer,
                       fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -1301,7 +1415,13 @@ class _GoalProgressRow extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
-          Text('$actualText of $targetText'),
+          Text(
+            '$actualText of $targetText',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
           const SizedBox(height: AppSpacing.xs),
           if (progressAvailable)
             LinearProgressIndicator(
@@ -1310,10 +1430,9 @@ class _GoalProgressRow extends StatelessWidget {
               ),
               value: visualProgress,
               minHeight: 8,
-              borderRadius: BorderRadius.circular(999),
-              backgroundColor: Theme.of(context)
-                  .colorScheme
-                  .surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              color: isAchieved ? semantic.success : colors.primary,
+              backgroundColor: colors.surfaceContainerHighest,
               semanticsLabel: '$label progress',
               // Flutter's progress semantics value is numeric and bounded
               // to the indicator range; the unclamped percentage and actual
@@ -1321,9 +1440,21 @@ class _GoalProgressRow extends StatelessWidget {
               semanticsValue: _percentage(visualProgress * 100),
             )
           else
-            Text(unavailableMessage),
+            Text(
+              unavailableMessage,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
           const SizedBox(height: AppSpacing.xs),
-          Text(status),
+          Text(
+            status,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: isAchieved ? semantic.success : colors.onSurfaceVariant,
+              fontWeight: isAchieved ? FontWeight.w600 : FontWeight.w400,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
         ],
       ),
     );
@@ -1349,16 +1480,40 @@ class _OverviewMetric extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final (surface, foreground) = featured
-        ? (colors.primaryContainer, colors.onPrimaryContainer)
+    final brand = context.brandColors;
+    final isDark = theme.brightness == Brightness.dark;
+    final (surface, foreground, iconWellColor, iconColor) = featured
+        ? (
+            brand.surface,
+            brand.onSurface,
+            Colors.white.withValues(alpha: 0.12),
+            brand.electricLime,
+          )
         : switch (label) {
             'Calories' => (
               colors.tertiaryContainer,
               colors.onTertiaryContainer,
+              colors.surface.withValues(alpha: 0.72),
+              colors.onTertiaryContainer,
             ),
-            'Steps' => (colors.secondaryContainer, colors.onSecondaryContainer),
-            'Water' => (colors.primaryContainer, colors.onPrimaryContainer),
-            _ => (colors.surfaceContainerHighest, colors.onSurface),
+            'Steps' => (
+              colors.secondaryContainer,
+              colors.onSecondaryContainer,
+              colors.surface.withValues(alpha: 0.72),
+              colors.onSecondaryContainer,
+            ),
+            'Water' => (
+              colors.primaryContainer,
+              colors.onPrimaryContainer,
+              colors.surface.withValues(alpha: 0.72),
+              colors.onPrimaryContainer,
+            ),
+            _ => (
+              colors.surfaceContainerHighest,
+              colors.onSurface,
+              colors.surface.withValues(alpha: 0.72),
+              colors.onSurface,
+            ),
           };
     return Semantics(
       container: true,
@@ -1372,6 +1527,13 @@ class _OverviewMetric extends StatelessWidget {
               borderRadius: BorderRadius.circular(
                 featured ? AppRadii.hero : AppRadii.control,
               ),
+              border: featured
+                  ? Border.all(
+                      color: isDark
+                          ? brand.electricLime.withValues(alpha: 0.35)
+                          : colors.outlineVariant.withValues(alpha: 0.25),
+                    )
+                  : null,
             ),
             child: Padding(
               padding: EdgeInsets.all(featured ? AppSpacing.md : AppSpacing.sm),
@@ -1381,20 +1543,18 @@ class _OverviewMetric extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox.square(
-                      dimension: featured ? 40 : AppSizes.compactIconWell,
+                      dimension: AppSizes.compactIconWell,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: featured
-                              ? colors.surface.withValues(alpha: 0.68)
-                              : colors.surface.withValues(alpha: 0.72),
+                          color: iconWellColor,
                           borderRadius: BorderRadius.circular(
                             featured ? AppRadii.control : AppRadii.compact,
                           ),
                         ),
                         child: Icon(
                           icon,
-                          size: featured ? 22 : 20,
-                          color: foreground,
+                          size: AppIconSizes.standard,
+                          color: iconColor,
                         ),
                       ),
                     ),
@@ -1512,7 +1672,7 @@ class _NutritionMealRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
     final isDark = theme.brightness == Brightness.dark;
     final accentColor = isDark ? colors.tertiary : AppColors.deepCoral;
     final countText = '$count ${count == 1 ? 'entry' : 'entries'}';
@@ -1525,7 +1685,7 @@ class _NutritionMealRow extends StatelessWidget {
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
+            color: surfaces.raised,
             borderRadius: BorderRadius.circular(AppRadii.compact),
           ),
           child: Padding(
@@ -1540,7 +1700,7 @@ class _NutritionMealRow extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 2),
                   child: Icon(
                     _mealTypeIcon(meal),
-                    size: 18,
+                    size: AppIconSizes.standard,
                     color: accentColor,
                   ),
                 ),
@@ -1599,7 +1759,7 @@ class _NutritionFallbackRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
     final countText = '$entryCount ${entryCount == 1 ? 'entry' : 'entries'}';
     final semantics = 'Recorded meals: $countText, Meal breakdown unavailable.';
 
@@ -1609,7 +1769,7 @@ class _NutritionFallbackRow extends StatelessWidget {
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
+            color: surfaces.raised,
             borderRadius: BorderRadius.circular(AppRadii.compact),
           ),
           child: Padding(
@@ -1624,7 +1784,7 @@ class _NutritionFallbackRow extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 2),
                   child: Icon(
                     Icons.restaurant_outlined,
-                    size: 18,
+                    size: AppIconSizes.standard,
                     color: colors.onSurfaceVariant,
                   ),
                 ),
@@ -1664,10 +1824,10 @@ class _NutritionEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: surfaces?.raised ?? colors.surfaceContainer,
+        color: surfaces.raised,
         borderRadius: BorderRadius.circular(AppRadii.compact),
       ),
       child: Padding(
@@ -1678,12 +1838,14 @@ class _NutritionEmptyState extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Icon(
-                Icons.restaurant_outlined,
-                size: 18,
-                color: colors.onSurfaceVariant,
+            ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                  Icons.restaurant_outlined,
+                  size: AppIconSizes.small,
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -1738,7 +1900,7 @@ class _ActivityHighlightTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
     final formattedValue = unit == null ? value : '$value $unit';
     final semantics = ['$label: $formattedValue', ?supportingText].join(', ');
 
@@ -1748,7 +1910,7 @@ class _ActivityHighlightTile extends StatelessWidget {
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
+            color: surfaces.raised,
             borderRadius: BorderRadius.circular(AppRadii.control),
             border: Border.all(
               color: colors.outlineVariant.withValues(alpha: 0.5),
@@ -1763,7 +1925,7 @@ class _ActivityHighlightTile extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Icon(icon, size: 18, color: iconColor),
+                    Icon(icon, size: AppIconSizes.standard, color: iconColor),
                     const SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
@@ -1945,7 +2107,9 @@ class _WeightActivityBody extends StatelessWidget {
                 AppSizes.minimumTapTarget,
               ),
             ),
-            icon: const Icon(Icons.add),
+            icon: const ExcludeSemantics(
+              child: Icon(Icons.add, size: AppIconSizes.standard),
+            ),
             label: const Text('Log a measurement'),
           ),
         ),
@@ -1972,7 +2136,7 @@ class _WeightLatestTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
     final semantics = ['Latest weight: $value', ?recencyLabel].join(', ');
 
     return Semantics(
@@ -1981,7 +2145,7 @@ class _WeightLatestTile extends StatelessWidget {
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
+            color: surfaces.raised,
             borderRadius: BorderRadius.circular(AppRadii.control),
             border: Border.all(
               color: colors.outlineVariant.withValues(alpha: 0.5),
@@ -1997,7 +2161,7 @@ class _WeightLatestTile extends StatelessWidget {
                   children: [
                     Icon(
                       Icons.monitor_weight_outlined,
-                      size: 18,
+                      size: AppIconSizes.standard,
                       color: hasMeasurement
                           ? colors.primary
                           : colors.onSurfaceVariant,
@@ -2030,7 +2194,7 @@ class _WeightLatestTile extends StatelessWidget {
                         isMeasuredToday
                             ? Icons.today_outlined
                             : Icons.calendar_today_outlined,
-                        size: 14,
+                        size: AppIconSizes.small,
                         color: colors.onSurfaceVariant,
                       ),
                       const SizedBox(width: AppSpacing.xs),
@@ -2071,14 +2235,14 @@ class _WeightSummaryBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
     return Semantics(
       container: true,
       label: '$label: $value',
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
+            color: surfaces.raised,
             borderRadius: BorderRadius.circular(AppRadii.compact),
           ),
           child: Padding(
@@ -2356,7 +2520,7 @@ class _WorkoutSummaryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
     final semantics = ['$label: $value', ?supportingText].join(', ');
 
     return Semantics(
@@ -2365,7 +2529,7 @@ class _WorkoutSummaryTile extends StatelessWidget {
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
+            color: surfaces.raised,
             borderRadius: BorderRadius.circular(AppRadii.control),
             border: Border.all(
               color: colors.outlineVariant.withValues(alpha: 0.5),
@@ -2380,7 +2544,7 @@ class _WorkoutSummaryTile extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Icon(icon, size: 18, color: iconColor),
+                    Icon(icon, size: AppIconSizes.standard, color: iconColor),
                     const SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
@@ -2440,14 +2604,14 @@ class _WorkoutDetailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
     return Semantics(
       container: true,
       label: '$label: $value',
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
+            color: surfaces.raised,
             borderRadius: BorderRadius.circular(AppRadii.compact),
           ),
           child: Padding(
@@ -2460,7 +2624,11 @@ class _WorkoutDetailRow extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Icon(icon, size: 18, color: iconColor),
+                  child: Icon(
+                    icon,
+                    size: AppIconSizes.standard,
+                    color: iconColor,
+                  ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
@@ -2504,7 +2672,7 @@ class _WorkoutCardioTypeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
     final countText =
         '${entry.activityCount} ${entry.activityCount == 1 ? 'session' : 'sessions'}';
     final durationText = _durationLabel(entry.durationSeconds);
@@ -2524,7 +2692,7 @@ class _WorkoutCardioTypeRow extends StatelessWidget {
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
+            color: surfaces.raised,
             borderRadius: BorderRadius.circular(AppRadii.compact),
           ),
           child: Padding(
@@ -2539,7 +2707,7 @@ class _WorkoutCardioTypeRow extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 2),
                   child: Icon(
                     _cardioTypeIcon(entry.activityType),
-                    size: 18,
+                    size: AppIconSizes.standard,
                     color: colors.secondary,
                   ),
                 ),
@@ -2582,7 +2750,7 @@ class _WorkoutCardioAggregateMetricsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
     final parts = <String>[
       if (analytics.distance.hasRecordedValues)
         _cardioDistanceLabel(analytics.distance, analytics.activityCount),
@@ -2596,7 +2764,7 @@ class _WorkoutCardioAggregateMetricsRow extends StatelessWidget {
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
+            color: surfaces.raised,
             borderRadius: BorderRadius.circular(AppRadii.compact),
           ),
           child: Padding(
@@ -2611,7 +2779,7 @@ class _WorkoutCardioAggregateMetricsRow extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 2),
                   child: Icon(
                     Icons.directions_run_rounded,
-                    size: 18,
+                    size: AppIconSizes.standard,
                     color: colors.secondary,
                   ),
                 ),
@@ -2653,10 +2821,10 @@ class _WorkoutEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _dashboardSurfaces(theme);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: surfaces?.raised ?? colors.surfaceContainer,
+        color: surfaces.raised,
         borderRadius: BorderRadius.circular(AppRadii.compact),
       ),
       child: Padding(
@@ -2667,12 +2835,14 @@ class _WorkoutEmptyState extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Icon(
-                Icons.event_available_outlined,
-                size: 18,
-                color: colors.onSurfaceVariant,
+            ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                  Icons.event_available_outlined,
+                  size: AppIconSizes.small,
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -2785,14 +2955,20 @@ class _SectionIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return SizedBox.square(
-      dimension: 40,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.primaryContainer,
-          borderRadius: BorderRadius.circular(AppRadii.control),
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: AppSizes.compactIconWell,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.primaryContainer,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+          ),
+          child: Icon(
+            icon,
+            size: AppIconSizes.standard,
+            color: colors.onPrimaryContainer,
+          ),
         ),
-        child: Icon(icon, size: 22, color: colors.onPrimaryContainer),
       ),
     );
   }
@@ -2825,23 +3001,38 @@ class _DataLine extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: Text(label)),
-        const SizedBox(width: AppSpacing.md),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: const TextStyle(fontWeight: FontWeight.w600),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          const SizedBox(width: AppSpacing.md),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurface,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 T? _sectionValue<T>(HomeDashboardSection<T> section) => switch (section) {

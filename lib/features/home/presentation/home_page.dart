@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/domain/auth_session_controller.dart';
@@ -416,22 +419,33 @@ class _HomePageState extends State<HomePage> {
                         ],
                       );
                     }
+                    final brand = context.brandColors;
+                    final isDark = theme.brightness == Brightness.dark;
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        SizedBox.square(
-                          dimension: AppSizes.compactIconWell,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(
-                                AppRadii.control,
+                        ExcludeSemantics(
+                          child: SizedBox.square(
+                            dimension: AppSizes.compactIconWell,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: brand.surface,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.control,
+                                ),
+                                border: isDark
+                                    ? Border.all(
+                                        color: brand.electricLime.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                      )
+                                    : null,
                               ),
-                            ),
-                            child: Icon(
-                              Icons.home_rounded,
-                              color: theme.colorScheme.onPrimaryContainer,
-                              size: 22,
+                              child: Icon(
+                                Icons.home_rounded,
+                                color: brand.electricLime,
+                                size: AppIconSizes.standard,
+                              ),
                             ),
                           ),
                         ),
@@ -528,53 +542,97 @@ class _DashboardErrorState extends StatelessWidget {
   final VoidCallback onOpenWeight;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Icon(Icons.cloud_off_outlined),
-        const SizedBox(height: AppSpacing.sm),
-        Text(message),
-        const SizedBox(height: AppSpacing.sm),
-        FilledButton.icon(
-          key: const Key('home_dashboard_retry'),
-          onPressed: onRetry,
-          icon: const Icon(Icons.refresh),
-          label: const Text('Try again'),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.xs,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextButton(
-              onPressed: onOpenWorkouts,
-              child: const Text('Workouts'),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeSemantics(
+                  child: SizedBox.square(
+                    dimension: AppSizes.compactIconWell,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.errorContainer,
+                        borderRadius: BorderRadius.circular(AppRadii.control),
+                      ),
+                      child: Icon(
+                        Icons.cloud_off_outlined,
+                        size: AppIconSizes.standard,
+                        color: colors.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Unable to load dashboard',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        message,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            TextButton(
-              onPressed: onOpenNutrition,
-              child: const Text('Nutrition'),
+            const SizedBox(height: AppSpacing.md),
+            AppActionButton(
+              key: const Key('home_dashboard_retry'),
+              label: 'Try again',
+              leadingIcon: Icons.refresh,
+              onPressed: onRetry,
             ),
-            TextButton(
-              key: const Key('home_open_hydration'),
-              onPressed: onOpenHydration,
-              child: const Text('Hydration'),
-            ),
-            TextButton(
-              key: const Key('home_open_daily_steps'),
-              onPressed: onOpenSteps,
-              child: const Text('Daily Steps'),
-            ),
-            TextButton(
-              key: const Key('home_open_weight_management'),
-              onPressed: onOpenWeight,
-              child: const Text('Weight Management'),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                TextButton(
+                  onPressed: onOpenWorkouts,
+                  child: const Text('Workouts'),
+                ),
+                TextButton(
+                  onPressed: onOpenNutrition,
+                  child: const Text('Nutrition'),
+                ),
+                TextButton(
+                  key: const Key('home_open_hydration'),
+                  onPressed: onOpenHydration,
+                  child: const Text('Hydration'),
+                ),
+                TextButton(
+                  key: const Key('home_open_daily_steps'),
+                  onPressed: onOpenSteps,
+                  child: const Text('Daily Steps'),
+                ),
+                TextButton(
+                  key: const Key('home_open_weight_management'),
+                  onPressed: onOpenWeight,
+                  child: const Text('Weight Management'),
+                ),
+              ],
             ),
           ],
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _DashboardInlineError extends StatelessWidget {
@@ -583,14 +641,42 @@ class _DashboardInlineError extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    child: Row(
-      children: [
-        const Icon(Icons.sync_problem_outlined),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(child: Text(message)),
-        TextButton(onPressed: onRetry, child: const Text('Retry')),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: AppCard(
+        color: colors.errorContainer,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.sync_problem_outlined,
+                size: AppIconSizes.standard,
+                color: colors.onErrorContainer,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onErrorContainer,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(
+                foregroundColor: colors.onErrorContainer,
+              ),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

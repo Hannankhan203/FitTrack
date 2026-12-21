@@ -3,11 +3,25 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/home_dashboard.dart';
+
+AppSurfaceColors _weeklySurfaces(ThemeData theme) =>
+    theme.extension<AppSurfaceColors>() ??
+    (theme.brightness == Brightness.dark
+        ? AppSurfaceColors.dark
+        : AppSurfaceColors.light);
+
+AppSemanticColors _weeklySemantics(ThemeData theme) =>
+    theme.extension<AppSemanticColors>() ??
+    (theme.brightness == Brightness.dark
+        ? AppSemanticColors.dark
+        : AppSemanticColors.light);
 
 /// Compact week-to-date view. A null day is rendered as a gap; saved zero is
 /// rendered as a baseline mark, so missing data is never drawn as zero.
@@ -28,7 +42,7 @@ class HomeDashboardWeeklySection extends StatelessWidget {
     final data = summary;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final semantic = _weeklySemantics(theme);
     final subtitle = data == null
         ? 'Week-to-date overview'
         : '${_localizedDate(context, data.from)} – ${_localizedDate(context, data.through)} · Week to date';
@@ -101,15 +115,15 @@ class HomeDashboardWeeklySection extends StatelessWidget {
                         dimension: AppSizes.compactIconWell,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: surfaces?.raised ?? colors.surfaceContainer,
+                            color: colors.errorContainer,
                             borderRadius: BorderRadius.circular(
                               AppRadii.control,
                             ),
                           ),
                           child: Icon(
                             Icons.cloud_off_outlined,
-                            size: 22,
-                            color: colors.onSurfaceVariant,
+                            size: AppIconSizes.standard,
+                            color: colors.onErrorContainer,
                           ),
                         ),
                       ),
@@ -145,7 +159,12 @@ class HomeDashboardWeeklySection extends StatelessWidget {
                       AppSizes.minimumTapTarget,
                     ),
                   ),
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: const ExcludeSemantics(
+                    child: Icon(
+                      Icons.refresh_rounded,
+                      size: AppIconSizes.standard,
+                    ),
+                  ),
                   label: const Text('Retry'),
                 ),
               ],
@@ -158,8 +177,11 @@ class HomeDashboardWeeklySection extends StatelessWidget {
               child: DecoratedBox(
                 key: const Key('home_weekly_partial_notice'),
                 decoration: BoxDecoration(
-                  color: colors.tertiaryContainer,
+                  color: semantic.warningContainer,
                   borderRadius: BorderRadius.circular(AppRadii.control),
+                  border: Border.all(
+                    color: semantic.warning.withValues(alpha: 0.3),
+                  ),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -169,7 +191,8 @@ class HomeDashboardWeeklySection extends StatelessWidget {
                       ExcludeSemantics(
                         child: Icon(
                           Icons.info_outline,
-                          color: colors.onTertiaryContainer,
+                          size: AppIconSizes.standard,
+                          color: semantic.onWarningContainer,
                         ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
@@ -177,7 +200,7 @@ class HomeDashboardWeeklySection extends StatelessWidget {
                         child: Text(
                           'Some sources are unavailable or reached their query limit.',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onTertiaryContainer,
+                            color: semantic.onWarningContainer,
                           ),
                         ),
                       ),
@@ -521,14 +544,14 @@ class _Metric extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _weeklySurfaces(theme);
     return Semantics(
       container: true,
       label: '$label: $value',
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: surfaces?.raised ?? theme.colorScheme.surfaceContainer,
+            color: surfaces.raised,
             borderRadius: BorderRadius.circular(AppRadii.control),
           ),
           child: Padding(
@@ -585,7 +608,7 @@ class _MetricGroup extends StatelessWidget {
                     ),
                     child: Icon(
                       _groupIcon(title),
-                      size: 22,
+                      size: AppIconSizes.standard,
                       color: colors.onPrimaryContainer,
                     ),
                   ),
@@ -671,12 +694,14 @@ class _ChartHeader extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox.square(
-                  dimension: 8,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: seriesColor,
-                      borderRadius: BorderRadius.circular(2),
+                ExcludeSemantics(
+                  child: SizedBox.square(
+                    dimension: 8,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: seriesColor,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
                 ),
@@ -712,14 +737,17 @@ class _ChartPartialNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final semantic = _weeklySemantics(theme);
     return Semantics(
       container: true,
       child: DecoratedBox(
         key: ValueKey('weekly_chart_partial_$chartId'),
         decoration: BoxDecoration(
-          color: colors.tertiaryContainer.withValues(alpha: 0.7),
+          color: semantic.warningContainer.withValues(alpha: 0.85),
           borderRadius: BorderRadius.circular(AppRadii.compact),
+          border: Border.all(
+            color: semantic.warning.withValues(alpha: 0.28),
+          ),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(
@@ -732,8 +760,8 @@ class _ChartPartialNotice extends StatelessWidget {
               ExcludeSemantics(
                 child: Icon(
                   Icons.info_outline,
-                  size: 16,
-                  color: colors.onTertiaryContainer,
+                  size: AppIconSizes.small,
+                  color: semantic.onWarningContainer,
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
@@ -741,7 +769,7 @@ class _ChartPartialNotice extends StatelessWidget {
                 child: Text(
                   message,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onTertiaryContainer,
+                    color: semantic.onWarningContainer,
                   ),
                 ),
               ),
@@ -968,6 +996,9 @@ class _WeekBarDay extends StatelessWidget {
                                     ? colors.onSurfaceVariant
                                     : colors.onSurface,
                                 fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                         ),
                       ),
@@ -1149,6 +1180,9 @@ class _WeeklyWeightChart extends StatelessWidget {
                                 softWrap: false,
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: colors.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ),
@@ -1240,6 +1274,7 @@ class _WeeklyWeightChart extends StatelessWidget {
                     key: const Key('weekly_weight_chart_range'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 Text(
@@ -1468,10 +1503,10 @@ class _EmptyChartNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
+    final surfaces = _weeklySurfaces(theme);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: surfaces?.raised ?? colors.surfaceContainer,
+        color: surfaces.raised,
         borderRadius: BorderRadius.circular(AppRadii.compact),
       ),
       child: Padding(
@@ -1482,7 +1517,7 @@ class _EmptyChartNotice extends StatelessWidget {
             ExcludeSemantics(
               child: Icon(
                 Icons.info_outline,
-                size: 18,
+                size: AppIconSizes.small,
                 color: colors.onSurfaceVariant,
               ),
             ),
@@ -1490,7 +1525,9 @@ class _EmptyChartNotice extends StatelessWidget {
             Expanded(
               child: Text(
                 message,
-                style: Theme.of(context).textTheme.bodySmall,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
           ],
