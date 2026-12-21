@@ -21,6 +21,8 @@ import 'package:fittrack/features/profile/presentation/profile_completion_gate.d
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
+import 'package:fittrack/shared/widgets/app_action_button.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
@@ -233,8 +235,19 @@ void main() {
 
     await _submit(tester);
     await tester.pump();
+    final actionButton = tester.widget<AppActionButton>(find.byKey(_submitKey));
+    expect(actionButton.isLoading, isTrue);
+    expect(actionButton.onPressed, isNull);
+    expect(actionButton.label, 'Creating account…');
     expect(
-      tester.widget<FilledButton>(find.byKey(_submitKey)).onPressed,
+      tester
+          .widget<FilledButton>(
+            find.descendant(
+              of: find.byKey(_submitKey),
+              matching: find.byType(FilledButton),
+            ),
+          )
+          .onPressed,
       isNull,
     );
     await tester.tap(find.byKey(_submitKey));
@@ -780,6 +793,177 @@ void main() {
         expect(action, findsOneWidget);
         expect(tester.getSize(action).width, lessThanOrEqualTo(320));
         expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'loading submit button remains readable without horizontal overflow at 320px and 200 percent text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final pending = Completer<RegistrationResult>();
+      final repository = FakeAuthRepository(pending: pending);
+      final controller = AuthSessionController(repository);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        AuthRepositoryScope(
+          repository: repository,
+          sessionController: controller,
+          child: MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const SignUpPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _fillForm(tester, email: 'alex@example.com');
+      await _submit(tester);
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(_submitKey));
+      await tester.pump();
+
+      final submitFinder = find.byKey(_submitKey);
+      expect(submitFinder, findsOneWidget);
+      expect(
+        find.descendant(
+          of: submitFinder,
+          matching: find.text('Creating account…'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: submitFinder,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.widget<AppActionButton>(submitFinder).isLoading, isTrue);
+      expect(tester.getSize(submitFinder).width, lessThanOrEqualTo(320));
+      expect(tester.getSize(submitFinder).height, greaterThanOrEqualTo(48));
+      expect(tester.takeException(), isNull);
+
+      pending.complete(
+        const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Check your email'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'password requirements stay visible before and during typing without premature first-keystroke errors',
+    (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+
+      const requirementsText =
+          'At least 8 characters with at least one letter and one number.';
+      expect(find.byKey(const Key('sign_up_password_requirements')), findsOneWidget);
+      expect(find.text(requirementsText), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(_passwordKey));
+      await tester.enterText(find.byKey(_passwordKey), 'a');
+      await tester.pump();
+
+      expect(find.text('Use at least 8 characters.'), findsNothing);
+      expect(
+        find.text('Include at least one letter and one number.'),
+        findsNothing,
+      );
+      expect(find.text(requirementsText), findsOneWidget);
+
+      await tester.enterText(find.byKey(_passwordKey), 'abcdefgh');
+      await tester.pump();
+      expect(
+        find.text('Include at least one letter and one number.'),
+        findsNothing,
+      );
+
+      await tester.ensureVisible(find.byKey(_confirmPasswordKey));
+      await tester.tap(find.byKey(_confirmPasswordKey));
+      await tester.pump();
+
+      expect(
+        find.text('Include at least one letter and one number.'),
+        findsOneWidget,
+      );
+      expect(find.text(requirementsText), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(_passwordKey));
+      await tester.enterText(find.byKey(_passwordKey), 'strongpass1');
+      await tester.pump();
+
+      expect(
+        find.text('Include at least one letter and one number.'),
+        findsNothing,
+      );
+      expect(find.text(requirementsText), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'first keystroke in name or email waits for blur or submit before showing errors',
+    (tester) async {
+      await _pumpSignUp(tester, FakeAuthRepository());
+
+      await tester.ensureVisible(find.byKey(_emailKey));
+      await tester.enterText(find.byKey(_emailKey), 'a');
+      await tester.pump();
+      expect(find.text('Enter a valid email address.'), findsNothing);
+
+      await tester.ensureVisible(find.byKey(_nameKey));
+      await tester.tap(find.byKey(_nameKey));
+      await tester.pump();
+      expect(find.text('Enter a valid email address.'), findsOneWidget);
+
+      await tester.enterText(find.byKey(_nameKey), 'A');
+      await tester.pump();
+      expect(find.text('Enter your full name.'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'SignUpPage keeps the form inside AppCard across 320px, 360px, and 390px viewports',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final size in const [
+        Size(320, 720),
+        Size(360, 800),
+        Size(390, 844),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+
+        await _pumpSignUp(tester, FakeAuthRepository());
+        await tester.pumpAndSettle();
+
+        final formCard = find.byKey(const Key('sign_up_form_card'));
+        expect(formCard, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.byKey(_nameKey),
+            matching: find.byType(AppCard),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.getSize(formCard).width, lessThanOrEqualTo(size.width));
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());

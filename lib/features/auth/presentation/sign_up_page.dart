@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_spacing.dart';
@@ -24,6 +25,8 @@ class SignUpPage extends StatefulWidget {
   State<SignUpPage> createState() => _SignUpPageState();
 }
 
+enum _SignUpField { fullName, email, password, confirmPassword }
+
 class _SignUpPageState extends State<SignUpPage> {
   static const _submitKey = Key('sign_up_submit');
   static const _passwordKey = Key('sign_up_password');
@@ -34,16 +37,63 @@ class _SignUpPageState extends State<SignUpPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  final _nameFocusNode = FocusNode();
+  final _emailFocusNode = FocusNode();
+  final _passwordFocusNode = FocusNode();
+  final _confirmPasswordFocusNode = FocusNode();
+  final Set<_SignUpField> _validatedFields = <_SignUpField>{};
 
   bool _passwordVisible = false;
   bool _confirmPasswordVisible = false;
+  bool _submitted = false;
   bool _isSubmitting = false;
   String? _message;
   bool _isSuccess = false;
   RegistrationStatus? _successStatus;
 
   @override
+  void initState() {
+    super.initState();
+    _registerFocusValidation(_nameFocusNode, _SignUpField.fullName);
+    _registerFocusValidation(_emailFocusNode, _SignUpField.email);
+    _registerFocusValidation(_passwordFocusNode, _SignUpField.password);
+    _registerFocusValidation(
+      _confirmPasswordFocusNode,
+      _SignUpField.confirmPassword,
+    );
+  }
+
+  void _registerFocusValidation(FocusNode node, _SignUpField field) {
+    node.addListener(() {
+      if (node.hasFocus || !mounted) return;
+      void validateOnBlur() {
+        if (!mounted) return;
+        setState(() => _validatedFields.add(field));
+        node.context
+            ?.findAncestorStateOfType<FormFieldState<String>>()
+            ?.validate();
+      }
+
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => validateOnBlur());
+      } else {
+        validateOnBlur();
+      }
+    });
+  }
+
+  AutovalidateMode _autovalidateModeFor(_SignUpField field) =>
+      (_submitted || _validatedFields.contains(field))
+      ? AutovalidateMode.onUserInteraction
+      : AutovalidateMode.disabled;
+
+  @override
   void dispose() {
+    _nameFocusNode.dispose();
+    _emailFocusNode.dispose();
+    _passwordFocusNode.dispose();
+    _confirmPasswordFocusNode.dispose();
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -52,7 +102,11 @@ class _SignUpPageState extends State<SignUpPage> {
   }
 
   Future<void> _submit() async {
-    if (_isSubmitting || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_isSubmitting) return;
+    if (!_submitted) {
+      setState(() => _submitted = true);
+    }
+    if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final repository = AuthRepositoryScope.maybeOf(context);
     if (repository == null) {
@@ -164,13 +218,16 @@ class _SignUpPageState extends State<SignUpPage> {
                     final form = AutofillGroup(
                       child: Form(
                         key: _formKey,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             TextFormField(
                               key: const Key('sign_up_full_name'),
                               controller: _nameController,
+                              focusNode: _nameFocusNode,
+                              autovalidateMode: _autovalidateModeFor(
+                                _SignUpField.fullName,
+                              ),
                               decoration: const InputDecoration(
                                 labelText: 'Full name',
                                 hintText: 'Your name',
@@ -193,6 +250,10 @@ class _SignUpPageState extends State<SignUpPage> {
                             TextFormField(
                               key: const Key('sign_up_email'),
                               controller: _emailController,
+                              focusNode: _emailFocusNode,
+                              autovalidateMode: _autovalidateModeFor(
+                                _SignUpField.email,
+                              ),
                               decoration: const InputDecoration(
                                 labelText: 'Email address',
                                 hintText: 'you@example.com',
@@ -209,6 +270,10 @@ class _SignUpPageState extends State<SignUpPage> {
                             TextFormField(
                               key: _passwordKey,
                               controller: _passwordController,
+                              focusNode: _passwordFocusNode,
+                              autovalidateMode: _autovalidateModeFor(
+                                _SignUpField.password,
+                              ),
                               decoration: InputDecoration(
                                 labelText: 'Password',
                                 hintText: 'At least 8 characters',
@@ -235,10 +300,25 @@ class _SignUpPageState extends State<SignUpPage> {
                               validator: _validatePassword,
                               onChanged: (_) => _clearMessage(),
                             ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              'At least 8 characters with at least one letter and one number.',
+                              key: const Key('sign_up_password_requirements'),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
                             const SizedBox(height: AppSpacing.md),
                             TextFormField(
                               key: _confirmPasswordKey,
                               controller: _confirmPasswordController,
+                              focusNode: _confirmPasswordFocusNode,
+                              autovalidateMode: _autovalidateModeFor(
+                                _SignUpField.confirmPassword,
+                              ),
                               decoration: InputDecoration(
                                 labelText: 'Confirm password',
                                 prefixIcon: const Icon(Icons.lock_outline),
@@ -275,35 +355,29 @@ class _SignUpPageState extends State<SignUpPage> {
                               ),
                             ],
                             const SizedBox(height: AppSpacing.lg),
-                            FilledButton(
+                            AppActionButton(
                               key: _submitKey,
+                              label: _isSubmitting
+                                  ? 'Creating account…'
+                                  : 'Create Account',
+                              isLoading: _isSubmitting,
+                              expand: true,
                               onPressed: _isSubmitting ? null : _submit,
-                              child: _isSubmitting
-                                  ? const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        SizedBox.square(
-                                          dimension: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        ),
-                                        SizedBox(width: AppSpacing.sm),
-                                        Text('Creating account…'),
-                                      ],
-                                    )
-                                  : const Text('Create Account'),
                             ),
                           ],
                         ),
                       ),
                     );
-                    return constraints.maxWidth < 360
-                        ? form
-                        : AppCard(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: form,
-                          );
+                    return AppCard(
+                      key: const Key('sign_up_form_card'),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: constraints.maxWidth < 360
+                            ? AppSpacing.sm
+                            : AppSpacing.md,
+                        vertical: AppSpacing.md,
+                      ),
+                      child: form,
+                    );
                   },
                 ),
               ],
