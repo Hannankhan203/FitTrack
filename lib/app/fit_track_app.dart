@@ -240,25 +240,25 @@ class _AuthGate extends StatelessWidget {
           AuthSessionStatus.unauthenticated ||
           AuthSessionStatus.unavailable => const LoginPage(),
         };
-        return controller.signOutInProgress
-            ? Stack(
-                children: [
-                  content,
-                  const Positioned.fill(
-                    child: ModalBarrier(
-                      dismissible: false,
-                      color: Color(0x66000000),
-                    ),
-                  ),
-                  Center(
-                    child: Semantics(
-                      label: 'Signing out',
-                      child: const CircularProgressIndicator(),
-                    ),
-                  ),
-                ],
-              )
-            : content;
+        return Stack(
+          children: [
+            content,
+            if (controller.signOutInProgress) ...[
+              const Positioned.fill(
+                child: ModalBarrier(
+                  dismissible: false,
+                  color: Color(0x66000000),
+                ),
+              ),
+              Center(
+                child: Semantics(
+                  label: 'Signing out',
+                  child: const CircularProgressIndicator(),
+                ),
+              ),
+            ],
+          ],
+        );
       },
     );
   }

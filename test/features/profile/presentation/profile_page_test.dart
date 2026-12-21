@@ -9,6 +9,7 @@ import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/login_page.dart';
 import 'package:fittrack/features/profile/domain/profile_data_result.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile_repository.dart';
@@ -199,7 +200,10 @@ void main() {
           matching: find.byIcon(Icons.check_circle_outline),
         ),
       );
-      expect(statusIcon.color, AppTheme.light.extension<AppSemanticColors>()!.success);
+      expect(
+        statusIcon.color,
+        AppTheme.light.extension<AppSemanticColors>()!.success,
+      );
       _expectLiveRegion(
         tester,
         find.byKey(const Key('profile_status_success')),
@@ -811,163 +815,155 @@ void main() {
     },
   );
 
-  testWidgets(
-    'editing and saving lock navigation cards and Sign out button',
-    (tester) async {
-      final pendingSave = Completer<ProfileDataResult<PersonalProfile>>();
-      final auth = FakeAuthRepository(
-        initialStatus: AuthSessionStatus.authenticated,
-      );
-      final data = FakeProfileRepositories(
-        existingProfile: existingPersonalProfile(),
-        existingFitnessProfile: existingFitnessProfile(),
-      );
-      final gatedProfile = _GatedProfileRepository(
-        data.profile,
-        pendingSave: pendingSave,
-      );
-      final bundle = ProfileDataRepositories(
-        profile: gatedProfile,
-        fitnessProfile: data.fitness,
-        fitnessTargets: data.targets,
-      );
-      final controller = AuthSessionController(auth);
-      await controller.start();
-      addTearDown(controller.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AuthRepositoryScope(
-            repository: auth,
-            sessionController: controller,
-            child: ProfileRepositoryScope(
-              repositories: bundle,
-              child: const Scaffold(body: ProfilePage()),
-            ),
+  testWidgets('editing and saving lock navigation cards and Sign out button', (
+    tester,
+  ) async {
+    final pendingSave = Completer<ProfileDataResult<PersonalProfile>>();
+    final auth = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+    );
+    final data = FakeProfileRepositories(
+      existingProfile: existingPersonalProfile(),
+      existingFitnessProfile: existingFitnessProfile(),
+    );
+    final gatedProfile = _GatedProfileRepository(
+      data.profile,
+      pendingSave: pendingSave,
+    );
+    final bundle = ProfileDataRepositories(
+      profile: gatedProfile,
+      fitnessProfile: data.fitness,
+      fitnessTargets: data.targets,
+    );
+    final controller = AuthSessionController(auth);
+    await controller.start();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AuthRepositoryScope(
+          repository: auth,
+          sessionController: controller,
+          child: ProfileRepositoryScope(
+            repositories: bundle,
+            child: const Scaffold(body: ProfilePage()),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      await _tapEdit(tester);
+    await _tapEdit(tester);
 
-      const navKeys = [
-        Key('profile_open_settings'),
-        Key('profile_open_nutrition_goals'),
-        Key('profile_open_weight_management'),
-        Key('open_fitness_goals'),
-      ];
+    const navKeys = [
+      Key('profile_open_settings'),
+      Key('profile_open_nutrition_goals'),
+      Key('profile_open_weight_management'),
+      Key('open_fitness_goals'),
+    ];
 
-      void expectNavEnabled(bool expectedEnabled) {
-        final semantics = tester.ensureSemantics();
-        try {
-          for (final key in navKeys) {
-            final finder = find.byKey(key);
-            final tile = tester.widget<SettingsNavigationTile>(finder);
-            final listTile = tester.widget<ListTile>(
-              find.descendant(of: finder, matching: find.byType(ListTile)),
-            );
-            expect(tile.onTap != null, expectedEnabled);
-            expect(listTile.onTap != null, expectedEnabled);
-            final nodeData = tester.getSemantics(finder).getSemanticsData();
-            expect(
-              nodeData.flagsCollection.isEnabled.name,
-              expectedEnabled ? 'isTrue' : 'isFalse',
-            );
-            expect(nodeData.hasAction(SemanticsAction.tap), expectedEnabled);
-          }
-        } finally {
-          semantics.dispose();
+    void expectNavEnabled(bool expectedEnabled) {
+      final semantics = tester.ensureSemantics();
+      try {
+        for (final key in navKeys) {
+          final finder = find.byKey(key);
+          final tile = tester.widget<SettingsNavigationTile>(finder);
+          final listTile = tester.widget<ListTile>(
+            find.descendant(of: finder, matching: find.byType(ListTile)),
+          );
+          expect(tile.onTap != null, expectedEnabled);
+          expect(listTile.onTap != null, expectedEnabled);
+          final nodeData = tester.getSemantics(finder).getSemanticsData();
+          expect(
+            nodeData.flagsCollection.isEnabled.name,
+            expectedEnabled ? 'isTrue' : 'isFalse',
+          );
+          expect(nodeData.hasAction(SemanticsAction.tap), expectedEnabled);
         }
+      } finally {
+        semantics.dispose();
       }
+    }
 
-      void expectAllLocked() {
-        expectNavEnabled(false);
-        expect(
-          tester
-              .widget<AppActionButton>(
-                find.byKey(const Key('profile_sign_out')),
-              )
-              .onPressed,
-          isNull,
-        );
-      }
-
-      expectAllLocked();
-
-      await tester.enterText(
-        find.byKey(const Key('profile_display_name')),
-        'Jordan Lee',
-      );
-      FocusManager.instance.primaryFocus?.unfocus();
-      tester.testTextInput.hide();
-      await tester.pumpAndSettle();
-
-      final profileScroll = find.byKey(const Key('profile_scroll'));
-      final saveButton = find.byKey(const Key('profile_save_name'));
-      await Scrollable.ensureVisible(
-        tester.element(saveButton),
-        alignment: 0.5,
-      );
-      await tester.pumpAndSettle();
-      for (var attempt = 0;
-          attempt < 10 && saveButton.hitTestable().evaluate().isEmpty;
-          attempt++) {
-        await tester.drag(profileScroll, const Offset(0, -250));
-        await tester.pumpAndSettle();
-      }
-      expect(saveButton.hitTestable(), findsOneWidget);
-      await tester.tap(saveButton);
-      await tester.pump();
-
-      expectAllLocked();
-      // Saving state shows Saving…, disables form controls, and guards duplicates.
-      final savingButton = tester.widget<AppActionButton>(
-        find.byKey(const Key('profile_save_name')),
-      );
-      expect(savingButton.label, 'Saving…');
-      expect(savingButton.isLoading, isTrue);
-      expect(savingButton.onPressed, isNull);
+    void expectAllLocked() {
+      expectNavEnabled(false);
       expect(
         tester
-            .widget<AppActionButton>(
-              find.byKey(const Key('profile_cancel_edit')),
-            )
+            .widget<AppActionButton>(find.byKey(const Key('profile_sign_out')))
             .onPressed,
         isNull,
       );
-      expect(
-        tester
-            .widget<TextField>(
-              find.descendant(
-                of: find.byKey(const Key('profile_display_name')),
-                matching: find.byType(TextField),
-              ),
-            )
-            .enabled,
-        isFalse,
-      );
-      final saveCallsBefore = data.profile.saveCalls;
-      expect(saveButton.hitTestable(), findsOneWidget);
-      await tester.tap(saveButton);
-      await tester.pump();
-      expect(data.profile.saveCalls, saveCallsBefore);
+    }
 
-      pendingSave.complete(
-        ProfileDataSuccess(existingPersonalProfile(fullName: 'Jordan Lee')),
-      );
+    expectAllLocked();
+
+    await tester.enterText(
+      find.byKey(const Key('profile_display_name')),
+      'Jordan Lee',
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+
+    final profileScroll = find.byKey(const Key('profile_scroll'));
+    final saveButton = find.byKey(const Key('profile_save_name'));
+    await Scrollable.ensureVisible(tester.element(saveButton), alignment: 0.5);
+    await tester.pumpAndSettle();
+    for (
+      var attempt = 0;
+      attempt < 10 && saveButton.hitTestable().evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.drag(profileScroll, const Offset(0, -250));
       await tester.pumpAndSettle();
-      expectNavEnabled(true);
-      expect(
-        tester
-            .widget<AppActionButton>(
-              find.byKey(const Key('profile_sign_out')),
-            )
-            .onPressed,
-        isNotNull,
-      );
-    },
-  );
+    }
+    expect(saveButton.hitTestable(), findsOneWidget);
+    await tester.tap(saveButton);
+    await tester.pump();
+
+    expectAllLocked();
+    // Saving state shows Saving…, disables form controls, and guards duplicates.
+    final savingButton = tester.widget<AppActionButton>(
+      find.byKey(const Key('profile_save_name')),
+    );
+    expect(savingButton.label, 'Saving…');
+    expect(savingButton.isLoading, isTrue);
+    expect(savingButton.onPressed, isNull);
+    expect(
+      tester
+          .widget<AppActionButton>(find.byKey(const Key('profile_cancel_edit')))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('profile_display_name')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .enabled,
+      isFalse,
+    );
+    final saveCallsBefore = data.profile.saveCalls;
+    expect(saveButton.hitTestable(), findsOneWidget);
+    await tester.tap(saveButton);
+    await tester.pump();
+    expect(data.profile.saveCalls, saveCallsBefore);
+
+    pendingSave.complete(
+      ProfileDataSuccess(existingPersonalProfile(fullName: 'Jordan Lee')),
+    );
+    await tester.pumpAndSettle();
+    expectNavEnabled(true);
+    expect(
+      tester
+          .widget<AppActionButton>(find.byKey(const Key('profile_sign_out')))
+          .onPressed,
+      isNotNull,
+    );
+  });
 
   testWidgets(
     'system back warns on unsaved edits, preserves on keep, discards on confirm, and allows ordinary pop',
@@ -1046,7 +1042,9 @@ void main() {
       expect(find.byType(ProfilePage), findsOneWidget);
       expect(
         tester
-            .widget<TextFormField>(find.byKey(const Key('profile_display_name')))
+            .widget<TextFormField>(
+              find.byKey(const Key('profile_display_name')),
+            )
             .controller!
             .text,
         'Unsaved Name',
@@ -1125,84 +1123,87 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       tester.view.devicePixelRatio = 1;
 
-      const cases = <({
-        double width,
-        double scale,
-        bool dark,
-        bool expectStackedEdit,
-        bool expectAvatarStacked,
-      })>[
-        (
-          width: 320,
-          scale: 1.0,
-          dark: false,
-          expectStackedEdit: true,
-          expectAvatarStacked: false,
-        ),
-        (
-          width: 320,
-          scale: 1.5,
-          dark: false,
-          expectStackedEdit: true,
-          expectAvatarStacked: true,
-        ),
-        (
-          width: 320,
-          scale: 2.0,
-          dark: true,
-          expectStackedEdit: true,
-          expectAvatarStacked: true,
-        ),
-        (
-          width: 360,
-          scale: 1.0,
-          dark: true,
-          expectStackedEdit: true,
-          expectAvatarStacked: false,
-        ),
-        (
-          width: 360,
-          scale: 1.5,
-          dark: false,
-          expectStackedEdit: true,
-          expectAvatarStacked: true,
-        ),
-        (
-          width: 360,
-          scale: 2.0,
-          dark: true,
-          expectStackedEdit: true,
-          expectAvatarStacked: true,
-        ),
-        (
-          width: 400,
-          scale: 1.0,
-          dark: false,
-          expectStackedEdit: false,
-          expectAvatarStacked: false,
-        ),
-        (
-          width: 400,
-          scale: 1.5,
-          dark: true,
-          expectStackedEdit: true,
-          expectAvatarStacked: false,
-        ),
-        (
-          width: 400,
-          scale: 2.0,
-          dark: false,
-          expectStackedEdit: true,
-          expectAvatarStacked: false,
-        ),
-        (
-          width: 720,
-          scale: 1.0,
-          dark: true,
-          expectStackedEdit: false,
-          expectAvatarStacked: false,
-        ),
-      ];
+      const cases =
+          <
+            ({
+              double width,
+              double scale,
+              bool dark,
+              bool expectStackedEdit,
+              bool expectAvatarStacked,
+            })
+          >[
+            (
+              width: 320,
+              scale: 1.0,
+              dark: false,
+              expectStackedEdit: true,
+              expectAvatarStacked: false,
+            ),
+            (
+              width: 320,
+              scale: 1.5,
+              dark: false,
+              expectStackedEdit: true,
+              expectAvatarStacked: true,
+            ),
+            (
+              width: 320,
+              scale: 2.0,
+              dark: true,
+              expectStackedEdit: true,
+              expectAvatarStacked: true,
+            ),
+            (
+              width: 360,
+              scale: 1.0,
+              dark: true,
+              expectStackedEdit: true,
+              expectAvatarStacked: false,
+            ),
+            (
+              width: 360,
+              scale: 1.5,
+              dark: false,
+              expectStackedEdit: true,
+              expectAvatarStacked: true,
+            ),
+            (
+              width: 360,
+              scale: 2.0,
+              dark: true,
+              expectStackedEdit: true,
+              expectAvatarStacked: true,
+            ),
+            (
+              width: 400,
+              scale: 1.0,
+              dark: false,
+              expectStackedEdit: false,
+              expectAvatarStacked: false,
+            ),
+            (
+              width: 400,
+              scale: 1.5,
+              dark: true,
+              expectStackedEdit: true,
+              expectAvatarStacked: false,
+            ),
+            (
+              width: 400,
+              scale: 2.0,
+              dark: false,
+              expectStackedEdit: true,
+              expectAvatarStacked: false,
+            ),
+            (
+              width: 720,
+              scale: 1.0,
+              dark: true,
+              expectStackedEdit: false,
+              expectAvatarStacked: false,
+            ),
+          ];
 
       for (final c in cases) {
         final label = 'w=${c.width}, s=${c.scale}, dark=${c.dark}';
@@ -1233,8 +1234,16 @@ void main() {
           findsOneWidget,
           reason: label,
         );
-        expect(find.text('Alexandria Morgan-Bennett'), findsWidgets, reason: label);
-        expect(find.text('alexandria.morgan@example.com'), findsOneWidget, reason: label);
+        expect(
+          find.text('Alexandria Morgan-Bennett'),
+          findsWidgets,
+          reason: label,
+        );
+        expect(
+          find.text('alexandria.morgan@example.com'),
+          findsOneWidget,
+          reason: label,
+        );
         expect(find.byTooltip('Edit profile'), findsOneWidget, reason: label);
 
         final editFinder = find.byKey(const Key('profile_edit'));
@@ -1372,10 +1381,7 @@ void main() {
       ]) {
         expect(
           tester.element(
-            find.ancestor(
-              of: find.byKey(key),
-              matching: find.byType(AppCard),
-            ),
+            find.ancestor(of: find.byKey(key), matching: find.byType(AppCard)),
           ),
           same(navCardElement),
         );
@@ -1515,7 +1521,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ProfilePage), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const Key('profile_open_settings')));
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_open_settings')),
+      );
       await tester.tap(find.byKey(const Key('profile_open_settings')));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsPage), findsOneWidget);
@@ -1542,9 +1550,8 @@ void main() {
       await _openProfile(tester, auth, data);
 
       final context = tester.element(find.byType(ProfilePage));
-      final formatted = MaterialLocalizations.of(context).formatMediumDate(
-        DateTime(1994, 5, 14),
-      );
+      final formatted = MaterialLocalizations.of(context)
+          .formatMediumDate(DateTime(1994, 5, 14));
       expect(find.text('Date of birth'), findsOneWidget);
       expect(find.text(formatted), findsOneWidget);
       expect(find.text('1994-05-14'), findsNothing);
@@ -1552,10 +1559,7 @@ void main() {
       await _tapEdit(tester);
       final birthFinder = find.byKey(const Key('profile_birth_date'));
       expect(
-        find.descendant(
-          of: birthFinder,
-          matching: find.byType(InputDecorator),
-        ),
+        find.descendant(of: birthFinder, matching: find.byType(InputDecorator)),
         findsOneWidget,
       );
       expect(
@@ -1600,7 +1604,10 @@ void main() {
       await _tapEdit(tester);
 
       // Full name character counter reflects 80-character limit.
-      expect(find.byKey(const Key('profile_display_name_counter')), findsOneWidget);
+      expect(
+        find.byKey(const Key('profile_display_name_counter')),
+        findsOneWidget,
+      );
       expect(find.text('11/80 characters'), findsOneWidget);
       final nameDec = tester
           .widget<TextField>(
@@ -1849,7 +1856,9 @@ void main() {
       data.profile.loadOverride = const ProfileDataFailure(
         ProfileFailureKind.unavailable,
       );
-      await tester.ensureVisible(find.byKey(const Key('profile_reload_latest')));
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_reload_latest')),
+      );
       await tester.tap(find.byKey(const Key('profile_reload_latest')));
       await tester.pumpAndSettle();
       expect(find.text('Reload saved profile?'), findsOneWidget);
@@ -1859,7 +1868,9 @@ void main() {
       expect(find.byKey(const Key('profile_error')), findsOneWidget);
       expect(
         tester
-            .widget<TextFormField>(find.byKey(const Key('profile_display_name')))
+            .widget<TextFormField>(
+              find.byKey(const Key('profile_display_name')),
+            )
             .controller!
             .text,
         'My Unsaved Draft',
@@ -1871,7 +1882,9 @@ void main() {
       data.profile.existingProfile = existingPersonalProfile(
         fullName: 'Server Updated Name',
       );
-      await tester.ensureVisible(find.byKey(const Key('profile_reload_latest')));
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_reload_latest')),
+      );
       await tester.tap(find.byKey(const Key('profile_reload_latest')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Reload'));
@@ -1920,7 +1933,10 @@ void main() {
         noteSemantics.dispose();
       }
       expect(find.text('Improve general fitness'), findsOneWidget);
-      expect(find.byKey(const Key('profile_weight_legacy_notice')), findsOneWidget);
+      expect(
+        find.byKey(const Key('profile_weight_legacy_notice')),
+        findsOneWidget,
+      );
 
       // Unset fitness details consistently display 'Not set' in view and edit modes.
       data.fitness.existingProfile = FitnessProfile(
@@ -1968,7 +1984,10 @@ void main() {
         ),
         findsNothing,
       );
-      expect(find.byKey(const Key('profile_weight_legacy_notice')), findsOneWidget);
+      expect(
+        find.byKey(const Key('profile_weight_legacy_notice')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -2042,7 +2061,9 @@ void main() {
       );
 
       // Plain-language notice sits below weight and above Activity level.
-      final noticeFinder = find.byKey(const Key('profile_weight_legacy_notice'));
+      final noticeFinder = find.byKey(
+        const Key('profile_weight_legacy_notice'),
+      );
       final noticeText = tester.widget<Text>(
         find.descendant(of: noticeFinder, matching: find.byType(Text)),
       );
@@ -2271,8 +2292,7 @@ void main() {
         initialStatus: AuthSessionStatus.authenticated,
         initialUserId: fakeProfileUserId,
         accountProfile: const AuthAccountProfile(
-          email:
-              'alexandria.morgan.bennett.very.long.email@fitness-tracker.example.com',
+          email: 'alexandria.morgan.bennett.very.long.email@fitness-tracker.example.com',
           fullName: 'Alexandria Catherine Morgan-Bennett-Fitzwilliam III',
         ),
       );
@@ -2297,7 +2317,9 @@ void main() {
       expect(tester.takeException(), isNull);
       await _tapEdit(tester);
       await tester.ensureVisible(find.byKey(const Key('profile_height_feet')));
-      await tester.ensureVisible(find.byKey(const Key('profile_height_inches')));
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_height_inches')),
+      );
       expect(tester.takeException(), isNull);
       expect(
         tester.getBottomLeft(find.byKey(const Key('profile_height_feet'))).dy,
@@ -2371,7 +2393,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<TextFormField>(find.byKey(const Key('profile_display_name')))
+            .widget<TextFormField>(
+              find.byKey(const Key('profile_display_name')),
+            )
             .controller!
             .text,
         'Scroll Draft Name',
@@ -2968,10 +2992,7 @@ void main() {
       // Returns directly to the existing ProfilePage instead of pushing another.
       expect(find.byType(WeightManagementPage), findsNothing);
       expect(find.byType(ProfilePage), findsOneWidget);
-      expect(
-        find.byType(ProfilePage, skipOffstage: false),
-        findsOneWidget,
-      );
+      expect(find.byType(ProfilePage, skipOffstage: false), findsOneWidget);
       expect(data.profile.loadCalls, 2);
       expect(data.fitness.loadCalls, 2);
 
@@ -3556,6 +3577,156 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'sign-out confirmation dialog dismisses on barrier tap and fits 320px light layout at 200% text',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(
+        tester,
+        auth,
+        data,
+        size: const Size(320, 568),
+        theme: AppTheme.light,
+        textScale: 2,
+      );
+
+      final signOutButton = find.byKey(const Key('profile_sign_out'));
+      await tester.ensureVisible(signOutButton);
+      await tester.pumpAndSettle();
+      await tester.tap(signOutButton);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Sign out?'), findsOneWidget);
+      final dialogRect = tester.getRect(find.byType(AlertDialog));
+      expect(dialogRect.left, greaterThanOrEqualTo(0));
+      expect(dialogRect.right, lessThanOrEqualTo(320));
+      expect(dialogRect.top, greaterThanOrEqualTo(0));
+      expect(dialogRect.bottom, lessThanOrEqualTo(568));
+
+      for (final key in const [
+        Key('profile_sign_out_cancel'),
+        Key('profile_sign_out_confirm'),
+      ]) {
+        final size = tester.getSize(find.byKey(key));
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+      }
+
+      // Tapping outside the dialog barrier dismisses without signing out.
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(auth.logoutCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'pending sign-out displays Signing out state, prevents duplicate calls, and handles failure then completion',
+    (tester) async {
+      final firstAttempt = Completer<AuthOperationResult>();
+      final auth = _PendingSignOutAuthRepository(pendingSignOut: firstAttempt);
+      final session = AuthSessionController(auth);
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      addTearDown(() {
+        session.dispose();
+        auth.changes.close();
+      });
+
+      await tester.pumpWidget(
+        FitTrackApp(
+          authRepository: auth,
+          profileRepositories: data.bundle,
+          sessionController: session,
+          appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+          notificationPreferencesRepository:
+              FakeNotificationPreferencesRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('app_navigation_bar')),
+          matching: find.text('Profile'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+
+      final signOutButton = find.byKey(const Key('profile_sign_out'));
+      await tester.ensureVisible(signOutButton);
+      await tester.pumpAndSettle();
+      await tester.tap(signOutButton);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('profile_sign_out_confirm')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(auth.logoutCalls, 1);
+      expect(
+        find.descendant(of: signOutButton, matching: find.text('Signing out…')),
+        findsOneWidget,
+      );
+      final pendingButton = tester.widget<AppActionButton>(signOutButton);
+      expect(pendingButton.label, 'Signing out…');
+      expect(pendingButton.isLoading, isTrue);
+      expect(pendingButton.onPressed, isNull);
+
+      await tester.tap(signOutButton, warnIfMissed: false);
+      await tester.pump();
+      expect(auth.logoutCalls, 1);
+      expect(find.byType(AlertDialog), findsNothing);
+
+      const failure = AuthFailure(AuthFailureKind.connectionUnavailable);
+      firstAttempt.complete(const AuthOperationFailed(failure));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(find.byType(LoginPage), findsNothing);
+      expect(find.byKey(const Key('profile_sign_out_error')), findsOneWidget);
+      expect(find.text(failure.userMessage), findsOneWidget);
+      final retryButton = tester.widget<AppActionButton>(signOutButton);
+      expect(retryButton.label, 'Sign out');
+      expect(retryButton.isLoading, isFalse);
+      expect(retryButton.onPressed, isNotNull);
+
+      final secondAttempt = Completer<AuthOperationResult>();
+      auth.pendingSignOut = secondAttempt;
+      await tester.tap(signOutButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('profile_sign_out_confirm')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(auth.logoutCalls, 2);
+      expect(
+        find.descendant(of: signOutButton, matching: find.text('Signing out…')),
+        findsOneWidget,
+      );
+
+      secondAttempt.complete(const AuthOperationSuccess());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.byType(ProfilePage), findsNothing);
+      expect(find.byType(NavigationBar), findsNothing);
+    },
+  );
 }
 
 void _expectLiveRegion(WidgetTester tester, Finder finder) {
@@ -3609,10 +3780,8 @@ Future<void> _openProfile(
                 ? ProfilePage(key: pageKey)
                 : ValueListenableBuilder<int>(
                     valueListenable: refreshVersion,
-                    builder: (context, version, _) => ProfilePage(
-                      key: pageKey,
-                      refreshVersion: version,
-                    ),
+                    builder: (context, version, _) =>
+                        ProfilePage(key: pageKey, refreshVersion: version),
                   ),
           ),
         ),
@@ -3630,11 +3799,7 @@ Future<void> _tapEdit(WidgetTester tester) async {
 }
 
 class _GatedProfileRepository implements ProfileRepository {
-  _GatedProfileRepository(
-    this._inner, {
-    this.pendingLoad,
-    this.pendingSave,
-  });
+  _GatedProfileRepository(this._inner, {this.pendingLoad, this.pendingSave});
 
   final FakeProfileRepository _inner;
   final Completer<ProfileDataResult<PersonalProfile?>>? pendingLoad;
@@ -3757,4 +3922,21 @@ class _TestWeightGoals implements WeightGoalRepository {
     WeightGoalDraft draft, {
     required DateTime expectedUpdatedAt,
   }) => throw UnimplementedError();
+}
+
+class _PendingSignOutAuthRepository extends FakeAuthRepository {
+  _PendingSignOutAuthRepository({required this.pendingSignOut})
+    : super(initialStatus: AuthSessionStatus.authenticated);
+
+  Completer<AuthOperationResult> pendingSignOut;
+
+  @override
+  Future<AuthOperationResult> signOut() async {
+    logoutCalls++;
+    final result = await pendingSignOut.future;
+    if (result is AuthOperationSuccess) {
+      emitSession(AuthSessionStatus.unauthenticated);
+    }
+    return result;
+  }
 }
