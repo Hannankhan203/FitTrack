@@ -114,55 +114,58 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         final semantics = tester.ensureSemantics();
-        addTearDown(semantics.dispose);
+        try {
+          final now = DateTime.now();
 
-        final now = DateTime.now();
+          for (final theme in [AppTheme.light, AppTheme.dark]) {
+            final repo = FakeHydrationRepository()
+              ..readGoalFailure = HydrationFailureKind.unavailable
+              ..records.add(
+                HydrationEntry(
+                  id: '123e4567-e89b-42d3-a456-426614174089',
+                  userId: hydrationUiOwner,
+                  amountMl: 400,
+                  consumedDate: now,
+                  consumedAt: now,
+                  createdAt: hydrationUiNow,
+                  updatedAt: hydrationUiNow,
+                ),
+              );
 
-        for (final theme in [AppTheme.light, AppTheme.dark]) {
-          final repo = FakeHydrationRepository()
-            ..readGoalFailure = HydrationFailureKind.unavailable
-            ..records.add(
-              HydrationEntry(
-                id: '123e4567-e89b-42d3-a456-426614174089',
-                userId: hydrationUiOwner,
-                amountMl: 400,
-                consumedDate: now,
-                consumedAt: now,
-                createdAt: hydrationUiNow,
-                updatedAt: hydrationUiNow,
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: HydrationHistoryPage(
+                  repository: repo.entryRepository,
+                  goalRepository: repo.goalRepository,
+                ),
               ),
             );
+            await tester.pumpAndSettle();
 
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
-              ),
-              home: HydrationHistoryPage(
-                repository: repo.entryRepository,
-                goalRepository: repo.goalRepository,
-              ),
-            ),
-          );
-          await tester.pumpAndSettle();
+            final banner = find.byKey(
+              const Key('hydration_history_goal_unavailable'),
+            );
+            expect(banner, findsOneWidget);
+            expect(
+              tester.widget<AppCard>(banner).color,
+              theme.colorScheme.errorContainer,
+            );
+            final bannerSemantics = tester.getSemantics(banner);
+            expect(bannerSemantics.flagsCollection.isLiveRegion, isTrue);
 
-          final banner = find.byKey(
-            const Key('hydration_history_goal_unavailable'),
-          );
-          expect(banner, findsOneWidget);
-          expect(
-            tester.widget<AppCard>(banner).color,
-            theme.colorScheme.errorContainer,
-          );
-          final bannerSemantics = tester.getSemantics(banner);
-          expect(bannerSemantics.flagsCollection.isLiveRegion, isTrue);
-
-          final chevron = tester.widget<Icon>(find.byIcon(Icons.chevron_right));
-          expect(chevron.size, AppIconSizes.standard);
-          expect(tester.takeException(), isNull);
+            final chevron =
+                tester.widget<Icon>(find.byIcon(Icons.chevron_right));
+            expect(chevron.size, AppIconSizes.standard);
+            expect(tester.takeException(), isNull);
+          }
+        } finally {
+          semantics.dispose();
         }
       },
     );

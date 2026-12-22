@@ -205,15 +205,14 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
                       ),
                       children: [
                         if (_goalUnavailable) ...[
-                          Semantics(
-                            container: true,
-                            liveRegion: true,
-                            child: AppCard(
-                              key: const Key(
-                                'hydration_history_goal_unavailable',
-                              ),
-                              color: colors.errorContainer,
-                              padding: const EdgeInsets.all(AppSpacing.md),
+                          AppCard(
+                            key: const Key(
+                              'hydration_history_goal_unavailable',
+                            ),
+                            color: colors.errorContainer,
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Semantics(
+                              liveRegion: true,
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
