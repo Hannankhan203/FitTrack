@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/safe_integer.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
@@ -10,6 +12,7 @@ import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/feature_surface.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/timeline_row.dart';
 import '../../cardio/domain/cardio_activity.dart';
@@ -44,6 +47,7 @@ class WorkoutLoggingPage extends StatefulWidget {
     this.onLibraryPressed,
     this.onTemplatesPressed,
     this.refreshVersion = 0,
+    this.visible = true,
     super.key,
   });
 
@@ -58,6 +62,7 @@ class WorkoutLoggingPage extends StatefulWidget {
   final VoidCallback? onLibraryPressed;
   final VoidCallback? onTemplatesPressed;
   final int refreshVersion;
+  final bool visible;
 
   @override
   State<WorkoutLoggingPage> createState() => _WorkoutLoggingPageState();
@@ -2001,7 +2006,10 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline, color: semantic.onInfoContainer),
+                    Icon(
+                      Icons.info_outline,
+                      color: semantic.onInfoContainer,
+                    ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
@@ -2630,6 +2638,32 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     );
   }
 
+  Widget _buildLoggingHeaderWithMotion(ThemeData theme) {
+    final isDark = theme.brightness == Brightness.dark;
+    final brand = theme.extension<AppBrandColors>() ??
+        (isDark ? AppBrandColors.dark : AppBrandColors.light);
+    return AmbientMotionHost(
+      key: const Key('workout_logging_motion_host'),
+      visible: widget.visible,
+      duration: FitTrackMotion.ambientPulse,
+      isolateRepaint: false,
+      child: FitTrackAmbientBackdrop(
+        key: const Key('workout_logging_header_motion_backdrop'),
+        primaryStyle: FitTrackAmbientStyle.energyPulse,
+        accentColor: isDark ? brand.electricLime : AppColors.dataBlue,
+        intensity: isDark ? 0.56 : 0.52,
+        opacity: isDark ? 0.16 : 0.14,
+        visible: widget.visible,
+        child: const SectionHeader(
+          title: 'Log Workout',
+          prominent: true,
+          subtitle: 'Record your completed exercise, track your performance, and keep your workout history up to date.',
+          key: Key('manual_workout_heading'),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -2657,12 +2691,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                       widget.sectionSwitcher!,
                       const SizedBox(height: AppSpacing.md),
                     ],
-                    const SectionHeader(
-                      title: 'Log Workout',
-                      prominent: true,
-                      subtitle: 'Record your completed exercise, track your performance, and keep your workout history up to date.',
-                      key: Key('manual_workout_heading'),
-                    ),
+                    _buildLoggingHeaderWithMotion(theme),
                     const SizedBox(height: AppSpacing.md),
                     _ActivitySummary(
                       daily: _daily,
@@ -3406,8 +3435,9 @@ class _DailyBars extends StatelessWidget {
                   color: colors.onSurfaceVariant,
                 ),
               );
-              final valueStyle = DefaultTextStyle.of(context).style
-                  .merge(AppTypography.metricSmall(theme.brightness));
+              final valueStyle = DefaultTextStyle.of(
+                context,
+              ).style.merge(AppTypography.metricSmall(theme.brightness));
               final textScaler = MediaQuery.textScalerOf(context);
               final textDirection = Directionality.of(context);
               return Semantics(

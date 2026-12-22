@@ -276,9 +276,7 @@ void main() {
             exercises: [sampleExercise()],
           );
           final sets = _FakeWorkoutSetRepository(
-            setsByExercise: {
-              _exerciseRowId: [sampleSet()],
-            },
+            setsByExercise: {_exerciseRowId: [sampleSet()]},
           );
 
           await tester.pumpWidget(
@@ -348,9 +346,7 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {
-            _exerciseRowId: [sampleSet()],
-          },
+          setsByExercise: {_exerciseRowId: [sampleSet()]},
         );
 
         await tester.pumpWidget(
@@ -393,9 +389,7 @@ void main() {
 
         final errorCards = tester
             .widgetList<AppCard>(find.byType(AppCard))
-            .where(
-              (card) => card.color == AppTheme.dark.colorScheme.errorContainer,
-            );
+            .where((card) => card.color == AppTheme.dark.colorScheme.errorContainer);
         expect(errorCards, isNotEmpty);
         expect(find.text('Retry'), findsOneWidget);
       },
@@ -417,9 +411,7 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {
-            _exerciseRowId: [sampleSet()],
-          },
+          setsByExercise: {_exerciseRowId: [sampleSet()]},
         );
 
         await tester.pumpWidget(
@@ -437,10 +429,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(
-          find.byKey(const Key('active_workout_status_header')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('active_workout_status_header')), findsOneWidget);
       },
     );
   });
@@ -464,9 +453,7 @@ void main() {
             exercises: [sampleExercise()],
           );
           final sets = _FakeWorkoutSetRepository(
-            setsByExercise: {
-              _exerciseRowId: [sampleSet()],
-            },
+            setsByExercise: {_exerciseRowId: [sampleSet()]},
           );
 
           await tester.pumpWidget(
@@ -538,9 +525,7 @@ void main() {
         expect(tester.takeException(), isNull);
         final errorCards = tester
             .widgetList<AppCard>(find.byType(AppCard))
-            .where(
-              (card) => card.color == AppTheme.light.colorScheme.errorContainer,
-            );
+            .where((card) => card.color == AppTheme.light.colorScheme.errorContainer);
         expect(errorCards, isNotEmpty);
       },
     );
@@ -563,13 +548,7 @@ void main() {
           ownerId: _ownerId,
           name: 'Morning Lift',
           startedAt: DateTime(today.year, today.month, today.day, 8).toUtc(),
-          completedAt: DateTime(
-            today.year,
-            today.month,
-            today.day,
-            8,
-            30,
-          ).toUtc(),
+          completedAt: DateTime(today.year, today.month, today.day, 8, 30).toUtc(),
           recordedDurationSeconds: 1800,
           durationSource: WorkoutDurationSource.userEntered,
           status: WorkoutSessionStatus.completed,
@@ -579,9 +558,7 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {
-            _exerciseRowId: [sampleSet()],
-          },
+          setsByExercise: {_exerciseRowId: [sampleSet()]},
         );
         final dashboard = HomeDashboardRepository(
           currentUserId: () => _ownerId,
@@ -614,7 +591,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(tester.takeException(), isNull);
         final brand = AppTheme.light.extension<AppBrandColors>()!;
@@ -646,7 +623,7 @@ void main() {
               )
               .first,
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(tester.takeException(), isNull);
         expect(dailyBars, findsOneWidget);
         final cardioLabel = find.descendant(
@@ -681,13 +658,7 @@ void main() {
           ownerId: _ownerId,
           name: 'Morning Lift',
           startedAt: DateTime(today.year, today.month, today.day, 8).toUtc(),
-          completedAt: DateTime(
-            today.year,
-            today.month,
-            today.day,
-            8,
-            30,
-          ).toUtc(),
+          completedAt: DateTime(today.year, today.month, today.day, 8, 30).toUtc(),
           recordedDurationSeconds: 1800,
           durationSource: WorkoutDurationSource.userEntered,
           status: WorkoutSessionStatus.completed,
@@ -697,9 +668,7 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {
-            _exerciseRowId: [sampleSet()],
-          },
+          setsByExercise: {_exerciseRowId: [sampleSet()]},
         );
         final dashboard = HomeDashboardRepository(
           currentUserId: () => _ownerId,
@@ -732,7 +701,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(tester.takeException(), isNull);
         final dailyBars = find.byKey(const Key('today_daily_bars'));
@@ -746,7 +715,7 @@ void main() {
               )
               .first,
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(tester.takeException(), isNull);
 
         final cardioLabelRect = tester.getRect(
@@ -773,7 +742,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           expect(tester.takeException(), isNull);
           expect(find.byType(SectionSwitcher), findsOneWidget);
@@ -843,7 +812,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           final logScrollable = find
               .descendant(
@@ -857,7 +826,7 @@ void main() {
             250,
             scrollable: logScrollable,
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           final featureSurface = tester.widget<FeatureSurface>(
             find
                 .ancestor(
@@ -876,7 +845,7 @@ void main() {
             250,
             scrollable: logScrollable,
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           final infoBox = tester.widget<DecoratedBox>(
             find
@@ -1079,4 +1048,11 @@ void main() {
       },
     );
   });
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }

@@ -50,12 +50,12 @@ void main() {
     await _openLibraryWithDetails(tester);
     final search = find.byKey(const Key('exercise_search_field'));
     await tester.enterText(search, 'curl');
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     final bicepsChip = find.byKey(const Key('exercise_category_biceps'));
     await tester.ensureVisible(bicepsChip);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(bicepsChip);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     final barbellCurlItem = find.byKey(const Key('exercise_item_barbell_curl'));
     await tester.scrollUntilVisible(
       barbellCurlItem,
@@ -68,13 +68,13 @@ void main() {
           .first,
     );
     await tester.ensureVisible(barbellCurlItem);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(barbellCurlItem);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.byKey(const Key('exercise_details_name')), findsOneWidget);
 
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(tester.widget<TextField>(search).controller!.text, 'curl');
     expect(tester.widget<FilterChip>(bicepsChip).selected, isTrue);
     expect(find.byKey(const Key('exercise_name_barbell_curl')), findsOneWidget);
@@ -704,7 +704,7 @@ Future<void> _openLibraryWithDetails(WidgetTester tester) async {
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
 }
 
 class _FakeExerciseRepository implements ExerciseRepository {
@@ -786,3 +786,10 @@ class _FakeExerciseRepository implements ExerciseRepository {
 }
 
 const _ownerId = '123e4567-e89b-42d3-a456-426614174000';
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
+}

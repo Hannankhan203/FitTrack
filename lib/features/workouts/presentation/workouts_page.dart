@@ -4,8 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
+import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_switcher.dart';
 import '../../cardio/presentation/cardio_repository_scope.dart';
 import '../../home/presentation/home_dashboard_repository_scope.dart';
@@ -24,10 +29,14 @@ import 'workout_logging_page.dart';
 /// Offline-first browser for the app's bundled exercise catalog.
 class WorkoutsPage extends StatefulWidget {
   const WorkoutsPage({
+    this.visible = true,
     this.refreshVersion = 0,
     this.onExerciseSelected,
     super.key,
   });
+
+  /// Controls whether nested ambient animations are allowed to tick.
+  final bool visible;
 
   /// Opens the selected exercise in the details route.
   final Future<void> Function(Exercise)? onExerciseSelected;
@@ -419,56 +428,68 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                 child: IndexedStack(
                   index: _selectedSection,
                   children: [
-                    _wrapSection(
-                      0,
-                      _buildLibraryView(
-                        theme,
-                        visibleExercises,
-                        sectionSwitcher: !pinSwitcher && _selectedSection == 0
-                            ? switcher
-                            : null,
+                    TickerMode(
+                      enabled: _selectedSection == 0,
+                      child: _wrapSection(
+                        0,
+                        _buildLibraryView(
+                          theme,
+                          visibleExercises,
+                          sectionSwitcher:
+                              !pinSwitcher && _selectedSection == 0
+                              ? switcher
+                              : null,
+                        ),
                       ),
                     ),
-                    _wrapSection(
-                      1,
-                      _loggingVisited
-                          ? WorkoutLoggingPage(
-                              refreshVersion: _loggingRefreshVersion,
-                              template: _templateForLogging,
-                              exercises: _repository!,
-                              sessions: sessions,
-                              sets: repositories?.sets,
-                              history: sessions is WorkoutHistoryRepository
-                                  ? sessions as WorkoutHistoryRepository
-                                  : null,
-                              cardio: CardioRepositoryScope.maybeOf(context),
-                              dashboard: HomeDashboardRepositoryScope.maybeOf(
-                                context,
-                              ),
-                              sectionSwitcher:
-                                  !pinSwitcher && _selectedSection == 1
-                                  ? switcher
-                                  : null,
-                              onLibraryPressed: () => _selectSection(0),
-                              onTemplatesPressed: () => _selectSection(2),
-                            )
-                          : const SizedBox.shrink(),
+                    TickerMode(
+                      enabled: _selectedSection == 1,
+                      child: _wrapSection(
+                        1,
+                        _loggingVisited
+                            ? WorkoutLoggingPage(
+                                visible: widget.visible && _selectedSection == 1,
+                                refreshVersion: _loggingRefreshVersion,
+                                template: _templateForLogging,
+                                exercises: _repository!,
+                                sessions: sessions,
+                                sets: repositories?.sets,
+                                history: sessions is WorkoutHistoryRepository
+                                    ? sessions as WorkoutHistoryRepository
+                                    : null,
+                                cardio: CardioRepositoryScope.maybeOf(context),
+                                dashboard: HomeDashboardRepositoryScope.maybeOf(
+                                  context,
+                                ),
+                                sectionSwitcher:
+                                    !pinSwitcher && _selectedSection == 1
+                                    ? switcher
+                                    : null,
+                                onLibraryPressed: () => _selectSection(0),
+                                onTemplatesPressed: () => _selectSection(2),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                     ),
-                    _wrapSection(
-                      2,
-                      _templatesVisited
-                          ? WorkoutTemplatesPage(
-                              refreshVersion: _templatesRefreshVersion,
-                              sectionSwitcher:
-                                  !pinSwitcher && _selectedSection == 2
-                                  ? switcher
-                                  : null,
-                              onLibraryPressed: () => _selectSection(0),
-                              onLogPressed: () => _selectSection(1),
-                              onLogTemplate: (template) =>
-                                  _selectSection(1, template: template),
-                            )
-                          : const SizedBox.shrink(),
+                    TickerMode(
+                      enabled: _selectedSection == 2,
+                      child: _wrapSection(
+                        2,
+                        _templatesVisited
+                            ? WorkoutTemplatesPage(
+                                visible: widget.visible && _selectedSection == 2,
+                                refreshVersion: _templatesRefreshVersion,
+                                sectionSwitcher:
+                                    !pinSwitcher && _selectedSection == 2
+                                    ? switcher
+                                    : null,
+                                onLibraryPressed: () => _selectSection(0),
+                                onLogPressed: () => _selectSection(1),
+                                onLogTemplate: (template) =>
+                                    _selectSection(1, template: template),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                     ),
                   ],
                 ),
@@ -476,6 +497,52 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildLibraryHeaderWithMotion(ThemeData theme) {
+    final isDark = theme.brightness == Brightness.dark;
+    final brand = theme.extension<AppBrandColors>() ??
+        (isDark ? AppBrandColors.dark : AppBrandColors.light);
+    final isVisible = widget.visible && _selectedSection == 0;
+    final gradientColors = isDark
+        ? [
+            AppColors.midnightNavy.withValues(alpha: 0.68),
+            AppColors.darkSurfaceElevated.withValues(alpha: 0.45),
+            brand.electricLime.withValues(alpha: 0.14),
+          ]
+        : [
+            AppColors.lightSurfaceRaised.withValues(alpha: 0.68),
+            AppColors.dataBlue.withValues(alpha: 0.20),
+            AppColors.midnightNavy.withValues(alpha: 0.12),
+          ];
+
+    return AmbientMotionHost(
+      key: const Key('exercise_library_motion_host'),
+      visible: isVisible,
+      duration: FitTrackMotion.ambientDrift,
+      isolateRepaint: false,
+      child: FitTrackAmbientBackdrop(
+        key: const Key('exercise_library_header_motion_backdrop'),
+        primaryStyle: FitTrackAmbientStyle.animatedGradient,
+        secondaryStyle: FitTrackAmbientStyle.flowingLines,
+        gradientColors: gradientColors,
+        accentColor: isDark ? brand.electricLime : AppColors.midnightNavy,
+        secondaryAccentColor:
+            isDark ? AppColors.darkDataBlue : brand.electricLime,
+        intensity: isDark ? 0.62 : 0.58,
+        opacity: isDark ? 0.15 : 0.12,
+        visible: isVisible,
+        child: _ExerciseLibraryHeader(
+          key: const Key('exercise_library_heading'),
+          title: 'Exercise Library',
+          subtitle: 'Browse movements by category or find one by name, muscle, or equipment.',
+          metadata:
+              '${_exercises.length} built-in exercises available offline · ${_customExercises.length} custom',
+          actionLabel: 'Add exercise',
+          onActionPressed: _openCreateForm,
+        ),
       ),
     );
   }
@@ -509,15 +576,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                       sectionSwitcher,
                       const SizedBox(height: AppSpacing.md),
                     ],
-                    _ExerciseLibraryHeader(
-                      key: const Key('exercise_library_heading'),
-                      title: 'Exercise Library',
-                      subtitle: 'Browse movements by category or find one by name, muscle, or equipment.',
-                      metadata:
-                          '${_exercises.length} built-in exercises available offline · ${_customExercises.length} custom',
-                      actionLabel: 'Add exercise',
-                      onActionPressed: _openCreateForm,
-                    ),
+                    _buildLibraryHeaderWithMotion(theme),
                     if (_customError case final error?) ...[
                       const SizedBox(height: AppSpacing.sm),
                       Semantics(

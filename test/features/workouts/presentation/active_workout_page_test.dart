@@ -688,7 +688,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.byKey(Key('start_template_$templateId')), findsNothing);
     expect(find.text('Start'), findsNothing);
     expect(find.text('Resume'), findsNothing);
@@ -1486,3 +1486,10 @@ Future<void> _scrollHistoryUntilBuilt(
 }
 
 void _noop() {}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
+}

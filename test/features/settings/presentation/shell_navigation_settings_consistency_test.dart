@@ -210,11 +210,11 @@ void main() {
 
         // Select Workouts tab and resize across desktop breakpoint.
         await tester.tap(find.text('Workouts').last);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(tester.widget<NavigationBar>(barFinder).selectedIndex, 1);
 
         tester.view.physicalSize = const Size(1024, 800);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final railFinder = find.byKey(const Key('app_navigation_rail'));
         expect(railFinder, findsOneWidget);

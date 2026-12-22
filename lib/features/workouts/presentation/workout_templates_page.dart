@@ -3,11 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
+import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/destination_empty_state.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/timeline_row.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
@@ -27,6 +32,7 @@ class WorkoutTemplatesPage extends StatefulWidget {
     this.onLogPressed,
     this.onLogTemplate,
     this.refreshVersion = 0,
+    this.visible = true,
     super.key,
   });
   final Widget? sectionSwitcher;
@@ -34,6 +40,7 @@ class WorkoutTemplatesPage extends StatefulWidget {
   final VoidCallback? onLogPressed;
   final ValueChanged<WorkoutTemplate>? onLogTemplate;
   final int refreshVersion;
+  final bool visible;
 
   @override
   State<WorkoutTemplatesPage> createState() => _WorkoutTemplatesPageState();
@@ -221,6 +228,45 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
     }
   }
 
+  Widget _buildTemplatesHeaderWithMotion(ThemeData theme) {
+    final isDark = theme.brightness == Brightness.dark;
+    final brand = theme.extension<AppBrandColors>() ??
+        (isDark ? AppBrandColors.dark : AppBrandColors.light);
+    final gradientColors = isDark
+        ? [
+            AppColors.midnightNavy.withValues(alpha: 0.68),
+            AppColors.darkSurfaceElevated.withValues(alpha: 0.45),
+            brand.electricLime.withValues(alpha: 0.14),
+          ]
+        : [
+            AppColors.lightSurfaceRaised.withValues(alpha: 0.68),
+            AppColors.dataBlue.withValues(alpha: 0.20),
+            AppColors.midnightNavy.withValues(alpha: 0.12),
+          ];
+
+    return AmbientMotionHost(
+      key: const Key('workout_templates_motion_host'),
+      visible: widget.visible,
+      duration: FitTrackMotion.ambientDrift,
+      isolateRepaint: false,
+      child: FitTrackAmbientBackdrop(
+        key: const Key('workout_templates_header_motion_backdrop'),
+        primaryStyle: FitTrackAmbientStyle.animatedGradient,
+        gradientColors: gradientColors,
+        intensity: isDark ? 0.62 : 0.58,
+        opacity: isDark ? 0.15 : 0.12,
+        visible: widget.visible,
+        child: _WorkoutTemplatesHeader(
+          key: const Key('workout_templates_heading'),
+          title: 'Workout Templates',
+          subtitle: 'Create and organize reusable workout plans so you can log routines faster.',
+          actionLabel: 'Create',
+          onActionPressed: _repository == null ? null : () => _edit(),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -247,15 +293,7 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                       widget.sectionSwitcher!,
                       const SizedBox(height: AppSpacing.md),
                     ],
-                    _WorkoutTemplatesHeader(
-                      key: const Key('workout_templates_heading'),
-                      title: 'Workout Templates',
-                      subtitle: 'Create and organize reusable workout plans so you can log routines faster.',
-                      actionLabel: 'Create',
-                      onActionPressed: _repository == null
-                          ? null
-                          : () => _edit(),
-                    ),
+                    _buildTemplatesHeaderWithMotion(theme),
                     if (_customExercisesError != null) ...[
                       const SizedBox(height: AppSpacing.xs),
                       Semantics(

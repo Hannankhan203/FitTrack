@@ -94,7 +94,7 @@ void main() {
 
       for (var index = 1; index < destinations.length; index++) {
         await tester.tap(find.text(destinations[index]).last);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(find.text(screenTitles[index - 1]).first, findsOneWidget);
         if (index == 4) {
@@ -404,7 +404,7 @@ void main() {
     await tester.pumpAndSettle();
     final callsAfterFirstVisit = profiles.profile.loadCalls;
     await tester.tap(find.text('Workouts').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Profile').last);
     await tester.pumpAndSettle();
     expect(profiles.profile.loadCalls, greaterThan(callsAfterFirstVisit));
@@ -803,7 +803,7 @@ void main() {
 
       // Workouts: library search inherits AppTheme.inputDecorationTheme and rows use Card.
       await tester.tap(find.text('Workouts').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final searchField = tester.widget<TextField>(
         find.byKey(const Key('exercise_search_field')),
       );
@@ -822,7 +822,7 @@ void main() {
             )
             .first,
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(firstExerciseRow, findsOneWidget);
       expect(
         find.ancestor(of: firstExerciseRow, matching: find.byType(Card)),
