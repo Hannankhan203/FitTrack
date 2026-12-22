@@ -171,7 +171,8 @@ void main() {
         await tester.pumpWidget(_wrapApp(const ProgressPage()));
         await _pumpSettleSafe(tester);
 
-        expect(find.byType(AmbientMotionHost), findsNWidgets(4));
+        // Four Prompt 8 hosts plus ProgressActivityHistorySection header host (Prompt 9).
+        expect(find.byType(AmbientMotionHost), findsNWidgets(5));
         expect(find.byKey(_progressHeaderHostKey), findsOneWidget);
         expect(find.byKey(_weeklyHeaderHostKey), findsOneWidget);
         expect(find.byKey(_longTermHeaderHostKey), findsOneWidget);
@@ -627,7 +628,8 @@ void main() {
             isNull,
             reason: 'Unexpected exception for $themeMode / ${vp.name}',
           );
-          expect(find.byType(AmbientMotionHost), findsNWidgets(4));
+          // Four Prompt 8 hosts plus ProgressActivityHistorySection header host (Prompt 9).
+          expect(find.byType(AmbientMotionHost), findsNWidgets(5));
         }
       }
     },

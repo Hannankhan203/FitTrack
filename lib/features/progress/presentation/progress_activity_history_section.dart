@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../data/progress_activity_history_repository.dart';
@@ -19,6 +22,7 @@ class ProgressActivityHistorySection extends StatefulWidget {
     required this.onOpenActivity,
     this.refreshVersion = 0,
     this.ownerChanges,
+    this.visible = true,
     super.key,
   });
 
@@ -27,6 +31,7 @@ class ProgressActivityHistorySection extends StatefulWidget {
   final ValueChanged<ProgressActivity> onOpenActivity;
   final int refreshVersion;
   final Stream<String?>? ownerChanges;
+  final bool visible;
 
   @override
   State<ProgressActivityHistorySection> createState() =>
@@ -144,6 +149,7 @@ class _ProgressActivityHistorySectionState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final result = _result;
     final counts = result == null
         ? const <ProgressActivityCategory, int>{}
@@ -182,9 +188,30 @@ class _ProgressActivityHistorySectionState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionHeader(
-              title: 'Activity history',
-              subtitle: 'Recorded activity · ${widget.range.label}',
+            AmbientMotionHost(
+              key: const Key('activity_history_header_motion_host'),
+              visible: widget.visible,
+              duration: FitTrackMotion.ambientDrift,
+              isolateRepaint: false,
+              builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+                key: const Key('activity_history_header_motion_backdrop'),
+                progress: sharedProgress,
+                primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                accentColor: colors.primary,
+                intensity: 0.32,
+                opacity: isDark ? 0.12 : 0.07,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs,
+                ),
+                visible: widget.visible,
+                child: SectionHeader(
+                  title: 'Activity history',
+                  subtitle: 'Recorded activity · ${widget.range.label}',
+                ),
+              ),
             ),
             const SizedBox(height: AppSpacing.sm),
             Semantics(

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../profile/domain/fitness_profile.dart';
 import '../../profile/domain/personal_profile.dart';
@@ -36,6 +39,7 @@ class WeightManagementPage extends StatefulWidget {
     this.initialPersonalProfile,
     this.initialFitnessProfile,
     this.onOpenProfile,
+    this.visible = true,
     super.key,
   });
 
@@ -51,6 +55,9 @@ class WeightManagementPage extends StatefulWidget {
 
   /// Overrides pushing a new ProfilePage when opened from an existing Profile route.
   final VoidCallback? onOpenProfile;
+
+  /// Explicit visibility gate controlling ambient header animation playback.
+  final bool visible;
 
   @override
   State<WeightManagementPage> createState() => _WeightManagementPageState();
@@ -577,19 +584,51 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   Widget _overviewCard(BuildContext context) {
     final latest = _records.firstOrNull;
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final isDark = theme.brightness == Brightness.dark;
+    final targetReached =
+        latest != null &&
+        _goal != null &&
+        (latest.weightKg - _goal!.targetWeightKg).abs() < 0.005;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeader(
-            leading: ExcludeSemantics(
-              child: Icon(
-                Icons.monitor_weight_outlined,
-                color: theme.colorScheme.primary,
+          AmbientMotionHost(
+            key: const Key('weight_overview_motion_host'),
+            visible: widget.visible,
+            duration: FitTrackMotion.ambientDrift,
+            isolateRepaint: false,
+            builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+              key: const Key('weight_overview_motion_backdrop'),
+              progress: sharedProgress,
+              primaryStyle: FitTrackAmbientStyle.animatedGradient,
+              secondaryStyle: targetReached
+                  ? FitTrackAmbientStyle.energyPulse
+                  : null,
+              accentColor: targetReached
+                  ? (semantic?.success ?? colors.primary)
+                  : colors.primary,
+              intensity: targetReached ? 0.42 : 0.34,
+              opacity: isDark ? 0.14 : 0.08,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xs,
+              ),
+              visible: widget.visible,
+              child: SectionHeader(
+                leading: ExcludeSemantics(
+                  child: Icon(
+                    Icons.monitor_weight_outlined,
+                    color: colors.primary,
+                  ),
+                ),
+                title: 'Latest measurement',
+                subtitle: 'Your weight history is private to your account.',
               ),
             ),
-            title: 'Latest measurement',
-            subtitle: 'Your weight history is private to your account.',
           ),
           const SizedBox(height: AppSpacing.md),
           if (latest == null) ...[

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
@@ -20,11 +23,13 @@ class DailyStepsHistoryPage extends StatefulWidget {
   const DailyStepsHistoryPage({
     required this.repository,
     this.initialDate,
+    this.visible = true,
     super.key,
   });
 
   final DailyStepsRepository repository;
   final DateTime? initialDate;
+  final bool visible;
 
   @override
   State<DailyStepsHistoryPage> createState() => _DailyStepsHistoryPageState();
@@ -246,6 +251,7 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final localizations = MaterialLocalizations.of(context);
     final (from, through) = _boundsFor(_range);
     final visible = _visibleRecords;
@@ -276,7 +282,33 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SectionHeader(title: 'Date range'),
+                    AmbientMotionHost(
+                      key: const Key('steps_history_header_motion_host'),
+                      visible: widget.visible,
+                      duration: FitTrackMotion.ambientDrift,
+                      isolateRepaint: false,
+                      builder: (context, sharedProgress) =>
+                          FitTrackAmbientBackdrop(
+                            key: const Key(
+                              'steps_history_header_motion_backdrop',
+                            ),
+                            progress: sharedProgress,
+                            primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                            secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                            accentColor: colors.primary,
+                            intensity: 0.30,
+                            opacity: isDark ? 0.12 : 0.07,
+                            borderRadius: BorderRadius.circular(
+                              AppRadii.control,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: AppSpacing.xs,
+                            ),
+                            visible: widget.visible,
+                            child: const SectionHeader(title: 'Date range'),
+                          ),
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     Wrap(
                       spacing: AppSpacing.sm,

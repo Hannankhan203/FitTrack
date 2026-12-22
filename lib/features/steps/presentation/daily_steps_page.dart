@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
@@ -19,9 +22,14 @@ import 'step_formatters.dart';
 import 'step_goal_form_page.dart';
 
 class DailyStepsPage extends StatefulWidget {
-  const DailyStepsPage({this.repository, super.key});
+  const DailyStepsPage({
+    this.repository,
+    this.visible = true,
+    super.key,
+  });
 
   final DailyStepsRepository? repository;
+  final bool visible;
 
   @override
   State<DailyStepsPage> createState() => _DailyStepsPageState();
@@ -214,6 +222,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
                               record: _record,
                               goal: _goal,
                               progress: progress,
+                              visible: widget.visible,
                             ),
                             const SizedBox(height: AppSpacing.lg),
                             AppActionButton(
@@ -262,17 +271,20 @@ class _SummaryCard extends StatelessWidget {
     required this.record,
     required this.goal,
     required this.progress,
+    required this.visible,
   });
 
   final DailyStepRecord? record;
   final StepGoal? goal;
   final StepGoalProgress progress;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final semantic = theme.extension<AppSemanticColors>();
+    final isDark = theme.brightness == Brightness.dark;
     final achievedColor = semantic?.success ?? colors.primary;
     final hasRecord = record != null;
 
@@ -280,13 +292,36 @@ class _SummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeader(
-            title: 'Today’s steps',
-            leading: ExcludeSemantics(
-              child: Icon(
-                Icons.directions_walk_outlined,
-                color: colors.primary,
-                size: AppIconSizes.standard,
+          AmbientMotionHost(
+            key: const Key('daily_steps_summary_motion_host'),
+            visible: visible,
+            duration: FitTrackMotion.ambientDrift,
+            isolateRepaint: false,
+            builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+              key: const Key('daily_steps_summary_motion_backdrop'),
+              progress: sharedProgress,
+              primaryStyle: FitTrackAmbientStyle.flowingLines,
+              secondaryStyle: progress.goalReached
+                  ? FitTrackAmbientStyle.energyPulse
+                  : null,
+              accentColor: progress.goalReached ? achievedColor : colors.primary,
+              intensity: progress.goalReached ? 0.42 : 0.32,
+              opacity: isDark ? 0.14 : 0.08,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xs,
+              ),
+              visible: visible,
+              child: SectionHeader(
+                title: 'Today’s steps',
+                leading: ExcludeSemantics(
+                  child: Icon(
+                    Icons.directions_walk_outlined,
+                    color: colors.primary,
+                    size: AppIconSizes.standard,
+                  ),
+                ),
               ),
             ),
           ),
