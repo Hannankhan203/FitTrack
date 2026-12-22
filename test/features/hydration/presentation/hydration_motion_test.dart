@@ -11,10 +11,10 @@ import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_history_page.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_page.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_ambient_backdrop.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_animated_gradient.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_energy_pulse.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_heart_rate_rings.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
+import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
+import 'package:fittrack/core/motion/fit_track_heart_rate_rings.dart';
 
 import '../support/fake_hydration_repository.dart';
 

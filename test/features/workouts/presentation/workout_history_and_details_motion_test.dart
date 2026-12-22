@@ -14,10 +14,10 @@ import 'package:fittrack/features/workouts/presentation/exercise_details_page.da
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workout_history_page.dart';
 import 'package:fittrack/shared/widgets/metric_tile.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_ambient_backdrop.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_animated_gradient.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_flowing_lines.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_heart_rate_rings.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
+import 'package:fittrack/core/motion/fit_track_flowing_lines.dart';
+import 'package:fittrack/core/motion/fit_track_heart_rate_rings.dart';
 import 'package:fittrack/shared/widgets/timeline_row.dart';
 
 const _ownerId = '123e4567-e89b-42d3-a456-426614174000';

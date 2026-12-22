@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/motion/ambient_ticker_controller.dart';
-import '../../../core/motion/fit_track_motion.dart';
+import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'fit_track_animated_gradient.dart';
 import 'fit_track_energy_pulse.dart';
 import 'fit_track_floating_particles.dart';

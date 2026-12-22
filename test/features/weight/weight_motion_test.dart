@@ -10,9 +10,9 @@ import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/weight/domain/weight_repository.dart';
 import 'package:fittrack/features/weight/presentation/weight_history_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_ambient_backdrop.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_animated_gradient.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_energy_pulse.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
+import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
 final _now = DateTime.now();

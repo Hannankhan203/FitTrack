@@ -7,7 +7,7 @@ import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/fit_track_logo_mark.dart';
-import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import 'auth_brand_header.dart';
 

@@ -10,7 +10,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
-import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/hydration_entry.dart';
 import '../domain/hydration_goal.dart';

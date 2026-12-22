@@ -12,7 +12,7 @@ import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
-import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import '../domain/meal_entry.dart';
 import '../domain/meal_repository.dart';
 import '../domain/food_repository.dart';

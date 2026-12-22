@@ -15,11 +15,11 @@ import 'package:fittrack/features/nutrition/presentation/daily_meals_page.dart';
 import 'package:fittrack/features/nutrition/presentation/daily_nutrition_dashboard_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
 import 'package:fittrack/shared/widgets/feature_surface.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_ambient_backdrop.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_animated_gradient.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_energy_pulse.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_flowing_lines.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_heart_rate_rings.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
+import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
+import 'package:fittrack/core/motion/fit_track_flowing_lines.dart';
+import 'package:fittrack/core/motion/fit_track_heart_rate_rings.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
 

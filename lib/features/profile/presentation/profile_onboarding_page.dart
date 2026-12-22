@@ -9,7 +9,7 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_progress_indicator.dart';
-import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/fitness_profile.dart';
 import '../domain/personal_profile.dart';

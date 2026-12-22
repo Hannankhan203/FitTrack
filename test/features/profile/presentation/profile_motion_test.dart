@@ -10,10 +10,10 @@ import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/profile/presentation/profile_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_ambient_backdrop.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_animated_gradient.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_energy_pulse.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_flowing_lines.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
+import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
+import 'package:fittrack/core/motion/fit_track_flowing_lines.dart';
 
 import '../../../fakes/fake_auth_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';

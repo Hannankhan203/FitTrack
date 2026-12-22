@@ -18,9 +18,9 @@ import 'package:fittrack/features/settings/presentation/notification_preferences
 import 'package:fittrack/features/settings/presentation/notification_preferences_panel.dart';
 import 'package:fittrack/features/settings/presentation/privacy_information_page.dart';
 import 'package:fittrack/features/settings/presentation/settings_page.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_ambient_backdrop.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_animated_gradient.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_flowing_lines.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
+import 'package:fittrack/core/motion/fit_track_flowing_lines.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';

@@ -2,10 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/motion/ambient_ticker_controller.dart';
-import '../../../core/motion/fit_track_motion.dart';
-import '../../../core/theme/app_brand_colors.dart';
-import '../../../core/theme/app_colors.dart';
+import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
+import 'package:fittrack/core/theme/app_brand_colors.dart';
+import 'package:fittrack/core/theme/app_colors.dart';
 
 /// Style B — Lightweight, deterministic floating particles with subtle drift.
 ///

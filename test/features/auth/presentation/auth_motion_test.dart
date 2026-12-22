@@ -13,9 +13,9 @@ import 'package:fittrack/features/auth/presentation/forgot_password_page.dart';
 import 'package:fittrack/features/auth/presentation/login_page.dart';
 import 'package:fittrack/features/auth/presentation/password_update_page.dart';
 import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_ambient_backdrop.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_animated_gradient.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_floating_particles.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
+import 'package:fittrack/core/motion/fit_track_floating_particles.dart';
 
 import '../../../fakes/fake_auth_repository.dart';
 

@@ -10,7 +10,7 @@ import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_typography.dart';
-import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_switcher.dart';
 import '../../cardio/presentation/cardio_repository_scope.dart';
 import '../../home/presentation/home_dashboard_repository_scope.dart';

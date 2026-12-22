@@ -15,10 +15,10 @@ import 'package:fittrack/features/progress/presentation/weekly_progress_section.
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_ambient_backdrop.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_animated_gradient.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_energy_pulse.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_flowing_lines.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
+import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
+import 'package:fittrack/core/motion/fit_track_flowing_lines.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
 final _audit = DateTime.utc(2026, 1, 1);

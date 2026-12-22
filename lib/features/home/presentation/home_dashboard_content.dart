@@ -10,7 +10,7 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
-import '../../../shared/widgets/motion/fit_track_heart_rate_rings.dart';
+import 'package:fittrack/core/motion/fit_track_heart_rate_rings.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_analytics.dart';

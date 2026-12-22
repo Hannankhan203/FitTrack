@@ -9,10 +9,10 @@ import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
 import 'package:fittrack/features/steps/presentation/daily_steps_history_page.dart';
 import 'package:fittrack/features/steps/presentation/daily_steps_page.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_ambient_backdrop.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_animated_gradient.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_energy_pulse.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_flowing_lines.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
+import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
+import 'package:fittrack/core/motion/fit_track_flowing_lines.dart';
 
 import '../support/fake_daily_steps_repository.dart';
 

@@ -5,12 +5,12 @@ import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_ambient_backdrop.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_animated_gradient.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_energy_pulse.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_floating_particles.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_flowing_lines.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_heart_rate_rings.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
+import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
+import 'package:fittrack/core/motion/fit_track_floating_particles.dart';
+import 'package:fittrack/core/motion/fit_track_flowing_lines.dart';
+import 'package:fittrack/core/motion/fit_track_heart_rate_rings.dart';
 
 Widget _backdropHarness({
   required ThemeData theme,

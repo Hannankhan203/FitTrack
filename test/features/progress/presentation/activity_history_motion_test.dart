@@ -8,9 +8,9 @@ import 'package:fittrack/features/progress/data/progress_activity_history_reposi
 import 'package:fittrack/features/progress/domain/activity_history.dart';
 import 'package:fittrack/features/progress/domain/progress_analytics_range.dart';
 import 'package:fittrack/features/progress/presentation/progress_activity_history_section.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_ambient_backdrop.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_animated_gradient.dart';
-import 'package:fittrack/shared/widgets/motion/fit_track_flowing_lines.dart';
+import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
+import 'package:fittrack/core/motion/fit_track_flowing_lines.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
 const _hostKey = Key('activity_history_header_motion_host');
