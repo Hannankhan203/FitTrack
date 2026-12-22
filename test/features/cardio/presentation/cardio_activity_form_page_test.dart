@@ -296,17 +296,132 @@ void main() {
       expect(updated.title, 'Easy spin');
     },
   );
+
+  testWidgets(
+    'stacks duration fields and avoids dropdown overflow on 320px viewport at 2.0x text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repository = FakeCardioActivityRepository(clock: () => now);
+      await _open(tester, repository, textScale: 2.0);
+      expect(tester.takeException(), isNull);
+
+      final dropdown = find.byKey(const Key('cardio_activity_type'));
+      final dropdownRect = tester.getRect(dropdown);
+      expect(dropdownRect.left, greaterThanOrEqualTo(0));
+      expect(dropdownRect.right, lessThanOrEqualTo(320));
+
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final longOption = find.text('Stationary cycling').last;
+      await tester.ensureVisible(longOption);
+      await tester.pumpAndSettle();
+      await tester.tap(longOption);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(dropdown).right, lessThanOrEqualTo(320));
+
+      await _visible(tester, 'cardio_duration_hours');
+      await _visible(tester, 'cardio_duration_seconds');
+      final hoursRect = tester.getRect(
+        find.byKey(const Key('cardio_duration_hours')),
+      );
+      final minutesRect = tester.getRect(
+        find.byKey(const Key('cardio_duration_minutes')),
+      );
+      final secondsRect = tester.getRect(
+        find.byKey(const Key('cardio_duration_seconds')),
+      );
+
+      expect(hoursRect.right, lessThanOrEqualTo(320));
+      expect(minutesRect.right, lessThanOrEqualTo(320));
+      expect(secondsRect.right, lessThanOrEqualTo(320));
+      expect(minutesRect.top, greaterThanOrEqualTo(hoursRect.bottom));
+      expect(secondsRect.top, greaterThanOrEqualTo(minutesRect.bottom));
+
+      await _enter(tester, 'cardio_duration_hours', '1');
+      await _enter(tester, 'cardio_duration_minutes', '15');
+      await _enter(tester, 'cardio_duration_seconds', '30');
+      await _visible(tester, 'save_cardio_activity');
+      await tester.tap(find.byKey(const Key('save_cardio_activity')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(repository.createCalls, 1);
+      final saved = repository.activities.single;
+      expect(saved.activityType, CardioActivityType.stationaryCycling);
+      expect(saved.durationSeconds, 4530);
+    },
+  );
+
+  testWidgets(
+    'keeps duration fields horizontal and dropdown usable on normal viewport at 1.0x text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repository = FakeCardioActivityRepository(clock: () => now);
+      await _open(tester, repository, textScale: 1.0);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const Key('cardio_activity_type')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Stationary cycling').last);
+      await tester.pumpAndSettle();
+
+      await _visible(tester, 'cardio_duration_hours');
+      final hoursRect = tester.getRect(
+        find.byKey(const Key('cardio_duration_hours')),
+      );
+      final minutesRect = tester.getRect(
+        find.byKey(const Key('cardio_duration_minutes')),
+      );
+      final secondsRect = tester.getRect(
+        find.byKey(const Key('cardio_duration_seconds')),
+      );
+
+      expect((hoursRect.top - minutesRect.top).abs(), lessThan(1));
+      expect((minutesRect.top - secondsRect.top).abs(), lessThan(1));
+      expect(hoursRect.right, lessThan(minutesRect.left));
+      expect(minutesRect.right, lessThan(secondsRect.left));
+
+      await _enter(tester, 'cardio_duration_minutes', '25');
+      await _enter(tester, 'cardio_duration_seconds', '10');
+      await _visible(tester, 'save_cardio_activity');
+      await tester.tap(find.byKey(const Key('save_cardio_activity')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(repository.createCalls, 1);
+      final saved = repository.activities.single;
+      expect(saved.activityType, CardioActivityType.stationaryCycling);
+      expect(saved.durationSeconds, 1510);
+    },
+  );
 }
 
 Future<void> _open(
   WidgetTester tester,
   FakeCardioActivityRepository repository, {
   String? activityId,
+  double textScale = 1.0,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
       home: CardioActivityFormPage(
         repository: repository,
         activityId: activityId,

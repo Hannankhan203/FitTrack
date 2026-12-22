@@ -380,6 +380,8 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                         DropdownButtonFormField<CardioActivityType>(
                           key: const Key('cardio_activity_type'),
                           initialValue: _activityType,
+                          isExpanded: true,
+                          itemHeight: null,
                           decoration: const InputDecoration(
                             labelText: 'Activity type',
                           ),
@@ -486,38 +488,55 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
                           ),
                         const SizedBox(height: AppSpacing.md),
                         _sectionLabel(context, 'Duration'),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _durationField(
-                                key: const Key('cardio_duration_hours'),
-                                controller: _hours,
-                                label: 'Hours',
-                                validator: (value) =>
-                                    _componentValidator(value, 'hours'),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: _durationField(
-                                key: const Key('cardio_duration_minutes'),
-                                controller: _minutes,
-                                label: 'Minutes',
-                                validator: (value) =>
-                                    _componentValidator(value, 'minutes'),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: _durationField(
-                                key: const Key('cardio_duration_seconds'),
-                                controller: _seconds,
-                                label: 'Seconds',
-                                validator: (value) =>
-                                    _componentValidator(value, 'seconds'),
-                              ),
-                            ),
-                          ],
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final textScale = MediaQuery.textScalerOf(context)
+                                .scale(1);
+                            final stacked =
+                                constraints.maxWidth < 360 || textScale >= 1.4;
+                            final hoursField = _durationField(
+                              key: const Key('cardio_duration_hours'),
+                              controller: _hours,
+                              label: 'Hours',
+                              validator: (value) =>
+                                  _componentValidator(value, 'hours'),
+                            );
+                            final minutesField = _durationField(
+                              key: const Key('cardio_duration_minutes'),
+                              controller: _minutes,
+                              label: 'Minutes',
+                              validator: (value) =>
+                                  _componentValidator(value, 'minutes'),
+                            );
+                            final secondsField = _durationField(
+                              key: const Key('cardio_duration_seconds'),
+                              controller: _seconds,
+                              label: 'Seconds',
+                              validator: (value) =>
+                                  _componentValidator(value, 'seconds'),
+                            );
+                            if (stacked) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  hoursField,
+                                  const SizedBox(height: AppSpacing.sm),
+                                  minutesField,
+                                  const SizedBox(height: AppSpacing.sm),
+                                  secondsField,
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: hoursField),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(child: minutesField),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(child: secondsField),
+                              ],
+                            );
+                          },
                         ),
                         if (_durationError != null)
                           Padding(
