@@ -276,7 +276,9 @@ void main() {
             exercises: [sampleExercise()],
           );
           final sets = _FakeWorkoutSetRepository(
-            setsByExercise: {_exerciseRowId: [sampleSet()]},
+            setsByExercise: {
+              _exerciseRowId: [sampleSet()],
+            },
           );
 
           await tester.pumpWidget(
@@ -346,7 +348,9 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {_exerciseRowId: [sampleSet()]},
+          setsByExercise: {
+            _exerciseRowId: [sampleSet()],
+          },
         );
 
         await tester.pumpWidget(
@@ -389,7 +393,9 @@ void main() {
 
         final errorCards = tester
             .widgetList<AppCard>(find.byType(AppCard))
-            .where((card) => card.color == AppTheme.dark.colorScheme.errorContainer);
+            .where(
+              (card) => card.color == AppTheme.dark.colorScheme.errorContainer,
+            );
         expect(errorCards, isNotEmpty);
         expect(find.text('Retry'), findsOneWidget);
       },
@@ -411,7 +417,9 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {_exerciseRowId: [sampleSet()]},
+          setsByExercise: {
+            _exerciseRowId: [sampleSet()],
+          },
         );
 
         await tester.pumpWidget(
@@ -429,7 +437,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.byKey(const Key('active_workout_status_header')), findsOneWidget);
+        expect(
+          find.byKey(const Key('active_workout_status_header')),
+          findsOneWidget,
+        );
       },
     );
   });
@@ -453,7 +464,9 @@ void main() {
             exercises: [sampleExercise()],
           );
           final sets = _FakeWorkoutSetRepository(
-            setsByExercise: {_exerciseRowId: [sampleSet()]},
+            setsByExercise: {
+              _exerciseRowId: [sampleSet()],
+            },
           );
 
           await tester.pumpWidget(
@@ -525,7 +538,9 @@ void main() {
         expect(tester.takeException(), isNull);
         final errorCards = tester
             .widgetList<AppCard>(find.byType(AppCard))
-            .where((card) => card.color == AppTheme.light.colorScheme.errorContainer);
+            .where(
+              (card) => card.color == AppTheme.light.colorScheme.errorContainer,
+            );
         expect(errorCards, isNotEmpty);
       },
     );
@@ -548,7 +563,13 @@ void main() {
           ownerId: _ownerId,
           name: 'Morning Lift',
           startedAt: DateTime(today.year, today.month, today.day, 8).toUtc(),
-          completedAt: DateTime(today.year, today.month, today.day, 8, 30).toUtc(),
+          completedAt: DateTime(
+            today.year,
+            today.month,
+            today.day,
+            8,
+            30,
+          ).toUtc(),
           recordedDurationSeconds: 1800,
           durationSource: WorkoutDurationSource.userEntered,
           status: WorkoutSessionStatus.completed,
@@ -558,7 +579,9 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {_exerciseRowId: [sampleSet()]},
+          setsByExercise: {
+            _exerciseRowId: [sampleSet()],
+          },
         );
         final dashboard = HomeDashboardRepository(
           currentUserId: () => _ownerId,
@@ -658,7 +681,13 @@ void main() {
           ownerId: _ownerId,
           name: 'Morning Lift',
           startedAt: DateTime(today.year, today.month, today.day, 8).toUtc(),
-          completedAt: DateTime(today.year, today.month, today.day, 8, 30).toUtc(),
+          completedAt: DateTime(
+            today.year,
+            today.month,
+            today.day,
+            8,
+            30,
+          ).toUtc(),
           recordedDurationSeconds: 1800,
           durationSource: WorkoutDurationSource.userEntered,
           status: WorkoutSessionStatus.completed,
@@ -668,7 +697,9 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {_exerciseRowId: [sampleSet()]},
+          setsByExercise: {
+            _exerciseRowId: [sampleSet()],
+          },
         );
         final dashboard = HomeDashboardRepository(
           currentUserId: () => _ownerId,
@@ -952,48 +983,96 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final doneBadge = tester.widget<DecoratedBox>(
-            find.byKey(const Key('active_exercise_status_$firstExId')),
+          final listScrollable = find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              )
+              .first;
+
+          final doneBadgeFinder = find.byKey(
+            const Key('active_exercise_status_$firstExId'),
           );
+          await tester.scrollUntilVisible(
+            doneBadgeFinder,
+            200,
+            scrollable: listScrollable,
+          );
+          await tester.pumpAndSettle();
+
+          final doneBadge = tester.widget<DecoratedBox>(doneBadgeFinder);
           expect(
             (doneBadge.decoration as BoxDecoration).color,
             semantic.successContainer,
           );
           expect(find.text('Done'), findsOneWidget);
 
+          final doneSetFinder = find.byKey(
+            const Key('active_set_row_$doneSetId'),
+          );
+          await tester.scrollUntilVisible(
+            doneSetFinder,
+            200,
+            scrollable: listScrollable,
+          );
+          await tester.pumpAndSettle();
+
+          final doneSetSurface = tester.widget<Material>(doneSetFinder);
+          expect(
+            doneSetSurface.color,
+            semantic.successContainer.withValues(alpha: 0.35),
+          );
+          expect(
+            doneSetSurface.borderRadius,
+            BorderRadius.circular(AppRadii.compact),
+          );
+
           final currentCardFinder = find.byKey(
             const Key('active_exercise_$secondExId'),
           );
-          await tester.ensureVisible(currentCardFinder);
+          await tester.scrollUntilVisible(
+            currentCardFinder,
+            200,
+            scrollable: listScrollable,
+          );
           await tester.pumpAndSettle();
 
           final currentCard = tester.widget<Card>(currentCardFinder);
           final shape = currentCard.shape as RoundedRectangleBorder;
           expect(shape.side.color, theme.colorScheme.primary);
 
-          final currentBadge = tester.widget<DecoratedBox>(
-            find.byKey(const Key('active_exercise_status_$secondExId')),
+          final currentBadgeFinder = find.byKey(
+            const Key('active_exercise_status_$secondExId'),
           );
+          await tester.scrollUntilVisible(
+            currentBadgeFinder,
+            200,
+            scrollable: listScrollable,
+          );
+          await tester.pumpAndSettle();
+
+          final currentBadge = tester.widget<DecoratedBox>(currentBadgeFinder);
           expect(
             (currentBadge.decoration as BoxDecoration).color,
             theme.colorScheme.primaryContainer,
           );
           expect(find.text('Current'), findsOneWidget);
 
-          final doneSetBox = tester.widget<DecoratedBox>(
-            find.byKey(const Key('active_set_row_$doneSetId')),
+          final pendingSetFinder = find.byKey(
+            const Key('active_set_row_$pendingSetId'),
           );
-          expect(
-            (doneSetBox.decoration as BoxDecoration).color,
-            semantic.successContainer.withValues(alpha: 0.35),
+          await tester.scrollUntilVisible(
+            pendingSetFinder,
+            200,
+            scrollable: listScrollable,
           );
+          await tester.pumpAndSettle();
 
-          final pendingSetBox = tester.widget<DecoratedBox>(
-            find.byKey(const Key('active_set_row_$pendingSetId')),
-          );
+          final pendingSetSurface = tester.widget<Material>(pendingSetFinder);
+          expect(pendingSetSurface.color, Colors.transparent);
           expect(
-            (pendingSetBox.decoration as BoxDecoration).color,
-            Colors.transparent,
+            pendingSetSurface.borderRadius,
+            BorderRadius.circular(AppRadii.compact),
           );
           expect(tester.takeException(), isNull);
         }

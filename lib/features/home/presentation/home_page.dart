@@ -434,9 +434,8 @@ class _HomePageState extends State<HomePage> {
                       ),
                     );
                     if (compact) {
-                      final scaledBody = MediaQuery.textScalerOf(
-                        context,
-                      ).scale(14);
+                      final scaledBody = MediaQuery.textScalerOf(context)
+                          .scale(14);
                       if (scaledBody >= 22) {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

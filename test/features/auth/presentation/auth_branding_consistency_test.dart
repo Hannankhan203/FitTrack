@@ -164,10 +164,7 @@ void main() {
 
             // Primary flow (LoginPage) uses 48px FitTrackLogoMark.
             await tester.pumpWidget(
-              MaterialApp(
-                theme: theme,
-                home: const LoginPage(),
-              ),
+              MaterialApp(theme: theme, home: const LoginPage()),
             );
             await tester.pumpAndSettle();
 
@@ -201,10 +198,7 @@ void main() {
 
             // Secondary recovery flow uses compact 40px FitTrackLogoMark.
             await tester.pumpWidget(
-              MaterialApp(
-                theme: theme,
-                home: const ForgotPasswordPage(),
-              ),
+              MaterialApp(theme: theme, home: const ForgotPasswordPage()),
             );
             await tester.pumpAndSettle();
 

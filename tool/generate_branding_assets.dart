@@ -187,12 +187,7 @@ void main() {
     ),
 
     // Web favicon and PWA icons (opaque 8-bit RGB, color type 2).
-    _PngSpec.opaque(
-      'web/favicon.png',
-      size: 32,
-      cropOrigin: 18,
-      cropSpan: 72,
-    ),
+    _PngSpec.opaque('web/favicon.png', size: 32, cropOrigin: 18, cropSpan: 72),
     _PngSpec.opaque(
       'web/icons/Icon-192.png',
       size: 192,

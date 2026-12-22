@@ -99,9 +99,12 @@ void main() {
           expect(fatDot, findsWidgets);
 
           final rangeText = tester.widget<Text>(
-            find.byWidgetPredicate(
-              (widget) => widget is Text && (widget.data?.contains('–') ?? false),
-            ).first,
+            find
+                .byWidgetPredicate(
+                  (widget) =>
+                      widget is Text && (widget.data?.contains('–') ?? false),
+                )
+                .first,
           );
           expect(
             rangeText.style?.fontFeatures,
@@ -134,7 +137,8 @@ void main() {
             of: find.byKey(const Key('weekly_progress_loading')),
             matching: find.byWidgetPredicate(
               (widget) =>
-                  widget is Semantics && (widget.properties.liveRegion ?? false),
+                  widget is Semantics &&
+                  (widget.properties.liveRegion ?? false),
             ),
           ),
           findsOneWidget,
@@ -220,9 +224,8 @@ void main() {
             theme: theme,
             home: Builder(
               builder: (context) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: TextScaler.linear(scale)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
                 child: Scaffold(
                   body: ProgressPage(
                     key: ValueKey((theme.brightness, width, scale)),
@@ -278,16 +281,15 @@ void main() {
           );
           await tester.pumpAndSettle();
           final sessionsTile = tester.getRect(
-            find.ancestor(
-              of: completedWorkoutsLabel,
-              matching: find.byType(AppCard),
-            ).first,
+            find
+                .ancestor(
+                  of: completedWorkoutsLabel,
+                  matching: find.byType(AppCard),
+                )
+                .first,
           );
           final setsTile = tester.getRect(
-            find.ancestor(
-              of: setsLabel,
-              matching: find.byType(AppCard),
-            ).first,
+            find.ancestor(of: setsLabel, matching: find.byType(AppCard)).first,
           );
           expect(setsTile.width, closeTo(sessionsTile.width, 1.0));
           expect(setsTile.top, greaterThan(sessionsTile.bottom - 1.0));
@@ -409,7 +411,9 @@ void main() {
           findsOneWidget,
         );
 
-        final warningBg = theme.extension<AppSemanticColors>()?.warningContainer;
+        final warningBg = theme
+            .extension<AppSemanticColors>()
+            ?.warningContainer;
         expect(
           find.byWidgetPredicate(
             (widget) =>
@@ -458,7 +462,10 @@ void main() {
             ),
             findsOneWidget,
           );
-          final retry = find.widgetWithText(TextButton, 'Retry activity history');
+          final retry = find.widgetWithText(
+            TextButton,
+            'Retry activity history',
+          );
           expect(
             tester.getSize(retry).height,
             greaterThanOrEqualTo(AppSizes.minimumTapTarget),

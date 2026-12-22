@@ -94,7 +94,8 @@ image_lib.Image _inspectAndDecodePng(
     expect(
       foundIend,
       isFalse,
-      reason: '[$platformLabel] Unexpected trailing data after IEND in '
+      reason:
+          '[$platformLabel] Unexpected trailing data after IEND in '
           '$relativePath',
     );
 
@@ -137,7 +138,8 @@ image_lib.Image _inspectAndDecodePng(
       expect(
         type,
         'IHDR',
-        reason: '[$platformLabel] First PNG chunk must be IHDR in '
+        reason:
+            '[$platformLabel] First PNG chunk must be IHDR in '
             '$relativePath',
       );
       expect(
@@ -162,7 +164,8 @@ image_lib.Image _inspectAndDecodePng(
       expect(
         filter,
         0,
-        reason: '[$platformLabel] Unsupported PNG filter method in '
+        reason:
+            '[$platformLabel] Unsupported PNG filter method in '
             '$relativePath',
       );
       expect(
@@ -250,7 +253,8 @@ image_lib.Image _inspectAndDecodePng(
   expect(
     rawScanlines.length,
     expectedHeight * stride,
-    reason: '[$platformLabel] Decompressed scanline length mismatch in '
+    reason:
+        '[$platformLabel] Decompressed scanline length mismatch in '
         '$relativePath',
   );
   for (var y = 0; y < expectedHeight; y++) {
@@ -258,7 +262,8 @@ image_lib.Image _inspectAndDecodePng(
     expect(
       filterType,
       inInclusiveRange(0, 4),
-      reason: '[$platformLabel] Invalid PNG scanline filter type $filterType '
+      reason:
+          '[$platformLabel] Invalid PNG scanline filter type $filterType '
           'at row $y in $relativePath',
     );
   }
@@ -267,7 +272,8 @@ image_lib.Image _inspectAndDecodePng(
   expect(
     decoded,
     isNotNull,
-    reason: '[$platformLabel] package:image decodePng returned null for '
+    reason:
+        '[$platformLabel] package:image decodePng returned null for '
         '$relativePath',
   );
   final image = decoded!;
@@ -290,8 +296,14 @@ image_lib.Image _inspectAndDecodePng(
   return image;
 }
 
-bool _isExactColor(int r, int g, int b, int targetR, int targetG, int targetB) =>
-    r == targetR && g == targetG && b == targetB;
+bool _isExactColor(
+  int r,
+  int g,
+  int b,
+  int targetR,
+  int targetG,
+  int targetB,
+) => r == targetR && g == targetG && b == targetB;
 
 bool _isPaletteBlend(int r, int g, int b) {
   // Any convex combination of Midnight Navy (#101A2C), White (#FFFFFF), and
@@ -343,7 +355,8 @@ _PixelBounds _verifyOpaqueBrandingAsset(
       expect(
         a,
         255,
-        reason: '[$platformLabel] Opaque asset $relativePath contains '
+        reason:
+            '[$platformLabel] Opaque asset $relativePath contains '
             'transparent pixel at ($x, $y)',
       );
 
@@ -353,7 +366,8 @@ _PixelBounds _verifyOpaqueBrandingAsset(
         expect(
           isNavy,
           isTrue,
-          reason: '[$platformLabel] Outer border pixel ($x, $y) in '
+          reason:
+              '[$platformLabel] Outer border pixel ($x, $y) in '
               '$relativePath is not Midnight Navy #101A2C '
               '(got #$r/$g/$b)',
         );
@@ -392,7 +406,8 @@ _PixelBounds _verifyOpaqueBrandingAsset(
         expect(
           _isPaletteBlend(r, g, b),
           isTrue,
-          reason: '[$platformLabel] Off-palette pixel ($r, $g, $b) at '
+          reason:
+              '[$platformLabel] Off-palette pixel ($r, $g, $b) at '
               '($x, $y) in $relativePath (possible residual template artwork)',
         );
       }
@@ -403,7 +418,8 @@ _PixelBounds _verifyOpaqueBrandingAsset(
   expect(
     navyPixels / totalPixels,
     greaterThanOrEqualTo(0.50),
-    reason: '[$platformLabel] Expected Midnight Navy background majority in '
+    reason:
+        '[$platformLabel] Expected Midnight Navy background majority in '
         '$relativePath (navy=$navyPixels/$totalPixels)',
   );
   expect(
@@ -414,19 +430,22 @@ _PixelBounds _verifyOpaqueBrandingAsset(
   expect(
     whiteInLeftHalf && whiteInRightHalf,
     isTrue,
-    reason: '[$platformLabel] White FT monogram does not span both halves in '
+    reason:
+        '[$platformLabel] White FT monogram does not span both halves in '
         '$relativePath',
   );
   expect(
     limePixels,
     greaterThan(0),
-    reason: '[$platformLabel] Missing #A3FF12 kinetic accent pixels in '
+    reason:
+        '[$platformLabel] Missing #A3FF12 kinetic accent pixels in '
         '$relativePath',
   );
   expect(
     limeInCenterBand,
     isTrue,
-    reason: '[$platformLabel] Electric Lime accent is outside expected central '
+    reason:
+        '[$platformLabel] Electric Lime accent is outside expected central '
         'band in $relativePath',
   );
 
@@ -482,7 +501,8 @@ void _verifyTransparentSplashAsset(
         expect(
           a,
           0,
-          reason: '[$platformLabel] Expected transparent outer margin at '
+          reason:
+              '[$platformLabel] Expected transparent outer margin at '
               '($x, $y) in $relativePath (got alpha=$a)',
         );
       }
@@ -492,7 +512,8 @@ void _verifyTransparentSplashAsset(
         expect(
           r == 0 && g == 0 && b == 0,
           isTrue,
-          reason: '[$platformLabel] Transparent pixel ($x, $y) in '
+          reason:
+              '[$platformLabel] Transparent pixel ($x, $y) in '
               '$relativePath contains non-zero RGB ($r, $g, $b)',
         );
         continue;
@@ -501,13 +522,15 @@ void _verifyTransparentSplashAsset(
       expect(
         _isExactColor(r, g, b, _navyR, _navyG, _navyB),
         isFalse,
-        reason: '[$platformLabel] Transparent splash $relativePath contains '
+        reason:
+            '[$platformLabel] Transparent splash $relativePath contains '
             'unexpected Midnight Navy background pixel at ($x, $y)',
       );
       expect(
         g >= 254 && r >= 162,
         isTrue,
-        reason: '[$platformLabel] Unexpected non-monogram color ($r, $g, $b, '
+        reason:
+            '[$platformLabel] Unexpected non-monogram color ($r, $g, $b, '
             'a=$a) at ($x, $y) in transparent splash $relativePath',
       );
 
@@ -545,25 +568,29 @@ void _verifyTransparentSplashAsset(
   expect(
     opaqueWhitePixels,
     greaterThan(0),
-    reason: '[$platformLabel] Missing opaque #FFFFFF monogram pixels in '
+    reason:
+        '[$platformLabel] Missing opaque #FFFFFF monogram pixels in '
         '$relativePath',
   );
   expect(
     whiteInLeftHalf && whiteInRightHalf,
     isTrue,
-    reason: '[$platformLabel] White FT monogram does not span both halves in '
+    reason:
+        '[$platformLabel] White FT monogram does not span both halves in '
         '$relativePath',
   );
   expect(
     opaqueLimePixels,
     greaterThan(0),
-    reason: '[$platformLabel] Missing opaque #A3FF12 kinetic accent pixels in '
+    reason:
+        '[$platformLabel] Missing opaque #A3FF12 kinetic accent pixels in '
         '$relativePath',
   );
   expect(
     limeInCenterBand,
     isTrue,
-    reason: '[$platformLabel] Electric Lime accent is outside expected central '
+    reason:
+        '[$platformLabel] Electric Lime accent is outside expected central '
         'band in $relativePath',
   );
 }
@@ -576,7 +603,8 @@ void _verifyMaskableSafeZone(
   expect(
     bounds.minX <= bounds.maxX && bounds.minY <= bounds.maxY,
     isTrue,
-    reason: '[Web maskable] No visible non-background branding found in '
+    reason:
+        '[Web maskable] No visible non-background branding found in '
         '$relativePath',
   );
 
@@ -589,31 +617,36 @@ void _verifyMaskableSafeZone(
   expect(
     bounds.minX.toDouble(),
     greaterThanOrEqualTo(minSafeCoord),
-    reason: '[Web maskable] Left branding edge (${bounds.minX}) leaves 80% '
+    reason:
+        '[Web maskable] Left branding edge (${bounds.minX}) leaves 80% '
         'safe zone (>= ${minSafeCoord.toStringAsFixed(1)}) in $relativePath',
   );
   expect(
     bounds.maxX.toDouble(),
     lessThanOrEqualTo(maxSafeCoord),
-    reason: '[Web maskable] Right branding edge (${bounds.maxX}) leaves 80% '
+    reason:
+        '[Web maskable] Right branding edge (${bounds.maxX}) leaves 80% '
         'safe zone (<= ${maxSafeCoord.toStringAsFixed(1)}) in $relativePath',
   );
   expect(
     bounds.minY.toDouble(),
     greaterThanOrEqualTo(minSafeCoord),
-    reason: '[Web maskable] Top branding edge (${bounds.minY}) leaves 80% '
+    reason:
+        '[Web maskable] Top branding edge (${bounds.minY}) leaves 80% '
         'safe zone (>= ${minSafeCoord.toStringAsFixed(1)}) in $relativePath',
   );
   expect(
     bounds.maxY.toDouble(),
     lessThanOrEqualTo(maxSafeCoord),
-    reason: '[Web maskable] Bottom branding edge (${bounds.maxY}) leaves 80% '
+    reason:
+        '[Web maskable] Bottom branding edge (${bounds.maxY}) leaves 80% '
         'safe zone (<= ${maxSafeCoord.toStringAsFixed(1)}) in $relativePath',
   );
   expect(
     bounds.maxRadiusFromCenter,
     lessThanOrEqualTo(maxSafeRadius),
-    reason: '[Web maskable] Branding radial extent '
+    reason:
+        '[Web maskable] Branding radial extent '
         '(${bounds.maxRadiusFromCenter.toStringAsFixed(2)}) exceeds W3C 80% '
         'circular safe zone (${maxSafeRadius.toStringAsFixed(2)}) in '
         '$relativePath',
@@ -686,357 +719,317 @@ void main() {
       },
     );
 
-    test(
-      'legacy splash logo PNGs pass structural and transparent pixel '
-      'validation',
-      () {
-        const expectedSplashLogos = <String, int>{
-          'android/app/src/main/res/drawable-mdpi/launch_logo.png': 120,
-          'android/app/src/main/res/drawable-hdpi/launch_logo.png': 180,
-          'android/app/src/main/res/drawable-xhdpi/launch_logo.png': 240,
-          'android/app/src/main/res/drawable-xxhdpi/launch_logo.png': 360,
-          'android/app/src/main/res/drawable-xxxhdpi/launch_logo.png': 480,
-        };
-        for (final entry in expectedSplashLogos.entries) {
-          _verifyTransparentSplashAsset(
-            entry.key,
-            platformLabel: 'Android splash',
-            expectedSize: entry.value,
-          );
-        }
-      },
-    );
+    test('legacy splash logo PNGs pass structural and transparent pixel '
+        'validation', () {
+      const expectedSplashLogos = <String, int>{
+        'android/app/src/main/res/drawable-mdpi/launch_logo.png': 120,
+        'android/app/src/main/res/drawable-hdpi/launch_logo.png': 180,
+        'android/app/src/main/res/drawable-xhdpi/launch_logo.png': 240,
+        'android/app/src/main/res/drawable-xxhdpi/launch_logo.png': 360,
+        'android/app/src/main/res/drawable-xxxhdpi/launch_logo.png': 480,
+      };
+      for (final entry in expectedSplashLogos.entries) {
+        _verifyTransparentSplashAsset(
+          entry.key,
+          platformLabel: 'Android splash',
+          expectedSize: entry.value,
+        );
+      }
+    });
 
-    test(
-      'launch splash configs, Android 12+ monogram, and manifest align',
-      () {
-        for (final path in const <String>[
-          'android/app/src/main/res/drawable/launch_background.xml',
-          'android/app/src/main/res/drawable-v21/launch_background.xml',
-        ]) {
-          final xml = File(path).readAsStringSync();
-          expect(xml, contains('@color/launch_background_color'), reason: path);
-          expect(xml, contains('@drawable/launch_logo'), reason: path);
-        }
+    test('launch splash configs, Android 12+ monogram, and manifest align', () {
+      for (final path in const <String>[
+        'android/app/src/main/res/drawable/launch_background.xml',
+        'android/app/src/main/res/drawable-v21/launch_background.xml',
+      ]) {
+        final xml = File(path).readAsStringSync();
+        expect(xml, contains('@color/launch_background_color'), reason: path);
+        expect(xml, contains('@drawable/launch_logo'), reason: path);
+      }
 
-        for (final path in const <String>[
-          'android/app/src/main/res/values/styles.xml',
-          'android/app/src/main/res/values-night/styles.xml',
-        ]) {
-          final xml = File(path).readAsStringSync();
-          expect(xml, contains('name="LaunchTheme"'), reason: path);
-          expect(
-            xml,
-            contains('@drawable/launch_background'),
-            reason: path,
-          );
-        }
+      for (final path in const <String>[
+        'android/app/src/main/res/values/styles.xml',
+        'android/app/src/main/res/values-night/styles.xml',
+      ]) {
+        final xml = File(path).readAsStringSync();
+        expect(xml, contains('name="LaunchTheme"'), reason: path);
+        expect(xml, contains('@drawable/launch_background'), reason: path);
+      }
 
-        for (final path in const <String>[
-          'android/app/src/main/res/values-v31/styles.xml',
-          'android/app/src/main/res/values-night-v31/styles.xml',
-        ]) {
-          final xml = File(path).readAsStringSync();
-          expect(
-            xml,
-            contains('android:windowBackground">@drawable/launch_background'),
-            reason: path,
-          );
-          expect(
-            xml,
-            contains('android:windowSplashScreenBackground'),
-            reason: path,
-          );
-          expect(
-            xml,
-            contains('@color/launch_background_color'),
-            reason: path,
-          );
-          expect(
-            xml,
-            contains('android:windowSplashScreenAnimatedIcon'),
-            reason: path,
-          );
-          expect(xml, contains('@drawable/ic_splash_monogram'), reason: path);
-        }
+      for (final path in const <String>[
+        'android/app/src/main/res/values-v31/styles.xml',
+        'android/app/src/main/res/values-night-v31/styles.xml',
+      ]) {
+        final xml = File(path).readAsStringSync();
+        expect(
+          xml,
+          contains('android:windowBackground">@drawable/launch_background'),
+          reason: path,
+        );
+        expect(
+          xml,
+          contains('android:windowSplashScreenBackground'),
+          reason: path,
+        );
+        expect(xml, contains('@color/launch_background_color'), reason: path);
+        expect(
+          xml,
+          contains('android:windowSplashScreenAnimatedIcon'),
+          reason: path,
+        );
+        expect(xml, contains('@drawable/ic_splash_monogram'), reason: path);
+      }
 
-        final splashMonogramXml = File(
-          'android/app/src/main/res/drawable/ic_splash_monogram.xml',
-        ).readAsStringSync();
-        expect(splashMonogramXml, contains('#FFFFFF'));
-        expect(splashMonogramXml, contains('#A3FF12'));
-        expect(splashMonogramXml, isNot(contains('#101A2C')));
-        expect(splashMonogramXml, contains('M29,33.5'));
-        expect(splashMonogramXml, contains('M51.5,50.5'));
-        expect(splashMonogramXml, contains('M56.5,33.5'));
+      final splashMonogramXml = File(
+        'android/app/src/main/res/drawable/ic_splash_monogram.xml',
+      ).readAsStringSync();
+      expect(splashMonogramXml, contains('#FFFFFF'));
+      expect(splashMonogramXml, contains('#A3FF12'));
+      expect(splashMonogramXml, isNot(contains('#101A2C')));
+      expect(splashMonogramXml, contains('M29,33.5'));
+      expect(splashMonogramXml, contains('M51.5,50.5'));
+      expect(splashMonogramXml, contains('M56.5,33.5'));
 
-        final manifest = File('android/app/src/main/AndroidManifest.xml')
-            .readAsStringSync();
-        expect(manifest, contains('android:label="FitTrack"'));
-        expect(manifest, contains('android:icon="@mipmap/ic_launcher"'));
-        expect(manifest, contains('android:scheme="com.example.fittrack"'));
-      },
-    );
+      final manifest = File('android/app/src/main/AndroidManifest.xml')
+          .readAsStringSync();
+      expect(manifest, contains('android:label="FitTrack"'));
+      expect(manifest, contains('android:icon="@mipmap/ic_launcher"'));
+      expect(manifest, contains('android:scheme="com.example.fittrack"'));
+    });
   });
 
   group('iOS branding assets and metadata', () {
-    test(
-      'AppIcon.appiconset Contents.json and all 15 referenced PNGs pass '
-      'structural and pixel validation',
-      () {
-        const iconDir = 'ios/Runner/Assets.xcassets/AppIcon.appiconset';
-        final contents =
-            jsonDecode(File('$iconDir/Contents.json').readAsStringSync())
-                as Map<String, dynamic>;
+    test('AppIcon.appiconset Contents.json and all 15 referenced PNGs pass '
+        'structural and pixel validation', () {
+      const iconDir = 'ios/Runner/Assets.xcassets/AppIcon.appiconset';
+      final contents = jsonDecode(
+        File('$iconDir/Contents.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
 
-        final info = contents['info'] as Map<String, dynamic>?;
-        expect(info, isNotNull, reason: 'AppIcon Contents.json missing info');
-        expect(info!['version'], 1);
-        expect(info['author'], 'xcode');
+      final info = contents['info'] as Map<String, dynamic>?;
+      expect(info, isNotNull, reason: 'AppIcon Contents.json missing info');
+      expect(info!['version'], 1);
+      expect(info['author'], 'xcode');
 
-        final images = (contents['images'] as List<dynamic>)
-            .cast<Map<String, dynamic>>();
-        expect(images, isNotEmpty);
+      final images = (contents['images'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(images, isNotEmpty);
 
-        final verifiedFiles = <String, int>{};
-        final idioms = <String>{};
+      final verifiedFiles = <String, int>{};
+      final idioms = <String>{};
 
-        for (final image in images) {
-          final filename = image['filename'] as String?;
-          final sizeStr = image['size'] as String?;
-          final scaleStr = image['scale'] as String?;
-          final idiom = image['idiom'] as String?;
+      for (final image in images) {
+        final filename = image['filename'] as String?;
+        final sizeStr = image['size'] as String?;
+        final scaleStr = image['scale'] as String?;
+        final idiom = image['idiom'] as String?;
 
-          expect(filename, isNotNull);
-          expect(sizeStr, isNotNull);
-          expect(scaleStr, isNotNull);
-          expect(idiom, isNotNull);
-          idioms.add(idiom!);
+        expect(filename, isNotNull);
+        expect(sizeStr, isNotNull);
+        expect(scaleStr, isNotNull);
+        expect(idiom, isNotNull);
+        idioms.add(idiom!);
 
-          final sizePts = double.parse(sizeStr!.split('x').first);
-          final scale = int.parse(scaleStr!.replaceAll('x', ''));
-          final expectedPx = (sizePts * scale).round();
+        final sizePts = double.parse(sizeStr!.split('x').first);
+        final scale = int.parse(scaleStr!.replaceAll('x', ''));
+        final expectedPx = (sizePts * scale).round();
 
-          final existingPx = verifiedFiles[filename!];
-          if (existingPx != null) {
-            expect(
-              existingPx,
-              expectedPx,
-              reason: 'Conflicting scale/size for shared iOS AppIcon $filename',
-            );
-            continue;
-          }
-
-          _verifyOpaqueBrandingAsset(
-            '$iconDir/$filename',
-            platformLabel: 'iOS AppIcon',
-            expectedSize: expectedPx,
+        final existingPx = verifiedFiles[filename!];
+        if (existingPx != null) {
+          expect(
+            existingPx,
+            expectedPx,
+            reason: 'Conflicting scale/size for shared iOS AppIcon $filename',
           );
-          verifiedFiles[filename] = expectedPx;
+          continue;
         }
 
-        expect(
-          verifiedFiles.length,
-          15,
-          reason: 'Expected 15 unique iOS AppIcon PNG files',
+        _verifyOpaqueBrandingAsset(
+          '$iconDir/$filename',
+          platformLabel: 'iOS AppIcon',
+          expectedSize: expectedPx,
         );
-        expect(
-          idioms,
-          containsAll(const <String>['iphone', 'ipad', 'ios-marketing']),
+        verifiedFiles[filename] = expectedPx;
+      }
+
+      expect(
+        verifiedFiles.length,
+        15,
+        reason: 'Expected 15 unique iOS AppIcon PNG files',
+      );
+      expect(
+        idioms,
+        containsAll(const <String>['iphone', 'ipad', 'ios-marketing']),
+      );
+    });
+
+    test('LaunchImage.imageset, LaunchScreen.storyboard, and Info.plist match '
+        'FitTrack brand', () {
+      const launchDir = 'ios/Runner/Assets.xcassets/LaunchImage.imageset';
+      final contents = jsonDecode(
+        File('$launchDir/Contents.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+
+      final info = contents['info'] as Map<String, dynamic>?;
+      expect(info, isNotNull, reason: 'LaunchImage Contents.json missing info');
+      expect(info!['version'], 1);
+      expect(info['author'], 'xcode');
+
+      final images = (contents['images'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(images.length, 3);
+
+      const expectedByScale = <String, ({String filename, int size})>{
+        '1x': (filename: 'LaunchImage.png', size: 120),
+        '2x': (filename: 'LaunchImage@2x.png', size: 240),
+        '3x': (filename: 'LaunchImage@3x.png', size: 360),
+      };
+      final seenScales = <String>{};
+
+      for (final image in images) {
+        final scale = image['scale'] as String?;
+        final filename = image['filename'] as String?;
+        expect(scale, isNotNull);
+        expect(expectedByScale.containsKey(scale), isTrue);
+        seenScales.add(scale!);
+
+        final expected = expectedByScale[scale]!;
+        expect(filename, expected.filename);
+
+        _verifyTransparentSplashAsset(
+          '$launchDir/${expected.filename}',
+          platformLabel: 'iOS LaunchImage',
+          expectedSize: expected.size,
         );
-      },
-    );
+      }
+      expect(seenScales, expectedByScale.keys.toSet());
 
-    test(
-      'LaunchImage.imageset, LaunchScreen.storyboard, and Info.plist match '
-      'FitTrack brand',
-      () {
-        const launchDir = 'ios/Runner/Assets.xcassets/LaunchImage.imageset';
-        final contents =
-            jsonDecode(File('$launchDir/Contents.json').readAsStringSync())
-                as Map<String, dynamic>;
+      final storyboard = File('ios/Runner/Base.lproj/LaunchScreen.storyboard')
+          .readAsStringSync();
+      expect(
+        storyboard,
+        contains(
+          'red="0.062745098039215685" green="0.10196078431372549" '
+          'blue="0.17254901960784313"',
+        ),
+      );
+      expect(storyboard, contains('image="LaunchImage"'));
+      expect(
+        storyboard,
+        contains('<image name="LaunchImage" width="120" height="120"/>'),
+      );
 
-        final info = contents['info'] as Map<String, dynamic>?;
-        expect(
-          info,
-          isNotNull,
-          reason: 'LaunchImage Contents.json missing info',
-        );
-        expect(info!['version'], 1);
-        expect(info['author'], 'xcode');
-
-        final images = (contents['images'] as List<dynamic>)
-            .cast<Map<String, dynamic>>();
-        expect(images.length, 3);
-
-        const expectedByScale = <String, ({String filename, int size})>{
-          '1x': (filename: 'LaunchImage.png', size: 120),
-          '2x': (filename: 'LaunchImage@2x.png', size: 240),
-          '3x': (filename: 'LaunchImage@3x.png', size: 360),
-        };
-        final seenScales = <String>{};
-
-        for (final image in images) {
-          final scale = image['scale'] as String?;
-          final filename = image['filename'] as String?;
-          expect(scale, isNotNull);
-          expect(expectedByScale.containsKey(scale), isTrue);
-          seenScales.add(scale!);
-
-          final expected = expectedByScale[scale]!;
-          expect(filename, expected.filename);
-
-          _verifyTransparentSplashAsset(
-            '$launchDir/${expected.filename}',
-            platformLabel: 'iOS LaunchImage',
-            expectedSize: expected.size,
-          );
-        }
-        expect(seenScales, expectedByScale.keys.toSet());
-
-        final storyboard = File('ios/Runner/Base.lproj/LaunchScreen.storyboard')
-            .readAsStringSync();
-        expect(
-          storyboard,
-          contains(
-            'red="0.062745098039215685" green="0.10196078431372549" '
-            'blue="0.17254901960784313"',
-          ),
-        );
-        expect(storyboard, contains('image="LaunchImage"'));
-        expect(
-          storyboard,
-          contains('<image name="LaunchImage" width="120" height="120"/>'),
-        );
-
-        final infoPlist = File('ios/Runner/Info.plist')
-            .readAsStringSync()
-            .replaceAll('\r\n', '\n');
-        expect(
-          infoPlist,
-          contains(
-            '<key>CFBundleDisplayName</key>\n\t<string>FitTrack</string>',
-          ),
-        );
-        expect(
-          infoPlist,
-          contains(
-            '<key>UILaunchStoryboardName</key>\n\t<string>LaunchScreen</string>',
-          ),
-        );
-        expect(
-          infoPlist,
-          contains(
-            '<key>CFBundleIdentifier</key>\n\t'
-            '<string>\$(PRODUCT_BUNDLE_IDENTIFIER)</string>',
-          ),
-        );
-      },
-    );
+      final infoPlist = File('ios/Runner/Info.plist')
+          .readAsStringSync()
+          .replaceAll('\r\n', '\n');
+      expect(
+        infoPlist,
+        contains('<key>CFBundleDisplayName</key>\n\t<string>FitTrack</string>'),
+      );
+      expect(
+        infoPlist,
+        contains(
+          '<key>UILaunchStoryboardName</key>\n\t<string>LaunchScreen</string>',
+        ),
+      );
+      expect(
+        infoPlist,
+        contains(
+          '<key>CFBundleIdentifier</key>\n\t'
+          '<string>\$(PRODUCT_BUNDLE_IDENTIFIER)</string>',
+        ),
+      );
+    });
   });
 
   group('Web branding icons and metadata', () {
-    test(
-      'manifest.json and index.html declare FitTrack identity, colors, and '
-      'icon links',
-      () {
-        final manifest =
-            jsonDecode(File('web/manifest.json').readAsStringSync())
-                as Map<String, dynamic>;
-        expect(manifest['name'], 'FitTrack');
-        expect(manifest['short_name'], 'FitTrack');
-        expect(manifest['background_color'], '#101A2C');
-        expect(manifest['theme_color'], '#101A2C');
+    test('manifest.json and index.html declare FitTrack identity, colors, and '
+        'icon links', () {
+      final manifest = jsonDecode(
+        File('web/manifest.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      expect(manifest['name'], 'FitTrack');
+      expect(manifest['short_name'], 'FitTrack');
+      expect(manifest['background_color'], '#101A2C');
+      expect(manifest['theme_color'], '#101A2C');
 
-        final icons = (manifest['icons'] as List<dynamic>)
-            .cast<Map<String, dynamic>>();
-        expect(icons.length, 4);
+      final icons = (manifest['icons'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(icons.length, 4);
 
-        final bySrc = <String, Map<String, dynamic>>{};
-        for (final icon in icons) {
-          final src = icon['src'] as String?;
-          expect(src, isNotNull);
-          expect(
-            File('web/$src').existsSync(),
-            isTrue,
-            reason: '[Web manifest] Referenced icon does not exist: web/$src',
-          );
-          expect(icon['type'], 'image/png', reason: src);
-          bySrc[src!] = icon;
-        }
-
-        expect(bySrc['icons/Icon-192.png']?['sizes'], '192x192');
-        expect(bySrc['icons/Icon-192.png']?['purpose'], anyOf(isNull, 'any'));
-        expect(bySrc['icons/Icon-512.png']?['sizes'], '512x512');
-        expect(bySrc['icons/Icon-512.png']?['purpose'], anyOf(isNull, 'any'));
-        expect(bySrc['icons/Icon-maskable-192.png']?['sizes'], '192x192');
-        expect(bySrc['icons/Icon-maskable-192.png']?['purpose'], 'maskable');
-        expect(bySrc['icons/Icon-maskable-512.png']?['sizes'], '512x512');
-        expect(bySrc['icons/Icon-maskable-512.png']?['purpose'], 'maskable');
-
-        final indexHtml = File('web/index.html').readAsStringSync();
-        expect(indexHtml, contains('<title>FitTrack</title>'));
+      final bySrc = <String, Map<String, dynamic>>{};
+      for (final icon in icons) {
+        final src = icon['src'] as String?;
+        expect(src, isNotNull);
         expect(
-          indexHtml,
-          contains(
-            '<meta name="apple-mobile-web-app-title" content="FitTrack">',
-          ),
+          File('web/$src').existsSync(),
+          isTrue,
+          reason: '[Web manifest] Referenced icon does not exist: web/$src',
         );
-        expect(
-          indexHtml,
-          contains('<meta name="theme-color" content="#101A2C">'),
-        );
-        expect(
-          indexHtml,
-          contains('<link rel="icon" type="image/png" href="favicon.png"/>'),
-        );
-        expect(
-          indexHtml,
-          contains('<link rel="manifest" href="manifest.json">'),
-        );
-        expect(
-          indexHtml,
-          contains('<link rel="apple-touch-icon" href="icons/Icon-192.png">'),
-        );
-      },
-    );
+        expect(icon['type'], 'image/png', reason: src);
+        bySrc[src!] = icon;
+      }
 
-    test(
-      'favicon and standard PWA icons pass structural and canonical pixel '
-      'validation',
-      () {
-        const expectedStandardIcons = <String, int>{
-          'web/favicon.png': 32,
-          'web/icons/Icon-192.png': 192,
-          'web/icons/Icon-512.png': 512,
-        };
-        for (final entry in expectedStandardIcons.entries) {
-          _verifyOpaqueBrandingAsset(
-            entry.key,
-            platformLabel: 'Web standard',
-            expectedSize: entry.value,
-          );
-        }
-      },
-    );
+      expect(bySrc['icons/Icon-192.png']?['sizes'], '192x192');
+      expect(bySrc['icons/Icon-192.png']?['purpose'], anyOf(isNull, 'any'));
+      expect(bySrc['icons/Icon-512.png']?['sizes'], '512x512');
+      expect(bySrc['icons/Icon-512.png']?['purpose'], anyOf(isNull, 'any'));
+      expect(bySrc['icons/Icon-maskable-192.png']?['sizes'], '192x192');
+      expect(bySrc['icons/Icon-maskable-192.png']?['purpose'], 'maskable');
+      expect(bySrc['icons/Icon-maskable-512.png']?['sizes'], '512x512');
+      expect(bySrc['icons/Icon-maskable-512.png']?['purpose'], 'maskable');
 
-    test(
-      'maskable PWA icons fit complete FT monogram and accent within 80% '
-      'safe zone',
-      () {
-        const expectedMaskableIcons = <String, int>{
-          'web/icons/Icon-maskable-192.png': 192,
-          'web/icons/Icon-maskable-512.png': 512,
-        };
-        for (final entry in expectedMaskableIcons.entries) {
-          final bounds = _verifyOpaqueBrandingAsset(
-            entry.key,
-            platformLabel: 'Web maskable',
-            expectedSize: entry.value,
-          );
-          _verifyMaskableSafeZone(entry.key, bounds, entry.value);
-        }
-      },
-    );
+      final indexHtml = File('web/index.html').readAsStringSync();
+      expect(indexHtml, contains('<title>FitTrack</title>'));
+      expect(
+        indexHtml,
+        contains('<meta name="apple-mobile-web-app-title" content="FitTrack">'),
+      );
+      expect(
+        indexHtml,
+        contains('<meta name="theme-color" content="#101A2C">'),
+      );
+      expect(
+        indexHtml,
+        contains('<link rel="icon" type="image/png" href="favicon.png"/>'),
+      );
+      expect(indexHtml, contains('<link rel="manifest" href="manifest.json">'));
+      expect(
+        indexHtml,
+        contains('<link rel="apple-touch-icon" href="icons/Icon-192.png">'),
+      );
+    });
+
+    test('favicon and standard PWA icons pass structural and canonical pixel '
+        'validation', () {
+      const expectedStandardIcons = <String, int>{
+        'web/favicon.png': 32,
+        'web/icons/Icon-192.png': 192,
+        'web/icons/Icon-512.png': 512,
+      };
+      for (final entry in expectedStandardIcons.entries) {
+        _verifyOpaqueBrandingAsset(
+          entry.key,
+          platformLabel: 'Web standard',
+          expectedSize: entry.value,
+        );
+      }
+    });
+
+    test('maskable PWA icons fit complete FT monogram and accent within 80% '
+        'safe zone', () {
+      const expectedMaskableIcons = <String, int>{
+        'web/icons/Icon-maskable-192.png': 192,
+        'web/icons/Icon-maskable-512.png': 512,
+      };
+      for (final entry in expectedMaskableIcons.entries) {
+        final bounds = _verifyOpaqueBrandingAsset(
+          entry.key,
+          platformLabel: 'Web maskable',
+          expectedSize: entry.value,
+        );
+        _verifyMaskableSafeZone(entry.key, bounds, entry.value);
+      }
+    });
   });
 }

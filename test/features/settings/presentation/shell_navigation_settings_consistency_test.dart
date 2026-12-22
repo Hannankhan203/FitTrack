@@ -94,21 +94,15 @@ void main() {
         );
 
         expect(
-          theme.navigationBarTheme.overlayColor!.resolve({
-            WidgetState.pressed,
-          }),
+          theme.navigationBarTheme.overlayColor!.resolve({WidgetState.pressed}),
           scheme.primary.withValues(alpha: 0.16),
         );
         expect(
-          theme.navigationBarTheme.overlayColor!.resolve({
-            WidgetState.focused,
-          }),
+          theme.navigationBarTheme.overlayColor!.resolve({WidgetState.focused}),
           scheme.primary.withValues(alpha: 0.12),
         );
         expect(
-          theme.navigationBarTheme.overlayColor!.resolve({
-            WidgetState.hovered,
-          }),
+          theme.navigationBarTheme.overlayColor!.resolve({WidgetState.hovered}),
           scheme.primary.withValues(alpha: 0.08),
         );
         expect(
@@ -626,14 +620,9 @@ void main() {
           final notificationIcon = tester.widget<Icon>(
             find.byIcon(Icons.notifications_outlined).first,
           );
+          expect(notificationIcon.color, theme.colorScheme.onPrimaryContainer);
           expect(
-            notificationIcon.color,
-            theme.colorScheme.onPrimaryContainer,
-          );
-          expect(
-            tester
-                .widget<Icon>(find.byIcon(Icons.tune_rounded).first)
-                .color,
+            tester.widget<Icon>(find.byIcon(Icons.tune_rounded).first).color,
             theme.colorScheme.onPrimaryContainer,
           );
           expect(tester.takeException(), isNull);

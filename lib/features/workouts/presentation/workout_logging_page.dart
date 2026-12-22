@@ -2001,10 +2001,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.info_outline,
-                      color: semantic.onInfoContainer,
-                    ),
+                    Icon(Icons.info_outline, color: semantic.onInfoContainer),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
@@ -3409,9 +3406,8 @@ class _DailyBars extends StatelessWidget {
                   color: colors.onSurfaceVariant,
                 ),
               );
-              final valueStyle = DefaultTextStyle.of(
-                context,
-              ).style.merge(AppTypography.metricSmall(theme.brightness));
+              final valueStyle = DefaultTextStyle.of(context).style
+                  .merge(AppTypography.metricSmall(theme.brightness));
               final textScaler = MediaQuery.textScalerOf(context);
               final textDirection = Directionality.of(context);
               return Semantics(

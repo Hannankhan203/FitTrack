@@ -50,9 +50,8 @@ void main() {
               MaterialApp(
                 theme: theme,
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(
-                    context,
-                  ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
                   child: child!,
                 ),
                 home: ProfileCompletionGate(
@@ -65,9 +64,7 @@ void main() {
 
             expect(find.byType(AppCard), findsOneWidget);
             expect(
-              tester
-                  .widget<Icon>(find.byIcon(Icons.cloud_off_outlined))
-                  .size,
+              tester.widget<Icon>(find.byIcon(Icons.cloud_off_outlined)).size,
               AppIconSizes.emptyState,
             );
             final errorSemantics = tester.getSemantics(
@@ -109,9 +106,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: TextScaler.linear(textScale)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(textScale)),
                 child: child!,
               ),
               home: ProfileOnboardingPage(
@@ -247,9 +243,8 @@ void main() {
           MaterialApp(
             theme: AppTheme.dark,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
             home: AuthRepositoryScope(
@@ -278,9 +273,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: AuthRepositoryScope(
@@ -306,9 +300,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: AuthRepositoryScope(
@@ -385,19 +378,21 @@ void main() {
           await tester.pumpAndSettle();
 
           final avatarFinder = find.byKey(const Key('profile_header_avatar'));
-          final avatar = tester.widget<CircleAvatar>(
-            find.descendant(
-              of: avatarFinder,
-              matching: find.byType(CircleAvatar),
-            ),
+          final circleAvatarFinder = find.descendant(
+            of: avatarFinder,
+            matching: find.byType(CircleAvatar),
           );
+          final avatar = tester.widget<CircleAvatar>(circleAvatarFinder);
           expect(avatar.backgroundColor, brand.surface);
           expect(avatar.foregroundColor, brand.electricLime);
 
           final avatarDecor = tester.widget<DecoratedBox>(
             find.descendant(
               of: avatarFinder,
-              matching: find.byType(DecoratedBox),
+              matching: find.ancestor(
+                of: circleAvatarFinder,
+                matching: find.byType(DecoratedBox),
+              ),
             ),
           );
           expect(avatarDecor.position, DecorationPosition.foreground);

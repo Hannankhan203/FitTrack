@@ -803,7 +803,9 @@ void main() {
         );
         expect(wellIcon.color, brand.electricLime);
 
-        final badge = find.byKey(const ValueKey('nutrition_calorie_goal_badge'));
+        final badge = find.byKey(
+          const ValueKey('nutrition_calorie_goal_badge'),
+        );
         await tester.ensureVisible(badge);
         await tester.pumpAndSettle();
         final badgeBox = tester.widget<DecoratedBox>(

@@ -25,9 +25,7 @@ class AuthBrandHeader extends StatelessWidget {
     final surfaces =
         theme.extension<AppSurfaceColors>() ??
         (isDark ? AppSurfaceColors.dark : AppSurfaceColors.light);
-    final logoSize = compact
-        ? AppSizes.compactIconWell
-        : AppSizes.buttonHeight;
+    final logoSize = compact ? AppSizes.compactIconWell : AppSizes.buttonHeight;
     final verticalPadding = compact
         ? AppSpacing.sm + AppSpacing.xs
         : AppSpacing.md;
@@ -75,26 +73,26 @@ class AuthBrandHeader extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     ExcludeSemantics(
-                      child: FitTrackLogoMark(
-                        size: logoSize,
-                        showBorder: true,
-                      ),
+                      child: FitTrackLogoMark(size: logoSize, showBorder: true),
                     ),
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                      constraints: BoxConstraints(
+                        maxWidth: constraints.maxWidth,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             'FitTrack',
-                            style: (compact
-                                    ? theme.textTheme.titleLarge
-                                    : theme.textTheme.headlineSmall)
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.onSurface,
-                                ),
+                            style:
+                                (compact
+                                        ? theme.textTheme.titleLarge
+                                        : theme.textTheme.headlineSmall)
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: colors.onSurface,
+                                    ),
                           ),
                           if (!narrow)
                             Text(

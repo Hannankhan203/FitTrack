@@ -417,10 +417,7 @@ void main() {
             .first;
         final swatchPaint = tester.widget<CustomPaint>(
           find
-              .descendant(
-                of: belowGoalWrap,
-                matching: find.byType(CustomPaint),
-              )
+              .descendant(of: belowGoalWrap, matching: find.byType(CustomPaint))
               .first,
         );
         final dynamic painter = swatchPaint.painter;

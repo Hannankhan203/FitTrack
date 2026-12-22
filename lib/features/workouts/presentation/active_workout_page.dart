@@ -884,15 +884,17 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
             ],
             for (final set in sets) ...[
               const SizedBox(height: AppSpacing.xs),
-              DecoratedBox(
+              Material(
                 key: Key('active_set_row_${set.id}'),
-                decoration: BoxDecoration(
-                  color: set.isCompleted
-                      ? semantic.successContainer.withValues(alpha: 0.35)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadii.compact),
-                ),
+                color: set.isCompleted
+                    ? semantic.successContainer.withValues(alpha: 0.35)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadii.compact),
+                clipBehavior: Clip.antiAlias,
                 child: ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.compact),
+                  ),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.xs,
                   ),

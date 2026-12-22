@@ -159,8 +159,9 @@ void main() {
             final bannerSemantics = tester.getSemantics(banner);
             expect(bannerSemantics.flagsCollection.isLiveRegion, isTrue);
 
-            final chevron =
-                tester.widget<Icon>(find.byIcon(Icons.chevron_right));
+            final chevron = tester.widget<Icon>(
+              find.byIcon(Icons.chevron_right),
+            );
             expect(chevron.size, AppIconSizes.standard);
             expect(tester.takeException(), isNull);
           }
