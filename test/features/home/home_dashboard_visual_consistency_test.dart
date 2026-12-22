@@ -5,7 +5,6 @@ import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/home/domain/home_dashboard.dart';
-import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_content.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_weekly_section.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
@@ -213,7 +212,7 @@ void main() {
       final stepsDayValue = tester.widget<Text>(
         find.descendant(
           of: find.byKey(const Key('weekly_chart_steps_day_0')),
-          matching: find.text('7k'),
+          matching: find.text('7,000'),
         ),
       );
       expect(
@@ -240,13 +239,10 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final repository = HomeDashboardRepository(currentUserId: () => null);
-      addTearDown(repository.dispose);
-
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light,
-          home: Scaffold(body: HomePage(dashboardRepository: repository)),
+          home: const Scaffold(body: HomePage()),
         ),
       );
       await tester.pumpAndSettle();

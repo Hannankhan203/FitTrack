@@ -65,6 +65,7 @@ void main() {
     expect(repository.listQueries.last.before?.title, 'Run 5');
 
     repository.listFailure = null;
+    await _historyKeyVisible(tester, const Key('retry_cardio_load_more'));
     await tester.tap(find.byKey(const Key('retry_cardio_load_more')));
     await tester.pumpAndSettle();
     await _historyVisible(tester, 'Run 4');
@@ -289,6 +290,20 @@ Future<void> _historyVisible(WidgetTester tester, String text) async {
   } else {
     await tester.ensureVisible(target);
   }
+}
+
+Future<void> _historyKeyVisible(WidgetTester tester, Key key) async {
+  final target = find.byKey(key);
+  if (target.evaluate().isEmpty) {
+    await tester.dragUntilVisible(
+      target,
+      find.byKey(const Key('cardio_history_scroll')),
+      const Offset(0, -320),
+    );
+  } else {
+    await tester.ensureVisible(target);
+  }
+  await tester.pumpAndSettle();
 }
 
 CardioActivity _activity(

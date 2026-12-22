@@ -43,11 +43,27 @@ Widget _wrapApp({
   double textScale = 1.0,
 }) => MaterialApp(
   theme: theme,
-  home: MediaQuery(
-    data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
-    child: home,
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: TextScaler.linear(textScale)),
+    child: child!,
   ),
+  home: home,
 );
+
+Future<void> _scrollToFormKey(WidgetTester tester, Key key) async {
+  final target = find.byKey(key);
+  if (target.evaluate().isEmpty) {
+    await tester.dragUntilVisible(
+      target,
+      find.byKey(const Key('cardio_activity_form_scroll')),
+      const Offset(0, -360),
+    );
+  } else {
+    await tester.ensureVisible(target);
+  }
+  await tester.pumpAndSettle();
+}
 
 void main() {
   group('CardioSectionPage design-system consistency', () {
@@ -58,9 +74,10 @@ void main() {
       testWidgets(
         'uses pageContentWide, SectionHeader, AppCard, and activity-specific icon in ${entry.key} mode',
         (tester) async {
-          final repo = FakeCardioActivityRepository(
-            initial: [_sampleActivity(type: CardioActivityType.outdoorCycling)],
+          final activity = _sampleActivity(
+            type: CardioActivityType.outdoorCycling,
           );
+          final repo = FakeCardioActivityRepository(initial: [activity]);
 
           await tester.pumpWidget(
             _wrapApp(
@@ -71,7 +88,14 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.byType(SectionHeader), findsAtLeastNWidgets(2));
-          expect(find.byType(AppCard), findsAtLeastNWidgets(2));
+          expect(find.byType(AppCard), findsOneWidget);
+          expect(
+            find.ancestor(
+              of: find.byKey(Key('cardio_history_item_${activity.id}')),
+              matching: find.byType(Card),
+            ),
+            findsOneWidget,
+          );
           expect(
             find.byIcon(
               cardioActivityTypeIcon(CardioActivityType.outdoorCycling),
@@ -112,14 +136,42 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        final errorContainers = tester
-            .widgetList<Container>(find.byType(Container))
-            .where((container) {
-              final decoration = container.decoration;
-              return decoration is BoxDecoration &&
-                  decoration.color == AppTheme.dark.colorScheme.errorContainer;
-            });
-        expect(errorContainers, isNotEmpty);
+        final errorMessage = find.byKey(const Key('cardio_history_error'));
+        await tester.dragUntilVisible(
+          errorMessage,
+          find.byKey(const Key('cardio_history_scroll')),
+          const Offset(0, -240),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(errorMessage, findsOneWidget);
+        expect(find.text('Could not load cardio history'), findsOneWidget);
+        expect(
+          find.text(
+            'Cardio activities are temporarily unavailable. Please retry.',
+          ),
+          findsOneWidget,
+        );
+        final errorAppCard = tester.widget<AppCard>(
+          find.ancestor(of: errorMessage, matching: find.byType(AppCard)).first,
+        );
+        expect(errorAppCard.color, AppTheme.dark.colorScheme.errorContainer);
+        final errorCard = tester.widget<Card>(
+          find.ancestor(of: errorMessage, matching: find.byType(Card)).first,
+        );
+        expect(errorCard.color, AppTheme.dark.colorScheme.errorContainer);
+        final errorMaterial = tester.widget<Material>(
+          find
+              .descendant(
+                of: find
+                    .ancestor(of: errorMessage, matching: find.byType(Card))
+                    .first,
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(errorMaterial.color, AppTheme.dark.colorScheme.errorContainer);
       },
     );
   });
@@ -167,12 +219,16 @@ void main() {
           expect(find.text('5.5 km'), findsOneWidget);
           expect(find.text('420 kcal'), findsOneWidget);
 
-          final deleteButton = tester.widget<OutlinedButton>(
+          final deleteButton = tester.widget<FilledButton>(
             find.byKey(const Key('delete_cardio_detail')),
           );
           expect(
-            deleteButton.style?.foregroundColor?.resolve(<WidgetState>{}),
+            deleteButton.style?.backgroundColor?.resolve(<WidgetState>{}),
             entry.value.colorScheme.error,
+          );
+          expect(
+            deleteButton.style?.foregroundColor?.resolve(<WidgetState>{}),
+            entry.value.colorScheme.onError,
           );
 
           final constrained = tester
@@ -239,6 +295,7 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.byType(SectionHeader), findsOneWidget);
+          await _scrollToFormKey(tester, const Key('save_cardio_activity'));
           expect(find.byKey(const Key('save_cardio_activity')), findsOneWidget);
           expect(
             tester.widget<FilledButton>(
@@ -304,7 +361,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AppCard), findsOneWidget);
-      expect(find.text('Cardio logging is unavailable'), findsOneWidget);
+      expect(
+        find.text(
+          'An available account service is needed to save cardio activities.',
+        ),
+        findsOneWidget,
+      );
     });
   });
 }
