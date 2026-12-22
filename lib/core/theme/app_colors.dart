@@ -46,7 +46,7 @@ abstract final class AppColors {
   static const Color outline = Color(0xFF68758A);
   static const Color outlineVariant = Color(0xFFCFD8E6);
 
-  static const Color darkBackground = midnightNavy;
+  static const Color darkBackground = Color(0xFF0B1220);
   static const Color darkSurface = Color(0xFF162238);
   static const Color darkSurfaceElevated = Color(0xFF1E2E4A);
   static const Color darkInteractive = Color(0xFF243554);

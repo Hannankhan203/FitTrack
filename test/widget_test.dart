@@ -591,8 +591,9 @@ void main() {
 
     final dark = AppTheme.dark;
     final darkSurfaces = dark.extension<AppSurfaceColors>()!;
-    expect(dark.scaffoldBackgroundColor, const Color(0xFF101A2C));
-    expect(darkSurfaces.canvas, const Color(0xFF101A2C));
+    expect(dark.scaffoldBackgroundColor, const Color(0xFF0B1220));
+    expect(dark.appBarTheme.backgroundColor, const Color(0xFF0B1220));
+    expect(darkSurfaces.canvas, const Color(0xFF0B1220));
     expect(darkSurfaces.base, const Color(0xFF162238));
     expect(darkSurfaces.raised, const Color(0xFF1E2E4A));
     expect(darkSurfaces.interactive, const Color(0xFF243554));
@@ -600,7 +601,7 @@ void main() {
     expect(darkSurfaces.disabled, const Color(0xFF233047));
     expect(darkSurfaces.disabledContent, const Color(0xFF8C99AF));
     expect(dark.colorScheme.surface, const Color(0xFF162238));
-    expect(dark.colorScheme.surfaceContainerLowest, const Color(0xFF101A2C));
+    expect(dark.colorScheme.surfaceContainerLowest, const Color(0xFF0B1220));
     expect(dark.colorScheme.surfaceContainerLow, const Color(0xFF162238));
     expect(dark.colorScheme.surfaceContainer, const Color(0xFF1E2E4A));
     expect(dark.colorScheme.surfaceContainerHigh, const Color(0xFF243554));
