@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
@@ -861,13 +862,32 @@ class _CaloriesProgressCard extends StatelessWidget {
         children: [
           LayoutBuilder(
             builder: (context, constraints) {
+              final brand = context.brandColors;
+              final isDark = theme.brightness == Brightness.dark;
               final title = Row(
                 children: [
                   ExcludeSemantics(
-                    child: Icon(
-                      Icons.local_fire_department_rounded,
-                      color: theme.colorScheme.primary,
-                      size: AppIconSizes.feature,
+                    child: SizedBox.square(
+                      key: const ValueKey('nutrition_calorie_hero_icon_well'),
+                      dimension: AppSizes.compactIconWell,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: brand.surface,
+                          borderRadius: BorderRadius.circular(AppRadii.control),
+                          border: isDark
+                              ? Border.all(
+                                  color: brand.electricLime.withValues(
+                                    alpha: 0.35,
+                                  ),
+                                )
+                              : null,
+                        ),
+                        child: Icon(
+                          Icons.local_fire_department_rounded,
+                          color: brand.electricLime,
+                          size: AppIconSizes.standard,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),

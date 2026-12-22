@@ -5,6 +5,7 @@ import '../../../core/constants/safe_integer.dart';
 import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
@@ -1972,6 +1973,11 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
 
   Widget _templateBatchCard(ThemeData theme) {
     final template = widget.template!;
+    final semantic =
+        theme.extension<AppSemanticColors>() ??
+        (theme.brightness == Brightness.dark
+            ? AppSemanticColors.dark
+            : AppSemanticColors.light);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -1987,7 +1993,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
             const SizedBox(height: AppSpacing.sm),
             DecoratedBox(
               decoration: BoxDecoration(
-                color: theme.colorScheme.secondaryContainer,
+                color: semantic.infoContainer,
                 borderRadius: BorderRadius.circular(AppRadii.control),
               ),
               child: Padding(
@@ -1997,14 +2003,14 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                   children: [
                     Icon(
                       Icons.info_outline,
-                      color: theme.colorScheme.onSecondaryContainer,
+                      color: semantic.onInfoContainer,
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
                         'This saves a manually recorded completed workout. Planned values are reference only; enter the actual sets you performed. No workout timer or automatic set completion is used.',
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSecondaryContainer,
+                          color: semantic.onInfoContainer,
                         ),
                       ),
                     ),
@@ -2814,6 +2820,7 @@ class _ActivitySummary extends StatelessWidget {
         : AppColors.deepCoral.withValues(alpha: 0.12);
 
     return FeatureSurface(
+      accentColor: colors.primary,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

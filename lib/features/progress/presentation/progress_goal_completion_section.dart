@@ -95,7 +95,7 @@ class ProgressGoalCompletionSection extends StatelessWidget {
         ? (surfaces?.raised ?? colors.surfaceContainer).withValues(alpha: 0.65)
         : colors.surfaceContainerLow;
     final weightContainerColor = colors.primaryContainer.withValues(
-      alpha: isDark ? 0.24 : 0.28,
+      alpha: isDark ? 0.38 : 0.45,
     );
 
     return Padding(

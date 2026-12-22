@@ -17,6 +17,7 @@ import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_activity_details_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_section_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.dart';
+import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/core/theme/app_typography.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
@@ -348,6 +349,84 @@ void main() {
         find.byKey(Key('progress_hydration_day_$todayKey')),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'Hydration chart legend matches dataBlue bars and section icon wells use primaryContainer across light and dark themes',
+    (tester) async {
+      final hydration = FakeHydrationRepository();
+      final now = DateTime.now();
+      hydration.goal = HydrationGoal(
+        userId: hydrationUiOwner,
+        targetMl: 2000,
+        createdAt: hydrationUiNow,
+        updatedAt: hydrationUiNow,
+      );
+      hydration.records.add(
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174099',
+          userId: hydrationUiOwner,
+          amountMl: 750,
+          consumedDate: now,
+          consumedAt: hydrationUiNow,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        ),
+      );
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: HydrationRepositoryScope(
+                entries: hydration.entryRepository,
+                goals: hydration.goalRepository,
+                child: ProgressPage(
+                  key: ValueKey('progress_prompt5_${theme.brightness}'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await _jumpToProgressSection(tester, 'Long-term progress');
+        final longTermIcon = tester.widget<Icon>(
+          find.byIcon(Icons.insights_outlined).first,
+        );
+        expect(longTermIcon.color, theme.colorScheme.onPrimaryContainer);
+
+        await _jumpToProgressSection(tester, 'Daily activity');
+        final dailyActivityIcon = tester.widget<Icon>(
+          find.byIcon(Icons.directions_walk_outlined).first,
+        );
+        expect(dailyActivityIcon.color, theme.colorScheme.onPrimaryContainer);
+
+        final hydrationIcon = tester.widget<Icon>(
+          find.byIcon(Icons.water_drop_outlined).first,
+        );
+        expect(hydrationIcon.color, theme.colorScheme.onPrimaryContainer);
+
+        final belowGoalText = find.text('Below current goal');
+        await tester.ensureVisible(belowGoalText);
+        await tester.pumpAndSettle();
+        final belowGoalWrap = find
+            .ancestor(of: belowGoalText, matching: find.byType(Wrap))
+            .first;
+        final swatchPaint = tester.widget<CustomPaint>(
+          find
+              .descendant(
+                of: belowGoalWrap,
+                matching: find.byType(CustomPaint),
+              )
+              .first,
+        );
+        final dynamic painter = swatchPaint.painter;
+        expect(painter.color, AppColors.dataBlueOf(theme.brightness));
+        expect(tester.takeException(), isNull);
+      }
     },
   );
 

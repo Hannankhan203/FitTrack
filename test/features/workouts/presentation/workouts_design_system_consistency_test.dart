@@ -15,6 +15,7 @@ import 'package:fittrack/features/workouts/presentation/workout_logging_page.dar
 import 'package:fittrack/features/workouts/presentation/workout_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workouts_page.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
+import 'package:fittrack/shared/widgets/feature_surface.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
 import 'package:fittrack/shared/widgets/section_switcher.dart';
 
@@ -745,6 +746,256 @@ void main() {
 
           expect(tester.takeException(), isNull);
           expect(find.byType(SectionSwitcher), findsOneWidget);
+        }
+      },
+    );
+
+    testWidgets(
+      'Today activity FeatureSurface uses primary accent and template info notice uses semantic infoContainer in light and dark themes',
+      (tester) async {
+        const templateId = '123e4567-e89b-42d3-a456-426614174200';
+        final template = WorkoutTemplate(
+          id: templateId,
+          ownerId: _ownerId,
+          name: 'Push Day',
+          createdAt: _referenceTime,
+          updatedAt: _referenceTime,
+          exercises: [
+            WorkoutTemplateExercise(
+              id: '123e4567-e89b-42d3-a456-426614174201',
+              templateId: templateId,
+              exercise: WorkoutExerciseReference(
+                exerciseId: builtInExercise.id,
+                isCustom: false,
+              ),
+              order: 1,
+              plannedSets: 2,
+              targetRepetitions: 8,
+              targetWeightKg: 40,
+            ),
+          ],
+        );
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final semantic = theme.extension<AppSemanticColors>()!;
+          final sessions = _FakeWorkoutSessionRepository();
+          final sets = _FakeWorkoutSetRepository();
+          final dashboard = HomeDashboardRepository(
+            currentUserId: () => _ownerId,
+            workouts: sessions,
+          );
+
+          await tester.pumpWidget(
+            ExerciseRepositoryScope(
+              repository: exerciseRepository,
+              child: WorkoutRepositoryScope(
+                repositories: WorkoutRepositories(
+                  templates: _FakeTemplateRepository(),
+                  sessions: sessions,
+                  sets: sets,
+                ),
+                child: _wrapApp(
+                  theme: theme,
+                  home: Scaffold(
+                    body: WorkoutLoggingPage(
+                      key: ValueKey('workout_log_prompt5_${theme.brightness}'),
+                      exercises: exerciseRepository,
+                      sessions: sessions,
+                      sets: sets,
+                      history: sessions,
+                      cardio: null,
+                      dashboard: dashboard,
+                      template: template,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final logScrollable = find
+              .descendant(
+                of: find.byKey(const Key('workout_logging_scroll')),
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          final todayActivityTitle = find.text('Today’s activity');
+          await tester.scrollUntilVisible(
+            todayActivityTitle,
+            250,
+            scrollable: logScrollable,
+          );
+          await tester.pumpAndSettle();
+          final featureSurface = tester.widget<FeatureSurface>(
+            find
+                .ancestor(
+                  of: todayActivityTitle,
+                  matching: find.byType(FeatureSurface),
+                )
+                .first,
+          );
+          expect(featureSurface.accentColor, theme.colorScheme.primary);
+
+          final infoText = find.textContaining(
+            'manually recorded completed workout',
+          );
+          await tester.scrollUntilVisible(
+            infoText,
+            250,
+            scrollable: logScrollable,
+          );
+          await tester.pumpAndSettle();
+
+          final infoBox = tester.widget<DecoratedBox>(
+            find
+                .ancestor(of: infoText, matching: find.byType(DecoratedBox))
+                .first,
+          );
+          expect(
+            (infoBox.decoration as BoxDecoration).color,
+            semantic.infoContainer,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'ActiveWorkoutPage highlights Current/Done exercises and tints completed set rows across light and dark themes at 320px 2.0x',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 840);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        const firstExId = '123e4567-e89b-42d3-a456-426614174301';
+        const secondExId = '123e4567-e89b-42d3-a456-426614174302';
+        const doneSetId = '123e4567-e89b-42d3-a456-426614174311';
+        const pendingSetId = '123e4567-e89b-42d3-a456-426614174312';
+
+        final doneExercise = WorkoutSessionExercise(
+          id: firstExId,
+          sessionId: _sessionId,
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtInExercise.id,
+            isCustom: false,
+          ),
+          order: 1,
+          plannedSets: 1,
+          targetRepetitions: 10,
+          targetWeightKg: 60,
+        );
+        final currentExercise = WorkoutSessionExercise(
+          id: secondExId,
+          sessionId: _sessionId,
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtInExercise.id,
+            isCustom: false,
+          ),
+          order: 2,
+          plannedSets: 2,
+          targetRepetitions: 8,
+          targetWeightKg: 50,
+        );
+        final doneSet = WorkoutSet(
+          id: doneSetId,
+          ownerId: _ownerId,
+          sessionExerciseId: firstExId,
+          setNumber: 1,
+          repetitions: 10,
+          weightKg: 60,
+          isCompleted: true,
+          createdAt: _referenceTime,
+          updatedAt: _referenceTime,
+        );
+        final pendingSet = WorkoutSet(
+          id: pendingSetId,
+          ownerId: _ownerId,
+          sessionExerciseId: secondExId,
+          setNumber: 1,
+          repetitions: 8,
+          weightKg: 50,
+          isCompleted: false,
+          createdAt: _referenceTime,
+          updatedAt: _referenceTime,
+        );
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final semantic = theme.extension<AppSemanticColors>()!;
+          final session = _buildSession();
+          final sessions = _FakeWorkoutSessionRepository(
+            session: session,
+            exercises: [doneExercise, currentExercise],
+          );
+          final sets = _FakeWorkoutSetRepository(
+            setsByExercise: {
+              firstExId: [doneSet],
+              secondExId: [pendingSet],
+            },
+          );
+
+          await tester.pumpWidget(
+            _wrapApp(
+              theme: theme,
+              textScale: 2.0,
+              home: ActiveWorkoutPage(
+                key: ValueKey('active_workout_prompt5_${theme.brightness}'),
+                session: session,
+                sessionRepository: sessions,
+                setRepository: sets,
+                exerciseRepository: exerciseRepository,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final doneBadge = tester.widget<DecoratedBox>(
+            find.byKey(const Key('active_exercise_status_$firstExId')),
+          );
+          expect(
+            (doneBadge.decoration as BoxDecoration).color,
+            semantic.successContainer,
+          );
+          expect(find.text('Done'), findsOneWidget);
+
+          final currentCardFinder = find.byKey(
+            const Key('active_exercise_$secondExId'),
+          );
+          await tester.ensureVisible(currentCardFinder);
+          await tester.pumpAndSettle();
+
+          final currentCard = tester.widget<Card>(currentCardFinder);
+          final shape = currentCard.shape as RoundedRectangleBorder;
+          expect(shape.side.color, theme.colorScheme.primary);
+
+          final currentBadge = tester.widget<DecoratedBox>(
+            find.byKey(const Key('active_exercise_status_$secondExId')),
+          );
+          expect(
+            (currentBadge.decoration as BoxDecoration).color,
+            theme.colorScheme.primaryContainer,
+          );
+          expect(find.text('Current'), findsOneWidget);
+
+          final doneSetBox = tester.widget<DecoratedBox>(
+            find.byKey(const Key('active_set_row_$doneSetId')),
+          );
+          expect(
+            (doneSetBox.decoration as BoxDecoration).color,
+            semantic.successContainer.withValues(alpha: 0.35),
+          );
+
+          final pendingSetBox = tester.widget<DecoratedBox>(
+            find.byKey(const Key('active_set_row_$pendingSetId')),
+          );
+          expect(
+            (pendingSetBox.decoration as BoxDecoration).color,
+            Colors.transparent,
+          );
+          expect(tester.takeException(), isNull);
         }
       },
     );

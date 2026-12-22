@@ -21,6 +21,7 @@ import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.da
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_progress_section.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
+import 'package:fittrack/shared/widgets/feature_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -734,6 +735,88 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'DailyNutritionDashboardPage calorie hero pairs brand icon well with semantic over-target warning at 320px 2.0x in light and dark themes',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final today = _today();
+      final meals = _FakeMeals()
+        ..entries = [
+          _entry(
+            1,
+            MealType.lunch,
+            calories: 2400,
+            protein: 130,
+            carbs: 260,
+            fat: 75,
+            date: today,
+          ),
+        ];
+      final goals = _FakeGoals()
+        ..saved = _goal(calories: 2000, protein: 120, carbs: 240, fat: 70);
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final brand = theme.extension<AppBrandColors>()!;
+        final semantic = theme.extension<AppSemanticColors>()!;
+
+        await tester.pumpWidget(
+          _wrap(
+            theme: theme,
+            textScale: 2.0,
+            child: Scaffold(
+              body: DailyNutritionDashboardPage(
+                key: ValueKey('nutrition_hero_brand_${theme.brightness}'),
+                date: today,
+                onDateChanged: (_) {},
+                mealRepository: meals,
+                goalsRepository: goals,
+                onViewMeals: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final heroFinder = find.byKey(const ValueKey('nutrition_calorie_hero'));
+        expect(heroFinder, findsOneWidget);
+        final heroSurface = tester.widget<FeatureSurface>(heroFinder);
+        expect(heroSurface.accentColor, theme.colorScheme.primary);
+
+        final iconWell = find.byKey(
+          const ValueKey('nutrition_calorie_hero_icon_well'),
+        );
+        expect(iconWell, findsOneWidget);
+        final wellBox = tester.widget<DecoratedBox>(
+          find.descendant(of: iconWell, matching: find.byType(DecoratedBox)),
+        );
+        final wellDecoration = wellBox.decoration as BoxDecoration;
+        expect(wellDecoration.color, brand.surface);
+
+        final wellIcon = tester.widget<Icon>(
+          find.descendant(
+            of: iconWell,
+            matching: find.byIcon(Icons.local_fire_department_rounded),
+          ),
+        );
+        expect(wellIcon.color, brand.electricLime);
+
+        final badge = find.byKey(const ValueKey('nutrition_calorie_goal_badge'));
+        await tester.ensureVisible(badge);
+        await tester.pumpAndSettle();
+        final badgeBox = tester.widget<DecoratedBox>(
+          find.descendant(of: badge, matching: find.byType(DecoratedBox)).first,
+        );
+        expect(
+          (badgeBox.decoration as BoxDecoration).color,
+          semantic.warningContainer,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }
 
 Widget _wrap({

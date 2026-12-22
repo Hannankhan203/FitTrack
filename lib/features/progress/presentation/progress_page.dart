@@ -2455,7 +2455,7 @@ class _ProgressPageState extends State<ProgressPage> {
                               height: AppSpacing.xl,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                color: colors.secondary.withValues(alpha: 0.14),
+                                color: colors.primaryContainer,
                                 borderRadius: BorderRadius.circular(
                                   AppRadii.compact,
                                 ),
@@ -2463,7 +2463,7 @@ class _ProgressPageState extends State<ProgressPage> {
                               child: Icon(
                                 Icons.insights_outlined,
                                 size: AppIconSizes.standard,
-                                color: colors.secondary,
+                                color: colors.onPrimaryContainer,
                               ),
                             ),
                           ),
@@ -2519,9 +2519,7 @@ class _ProgressPageState extends State<ProgressPage> {
                                 height: AppSpacing.xl,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  color: colors.secondary.withValues(
-                                    alpha: 0.14,
-                                  ),
+                                  color: colors.primaryContainer,
                                   borderRadius: BorderRadius.circular(
                                     AppRadii.compact,
                                   ),
@@ -2529,7 +2527,7 @@ class _ProgressPageState extends State<ProgressPage> {
                                 child: Icon(
                                   Icons.directions_walk_outlined,
                                   size: AppIconSizes.standard,
-                                  color: colors.secondary,
+                                  color: colors.onPrimaryContainer,
                                 ),
                               ),
                             ),
@@ -3404,13 +3402,13 @@ class _DailyStepProgressSection extends StatelessWidget {
                 height: AppSpacing.xl,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: colors.secondary.withValues(alpha: 0.14),
+                  color: colors.primaryContainer,
                   borderRadius: BorderRadius.circular(AppRadii.compact),
                 ),
                 child: Icon(
                   Icons.directions_walk_rounded,
                   size: AppIconSizes.standard,
-                  color: colors.secondary,
+                  color: colors.onPrimaryContainer,
                 ),
               ),
             ),
@@ -4836,13 +4834,13 @@ class _HydrationProgressSection extends StatelessWidget {
                 height: AppSpacing.xl,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.14),
+                  color: colors.primaryContainer,
                   borderRadius: BorderRadius.circular(AppRadii.compact),
                 ),
                 child: Icon(
                   Icons.water_drop_outlined,
                   size: AppIconSizes.standard,
-                  color: colors.primary,
+                  color: colors.onPrimaryContainer,
                 ),
               ),
             ),
@@ -5121,12 +5119,12 @@ class _HydrationProgressSection extends StatelessWidget {
                 children: [
                   if (goal == null)
                     _ChartLegendItem(
-                      color: colors.primary,
+                      color: AppColors.dataBlueOf(theme.brightness),
                       label: 'Recorded intake · ml',
                     )
                   else ...[
                     _ChartLegendItem(
-                      color: colors.primary,
+                      color: AppColors.dataBlueOf(theme.brightness),
                       label: 'Below current goal',
                     ),
                     _ChartLegendItem(

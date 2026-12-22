@@ -751,11 +751,32 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
     );
   }
 
+  int? get _currentExerciseIndex {
+    if (!_active) return null;
+    for (var i = 0; i < _exercises.length; i++) {
+      final item = _exercises[i];
+      final sets = _sets[item.id] ?? const <WorkoutSet>[];
+      final completed = sets.where((set) => set.isCompleted).length;
+      if (item.plannedSets <= 0 || completed < item.plannedSets) {
+        return i;
+      }
+    }
+    return null;
+  }
+
   Widget _exerciseCard(int index) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final semantic =
+        theme.extension<AppSemanticColors>() ??
+        (theme.brightness == Brightness.dark
+            ? AppSemanticColors.dark
+            : AppSemanticColors.light);
     final item = _exercises[index];
     final sets = _sets[item.id] ?? const <WorkoutSet>[];
+    final completedSets = sets.where((set) => set.isCompleted).length;
+    final isDone = item.plannedSets > 0 && completedSets >= item.plannedSets;
+    final isCurrent = _active && index == _currentExerciseIndex;
     final key =
         '${item.exercise.isCustom ? 'custom' : 'builtIn'}:${item.exercise.exerciseId}';
     final label =
@@ -763,9 +784,20 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
         (item.exercise.isCustom
             ? 'Unavailable custom exercise'
             : item.exercise.exerciseId);
+    final statusBadgeLabel = isDone
+        ? 'Done'
+        : isCurrent
+        ? 'Current'
+        : null;
     return Card(
       key: Key('active_exercise_${item.id}'),
       margin: const EdgeInsets.only(top: AppSpacing.sm),
+      shape: isCurrent
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              side: BorderSide(color: colors.primary, width: 1.5),
+            )
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
@@ -804,6 +836,33 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                 ],
               ],
             ),
+            if (statusBadgeLabel != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              DecoratedBox(
+                key: Key('active_exercise_status_${item.id}'),
+                decoration: BoxDecoration(
+                  color: isDone
+                      ? semantic.successContainer
+                      : colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.xs,
+                  ),
+                  child: Text(
+                    statusBadgeLabel,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: isDone
+                          ? semantic.onSuccessContainer
+                          : colors.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.xs),
             Text(
               _planLabel(item),
@@ -813,7 +872,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
               ),
             ),
             Text(
-              '${sets.where((set) => set.isCompleted).length}/${item.plannedSets} planned sets complete · ${sets.length} logged',
+              '$completedSets/${item.plannedSets} planned sets complete · ${sets.length} logged',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -823,41 +882,54 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
               const SizedBox(height: AppSpacing.xs),
               Text(item.notes!, style: theme.textTheme.bodySmall),
             ],
-            for (final set in sets)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Checkbox(
-                  value: set.isCompleted,
-                  onChanged: !_active ? null : (_) => _toggleSet(set),
-                  semanticLabel: 'Set ${set.setNumber} complete',
+            for (final set in sets) ...[
+              const SizedBox(height: AppSpacing.xs),
+              DecoratedBox(
+                key: Key('active_set_row_${set.id}'),
+                decoration: BoxDecoration(
+                  color: set.isCompleted
+                      ? semantic.successContainer.withValues(alpha: 0.35)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadii.compact),
                 ),
-                title: Text(
-                  'Set ${set.setNumber}: ${formatWorkoutSetLoad(set)} × ${set.repetitions} reps',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
                   ),
-                ),
-                subtitle: set.notes == null ? null : Text(set.notes!),
-                trailing: _active
-                    ? Wrap(
-                        children: [
-                          IconButton(
-                            tooltip: 'Edit set ${set.setNumber}',
-                            onPressed: () => _editSet(item, set),
-                            icon: const Icon(Icons.edit_outlined),
-                          ),
-                          IconButton(
-                            tooltip: 'Delete set ${set.setNumber}',
-                            onPressed: () => _deleteSet(set),
-                            icon: Icon(
-                              Icons.delete_outline,
-                              color: colors.error,
+                  leading: Checkbox(
+                    value: set.isCompleted,
+                    onChanged: !_active ? null : (_) => _toggleSet(set),
+                    semanticLabel: 'Set ${set.setNumber} complete',
+                  ),
+                  title: Text(
+                    'Set ${set.setNumber}: ${formatWorkoutSetLoad(set)} × ${set.repetitions} reps',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  subtitle: set.notes == null ? null : Text(set.notes!),
+                  trailing: _active
+                      ? Wrap(
+                          children: [
+                            IconButton(
+                              tooltip: 'Edit set ${set.setNumber}',
+                              onPressed: () => _editSet(item, set),
+                              icon: const Icon(Icons.edit_outlined),
                             ),
-                          ),
-                        ],
-                      )
-                    : null,
+                            IconButton(
+                              tooltip: 'Delete set ${set.setNumber}',
+                              onPressed: () => _deleteSet(set),
+                              icon: Icon(
+                                Icons.delete_outline,
+                                color: colors.error,
+                              ),
+                            ),
+                          ],
+                        )
+                      : null,
+                ),
               ),
+            ],
             if (_active) ...[
               const SizedBox(height: AppSpacing.xs),
               OutlinedButton.icon(
