@@ -118,6 +118,18 @@ class SectionSwitcher extends StatelessWidget {
               child: InkWell(
                 key: item.key,
                 borderRadius: BorderRadius.circular(AppRadii.compact),
+                overlayColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.pressed)) {
+                    return colors.primary.withValues(alpha: 0.16);
+                  }
+                  if (states.contains(WidgetState.focused)) {
+                    return colors.primary.withValues(alpha: 0.12);
+                  }
+                  if (states.contains(WidgetState.hovered)) {
+                    return colors.primary.withValues(alpha: 0.08);
+                  }
+                  return null;
+                }),
                 onTap: () => onSelected(item.value),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(

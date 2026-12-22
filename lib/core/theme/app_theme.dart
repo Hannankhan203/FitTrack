@@ -85,7 +85,19 @@ abstract final class AppTheme {
     final inputDecorationTheme = InputDecorationTheme(
       filled: true,
       fillColor: surfaces.interactive,
+      hoverColor: scheme.primary.withValues(alpha: 0.04),
       hintStyle: textTheme.bodyLarge?.copyWith(color: muted),
+      labelStyle: textTheme.bodyLarge?.copyWith(color: muted),
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) {
+        final color = states.contains(WidgetState.disabled)
+            ? surfaces.disabledContent
+            : states.contains(WidgetState.error)
+            ? scheme.error
+            : states.contains(WidgetState.focused)
+            ? scheme.primary
+            : muted;
+        return textTheme.labelLarge!.copyWith(color: color);
+      }),
       contentPadding: const EdgeInsets.symmetric(
         horizontal: 16,
         vertical: AppSizes.inputVerticalPadding,
@@ -97,6 +109,10 @@ abstract final class AppTheme {
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadii.control),
         borderSide: BorderSide(color: scheme.outline),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadii.control),
+        borderSide: BorderSide(color: scheme.outlineVariant),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadii.control),
@@ -111,6 +127,10 @@ abstract final class AppTheme {
         borderSide: BorderSide(color: scheme.error, width: 2),
       ),
     );
+    final primaryOverlay = _stateOverlay(scheme.primary);
+    final onPrimaryOverlay = _stateOverlay(scheme.onPrimary);
+    final controlOverlay = _controlOverlay(scheme);
+    final secondaryForeground = isLight ? scheme.primary : scheme.onSurface;
 
     return ThemeData(
       useMaterial3: true,
@@ -143,35 +163,133 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: inputDecorationTheme,
       elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          minimumSize: const Size(
-            AppSizes.minimumTapTarget,
-            AppSizes.buttonHeight,
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(
+            Size(AppSizes.minimumTapTarget, AppSizes.buttonHeight),
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.button),
+          elevation: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return AppElevation.flat;
+            }
+            if (states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.focused)) {
+              return AppElevation.subtle;
+            }
+            return AppElevation.flat;
+          }),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabled;
+            }
+            return surfaces.raised;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabledContent;
+            }
+            return secondaryForeground;
+          }),
+          iconColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabledContent;
+            }
+            return secondaryForeground;
+          }),
+          overlayColor: primaryOverlay,
+          side: WidgetStateBorderSide.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return BorderSide(color: surfaces.disabled);
+            }
+            if (states.contains(WidgetState.focused)) {
+              return BorderSide(color: scheme.primary, width: 1.5);
+            }
+            return BorderSide(color: scheme.outlineVariant);
+          }),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.button),
+            ),
           ),
-          textStyle: textTheme.labelLarge,
+          textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(
-            AppSizes.minimumTapTarget,
-            AppSizes.buttonHeight,
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(
+            Size(AppSizes.minimumTapTarget, AppSizes.buttonHeight),
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.button),
+          elevation: const WidgetStatePropertyAll(AppElevation.flat),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabled;
+            }
+            return Colors.transparent;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabledContent;
+            }
+            return secondaryForeground;
+          }),
+          iconColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabledContent;
+            }
+            return secondaryForeground;
+          }),
+          overlayColor: primaryOverlay,
+          side: WidgetStateBorderSide.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return BorderSide(color: surfaces.disabled);
+            }
+            if (states.contains(WidgetState.focused)) {
+              return BorderSide(color: scheme.primary, width: 1.5);
+            }
+            return BorderSide(color: scheme.outline);
+          }),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.button),
+            ),
           ),
         ),
       ),
-      // Keep this as a minimal ButtonStyle. State variants must retain
-      // compatible TextStyle inheritance for Material's theme interpolation.
+      // Keep textStyle unset here so state variants retain compatible
+      // TextStyle inheritance for Material's theme interpolation.
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(
             Size(AppSizes.minimumTapTarget, AppSizes.buttonHeight),
           ),
+          elevation: const WidgetStatePropertyAll(AppElevation.flat),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabled;
+            }
+            return scheme.primary;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabledContent;
+            }
+            return scheme.onPrimary;
+          }),
+          iconColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabledContent;
+            }
+            return scheme.onPrimary;
+          }),
+          overlayColor: onPrimaryOverlay,
+          side: WidgetStateBorderSide.resolveWith((states) {
+            if (states.contains(WidgetState.focused)) {
+              return BorderSide(
+                color: isLight ? brand.electricLime : scheme.onSurface,
+                width: 1.5,
+              );
+            }
+            return BorderSide.none;
+          }),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadii.button),
@@ -180,22 +298,62 @@ abstract final class AppTheme {
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          minimumSize: const Size(
-            AppSizes.minimumTapTarget,
-            AppSizes.buttonHeight,
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(
+            Size(AppSizes.minimumTapTarget, AppSizes.buttonHeight),
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.compact),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabledContent;
+            }
+            return scheme.primary;
+          }),
+          iconColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabledContent;
+            }
+            return scheme.primary;
+          }),
+          overlayColor: primaryOverlay,
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.compact),
+            ),
           ),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
-        style: IconButton.styleFrom(
-          minimumSize: const Size(AppSizes.iconButton, AppSizes.iconButton),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.compact),
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(
+            Size(AppSizes.iconButton, AppSizes.iconButton),
           ),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return surfaces.disabledContent;
+            }
+            return scheme.onSurface;
+          }),
+          overlayColor: primaryOverlay,
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.compact),
+            ),
+          ),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        hoverColor: scheme.onPrimary.withValues(alpha: 0.08),
+        focusColor: scheme.onPrimary.withValues(alpha: 0.12),
+        splashColor: scheme.onPrimary.withValues(alpha: 0.16),
+        elevation: AppElevation.subtle,
+        hoverElevation: AppElevation.raised,
+        focusElevation: AppElevation.raised,
+        highlightElevation: AppElevation.raised,
+        extendedTextStyle: textTheme.labelLarge,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.button),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -261,6 +419,10 @@ abstract final class AppTheme {
         selectedColor: scheme.primaryContainer,
         disabledColor: surfaces.disabled,
         checkmarkColor: scheme.onPrimaryContainer,
+        deleteIconColor: scheme.onSurfaceVariant,
+        surfaceTintColor: Colors.transparent,
+        elevation: AppElevation.flat,
+        pressElevation: AppElevation.flat,
         labelStyle: textTheme.labelLarge?.copyWith(color: scheme.onSurface),
         secondaryLabelStyle: textTheme.labelLarge?.copyWith(
           color: scheme.onPrimaryContainer,
@@ -271,6 +433,9 @@ abstract final class AppTheme {
         side: WidgetStateBorderSide.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) {
             return BorderSide(color: surfaces.disabled);
+          }
+          if (states.contains(WidgetState.focused)) {
+            return BorderSide(color: scheme.primary, width: 1.5);
           }
           if (states.contains(WidgetState.selected)) {
             return BorderSide(color: scheme.primary);
@@ -350,6 +515,7 @@ abstract final class AppTheme {
           }
           return scheme.outline;
         }),
+        overlayColor: controlOverlay,
       ),
       checkboxTheme: CheckboxThemeData(
         fillColor: WidgetStateProperty.resolveWith((states) {
@@ -377,7 +543,34 @@ abstract final class AppTheme {
           }
           return BorderSide(color: scheme.outline, width: 1.5);
         }),
+        overlayColor: controlOverlay,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return surfaces.disabledContent;
+          }
+          if (states.contains(WidgetState.selected)) {
+            return scheme.primary;
+          }
+          return scheme.outline;
+        }),
+        overlayColor: controlOverlay,
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: scheme.primary,
+        inactiveTrackColor: scheme.surfaceContainerHighest,
+        thumbColor: scheme.primary,
+        overlayColor: scheme.primary.withValues(alpha: 0.12),
+        disabledActiveTrackColor: surfaces.disabledContent,
+        disabledInactiveTrackColor: surfaces.disabled,
+        disabledThumbColor: surfaces.disabledContent,
+        valueIndicatorColor: scheme.inverseSurface,
+        valueIndicatorTextStyle: textTheme.labelMedium?.copyWith(
+          color: scheme.onInverseSurface,
+        ),
+        trackHeight: 6,
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
@@ -402,9 +595,13 @@ abstract final class AppTheme {
             }
             return scheme.onSurface;
           }),
+          overlayColor: primaryOverlay,
           side: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) {
               return BorderSide(color: surfaces.disabled);
+            }
+            if (states.contains(WidgetState.focused)) {
+              return BorderSide(color: scheme.primary, width: 1.5);
             }
             if (states.contains(WidgetState.selected)) {
               return BorderSide(color: scheme.primary);
@@ -457,15 +654,14 @@ abstract final class AppTheme {
         indicatorColor: scheme.primary,
         dividerColor: scheme.outlineVariant,
         indicatorSize: TabBarIndicatorSize.tab,
-        overlayColor: WidgetStatePropertyAll(
-          scheme.primary.withValues(alpha: 0.08),
-        ),
+        overlayColor: primaryOverlay,
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: scheme.primary,
         linearTrackColor: scheme.surfaceContainerHighest,
         circularTrackColor: scheme.surfaceContainerHighest,
         linearMinHeight: 6,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: scheme.primary,
@@ -503,4 +699,41 @@ abstract final class AppTheme {
       ),
     );
   }
+
+  static WidgetStateProperty<Color?> _stateOverlay(Color color) =>
+      WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return null;
+        }
+        if (states.contains(WidgetState.pressed)) {
+          return color.withValues(alpha: 0.16);
+        }
+        if (states.contains(WidgetState.focused)) {
+          return color.withValues(alpha: 0.12);
+        }
+        if (states.contains(WidgetState.hovered)) {
+          return color.withValues(alpha: 0.08);
+        }
+        return null;
+      });
+
+  static WidgetStateProperty<Color?> _controlOverlay(ColorScheme scheme) =>
+      WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return null;
+        }
+        final base = states.contains(WidgetState.selected)
+            ? scheme.primary
+            : scheme.onSurface;
+        if (states.contains(WidgetState.pressed)) {
+          return base.withValues(alpha: 0.16);
+        }
+        if (states.contains(WidgetState.focused)) {
+          return base.withValues(alpha: 0.12);
+        }
+        if (states.contains(WidgetState.hovered)) {
+          return base.withValues(alpha: 0.08);
+        }
+        return null;
+      });
 }

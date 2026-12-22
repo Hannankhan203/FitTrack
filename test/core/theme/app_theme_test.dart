@@ -706,6 +706,188 @@ void main() {
         );
       }
     });
+
+    test('unifies interactive button, FAB, radio, slider, input, overlay, and progress themes across light and dark modes', () {
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final isLight = theme.brightness == Brightness.light;
+        final scheme = theme.colorScheme;
+        final surfaces = theme.extension<AppSurfaceColors>()!;
+        final brand = theme.extension<AppBrandColors>()!;
+        final expectedSecondaryFg = isLight ? scheme.primary : scheme.onSurface;
+
+        // Primary FilledButton
+        final filled = theme.filledButtonTheme.style!;
+        expect(filled.backgroundColor!.resolve({}), scheme.primary);
+        expect(filled.foregroundColor!.resolve({}), scheme.onPrimary);
+        expect(filled.iconColor!.resolve({}), scheme.onPrimary);
+        expect(
+          filled.backgroundColor!.resolve({WidgetState.disabled}),
+          surfaces.disabled,
+        );
+        expect(
+          filled.foregroundColor!.resolve({WidgetState.disabled}),
+          surfaces.disabledContent,
+        );
+        expect(
+          filled.overlayColor!.resolve({WidgetState.pressed}),
+          scheme.onPrimary.withValues(alpha: 0.16),
+        );
+        expect(
+          filled.side!.resolve({WidgetState.focused})!.color,
+          isLight ? brand.electricLime : scheme.onSurface,
+        );
+
+        // Secondary OutlinedButton and ElevatedButton
+        final outlined = theme.outlinedButtonTheme.style!;
+        expect(outlined.backgroundColor!.resolve({}), Colors.transparent);
+        expect(outlined.foregroundColor!.resolve({}), expectedSecondaryFg);
+        expect(
+          outlined.foregroundColor!.resolve({WidgetState.disabled}),
+          surfaces.disabledContent,
+        );
+        expect(
+          outlined.side!.resolve({WidgetState.focused})!.color,
+          scheme.primary,
+        );
+        expect(
+          outlined.overlayColor!.resolve({WidgetState.hovered}),
+          scheme.primary.withValues(alpha: 0.08),
+        );
+
+        final elevated = theme.elevatedButtonTheme.style!;
+        expect(elevated.backgroundColor!.resolve({}), surfaces.raised);
+        expect(elevated.foregroundColor!.resolve({}), expectedSecondaryFg);
+        expect(
+          elevated.backgroundColor!.resolve({WidgetState.disabled}),
+          surfaces.disabled,
+        );
+        expect(
+          elevated.side!.resolve({WidgetState.focused})!.color,
+          scheme.primary,
+        );
+
+        // TextButton, IconButton, FloatingActionButton
+        final textButton = theme.textButtonTheme.style!;
+        expect(textButton.foregroundColor!.resolve({}), scheme.primary);
+        expect(
+          textButton.foregroundColor!.resolve({WidgetState.disabled}),
+          surfaces.disabledContent,
+        );
+        expect(
+          textButton.overlayColor!.resolve({WidgetState.focused}),
+          scheme.primary.withValues(alpha: 0.12),
+        );
+
+        final iconButton = theme.iconButtonTheme.style!;
+        expect(iconButton.foregroundColor!.resolve({}), scheme.onSurface);
+        expect(
+          iconButton.foregroundColor!.resolve({WidgetState.disabled}),
+          surfaces.disabledContent,
+        );
+        expect(
+          iconButton.overlayColor!.resolve({WidgetState.pressed}),
+          scheme.primary.withValues(alpha: 0.16),
+        );
+
+        final fab = theme.floatingActionButtonTheme;
+        expect(fab.backgroundColor, scheme.primary);
+        expect(fab.foregroundColor, scheme.onPrimary);
+        expect(fab.shape, isA<RoundedRectangleBorder>());
+
+        // Selection controls: Switch, Checkbox, Radio, Slider
+        expect(
+          theme.switchTheme.overlayColor!.resolve({
+            WidgetState.selected,
+            WidgetState.pressed,
+          }),
+          scheme.primary.withValues(alpha: 0.16),
+        );
+        expect(
+          theme.switchTheme.overlayColor!.resolve({WidgetState.hovered}),
+          scheme.onSurface.withValues(alpha: 0.08),
+        );
+        expect(
+          theme.checkboxTheme.overlayColor!.resolve({
+            WidgetState.selected,
+            WidgetState.focused,
+          }),
+          scheme.primary.withValues(alpha: 0.12),
+        );
+        expect(
+          theme.radioTheme.fillColor!.resolve({WidgetState.selected}),
+          scheme.primary,
+        );
+        expect(theme.radioTheme.fillColor!.resolve({}), scheme.outline);
+        expect(
+          theme.radioTheme.fillColor!.resolve({WidgetState.disabled}),
+          surfaces.disabledContent,
+        );
+        expect(theme.sliderTheme.activeTrackColor, scheme.primary);
+        expect(
+          theme.sliderTheme.inactiveTrackColor,
+          scheme.surfaceContainerHighest,
+        );
+        expect(theme.sliderTheme.disabledThumbColor, surfaces.disabledContent);
+        expect(theme.sliderTheme.trackHeight, 6);
+
+        // Chip, SegmentedButton, TabBar focus/overlay states
+        final focusedChipSide = WidgetStateProperty.resolveAs<BorderSide?>(
+          theme.chipTheme.side,
+          const <WidgetState>{WidgetState.focused},
+        );
+        expect(focusedChipSide?.color, scheme.primary);
+        expect(focusedChipSide?.width, 1.5);
+        expect(
+          theme.segmentedButtonTheme.style!.side!.resolve({
+            WidgetState.focused,
+          })!.color,
+          scheme.primary,
+        );
+        expect(
+          theme.tabBarTheme.overlayColor!.resolve({WidgetState.pressed}),
+          scheme.primary.withValues(alpha: 0.16),
+        );
+
+        // Input disabled, hover, and floating label states
+        final input = theme.inputDecorationTheme;
+        final disabledInputBorder = input.disabledBorder! as OutlineInputBorder;
+        expect(disabledInputBorder.borderSide.color, scheme.outlineVariant);
+        expect(input.hoverColor, scheme.primary.withValues(alpha: 0.04));
+        expect(
+          WidgetStateProperty.resolveAs<TextStyle?>(
+            input.floatingLabelStyle,
+            const <WidgetState>{WidgetState.focused},
+          )?.color,
+          scheme.primary,
+        );
+        expect(
+          WidgetStateProperty.resolveAs<TextStyle?>(
+            input.floatingLabelStyle,
+            const <WidgetState>{WidgetState.error},
+          )?.color,
+          scheme.error,
+        );
+        expect(
+          WidgetStateProperty.resolveAs<TextStyle?>(
+            input.floatingLabelStyle,
+            const <WidgetState>{WidgetState.disabled},
+          )?.color,
+          surfaces.disabledContent,
+        );
+
+        // Progress indicator pill border radius
+        expect(
+          theme.progressIndicatorTheme.borderRadius,
+          BorderRadius.circular(AppRadii.pill),
+        );
+      }
+
+      // Theme interpolation stays safe across all updated component themes.
+      expect(
+        () => ThemeData.lerp(AppTheme.light, AppTheme.dark, 0.5),
+        returnsNormally,
+      );
+    });
   });
 }
 

@@ -58,11 +58,24 @@ class TimelineRow extends StatelessWidget {
     );
 
     if (onTap == null) return content;
+    final primary = theme.colorScheme.primary;
     return Semantics(
       button: true,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadii.compact),
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.pressed)) {
+            return primary.withValues(alpha: 0.16);
+          }
+          if (states.contains(WidgetState.focused)) {
+            return primary.withValues(alpha: 0.12);
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return primary.withValues(alpha: 0.08);
+          }
+          return null;
+        }),
         child: ConstrainedBox(
           constraints: const BoxConstraints(
             minHeight: AppSizes.minimumTapTarget,

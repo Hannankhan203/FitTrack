@@ -1,6 +1,7 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
+import 'package:fittrack/core/theme/app_surface_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/core/theme/app_typography.dart';
 import 'package:fittrack/shared/widgets/app_action_button.dart';
@@ -1057,6 +1058,162 @@ void main() {
         expect(selectedSegment.style?.fontWeight, FontWeight.w700);
         expect(unselectedSegment.style?.fontFamily, AppTypography.bodyFamily);
         expect(unselectedSegment.style?.fontWeight, FontWeight.w500);
+      },
+    );
+
+    testWidgets(
+      'unified interactive controls render cleanly at 320px 2.0x across light and dark themes',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final surfaces = theme.extension<AppSurfaceColors>()!;
+          var toggle = true;
+          var checked = true;
+          var radioValue = 0;
+          var sliderValue = 0.5;
+          var chipSelected = true;
+
+          await tester.pumpWidget(
+            _app(
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppActionButton(
+                      key: const Key('unified_primary_loading'),
+                      label: 'Saving…',
+                      isLoading: true,
+                      onPressed: () {},
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    AppActionButton(
+                      key: const Key('unified_destructive_loading'),
+                      label: 'Deleting…',
+                      variant: AppButtonVariant.destructive,
+                      isLoading: true,
+                      onPressed: () {},
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    AppActionButton(
+                      key: const Key('unified_destructive_active'),
+                      label: 'Delete entry',
+                      variant: AppButtonVariant.destructive,
+                      onPressed: () {},
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Switch(value: toggle, onChanged: (v) => toggle = v),
+                        Checkbox(
+                          value: checked,
+                          onChanged: (v) => checked = v ?? false,
+                        ),
+                        RadioGroup<int>(
+                          groupValue: radioValue,
+                          onChanged: (v) => radioValue = v ?? 0,
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Radio<int>(value: 0),
+                              Radio<int>(value: 1),
+                            ],
+                          ),
+                        ),
+                        ChoiceChip(
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          label: const Text('7 days'),
+                          selected: chipSelected,
+                          onSelected: (v) => chipSelected = v,
+                        ),
+                      ],
+                    ),
+                    Slider(
+                      value: sliderValue,
+                      onChanged: (v) => sliderValue = v,
+                    ),
+                    const DefaultTabController(
+                      length: 2,
+                      child: TabBar(
+                        isScrollable: true,
+                        tabAlignment: TabAlignment.start,
+                        tabs: [
+                          Tab(text: 'Overview'),
+                          Tab(text: 'History'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    const AppProgressIndicator(
+                      semanticsLabel: 'Goal completion',
+                      progress: 0.7,
+                      valueLabel: '70%',
+                    ),
+                  ],
+                ),
+              ),
+              theme: theme,
+              textScale: 2.0,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final primarySpinner = tester.widget<CircularProgressIndicator>(
+            find.descendant(
+              of: find.byKey(const Key('unified_primary_loading')),
+              matching: find.byType(CircularProgressIndicator),
+            ),
+          );
+          expect(primarySpinner.color, surfaces.disabledContent);
+
+          final destructiveSpinner = tester.widget<CircularProgressIndicator>(
+            find.descendant(
+              of: find.byKey(const Key('unified_destructive_loading')),
+              matching: find.byType(CircularProgressIndicator),
+            ),
+          );
+          expect(
+            destructiveSpinner.color,
+            theme.colorScheme.onSurface.withValues(alpha: 0.38),
+          );
+
+          final destructiveButton = tester.widget<OutlinedButton>(
+            find.descendant(
+              of: find.byKey(const Key('unified_destructive_active')),
+              matching: find.byType(OutlinedButton),
+            ),
+          );
+          expect(
+            destructiveButton.style?.overlayColor?.resolve({
+              WidgetState.pressed,
+            }),
+            theme.colorScheme.error.withValues(alpha: 0.16),
+          );
+          expect(
+            destructiveButton.style?.iconColor?.resolve({}),
+            theme.colorScheme.error,
+          );
+          expect(
+            tester.getSize(find.byType(Switch)).height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(
+            tester.getSize(find.byType(Checkbox)).height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(
+            tester.getSize(find.byType(ChoiceChip)).height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(tester.takeException(), isNull);
+        }
       },
     );
   });
