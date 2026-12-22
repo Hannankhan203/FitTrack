@@ -374,6 +374,7 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final repository = _repository;
     return Scaffold(
       appBar: AppBar(
