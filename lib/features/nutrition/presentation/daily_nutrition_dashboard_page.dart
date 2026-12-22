@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
@@ -10,6 +12,8 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/feature_surface.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
+import '../../../shared/widgets/motion/fit_track_energy_pulse.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../steps/domain/daily_steps_values.dart';
 import '../domain/daily_nutrition_summary.dart';
@@ -29,6 +33,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
     this.refreshVersion = 0,
     this.sectionSwitcher,
     this.pageHeading,
+    this.visible = true,
     super.key,
   });
   final DateTime date;
@@ -39,6 +44,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
   final int refreshVersion;
   final Widget? sectionSwitcher;
   final Widget? pageHeading;
+  final bool visible;
 
   @override
   State<DailyNutritionDashboardPage> createState() =>
@@ -328,6 +334,7 @@ class _DailyNutritionDashboardPageState
                   target: goals?.dailyCaloriesKcal,
                   targetAvailable:
                       goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+                  visible: widget.visible,
                 ),
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -790,10 +797,12 @@ class _CaloriesProgressCard extends StatelessWidget {
     required this.consumed,
     required this.target,
     required this.targetAvailable,
+    this.visible = true,
   });
   final double consumed;
   final double? target;
   final bool targetAvailable;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
@@ -853,52 +862,104 @@ class _CaloriesProgressCard extends StatelessWidget {
         : isGoalReached
         ? semantic.success
         : theme.colorScheme.onSurfaceVariant;
+    final isDark = theme.brightness == Brightness.dark;
     return FeatureSurface(
       key: const ValueKey('nutrition_calorie_hero'),
       accentColor: theme.colorScheme.primary,
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final brand = context.brandColors;
-              final isDark = theme.brightness == Brightness.dark;
-              final title = Row(
-                children: [
-                  ExcludeSemantics(
-                    child: SizedBox.square(
-                      key: const ValueKey('nutrition_calorie_hero_icon_well'),
-                      dimension: AppSizes.compactIconWell,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: brand.surface,
-                          borderRadius: BorderRadius.circular(AppRadii.control),
-                          border: isDark
-                              ? Border.all(
-                                  color: brand.electricLime.withValues(
-                                    alpha: 0.35,
+      padding: EdgeInsets.zero,
+      child: AmbientMotionHost(
+        key: const Key('nutrition_calorie_hero_motion_host'),
+        visible: visible,
+        duration: FitTrackMotion.ambientDrift,
+        isolateRepaint: false,
+        builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+          key: const Key('nutrition_calorie_hero_motion_backdrop'),
+          progress: sharedProgress,
+          primaryStyle: FitTrackAmbientStyle.animatedGradient,
+          secondaryStyle: FitTrackAmbientStyle.flowingLines,
+          accentColor: isGoalReached
+              ? semantic.success
+              : theme.colorScheme.primary,
+          secondaryAccentColor: AppColors.dataBlueOf(theme.brightness),
+          intensity: isGoalReached ? 0.52 : 0.44,
+          opacity: isDark ? 0.14 : 0.09,
+          visible: visible,
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final brand = context.brandColors;
+                  final title = Row(
+                    children: [
+                      ExcludeSemantics(
+                        child: Stack(
+                          alignment: Alignment.center,
+                          clipBehavior: Clip.none,
+                          children: [
+                            if (hasTarget && isGoalReached)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: OverflowBox(
+                                    maxWidth: AppSizes.compactIconWell * 1.9,
+                                    maxHeight: AppSizes.compactIconWell * 1.9,
+                                    child: FitTrackEnergyPulse(
+                                      key: const ValueKey(
+                                        'nutrition_calorie_goal_pulse',
+                                      ),
+                                      progress: sharedProgress,
+                                      color: semantic.success,
+                                      waveCount: 2,
+                                      intensity: 0.55,
+                                      opacity: isDark ? 0.24 : 0.16,
+                                      strokeWidth: 1.5,
+                                      size: const Size.square(
+                                        AppSizes.compactIconWell * 1.9,
+                                      ),
+                                      visible: visible,
+                                    ),
                                   ),
-                                )
-                              : null,
-                        ),
-                        child: Icon(
-                          Icons.local_fire_department_rounded,
-                          color: brand.electricLime,
-                          size: AppIconSizes.standard,
+                                ),
+                              ),
+                            SizedBox.square(
+                              key: const ValueKey(
+                                'nutrition_calorie_hero_icon_well',
+                              ),
+                              dimension: AppSizes.compactIconWell,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: brand.surface,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.control,
+                                  ),
+                                  border: isDark
+                                      ? Border.all(
+                                          color: brand.electricLime.withValues(
+                                            alpha: 0.35,
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                                child: Icon(
+                                  Icons.local_fire_department_rounded,
+                                  color: brand.electricLime,
+                                  size: AppIconSizes.standard,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'Calories consumed',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              );
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          'Calories consumed',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                    ],
+                  );
               final badge = hasTarget
                   ? _NutritionBadge(
                       label: '$percentageText% of goal',
@@ -1036,6 +1097,8 @@ class _CaloriesProgressCard extends StatelessWidget {
             ),
           ),
         ],
+          ),
+        ),
       ),
     );
   }

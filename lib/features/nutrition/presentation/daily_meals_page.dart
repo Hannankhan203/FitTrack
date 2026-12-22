@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
@@ -10,6 +12,7 @@ import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../domain/meal_entry.dart';
 import '../domain/meal_repository.dart';
 import '../domain/food_repository.dart';
@@ -27,6 +30,7 @@ class DailyMealsPage extends StatefulWidget {
     this.onMealsChanged,
     this.sectionSwitcher,
     this.pageHeading,
+    this.visible = true,
   });
   final int refreshVersion;
   final MealRepository? repository;
@@ -36,6 +40,7 @@ class DailyMealsPage extends StatefulWidget {
   final VoidCallback? onMealsChanged;
   final Widget? sectionSwitcher;
   final Widget? pageHeading;
+  final bool visible;
   @override
   State<DailyMealsPage> createState() => _DailyMealsPageState();
 }
@@ -288,11 +293,12 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (entries.isEmpty)
-                          const _EmptyDaySummaryCard()
+                          _EmptyDaySummaryCard(visible: widget.visible)
                         else
                           _PopulatedDaySummaryCard(
                             entryCount: entries.length,
                             totalCalories: totalCalories,
+                            visible: widget.visible,
                           ),
                         const SizedBox(height: AppSpacing.lg),
                         Semantics(
@@ -1060,12 +1066,15 @@ class _MealQuickAddSection extends StatelessWidget {
 }
 
 class _EmptyDaySummaryCard extends StatelessWidget {
-  const _EmptyDaySummaryCard();
+  const _EmptyDaySummaryCard({this.visible = true});
+
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final hasExtensions =
         theme.extension<AppSurfaceColors>() != null &&
         theme.extension<AppSemanticColors>() != null;
@@ -1118,28 +1127,45 @@ class _EmptyDaySummaryCard extends StatelessWidget {
       child: ExcludeSemantics(
         child: AppCard(
           key: const Key('daily_meals_empty_card'),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 260 && textScale >= 1.6) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    iconWell,
-                    const SizedBox(height: AppSpacing.sm),
-                    copy,
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  iconWell,
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(child: copy),
-                ],
-              );
-            },
+          padding: EdgeInsets.zero,
+          child: AmbientMotionHost(
+            key: const Key('daily_meals_summary_motion_host'),
+            visible: visible,
+            duration: FitTrackMotion.ambientDrift,
+            isolateRepaint: false,
+            child: FitTrackAmbientBackdrop(
+              key: const Key('daily_meals_summary_motion_backdrop'),
+              primaryStyle: FitTrackAmbientStyle.animatedGradient,
+              secondaryStyle: FitTrackAmbientStyle.flowingLines,
+              accentColor: accent,
+              intensity: 0.40,
+              opacity: isDark ? 0.14 : 0.09,
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              padding: const EdgeInsets.all(AppSpacing.md),
+              visible: visible,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth < 260 && textScale >= 1.6) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        iconWell,
+                        const SizedBox(height: AppSpacing.sm),
+                        copy,
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      iconWell,
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(child: copy),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -1151,10 +1177,12 @@ class _PopulatedDaySummaryCard extends StatelessWidget {
   const _PopulatedDaySummaryCard({
     required this.entryCount,
     required this.totalCalories,
+    this.visible = true,
   });
 
   final int entryCount;
   final double totalCalories;
+  final bool visible;
 
   static double _measureWidth(
     String text,
@@ -1177,6 +1205,7 @@ class _PopulatedDaySummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final entryLabel =
         '$entryCount ${entryCount == 1 ? 'meal entry' : 'meal entries'}';
     final caloriesLabel = _formatKcal(totalCalories);
@@ -1197,8 +1226,23 @@ class _PopulatedDaySummaryCard extends StatelessWidget {
       child: ExcludeSemantics(
         child: AppCard(
           key: const Key('daily_meals_summary_card'),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: LayoutBuilder(
+          padding: EdgeInsets.zero,
+          child: AmbientMotionHost(
+            key: const Key('daily_meals_summary_motion_host'),
+            visible: visible,
+            duration: FitTrackMotion.ambientDrift,
+            isolateRepaint: false,
+            child: FitTrackAmbientBackdrop(
+              key: const Key('daily_meals_summary_motion_backdrop'),
+              primaryStyle: FitTrackAmbientStyle.animatedGradient,
+              secondaryStyle: FitTrackAmbientStyle.flowingLines,
+              accentColor: colors.primary,
+              intensity: 0.42,
+              opacity: isDark ? 0.14 : 0.09,
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              padding: const EdgeInsets.all(AppSpacing.md),
+              visible: visible,
+              child: LayoutBuilder(
             builder: (context, constraints) {
               final icon = Icon(
                 Icons.analytics_outlined,
@@ -1255,6 +1299,8 @@ class _PopulatedDaySummaryCard extends StatelessWidget {
                 ],
               );
             },
+          ),
+            ),
           ),
         ),
       ),

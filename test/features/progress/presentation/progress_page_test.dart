@@ -2606,7 +2606,7 @@ void main() {
         await tester.ensureVisible(dayRow);
         await tester.pumpAndSettle();
         await tester.tap(dayRow);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(find.byType(HydrationPage), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {

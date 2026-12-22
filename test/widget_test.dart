@@ -674,7 +674,7 @@ void main() {
       expect(effectiveBackground, AppSurfaceColors.light.canvas);
 
       await tester.tap(find.text('Nutrition').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final nutritionMaterial = tester.widget<Material>(
         find
@@ -688,13 +688,13 @@ void main() {
       expect(nutritionMaterial.color, isNull);
 
       await tester.tap(find.byKey(const Key('nutrition_section_foods')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Food Library'), findsOneWidget);
       await tester.tap(find.widgetWithText(ChoiceChip, 'Fruits'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await tester.tap(find.byKey(const Key('nutrition_section_overview')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Meal data is unavailable'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -838,7 +838,7 @@ void main() {
 
       // Nutrition: header bar and tabs are constrained to AppSizes.pageContentWide.
       await tester.tap(find.text('Nutrition').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final nutritionConstrained = tester.widgetList<ConstrainedBox>(
         find.descendant(
           of: find.byType(NutritionPage),

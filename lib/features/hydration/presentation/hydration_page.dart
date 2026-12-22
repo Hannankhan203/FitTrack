@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
@@ -8,6 +10,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/hydration_entry.dart';
 import '../domain/hydration_goal.dart';
@@ -23,12 +26,14 @@ class HydrationPage extends StatefulWidget {
     this.entryRepository,
     this.goalRepository,
     this.initialDate,
+    this.visible = true,
     super.key,
   });
 
   final HydrationEntryRepository? entryRepository;
   final HydrationGoalRepository? goalRepository;
   final DateTime? initialDate;
+  final bool visible;
 
   @override
   State<HydrationPage> createState() => _HydrationPageState();
@@ -486,16 +491,35 @@ class _HydrationPageState extends State<HydrationPage> {
     final fillColor = progress != null && progress.isAchieved
         ? (semantic?.success ?? waterBlue)
         : waterBlue;
+    final isAchieved = progress != null && progress.isAchieved;
+    final isDark = theme.brightness == Brightness.dark;
 
     return AppCard(
       color: waterContainer,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Water consumed',
-            style: theme.textTheme.titleMedium?.copyWith(color: foreground),
-          ),
+      padding: EdgeInsets.zero,
+      child: AmbientMotionHost(
+        key: const Key('hydration_summary_motion_host'),
+        visible: widget.visible,
+        duration: FitTrackMotion.ambient,
+        isolateRepaint: false,
+        child: FitTrackAmbientBackdrop(
+          key: const Key('hydration_summary_motion_backdrop'),
+          primaryStyle: FitTrackAmbientStyle.animatedGradient,
+          secondaryStyle: FitTrackAmbientStyle.energyPulse,
+          gradientColors: [waterContainer, waterBlue, waterContainer],
+          accentColor: fillColor,
+          intensity: isAchieved ? 0.56 : 0.48,
+          opacity: isDark ? 0.22 : 0.16,
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          padding: const EdgeInsets.all(AppSpacing.card),
+          visible: widget.visible,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Water consumed',
+                style: theme.textTheme.titleMedium?.copyWith(color: foreground),
+              ),
           const SizedBox(height: AppSpacing.xs),
           Text(
             '$totalMl ml',
@@ -591,6 +615,8 @@ class _HydrationPageState extends State<HydrationPage> {
             ),
           ],
         ],
+          ),
+        ),
       ),
     );
   }

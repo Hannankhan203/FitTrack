@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
@@ -12,6 +14,7 @@ import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/section_switcher.dart';
 import '../../steps/domain/daily_steps_values.dart';
@@ -35,11 +38,13 @@ class NutritionPage extends StatefulWidget {
     this.repository,
     this.mealRepository,
     this.nutritionGoalsRepository,
+    this.visible = true,
   });
   final int refreshVersion;
   final FoodRepository? repository;
   final MealRepository? mealRepository;
   final NutritionGoalsRepository? nutritionGoalsRepository;
+  final bool visible;
   @override
   State<NutritionPage> createState() => _NutritionPageState();
 }
@@ -270,6 +275,7 @@ class _NutritionPageState extends State<NutritionPage> {
                             ? switcher
                             : null,
                         pageHeading: pageHeading,
+                        visible: widget.visible && _section == 0,
                       ),
                     ),
                     _wrapSection(
@@ -284,6 +290,7 @@ class _NutritionPageState extends State<NutritionPage> {
                             ? switcher
                             : null,
                         pageHeading: pageHeading,
+                        visible: widget.visible && _section == 1,
                       ),
                     ),
                     _wrapSection(
@@ -300,6 +307,7 @@ class _NutritionPageState extends State<NutritionPage> {
                             ? switcher
                             : null,
                         pageHeading: pageHeading,
+                        visible: widget.visible && _section == 2,
                       ),
                     ),
                   ],
@@ -322,6 +330,7 @@ class _FoodLibraryView extends StatefulWidget {
     this.refreshVersion = 0,
     this.sectionSwitcher,
     this.pageHeading,
+    this.visible = true,
   });
   final FoodRepository repository;
   final DateTime date;
@@ -330,6 +339,7 @@ class _FoodLibraryView extends StatefulWidget {
   final int refreshVersion;
   final Widget? sectionSwitcher;
   final Widget? pageHeading;
+  final bool visible;
   @override
   State<_FoodLibraryView> createState() => _FoodLibraryViewState();
 }
@@ -587,6 +597,7 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
                 ],
                 _FoodLibraryHeader(
                   onCreateCustomFood: _custom == null ? null : _create,
+                  visible: widget.visible,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Semantics(
@@ -1445,9 +1456,13 @@ class _StatusMessageCard extends StatelessWidget {
 }
 
 class _FoodLibraryHeader extends StatelessWidget {
-  const _FoodLibraryHeader({required this.onCreateCustomFood});
+  const _FoodLibraryHeader({
+    required this.onCreateCustomFood,
+    this.visible = true,
+  });
 
   final VoidCallback? onCreateCustomFood;
+  final bool visible;
 
   static const double _singleRowMinWidth = 340;
   static const double _maxButtonWidthFraction = 0.62;
@@ -1456,6 +1471,7 @@ class _FoodLibraryHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     const heading = SectionHeader(title: 'Food Library');
     final createButton = onCreateCustomFood == null
         ? null
@@ -1473,49 +1489,68 @@ class _FoodLibraryHeader extends StatelessWidget {
             label: const Text('Create custom food'),
           );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final textScale = MediaQuery.textScalerOf(context).scale(1);
-            if (createButton != null &&
-                constraints.maxWidth >=
-                    _singleRowMinWidth * textScale.clamp(1.0, 2.0)) {
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  const Expanded(child: heading),
-                  const SizedBox(width: AppSpacing.sm),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: constraints.maxWidth * _maxButtonWidthFraction,
-                    ),
-                    child: createButton,
-                  ),
-                ],
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                heading,
-                if (createButton != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  createButton,
-                ],
-              ],
-            );
-          },
+    return AmbientMotionHost(
+      key: const Key('food_library_header_motion_host'),
+      visible: visible,
+      duration: FitTrackMotion.ambientDrift,
+      isolateRepaint: false,
+      child: FitTrackAmbientBackdrop(
+        key: const Key('food_library_header_motion_backdrop'),
+        primaryStyle: FitTrackAmbientStyle.animatedGradient,
+        intensity: 0.42,
+        opacity: isDark ? 0.14 : 0.09,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
         ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          'Browse the offline fruit catalog and your custom foods. Reference values are shown per 100 g.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
+        visible: visible,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale = MediaQuery.textScalerOf(context).scale(1);
+                if (createButton != null &&
+                    constraints.maxWidth >=
+                        _singleRowMinWidth * textScale.clamp(1.0, 2.0)) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      const Expanded(child: heading),
+                      const SizedBox(width: AppSpacing.sm),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth:
+                              constraints.maxWidth * _maxButtonWidthFraction,
+                        ),
+                        child: createButton,
+                      ),
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    heading,
+                    if (createButton != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      createButton,
+                    ],
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Browse the offline fruit catalog and your custom foods. Reference values are shown per 100 g.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
