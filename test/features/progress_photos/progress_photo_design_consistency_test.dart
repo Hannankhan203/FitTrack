@@ -129,7 +129,11 @@ void main() {
         );
         expect(emptyIcon.size, AppIconSizes.emptyState);
 
-        await tester.tap(find.byKey(const Key('progress_photo_choose')));
+        final cancelledChoose = await _showUploadControl(
+          tester,
+          const Key('progress_photo_choose'),
+        );
+        await tester.tap(cancelledChoose);
         await tester.pumpAndSettle();
 
         // Check permission denied banner with errorContainer when denial occurs.
@@ -152,8 +156,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final choose = find.byKey(const Key('progress_photo_choose'));
-        await tester.ensureVisible(choose);
+        final choose = await _showUploadControl(
+          tester,
+          const Key('progress_photo_choose'),
+        );
         await tester.tap(choose);
         await tester.pumpAndSettle();
 
@@ -336,6 +342,28 @@ void main() {
       }
     },
   );
+}
+
+Future<Finder> _showUploadControl(WidgetTester tester, Key key) async {
+  await tester.pumpAndSettle();
+  final uploadList = find.descendant(
+    of: find.byType(ProgressPhotoUploadPage),
+    matching: find.byType(ListView),
+  );
+  final uploadScrollable = find.descendant(
+    of: uploadList,
+    matching: find.ancestor(
+      of: find.descendant(of: uploadList, matching: find.byType(Viewport)),
+      matching: find.byType(Scrollable),
+    ),
+  );
+  final target = find.descendant(of: uploadList, matching: find.byKey(key));
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 250, scrollable: uploadScrollable);
+  }
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  return target;
 }
 
 ProgressPhotoRepositories _repos(_Metadata metadata) =>

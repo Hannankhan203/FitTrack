@@ -14,6 +14,7 @@ import 'package:fittrack/shared/widgets/app_action_button.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_daily_steps_repository.dart';
@@ -104,80 +105,132 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         final semantics = tester.ensureSemantics();
-        addTearDown(semantics.dispose);
+        try {
+          final today = _today();
+          final yesterday = today.subtract(const Duration(days: 1));
+          final repo = FakeDailyStepsRepository()
+            ..records[formatStepsDate(today)] = _record(today, 0, id: 1)
+            ..records[formatStepsDate(yesterday)] = _record(
+              yesterday,
+              8400,
+              id: 2,
+            );
 
-        final today = _today();
-        final repo = FakeDailyStepsRepository()
-          ..records[formatStepsDate(today)] = _record(today, 0, id: 1)
-          ..records[formatStepsDate(today.subtract(const Duration(days: 1)))] =
-              _record(today.subtract(const Duration(days: 1)), 8400, id: 2);
+          for (final theme in [AppTheme.light, AppTheme.dark]) {
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: DailyStepsHistoryPage(repository: repo),
+              ),
+            );
+            await tester.pumpAndSettle();
 
-        for (final theme in [AppTheme.light, AppTheme.dark]) {
+            expect(find.byType(SectionHeader), findsWidgets);
+            expect(find.byType(AppCard), findsWidgets);
+            expect(find.byIcon(Icons.do_not_step_outlined), findsOneWidget);
+
+            final expectedRecords = [
+              (
+                id: '123e4567-e89b-42d3-a456-300000000001',
+                date: today,
+                countText: '0 steps',
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              (
+                id: '123e4567-e89b-42d3-a456-300000000002',
+                date: yesterday,
+                countText: '8,400 steps',
+                color: theme.colorScheme.primary,
+              ),
+            ];
+
+            for (final record in expectedRecords) {
+              final recordFinder = find.byKey(
+                Key('step_history_record_${record.id}'),
+              );
+              final countFinder = find.byKey(
+                Key('step_history_count_${record.id}'),
+              );
+              final sourceFinder = find.descendant(
+                of: recordFinder,
+                matching: find.text('Manual entry'),
+              );
+
+              await tester.ensureVisible(recordFinder);
+              await tester.pumpAndSettle();
+
+              final countWidget = tester.widget<Text>(countFinder);
+              expect(countWidget.data, record.countText);
+              expect(countWidget.style?.color, record.color);
+              expect(
+                tester.getSize(recordFinder).height,
+                greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+              );
+              expect(
+                tester.getRect(countFinder).top,
+                greaterThanOrEqualTo(tester.getRect(sourceFinder).bottom - 1.0),
+              );
+
+              final localizations = MaterialLocalizations.of(
+                tester.element(recordFinder),
+              );
+              final expectedDate = localizations.formatMediumDate(
+                DateTime(record.date.year, record.date.month, record.date.day),
+              );
+              final data = tester.getSemantics(recordFinder).getSemanticsData();
+              expect(data.flagsCollection.isButton, isTrue);
+              expect(data.hasAction(SemanticsAction.tap), isTrue);
+              expect(data.label, contains(expectedDate));
+              expect(data.label, contains('Manual entry'));
+              expect(data.label, contains(record.countText));
+            }
+            expect(tester.takeException(), isNull);
+          }
+
+          // Empty and error states use AppCard + live-region error banner.
+          final failing = FakeDailyStepsRepository()
+            ..listFailure = DailyStepsFailureKind.unavailable;
           await tester.pumpWidget(
             MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
+              theme: AppTheme.light,
+              home: DailyStepsHistoryPage(
+                key: const ValueKey('failing_history'),
+                repository: failing,
               ),
-              home: DailyStepsHistoryPage(repository: repo),
             ),
           );
           await tester.pumpAndSettle();
-
-          expect(find.byType(SectionHeader), findsWidgets);
-          expect(find.byType(AppCard), findsWidgets);
-          expect(find.byIcon(Icons.do_not_step_outlined), findsOneWidget);
-
-          final zeroCount = tester.widget<Text>(
-            find.byKey(
-              const Key(
-                'step_history_count_123e4567-e89b-42d3-a456-300000000001',
+          expect(find.byKey(const Key('step_history_error')), findsOneWidget);
+          expect(
+            find.ancestor(
+              of: find.byKey(const Key('step_history_error')),
+              matching: find.byWidgetPredicate(
+                (w) => w is Semantics && w.properties.liveRegion == true,
               ),
             ),
+            findsOneWidget,
           );
-          expect(zeroCount.style?.color, theme.colorScheme.onSurfaceVariant);
 
-          final positiveCount = tester.widget<Text>(
-            find.byKey(
-              const Key(
-                'step_history_count_123e4567-e89b-42d3-a456-300000000002',
-              ),
-            ),
+          failing.listFailure = null;
+          final retryFinder = find.text('Retry');
+          await tester.ensureVisible(retryFinder);
+          await tester.pumpAndSettle();
+          await tester.tap(retryFinder);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<Icon>(find.byIcon(Icons.directions_walk_outlined))
+                .size,
+            AppIconSizes.emptyState,
           );
-          expect(positiveCount.style?.color, theme.colorScheme.primary);
-          expect(tester.takeException(), isNull);
+        } finally {
+          semantics.dispose();
         }
-
-        // Empty and error states use AppCard + live-region error banner.
-        final failing = FakeDailyStepsRepository()
-          ..listFailure = DailyStepsFailureKind.unavailable;
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: DailyStepsHistoryPage(repository: failing),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('step_history_error')), findsOneWidget);
-        expect(
-          find.ancestor(
-            of: find.byKey(const Key('step_history_error')),
-            matching: find.byWidgetPredicate(
-              (w) => w is Semantics && w.properties.liveRegion == true,
-            ),
-          ),
-          findsOneWidget,
-        );
-
-        failing.listFailure = null;
-        await tester.tap(find.text('Retry'));
-        await tester.pumpAndSettle();
-        expect(
-          tester.widget<Icon>(find.byIcon(Icons.directions_walk_outlined)).size,
-          AppIconSizes.emptyState,
-        );
       },
     );
 

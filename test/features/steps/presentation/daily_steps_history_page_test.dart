@@ -65,6 +65,16 @@ void main() {
       expect(repository.records.values.length, 35);
       expect(find.text('0 steps'), findsOneWidget);
       expect(find.text('Manual entry'), findsWidgets);
+      for (var id = 0; id < 30; id++) {
+        expect(
+          find.byKey(
+            Key(
+              'step_history_record_123e4567-e89b-42d3-a456-426614174${id.toString().padLeft(3, '0')}',
+            ),
+          ),
+          findsOneWidget,
+        );
+      }
       expect(find.byKey(const Key('step_history_load_more')), findsNothing);
 
       await tester.tap(find.byKey(const Key('step_history_range_allHistory')));
@@ -93,6 +103,16 @@ void main() {
         _today().subtract(const Duration(days: 29)),
       );
       expect(find.byKey(const Key('step_history_load_more')), findsNothing);
+      for (var id = 0; id < 35; id++) {
+        expect(
+          find.byKey(
+            Key(
+              'step_history_record_123e4567-e89b-42d3-a456-426614174${id.toString().padLeft(3, '0')}',
+            ),
+          ),
+          findsOneWidget,
+        );
+      }
       await tester.scrollUntilVisible(
         find.byKey(
           const Key('step_history_record_123e4567-e89b-42d3-a456-426614174034'),

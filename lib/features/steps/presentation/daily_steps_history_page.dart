@@ -148,7 +148,9 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
         setState(() {
           _records.addAll(value);
           _beforeDate = value.isEmpty ? null : value.last.calendarDate;
-          _hasMore = value.length == _pageSize;
+          _hasMore =
+              value.length == _pageSize &&
+              value.last.calendarDate.isAfter(from);
           _loading = false;
         });
       case DailyStepsFailure<List<DailyStepRecord>>(:final kind):
@@ -191,7 +193,9 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
           final seen = _records.map((record) => record.id).toSet();
           _records.addAll(value.where((record) => seen.add(record.id)));
           _beforeDate = value.isEmpty ? null : value.last.calendarDate;
-          _hasMore = value.length == _pageSize;
+          _hasMore =
+              value.length == _pageSize &&
+              value.last.calendarDate.isAfter(from);
           _loadingMore = false;
         });
       case DailyStepsFailure<List<DailyStepRecord>>(:final kind):
@@ -396,32 +400,24 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isZero = record.stepCount == 0;
-    return AppCard(
-      padding: EdgeInsets.zero,
-      child: ListTile(
-        key: Key('step_history_record_${record.id}'),
-        minTileHeight: AppSizes.minimumTapTarget,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.xs,
+    final leading = ExcludeSemantics(
+      child: CircleAvatar(
+        backgroundColor: isZero
+            ? colors.surfaceContainerHighest
+            : colors.primaryContainer,
+        foregroundColor: isZero
+            ? colors.onSurfaceVariant
+            : colors.onPrimaryContainer,
+        child: Icon(
+          isZero ? Icons.do_not_step_outlined : Icons.directions_walk_outlined,
+          size: AppIconSizes.standard,
         ),
-        leading: ExcludeSemantics(
-          child: CircleAvatar(
-            backgroundColor: isZero
-                ? colors.surfaceContainerHighest
-                : colors.primaryContainer,
-            foregroundColor: isZero
-                ? colors.onSurfaceVariant
-                : colors.onPrimaryContainer,
-            child: Icon(
-              isZero
-                  ? Icons.do_not_step_outlined
-                  : Icons.directions_walk_outlined,
-              size: AppIconSizes.standard,
-            ),
-          ),
-        ),
-        title: Text(
+      ),
+    );
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
           localizations.formatMediumDate(
             DateTime(
               record.calendarDate.year,
@@ -433,21 +429,92 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        subtitle: Text(
+        const SizedBox(height: 2),
+        Text(
           _sourceLabel(record.source),
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),
         ),
-        trailing: Text(
-          '${formatStepCount(record.stepCount)} steps',
-          key: Key('step_history_count_${record.id}'),
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: isZero ? colors.onSurfaceVariant : colors.primary,
-            fontFeatures: const [FontFeature.tabularFigures()],
+      ],
+    );
+    Widget countText(TextAlign textAlign) => Text(
+      '${formatStepCount(record.stepCount)} steps',
+      key: Key('step_history_count_${record.id}'),
+      textAlign: textAlign,
+      style: theme.textTheme.titleSmall?.copyWith(
+        color: isZero ? colors.onSurfaceVariant : colors.primary,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Semantics(
+        container: true,
+        button: true,
+        child: InkWell(
+          key: Key('step_history_record_${record.id}'),
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          onTap: () => _openRecord(record),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: AppSizes.minimumTapTarget,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale =
+                      MediaQuery.textScalerOf(context).scale(14) / 14;
+                  final stackCount =
+                      constraints.maxWidth < 268 || textScale >= 1.5;
+                  if (stackCount) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        leading,
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              details,
+                              const SizedBox(height: AppSpacing.xs),
+                              countText(TextAlign.start),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  final maxCountWidth =
+                      (constraints.maxWidth -
+                              AppSizes.compactIconWell -
+                              AppSpacing.md -
+                              AppSpacing.sm)
+                          .clamp(0.0, double.infinity) *
+                      0.45;
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      leading,
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(child: details),
+                      const SizedBox(width: AppSpacing.sm),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxCountWidth),
+                        child: countText(TextAlign.end),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
-        onTap: () => _openRecord(record),
       ),
     );
   }

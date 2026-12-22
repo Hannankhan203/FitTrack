@@ -86,7 +86,11 @@ void main() {
           final healthyLegend = tester.widget<Text>(
             find.text('Healthy 18.5–<25'),
           );
-          expect(healthyLegend.style?.fontWeight, isNull);
+          expect(
+            healthyLegend.style?.fontWeight,
+            theme.textTheme.labelSmall?.fontWeight,
+          );
+          expect(healthyLegend.style?.fontWeight, isNot(FontWeight.w700));
           expect(
             healthyLegend.style?.color,
             theme.colorScheme.onSurfaceVariant,
@@ -229,8 +233,15 @@ void main() {
                 .data,
             'Healthy weight',
           );
+          final bmiCategoryRow = find.ancestor(
+            of: find.byKey(const Key('weight_bmi_category')),
+            matching: find.byType(Row),
+          );
           final bmiIcon = tester.widget<Icon>(
-            find.byIcon(Icons.check_circle_outline),
+            find.descendant(
+              of: bmiCategoryRow.first,
+              matching: find.byIcon(Icons.check_circle_outline),
+            ),
           );
           expect(bmiIcon.size, AppIconSizes.standard);
           expect(bmiIcon.color, theme.extension<AppSemanticColors>()!.success);
