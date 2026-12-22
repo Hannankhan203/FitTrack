@@ -202,12 +202,24 @@ void main() {
       expect(light.colorScheme.surfaceContainerLowest, const Color(0xFFFFFFFF));
       expect(light.colorScheme.surfaceContainer, const Color(0xFFEAEFF6));
       expect(light.extension<AppSurfaceColors>(), isNotNull);
-      expect(light.extension<AppSurfaceColors>()!.canvas, const Color(0xFFF3F6FA));
-      expect(light.extension<AppSurfaceColors>()!.base, const Color(0xFFFFFFFF));
-      expect(light.extension<AppSurfaceColors>()!.raised, const Color(0xFFEAEFF6));
+      expect(
+        light.extension<AppSurfaceColors>()!.canvas,
+        const Color(0xFFF3F6FA),
+      );
+      expect(
+        light.extension<AppSurfaceColors>()!.base,
+        const Color(0xFFFFFFFF),
+      );
+      expect(
+        light.extension<AppSurfaceColors>()!.raised,
+        const Color(0xFFEAEFF6),
+      );
       expect(light.extension<AppSemanticColors>(), isNotNull);
       expect(light.extension<AppBrandColors>(), isNotNull);
-      expect(light.extension<AppBrandColors>()!.surface, const Color(0xFF101A2C));
+      expect(
+        light.extension<AppBrandColors>()!.surface,
+        const Color(0xFF101A2C),
+      );
 
       expect(dark.useMaterial3, isTrue);
       expect(dark.brightness, Brightness.dark);
@@ -234,10 +246,7 @@ void main() {
       expect(dark.scaffoldBackgroundColor, AppColors.darkBackground);
       expect(dark.scaffoldBackgroundColor, const Color(0xFF0B1220));
       expect(dark.appBarTheme.backgroundColor, const Color(0xFF0B1220));
-      expect(
-        dark.colorScheme.surfaceContainerLowest,
-        const Color(0xFF0B1220),
-      );
+      expect(dark.colorScheme.surfaceContainerLowest, const Color(0xFF0B1220));
       expect(dark.colorScheme.surface, AppColors.darkSurface);
       expect(dark.colorScheme.surface, const Color(0xFF162238));
       expect(dark.colorScheme.surfaceContainer, AppColors.darkSurfaceElevated);
@@ -248,15 +257,18 @@ void main() {
         dark.colorScheme.surfaceContainerHighest,
         AppColors.darkSurfaceHighest,
       );
-      expect(
-        dark.colorScheme.surfaceContainerHighest,
-        const Color(0xFF2B3D5E),
-      );
+      expect(dark.colorScheme.surfaceContainerHighest, const Color(0xFF2B3D5E));
       expect(dark.extension<AppSurfaceColors>(), isNotNull);
-      expect(dark.extension<AppSurfaceColors>()!.canvas, const Color(0xFF0B1220));
+      expect(
+        dark.extension<AppSurfaceColors>()!.canvas,
+        const Color(0xFF0B1220),
+      );
       expect(dark.extension<AppSemanticColors>(), isNotNull);
       expect(dark.extension<AppBrandColors>(), isNotNull);
-      expect(dark.extension<AppBrandColors>()!.surface, const Color(0xFF101A2C));
+      expect(
+        dark.extension<AppBrandColors>()!.surface,
+        const Color(0xFF101A2C),
+      );
     });
 
     test('uses outline for resting input borders and keeps outlineVariant for dividers', () {
