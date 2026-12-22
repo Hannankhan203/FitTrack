@@ -1163,7 +1163,7 @@ void main() {
               textScale: 2.0,
             ),
           );
-          await tester.pumpAndSettle();
+          await tester.pump();
 
           final primarySpinner = tester.widget<CircularProgressIndicator>(
             find.descendant(
