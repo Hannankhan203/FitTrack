@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
+import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../nutrition/presentation/food_repository_scope.dart';
 import '../../nutrition/presentation/nutrition_goals_page.dart';
@@ -18,7 +22,9 @@ import 'profile_repository_scope.dart';
 
 /// Lets the authenticated user manage their manually chosen goal and targets.
 class FitnessGoalsPage extends StatefulWidget {
-  const FitnessGoalsPage({super.key});
+  const FitnessGoalsPage({this.visible = true, super.key});
+
+  final bool visible;
 
   @override
   State<FitnessGoalsPage> createState() => _FitnessGoalsPageState();
@@ -986,8 +992,13 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final brand = theme.extension<AppBrandColors>() ??
+        (isDark ? AppBrandColors.dark : AppBrandColors.light);
     final successColor =
         theme.extension<AppSemanticColors>()?.success ?? colors.primary;
+    final hasSavedFeedback =
+        _success != null && !_editing && !_loadFailed && !_hasGeneralError;
     final goalLabel = _goalLabel(_profile?.goalCategory);
     final weightUnitLabel = _unit == WeightUnit.lb
         ? 'lb'
@@ -1060,9 +1071,67 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            'Set goals that are right for you. Targets are optional and entered by you.',
-                            style: theme.textTheme.bodyLarge,
+                          AmbientMotionHost(
+                            key: const Key('fitness_goals_intro_motion_host'),
+                            visible: widget.visible,
+                            duration: hasSavedFeedback
+                                ? FitTrackMotion.ambientPulse
+                                : FitTrackMotion.ambientDrift,
+                            isolateRepaint: false,
+                            builder: (context, sharedProgress) =>
+                                FitTrackAmbientBackdrop(
+                                  key: const Key(
+                                    'fitness_goals_intro_motion_backdrop',
+                                  ),
+                                  progress: sharedProgress,
+                                  primaryStyle:
+                                      FitTrackAmbientStyle.animatedGradient,
+                                  secondaryStyle: hasSavedFeedback
+                                      ? FitTrackAmbientStyle.energyPulse
+                                      : null,
+                                  gradientColors: hasSavedFeedback
+                                      ? [
+                                          successColor.withValues(
+                                            alpha: isDark ? 0.28 : 0.16,
+                                          ),
+                                          colors.primary.withValues(
+                                            alpha: isDark ? 0.24 : 0.14,
+                                          ),
+                                          brand.electricLime.withValues(
+                                            alpha: isDark ? 0.14 : 0.08,
+                                          ),
+                                        ]
+                                      : [
+                                          colors.primary.withValues(
+                                            alpha: isDark ? 0.28 : 0.14,
+                                          ),
+                                          colors.secondary.withValues(
+                                            alpha: isDark ? 0.22 : 0.12,
+                                          ),
+                                          brand.electricLime.withValues(
+                                            alpha: isDark ? 0.12 : 0.06,
+                                          ),
+                                        ],
+                                  accentColor: hasSavedFeedback
+                                      ? successColor
+                                      : colors.primary,
+                                  intensity: hasSavedFeedback ? 0.48 : 0.32,
+                                  opacity: isDark
+                                      ? (hasSavedFeedback ? 0.17 : 0.12)
+                                      : (hasSavedFeedback ? 0.11 : 0.07),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.control,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.md,
+                                    vertical: AppSpacing.sm,
+                                  ),
+                                  visible: widget.visible,
+                                  child: Text(
+                                    'Set goals that are right for you. Targets are optional and entered by you.',
+                                    style: theme.textTheme.bodyLarge,
+                                  ),
+                                ),
                           ),
                           KeyedSubtree(
                             key: _topFeedbackKey,

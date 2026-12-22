@@ -187,7 +187,7 @@ void main() {
         find.byKey(const Key('exercise_details_scroll')),
         const Offset(0, -1000),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Finish the movement.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     }
@@ -203,7 +203,7 @@ void main() {
     );
     expect(find.text('private database detail'), findsNothing);
     await tester.tap(find.text('Retry'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(fake.lookupCount, 2);
   });
 
@@ -402,7 +402,7 @@ void main() {
             )
             .first,
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.byKey(const Key('exercise_instruction_10')), findsOneWidget);
       expect(find.byKey(const Key('exercise_instruction_12')), findsOneWidget);
@@ -678,7 +678,7 @@ Future<void> _openDetails(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
 }
 
 Future<void> _openLibraryWithDetails(WidgetTester tester) async {

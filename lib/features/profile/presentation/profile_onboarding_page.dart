@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
+import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_progress_indicator.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/fitness_profile.dart';
 import '../domain/personal_profile.dart';
@@ -21,6 +25,7 @@ class ProfileOnboardingPage extends StatefulWidget {
     this.initialProfile,
     this.initialFitnessProfile,
     this.onReload,
+    this.visible = true,
     super.key,
   });
 
@@ -29,6 +34,7 @@ class ProfileOnboardingPage extends StatefulWidget {
   final FitnessProfile? initialFitnessProfile;
   final Future<void> Function()? onReload;
   final VoidCallback onCompleted;
+  final bool visible;
 
   @override
   State<ProfileOnboardingPage> createState() => _ProfileOnboardingPageState();
@@ -800,11 +806,12 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final brand = theme.extension<AppBrandColors>() ??
+        (isDark ? AppBrandColors.dark : AppBrandColors.light);
     final semantic =
         theme.extension<AppSemanticColors>() ??
-        (theme.brightness == Brightness.light
-            ? AppSemanticColors.light
-            : AppSemanticColors.dark);
+        (isDark ? AppSemanticColors.dark : AppSemanticColors.light);
 
     if (_saved) {
       return Scaffold(
@@ -821,40 +828,76 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Center(
-                        child: ExcludeSemantics(
-                          child: Container(
-                            width: 72,
-                            height: 72,
-                            decoration: BoxDecoration(
-                              color: semantic.successContainer,
-                              shape: BoxShape.circle,
+                      AmbientMotionHost(
+                        key: const Key('onboarding_complete_motion_host'),
+                        visible: widget.visible,
+                        duration: FitTrackMotion.ambient,
+                        isolateRepaint: false,
+                        builder: (context, sharedProgress) =>
+                            FitTrackAmbientBackdrop(
+                              key: const Key(
+                                'onboarding_complete_motion_backdrop',
+                              ),
+                              progress: sharedProgress,
+                              primaryStyle:
+                                  FitTrackAmbientStyle.animatedGradient,
+                              secondaryStyle:
+                                  FitTrackAmbientStyle.floatingParticles,
+                              gradientColors: [
+                                semantic.successContainer,
+                                colors.primary,
+                                semantic.successContainer,
+                              ],
+                              accentColor: semantic.success,
+                              secondaryAccentColor: brand.electricLime,
+                              intensity: 0.44,
+                              opacity: isDark ? 0.16 : 0.11,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.control,
+                              ),
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              visible: widget.visible,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Center(
+                                    child: ExcludeSemantics(
+                                      child: Container(
+                                        width: 72,
+                                        height: 72,
+                                        decoration: BoxDecoration(
+                                          color: semantic.successContainer,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Icon(
+                                          Icons.check_circle_outline,
+                                          size: AppIconSizes.illustration,
+                                          color: semantic.onSuccessContainer,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  Semantics(
+                                    container: true,
+                                    header: true,
+                                    child: Text(
+                                      'Profile saved',
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.headlineSmall,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  Text(
+                                    'Your profile and fitness details are ready.',
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                            child: Icon(
-                              Icons.check_circle_outline,
-                              size: AppIconSizes.illustration,
-                              color: semantic.onSuccessContainer,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Semantics(
-                        container: true,
-                        header: true,
-                        child: Text(
-                          'Profile saved',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.headlineSmall,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        'Your profile and fitness details are ready.',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
                       ),
                       const SizedBox(height: AppSpacing.lg),
                       AppActionButton(
@@ -899,22 +942,60 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
                     constraints: const BoxConstraints(
                       maxWidth: AppSizes.pageContentReading,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Step ${_step + 1} of 4',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                    child: AmbientMotionHost(
+                      key: const Key('onboarding_header_motion_host'),
+                      visible: widget.visible,
+                      duration: FitTrackMotion.ambientDrift,
+                      isolateRepaint: false,
+                      builder: (context, sharedProgress) =>
+                          FitTrackAmbientBackdrop(
+                            key: const Key('onboarding_header_motion_backdrop'),
+                            progress: sharedProgress,
+                            primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                            secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                            gradientColors: [
+                              brand.surface.withValues(
+                                alpha: isDark ? 0.45 : 0.08,
+                              ),
+                              colors.primary.withValues(
+                                alpha: isDark ? 0.22 : 0.14,
+                              ),
+                              brand.electricLime.withValues(
+                                alpha: isDark ? 0.14 : 0.08,
+                              ),
+                            ],
+                            accentColor: colors.primary,
+                            secondaryAccentColor: colors.secondary,
+                            intensity: 0.34,
+                            opacity: isDark ? 0.14 : 0.08,
+                            borderRadius: BorderRadius.circular(
+                              AppRadii.control,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.sm,
+                            ),
+                            visible: widget.visible,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Step ${_step + 1} of 4',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                AppProgressIndicator(
+                                  semanticsLabel: 'Profile setup progress',
+                                  progress: (_step + 1) / 4,
+                                  semanticsValue: 'Step ${_step + 1} of 4',
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        AppProgressIndicator(
-                          semanticsLabel: 'Profile setup progress',
-                          progress: (_step + 1) / 4,
-                          semanticsValue: 'Step ${_step + 1} of 4',
-                        ),
-                      ],
                     ),
                   ),
                 ),

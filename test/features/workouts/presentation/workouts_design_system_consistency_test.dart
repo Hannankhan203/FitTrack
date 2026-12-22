@@ -467,7 +467,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           final semantic = entry.value.extension<AppSemanticColors>()!;
           final completedLabel = tester.widget<Text>(find.text('Completed'));
@@ -507,7 +507,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(tester.takeException(), isNull);
         await tester.scrollUntilVisible(
@@ -520,7 +520,7 @@ void main() {
               )
               .first,
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(tester.takeException(), isNull);
         final errorCards = tester

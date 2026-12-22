@@ -204,9 +204,9 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Log this food'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final displayedDate = MaterialLocalizations.of(
         tester.element(find.byType(MealEntryFormPage)),
       ).formatMediumDate(DateTime(2026, 12, 3));
@@ -624,11 +624,11 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('150 g'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Log this food'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
       await tester.scrollUntilVisible(
         quantity,
@@ -636,34 +636,34 @@ void main() {
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
       await tester.ensureVisible(quantity);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(tester.widget<TextField>(quantity).controller!.text, '150');
       await tester.enterText(quantity, '125');
       await tester.pump();
       FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.scrollUntilVisible(
         find.text('Save meal'),
         250,
         scrollable: _verticalScrollable(),
       );
       await tester.ensureVisible(find.text('Save meal'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Save meal'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(meals.entries.single.quantityGrams, 125);
 
       await tester.tap(find.text('1 serving (118 g)'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Log this food'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.scrollUntilVisible(
         quantity,
         250,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
       await tester.ensureVisible(quantity);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(tester.widget<TextField>(quantity).controller!.text, '118');
       expect(tester.takeException(), isNull);
     },
@@ -710,11 +710,11 @@ void main() {
           home: NutritionPage(repository: foods, mealRepository: meals),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.byTooltip('Previous day'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.byKey(const Key('nutrition_section_foods')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final browseCallsBeforeLog = foods.browseCalls;
 
       await tester.scrollUntilVisible(
@@ -728,11 +728,11 @@ void main() {
             .first,
       );
       await tester.ensureVisible(find.text('Banana'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Banana'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Log this food'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       // MealEntryFormPage loads its own food picker once on open.
       final browseCallsAfterPickerLoad = foods.browseCalls;
       expect(browseCallsAfterPickerLoad, browseCallsBeforeLog + 1);
@@ -742,9 +742,9 @@ void main() {
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
       await tester.ensureVisible(find.text('Save meal'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Save meal'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final displayedDate = MaterialLocalizations.of(
         tester.element(find.byType(FoodDetailPage)),
@@ -757,11 +757,11 @@ void main() {
       expect(foods.browseCalls, browseCallsAfterPickerLoad);
 
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(foods.browseCalls, browseCallsAfterPickerLoad);
 
       await tester.tap(find.byKey(const Key('nutrition_section_overview')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(
         find.descendant(
           of: find.byType(DailyNutritionDashboardPage),
@@ -779,7 +779,7 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('nutrition_section_meals')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(
         find.descendant(
           of: find.byType(daily_meals.DailyMealsPage),
@@ -831,10 +831,10 @@ void main() {
         ),
       );
       await tester.tap(find.text('Open detail'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final deleteButtonFinder = find.widgetWithText(FilledButton, 'Delete');
       final colors = Theme.of(tester.element(deleteButtonFinder)).colorScheme;
       final deleteButton = tester.widget<FilledButton>(deleteButtonFinder);
@@ -871,7 +871,7 @@ void main() {
       expect(find.byType(MealEntryFormPage), findsNothing);
 
       repository.pendingDelete!.complete(const CustomFoodSuccess(null));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(FoodDetailPage), findsNothing);
       expect(popResult, isTrue);
       expect(tester.takeException(), isNull);
@@ -909,26 +909,26 @@ void main() {
       );
 
       await tester.tap(find.text('Open detail'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(lastResult, isNull);
 
       await tester.tap(find.text('Open detail'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Edit custom food'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await _enterForm(tester, 'Food name *', 'Updated custom sample');
       // Release focus so caret-reveal cannot pull ListView back to the top.
       FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
       await tester.ensureVisible(saveChanges);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(saveChanges);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(lastResult, isTrue);
       expect(tester.takeException(), isNull);
     },
@@ -1081,7 +1081,7 @@ void main() {
         ),
       );
       expect(find.byType(AppLoadingIndicator), findsOneWidget);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final categoryChip = find.widgetWithText(
         Chip,
@@ -1093,7 +1093,7 @@ void main() {
       expect(find.text('Custom food entry'), findsNothing);
 
       await tester.tap(find.text('1 spoon (12.5 g)'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('12.5 g serving'), findsOneWidget);
       expect(find.text('13 g serving'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -1265,12 +1265,12 @@ void main() {
         ),
       );
       await tester.tap(find.text('Open detail'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(repository.deleteCalls, 1);
       expect(find.byType(FoodDetailPage), findsOneWidget);
@@ -1295,9 +1295,9 @@ void main() {
       );
 
       await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(repository.deleteCalls, 2);
       expect(find.byType(FoodDetailPage), findsNothing);
       expect(popResult, isTrue);
@@ -1600,7 +1600,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(repository.getByIdCalls, 1);
       expect(find.text('Food details could not be loaded'), findsOneWidget);
@@ -1608,7 +1608,7 @@ void main() {
       expect(retryButton, findsOneWidget);
 
       await tester.tap(retryButton);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(repository.getByIdCalls, 2);
       expect(find.text('Custom detail sample'), findsOneWidget);
@@ -1632,31 +1632,31 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await tester.tap(find.widgetWithText(ChoiceChip, '1 bowl'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('50 g serving'), findsOneWidget);
       expect(find.text('60.0 kcal'), findsOneWidget);
 
       await tester.tap(find.text('Edit custom food'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final row1 = find.byKey(const ValueKey('serving_row_serving-1'));
       final row1Weight = find.descendant(
         of: row1,
         matching: find.widgetWithText(TextFormField, 'Weight (g)'),
       );
       await tester.ensureVisible(row1Weight);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.enterText(row1Weight, '250');
       await tester.pump();
       FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
       await tester.ensureVisible(saveChanges);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(saveChanges);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(
         tester
@@ -1668,9 +1668,9 @@ void main() {
       expect(find.text('300.0 kcal'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Log this food'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Log this food'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
       await tester.scrollUntilVisible(
         quantity,
@@ -1678,7 +1678,7 @@ void main() {
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
       await tester.ensureVisible(quantity);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(tester.widget<TextField>(quantity).controller!.text, '250');
       expect(tester.takeException(), isNull);
     },
@@ -1700,29 +1700,29 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await tester.tap(find.widgetWithText(ChoiceChip, '1 bowl'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('50 g serving'), findsOneWidget);
       expect(find.text('60.0 kcal'), findsOneWidget);
 
       await tester.tap(find.text('Edit custom food'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final row1 = find.byKey(const ValueKey('serving_row_serving-1'));
       final removeRow1 = find.descendant(
         of: row1,
         matching: find.byTooltip('Remove serving 1'),
       );
       await tester.ensureVisible(removeRow1);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(removeRow1);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
       await tester.ensureVisible(saveChanges);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(saveChanges);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.widgetWithText(ChoiceChip, '1 bowl'), findsNothing);
       expect(
@@ -1735,9 +1735,9 @@ void main() {
       expect(find.text('120.0 kcal'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Log this food'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Log this food'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
       await tester.scrollUntilVisible(
         quantity,
@@ -1745,7 +1745,7 @@ void main() {
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
       await tester.ensureVisible(quantity);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(tester.widget<TextField>(quantity).controller!.text, '100');
       expect(tester.takeException(), isNull);
     },
@@ -1802,11 +1802,11 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           final energyValue = find.text('12,345.6 kcal');
           await tester.ensureVisible(energyValue);
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           expect(
             tester
                 .getSemantics(find.bySemanticsLabel('Energy, 12,345.6 kcal'))
@@ -1818,7 +1818,7 @@ void main() {
           final carbsLabel = find.text('Carbohydrates');
           final carbsValue = find.text('1234.5 g');
           await tester.ensureVisible(carbsValue);
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           expect(
             tester
                 .getSemantics(find.bySemanticsLabel('Carbohydrates, 1234.5 g'))
@@ -1834,7 +1834,7 @@ void main() {
           }
 
           await tester.ensureVisible(find.text('Saturated fat'));
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           expect(
             tester
                 .getSemantics(
@@ -1887,7 +1887,7 @@ void main() {
         ),
       );
       await tester.tap(find.text('Open detail'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final logFinder = find.widgetWithText(FilledButton, 'Log this food');
       final editFinder = find.widgetWithText(
@@ -1961,30 +1961,30 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Open detail'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(tester.takeException(), isNull);
 
       // Edit and Delete remain functional.
       await tester.ensureVisible(editFinder);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(editFinder);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(CustomFoodFormPage), findsOneWidget);
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await tester.ensureVisible(deleteFinder);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(deleteFinder);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Delete custom food?'), findsOneWidget);
       final confirmDelete = find.widgetWithText(FilledButton, 'Delete');
       await tester.ensureVisible(confirmDelete);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(confirmDelete);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(repository.deleteCalls, 1);
       expect(popResult, isTrue);
       expect(tester.takeException(), isNull);
@@ -2012,7 +2012,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final wideCardRect = tester.getRect(find.byType(Card).first);
         expect(wideCardRect.width, closeTo(AppSizes.pageContentReading, 0.5));
@@ -2050,7 +2050,7 @@ void main() {
         expect(tester.takeException(), isNull);
 
         tester.view.physicalSize = const Size(360, 800);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         final narrowCardRect = tester.getRect(find.byType(Card).first);
         expect(narrowCardRect.left, closeTo(AppSpacing.lg, 0.5));
         expect(narrowCardRect.right, closeTo(360 - AppSpacing.lg, 0.5));
@@ -2076,7 +2076,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(
           find.widgetWithText(Chip, 'Built-in · reference data'),
@@ -2140,7 +2140,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(
           find.widgetWithText(Chip, 'Built-in · estimated'),
           findsOneWidget,
@@ -2166,14 +2166,14 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       Future<void> attemptDelete(CustomFoodFailureKind kind) async {
         repository.nextDeleteFailure = kind;
         await tester.tap(find.text('Delete'));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
       }
 
       await attemptDelete(CustomFoodFailureKind.conflict);
@@ -2256,13 +2256,13 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final deleteButton = find.widgetWithText(TextButton, 'Delete');
         await tester.ensureVisible(deleteButton);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         await tester.tap(deleteButton);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
         expect(dialog.scrollable, isTrue);
@@ -2270,7 +2270,7 @@ void main() {
 
         final confirmDelete = find.widgetWithText(FilledButton, 'Delete');
         await tester.ensureVisible(confirmDelete);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         await tester.tap(confirmDelete);
         await tester.pump();
 
@@ -2282,7 +2282,7 @@ void main() {
         repository.pendingDelete!.complete(
           const CustomFoodFailure(CustomFoodFailureKind.unavailable),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(tester.takeException(), isNull);
       } finally {
         semanticsHandle.dispose();
@@ -2309,11 +2309,11 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final scrollable = find.byType(Scrollable).first;
       await tester.drag(scrollable, const Offset(0, -180));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final scrollPosition = tester.state<ScrollableState>(scrollable).position;
       final offsetBeforeEdit = scrollPosition.pixels;
       expect(offsetBeforeEdit, greaterThan(0));
@@ -2323,23 +2323,23 @@ void main() {
         'Edit custom food',
       );
       await tester.ensureVisible(editButton);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(editButton);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final nameField = find.widgetWithText(TextFormField, 'Food name *');
       await tester.enterText(nameField, 'Updated without flash');
       await tester.pump();
       FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final pendingRefresh = Completer<FoodItem?>();
       repository.pendingGetById = pendingRefresh;
       final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
       await tester.ensureVisible(saveChanges);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(saveChanges);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.byType(CustomFoodFormPage), findsNothing);
       expect(pendingRefresh.isCompleted, isFalse);
@@ -2355,7 +2355,7 @@ void main() {
 
       repository.pendingGetById = null;
       pendingRefresh.completeError(StateError('background refresh failed'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Updated without flash'), findsOneWidget);
       expect(find.text('Food details could not be loaded'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -2399,7 +2399,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(find.text('Serving size'), findsOneWidget);
         expect(find.bySemanticsLabel('Serving size options'), findsOneWidget);
@@ -2413,7 +2413,7 @@ void main() {
         );
 
         await tester.tap(find.widgetWithText(ChoiceChip, '100 g'));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(
           tester
               .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '100 g'))
@@ -2422,7 +2422,7 @@ void main() {
         );
 
         await tester.tap(find.widgetWithText(ChoiceChip, 'Pinch (12.345 g)'));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(find.text('≈ 12.35 g serving'), findsOneWidget);
         expect(find.text('Pre-fills ≈ 12.35 g'), findsOneWidget);
         expect(
@@ -2460,7 +2460,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(
           find.widgetWithText(Chip, 'Nutrition unavailable'),
           findsOneWidget,
@@ -2505,7 +2505,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final errorIconWell = tester.widget<Container>(
         find
@@ -2561,7 +2561,7 @@ void main() {
           home: FoodDetailPage(foodId: 'latin-local', repository: multiRepo),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Kela (banana)'), findsNothing);
       final categoryIcon = tester.widget<Icon>(
         find.byIcon(Icons.restaurant_menu),
@@ -2576,7 +2576,7 @@ void main() {
           home: FoodDetailPage(foodId: 'urdu-local', repository: multiRepo),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Banana Urdu'), findsOneWidget);
       expect(find.text('کیلا'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -2605,7 +2605,7 @@ void main() {
           home: FoodDetailPage(foodId: 'apple', repository: combinedRepository),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.text('Apple'), findsOneWidget);
       expect(find.text('Apple with skin'), findsNothing);
@@ -2655,7 +2655,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Manual reference sample'), findsOneWidget);
       expect(find.text('Data source'), findsNothing);
       expect(find.text('Regional Nutrition Handbook'), findsNothing);
@@ -2671,7 +2671,7 @@ void main() {
           home: FoodDetailPage(foodId: 'mango', repository: combinedRepository),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Mango'), findsOneWidget);
       expect(find.text('آم'), findsNothing);
       expect(find.text('60.0 kcal'), findsOneWidget);
@@ -6088,4 +6088,11 @@ class _StaticFoodsRepository implements FoodRepository {
   @override
   Future<FoodItem?> getById(String id) async =>
       foods.where((food) => food.id == id).firstOrNull;
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }

@@ -61,7 +61,7 @@ void main() {
         appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.byType(ProfileOnboardingPage), findsOneWidget);
     expect(find.text('Step 1 of 4'), findsOneWidget);
   });
@@ -83,30 +83,30 @@ void main() {
       ),
     );
     await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.textContaining('1 and 100'), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('full-name')),
       'Sam Taylor',
     );
     await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.byKey(const ValueKey('height-unit')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Centimeters (cm)').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.byKey(const ValueKey('weight-unit')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Kilograms (kg)').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Skip for now'));
     await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Not provided'), findsWidgets);
     await tester.tap(find.text('Save profile'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Profile saved'), findsOneWidget);
     expect(profiles.profile.savedProfiles.single.fullName, 'Sam Taylor');
     expect(profiles.profile.savedProfiles.single.heightCm, isNull);
@@ -137,25 +137,25 @@ void main() {
       'Casey Doe',
     );
     await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.byKey(const ValueKey('height-unit')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Centimeters (cm)').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.byKey(const ValueKey('weight-unit')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Kilograms (kg)').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Save profile'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.textContaining('personal details were saved'), findsOneWidget);
     expect(find.text('Casey Doe'), findsOneWidget);
     await tester.tap(find.text('Save profile'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Profile saved'), findsOneWidget);
     expect(profiles.profile.saveCalls, 2);
     expect(profiles.fitness.saveCalls, 2);
@@ -185,11 +185,11 @@ void main() {
         ),
       );
       await tester.showKeyboard(find.byKey(const ValueKey('full-name')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final continueButton = find.text('Continue');
       await tester.ensureVisible(continueButton);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(tester.getRect(continueButton).bottom, lessThanOrEqualTo(360));
       expect(tester.takeException(), isNull);
     },

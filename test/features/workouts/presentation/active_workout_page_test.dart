@@ -851,14 +851,14 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Training day'), findsOneWidget);
       expect(
         find.textContaining('1 exercise · 1 completed set · 8 reps'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(Key('history_$sessionId')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Workout details'), findsOneWidget);
       expect(
         find.byKey(const Key('completed_workout_heading')),
@@ -905,9 +905,9 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.byKey(const Key('history_filter_abandoned')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('No abandoned workouts in this range.'), findsOneWidget);
       expect(find.byKey(Key('history_$sessionId')), findsNothing);
     },
@@ -948,7 +948,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     await _scrollHistoryUntilBuilt(
       tester,
@@ -1019,10 +1019,10 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await tester.tap(find.byKey(Key('history_$sessionId')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.text('1. Legacy Kettlebell Press'), findsOneWidget);
       expect(find.text('Custom'), findsOneWidget);
@@ -1350,14 +1350,14 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(
         find.textContaining('Legacy (unspecified) 0h 45m'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(Key('history_$sessionId')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Legacy duration'), findsOneWidget);
       expect(find.text('0h 45m'), findsOneWidget);
       expect(
@@ -1426,7 +1426,7 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       customCompleter.complete(const ExerciseRepositorySuccess([]));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(tester.takeException(), isNull);
     },
@@ -1478,11 +1478,11 @@ Future<void> _scrollHistoryUntilBuilt(
         position.maxScrollExtent,
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
   }
   expect(target, findsOneWidget);
   await tester.ensureVisible(target);
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
 }
 
 void _noop() {}

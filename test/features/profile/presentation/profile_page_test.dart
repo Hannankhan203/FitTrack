@@ -99,7 +99,7 @@ void main() {
     await _openProfile(tester, auth, data);
     await tester.ensureVisible(find.byKey(const Key('open_fitness_goals')));
     await tester.tap(find.byKey(const Key('open_fitness_goals')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.byType(FitnessGoalsPage), findsOneWidget);
     expect(find.text('Fitness goals & targets'), findsWidgets);
   });
@@ -2534,34 +2534,34 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('75 kg'), findsOneWidget);
       expect(find.text('Maintain weight'), findsOneWidget);
       expect(data.profile.loadCalls, 1);
 
       await tester.ensureVisible(find.byKey(const Key('open_fitness_goals')));
       await tester.tap(find.byKey(const Key('open_fitness_goals')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(FitnessGoalsPage), findsOneWidget);
       expect(data.profile.loadCalls, 1);
 
       await tester.ensureVisible(find.byKey(const Key('goals_edit')));
       await tester.tap(find.byKey(const Key('goals_edit')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.ensureVisible(find.byKey(const Key('goal_category')));
       await tester.tap(find.byKey(const Key('goal_category')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Gain muscle').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.enterText(find.byKey(const Key('current_weight')), '80');
       await tester.ensureVisible(find.byKey(const Key('goals_save')));
       await tester.tap(find.byKey(const Key('goals_save')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Fitness goals and targets saved.'), findsOneWidget);
       expect(data.profile.loadCalls, 1);
 
       await tester.tap(find.byType(BackButton));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(data.profile.loadCalls, 2);
       expect(find.text('80 kg'), findsOneWidget);
       expect(find.text('Gain muscle'), findsOneWidget);
@@ -2569,12 +2569,12 @@ void main() {
       await _tapEdit(tester);
       await tester.ensureVisible(find.byKey(const Key('profile_activity')));
       await tester.tap(find.byKey(const Key('profile_activity')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Very active').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.ensureVisible(find.text('Save changes'));
       await tester.tap(find.text('Save changes'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.byKey(const Key('profile_error')), findsNothing);
       expect(find.text('Profile changes saved.'), findsOneWidget);

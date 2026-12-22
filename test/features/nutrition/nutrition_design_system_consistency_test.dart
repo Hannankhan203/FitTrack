@@ -459,7 +459,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           expect(
             find.byKey(const Key('nutrition_section_switcher')),
             findsOneWidget,
@@ -487,7 +487,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           expect(
             find.byKey(const Key('nutrition_section_switcher_divider')),
             findsNothing,
@@ -496,7 +496,7 @@ void main() {
             find.byType(ListView).hitTestable().first,
             const Offset(0, -240),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           expect(
             find.byKey(const Key('nutrition_section_switcher_divider')),
             findsOneWidget,
@@ -517,7 +517,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           expect(find.text('Naan'), findsOneWidget);
           expect(tester.takeException(), isNull);
 
@@ -533,7 +533,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           expect(find.text(food.englishName), findsWidgets);
           expect(tester.takeException(), isNull);
         }
@@ -988,4 +988,11 @@ class _FakeGoals implements NutritionGoalsRepository {
     );
     return NutritionGoalsSuccess(saved!);
   }
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }

@@ -62,9 +62,9 @@ void main() {
           home: NutritionPage(repository: const BuiltInFoodRepository()),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.byKey(const Key('nutrition_section_foods')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(TextField), findsOneWidget);
       expect(find.text('Food Library'), findsOneWidget);
       for (final source in ['All Foods', 'Fruits', 'Custom Foods']) {
@@ -74,10 +74,10 @@ void main() {
       expect(find.text('Breads'), findsNothing);
       expect(find.text('Rice & grains'), findsNothing);
       await tester.enterText(find.byType(TextField), 'banana');
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Banana'), findsOneWidget);
       await tester.tap(find.text('Banana'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(FoodDetailPage), findsOneWidget);
       expect(
         find.text(
@@ -87,10 +87,10 @@ void main() {
       );
       expect(find.text('89.0 kcal'), findsOneWidget);
       await tester.tap(find.text('150 g'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('133.5 kcal'), findsOneWidget);
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Banana'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -107,7 +107,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Food not found'), findsOneWidget);
   });
 
@@ -1257,7 +1257,7 @@ void main() {
 
         // Tapping a built-in card still opens Food Details.
         await tester.tap(find.byKey(const Key('food_result_apple')));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(find.byType(FoodDetailPage), findsOneWidget);
         expect(find.text('Apple'), findsOneWidget);
 
@@ -1646,4 +1646,11 @@ class _DelayedFoodRepository implements FoodRepository {
 
   @override
   Future<FoodItem?> getById(String id) async => null;
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }

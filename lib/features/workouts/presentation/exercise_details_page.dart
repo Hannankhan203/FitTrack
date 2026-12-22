@@ -3,7 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
+import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_iconography.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
@@ -14,9 +18,14 @@ import 'exercise_repository_scope.dart';
 
 /// Repository-backed exercise information page, pushed above the five-tab shell.
 class ExerciseDetailsPage extends StatefulWidget {
-  const ExerciseDetailsPage({required this.exerciseId, super.key});
+  const ExerciseDetailsPage({
+    required this.exerciseId,
+    this.visible = true,
+    super.key,
+  });
 
   final String exerciseId;
+  final bool visible;
 
   @override
   State<ExerciseDetailsPage> createState() => _ExerciseDetailsPageState();
@@ -245,7 +254,11 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
                 title: 'Exercise details unavailable',
                 message: 'This exercise has an unsupported category.',
               )
-            : _ExerciseDetailsContent(exercise: exercise, category: category),
+            : _ExerciseDetailsContent(
+                exercise: exercise,
+                category: category,
+                visible: widget.visible,
+              ),
       ),
     );
   }
@@ -279,14 +292,19 @@ class _ExerciseDetailsContent extends StatelessWidget {
   const _ExerciseDetailsContent({
     required this.exercise,
     required this.category,
+    required this.visible,
   });
 
   final Exercise exercise;
   final ExerciseCategory category;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final brand = theme.extension<AppBrandColors>() ??
+        (isDark ? AppBrandColors.dark : AppBrandColors.light);
     return SingleChildScrollView(
       key: const Key('exercise_details_scroll'),
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -298,66 +316,97 @@ class _ExerciseDetailsContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ExcludeSemantics(
-                    child: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(AppRadii.button),
-                      ),
-                      child: Icon(
-                        exerciseCategoryIcon(category),
-                        color: theme.colorScheme.onPrimaryContainer,
-                      ),
+              AmbientMotionHost(
+                key: const Key('exercise_details_header_motion_host'),
+                visible: visible,
+                duration: FitTrackMotion.ambientDrift,
+                isolateRepaint: false,
+                builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+                  key: const Key('exercise_details_header_motion_backdrop'),
+                  progress: sharedProgress,
+                  primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                  secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                  gradientColors: [
+                    theme.colorScheme.primary.withValues(
+                      alpha: isDark ? 0.28 : 0.14,
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Semantics(
-                          container: true,
-                          header: true,
-                          label: exercise.name,
-                          child: ExcludeSemantics(
-                            child: Text(
-                              exercise.name,
-                              key: const Key('exercise_details_name'),
-                              style: theme.textTheme.headlineSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
+                    theme.colorScheme.secondary.withValues(
+                      alpha: isDark ? 0.20 : 0.10,
+                    ),
+                    brand.electricLime.withValues(
+                      alpha: isDark ? 0.12 : 0.06,
+                    ),
+                  ],
+                  accentColor: theme.colorScheme.primary,
+                  secondaryAccentColor: theme.colorScheme.secondary,
+                  intensity: 0.34,
+                  opacity: isDark ? 0.13 : 0.08,
+                  borderRadius: BorderRadius.circular(AppRadii.card),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  visible: visible,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(
+                              AppRadii.button,
                             ),
                           ),
+                          child: Icon(
+                            exerciseCategoryIcon(category),
+                            color: theme.colorScheme.onPrimaryContainer,
+                          ),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Wrap(
-                          spacing: AppSpacing.sm,
-                          runSpacing: AppSpacing.xs,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _CategoryTag(
-                              key: const Key('exercise_details_category'),
-                              label: category.displayName,
-                            ),
-                            if (exercise.source == ExerciseSource.custom)
-                              const _CustomSourceBadge(
-                                key: Key('exercise_details_source'),
-                              )
-                            else
-                              const _BuiltInSourceLabel(
-                                key: Key('exercise_details_source'),
+                            Semantics(
+                              container: true,
+                              header: true,
+                              label: exercise.name,
+                              child: ExcludeSemantics(
+                                child: Text(
+                                  exercise.name,
+                                  key: const Key('exercise_details_name'),
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
                               ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.xs,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                _CategoryTag(
+                                  key: const Key('exercise_details_category'),
+                                  label: category.displayName,
+                                ),
+                                if (exercise.source == ExerciseSource.custom)
+                                  const _CustomSourceBadge(
+                                    key: Key('exercise_details_source'),
+                                  )
+                                else
+                                  const _BuiltInSourceLabel(
+                                    key: Key('exercise_details_source'),
+                                  ),
+                              ],
+                            ),
                           ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
               const SizedBox(height: AppSpacing.lg),
               LayoutBuilder(

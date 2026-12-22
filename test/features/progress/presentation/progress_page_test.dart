@@ -3202,7 +3202,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final rowFinder = find.byKey(
         Key('progress_activity_workouts:${record.session.id}'),
@@ -3212,13 +3212,13 @@ void main() {
       final historyBefore = workouts.historyCalls;
 
       await tester.ensureVisible(rowFinder);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(rowFinder);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(WorkoutSessionDetailsPage), findsOneWidget);
 
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(workouts.analyticsCalls, greaterThan(analyticsBefore));
       expect(workouts.historyCalls, greaterThan(historyBefore));

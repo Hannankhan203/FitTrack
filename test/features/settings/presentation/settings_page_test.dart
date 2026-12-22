@@ -260,10 +260,10 @@ void main() {
       find.byKey(const Key('settings_fitness_targets')),
     );
     await tester.tap(find.byKey(const Key('settings_fitness_targets')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.byType(FitnessGoalsPage), findsOneWidget);
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     await tester.ensureVisible(
       find.byKey(const Key('settings_nutrition_goals')),

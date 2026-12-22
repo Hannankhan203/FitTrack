@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
@@ -8,6 +10,7 @@ import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../steps/domain/daily_steps_values.dart';
 import '../domain/food_item.dart';
@@ -29,6 +32,7 @@ class FoodDetailPage extends StatefulWidget {
     this.date,
     this.mealRepository,
     this.onMealLogged,
+    this.visible = true,
     super.key,
   });
   final String foodId;
@@ -36,6 +40,7 @@ class FoodDetailPage extends StatefulWidget {
   final DateTime? date;
   final MealRepository? mealRepository;
   final ValueChanged<MealEntry>? onMealLogged;
+  final bool visible;
   @override
   State<FoodDetailPage> createState() => _FoodDetailPageState();
 }
@@ -289,6 +294,8 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
     } else {
       final food = _latestFood!;
       final theme = Theme.of(context);
+      final isDark = theme.brightness == Brightness.dark;
+      final accent = _nutritionAccentColor(context);
       final nutrition = food.nutrition?.forServing(_displayServing(_weight));
       body = ListView(
         padding: const EdgeInsets.fromLTRB(
@@ -306,36 +313,71 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Semantics(
-                    container: true,
-                    header: true,
-                    label: food.englishName,
-                    child: ExcludeSemantics(
-                      child: Text(
-                        food.englishName,
-                        style: theme.textTheme.headlineSmall,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.xs,
-                    children: [
-                      Chip(
-                        avatar: const ExcludeSemantics(
-                          child: Icon(
-                            Icons.restaurant_menu,
-                            size: AppIconSizes.small,
+                  AmbientMotionHost(
+                    key: const Key('food_detail_header_motion_host'),
+                    visible: widget.visible,
+                    duration: FitTrackMotion.ambientDrift,
+                    isolateRepaint: false,
+                    builder: (context, sharedProgress) =>
+                        FitTrackAmbientBackdrop(
+                          key: const Key('food_detail_header_motion_backdrop'),
+                          progress: sharedProgress,
+                          primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                          gradientColors: [
+                            accent.withValues(alpha: isDark ? 0.28 : 0.14),
+                            theme.colorScheme.primary.withValues(
+                              alpha: isDark ? 0.24 : 0.12,
+                            ),
+                            theme.colorScheme.secondary.withValues(
+                              alpha: isDark ? 0.16 : 0.08,
+                            ),
+                          ],
+                          accentColor: accent,
+                          intensity: 0.34,
+                          opacity: isDark ? 0.13 : 0.08,
+                          borderRadius: BorderRadius.circular(AppRadii.card),
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          visible: widget.visible,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Semantics(
+                                container: true,
+                                header: true,
+                                label: food.englishName,
+                                child: ExcludeSemantics(
+                                  child: Text(
+                                    food.englishName,
+                                    style: theme.textTheme.headlineSmall,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Wrap(
+                                spacing: AppSpacing.sm,
+                                runSpacing: AppSpacing.xs,
+                                children: [
+                                  Chip(
+                                    avatar: const ExcludeSemantics(
+                                      child: Icon(
+                                        Icons.restaurant_menu,
+                                        size: AppIconSizes.small,
+                                      ),
+                                    ),
+                                    label: Text(food.category.label),
+                                  ),
+                                  Chip(label: Text(_qualityChipLabel(food))),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
+                                food.description,
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                            ],
                           ),
                         ),
-                        label: Text(food.category.label),
-                      ),
-                      Chip(label: Text(_qualityChipLabel(food))),
-                    ],
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(food.description, style: theme.textTheme.bodyLarge),
                   if (hasMealRepository)
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpacing.md),

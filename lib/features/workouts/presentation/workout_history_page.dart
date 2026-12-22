@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
+import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/destination_empty_state.dart';
 import '../../../shared/widgets/metric_tile.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/timeline_row.dart';
 import '../domain/exercise.dart';
@@ -21,11 +25,13 @@ class WorkoutHistoryPage extends StatefulWidget {
     required this.sessions,
     required this.sets,
     required this.exercises,
+    this.visible = true,
     super.key,
   });
   final WorkoutSessionRepository sessions;
   final WorkoutSetRepository sets;
   final ExerciseRepository exercises;
+  final bool visible;
 
   @override
   State<WorkoutHistoryPage> createState() => _WorkoutHistoryPageState();
@@ -200,6 +206,9 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final brand = theme.extension<AppBrandColors>() ??
+        (isDark ? AppBrandColors.dark : AppBrandColors.light);
     return Scaffold(
       appBar: AppBar(title: const Text('Workout History')),
       body: RefreshIndicator(
@@ -214,11 +223,44 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(AppSpacing.lg),
               children: [
-                const SectionHeader(
-                  title: 'Workout History',
-                  prominent: true,
-                  subtitle:
-                      'Completed and abandoned workouts, ordered newest first.',
+                AmbientMotionHost(
+                  key: const Key('workout_history_header_motion_host'),
+                  visible: widget.visible,
+                  duration: FitTrackMotion.ambientDrift,
+                  isolateRepaint: false,
+                  builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+                    key: const Key('workout_history_header_motion_backdrop'),
+                    progress: sharedProgress,
+                    primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                    secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                    gradientColors: [
+                      theme.colorScheme.primary.withValues(
+                        alpha: isDark ? 0.30 : 0.14,
+                      ),
+                      theme.colorScheme.secondary.withValues(
+                        alpha: isDark ? 0.22 : 0.10,
+                      ),
+                      brand.electricLime.withValues(
+                        alpha: isDark ? 0.12 : 0.06,
+                      ),
+                    ],
+                    accentColor: theme.colorScheme.primary,
+                    secondaryAccentColor: theme.colorScheme.secondary,
+                    intensity: 0.34,
+                    opacity: isDark ? 0.13 : 0.08,
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.sm,
+                    ),
+                    visible: widget.visible,
+                    child: const SectionHeader(
+                      title: 'Workout History',
+                      prominent: true,
+                      subtitle:
+                          'Completed and abandoned workouts, ordered newest first.',
+                    ),
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
@@ -380,12 +422,14 @@ class WorkoutSessionDetailsPage extends StatefulWidget {
     required this.sessions,
     required this.sets,
     required this.exercises,
+    this.visible = true,
     super.key,
   });
   final String sessionId;
   final WorkoutSessionRepository sessions;
   final WorkoutSetRepository sets;
   final ExerciseRepository exercises;
+  final bool visible;
   @override
   State<WorkoutSessionDetailsPage> createState() =>
       _WorkoutSessionDetailsPageState();
@@ -541,6 +585,12 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final semantic = theme.extension<AppSemanticColors>() ??
+        (isDark ? AppSemanticColors.dark : AppSemanticColors.light);
+    final headerAccent = _session?.status == WorkoutSessionStatus.completed
+        ? semantic.success
+        : theme.colorScheme.primary;
     return Scaffold(
       appBar: AppBar(title: const Text('Workout details')),
       body: _loading
@@ -565,13 +615,49 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                 child: ListView(
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   children: [
-                    SectionHeader(
-                      title: _session!.name,
-                      prominent: true,
-                      subtitle:
-                          '${_statusLabel(_session!.status)} · ${_date(_session!.startedAt)}',
-                      metadata: _historyTiming(_session!),
-                      key: const Key('completed_workout_heading'),
+                    AmbientMotionHost(
+                      key: const Key('workout_session_details_motion_host'),
+                      visible: widget.visible,
+                      duration: FitTrackMotion.ambientDrift,
+                      isolateRepaint: false,
+                      builder: (context, sharedProgress) =>
+                          FitTrackAmbientBackdrop(
+                            key: const Key(
+                              'workout_session_details_motion_backdrop',
+                            ),
+                            progress: sharedProgress,
+                            primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                            secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                            gradientColors: [
+                              headerAccent.withValues(
+                                alpha: isDark ? 0.28 : 0.14,
+                              ),
+                              theme.colorScheme.primary.withValues(
+                                alpha: isDark ? 0.24 : 0.12,
+                              ),
+                              theme.colorScheme.secondary.withValues(
+                                alpha: isDark ? 0.18 : 0.08,
+                              ),
+                            ],
+                            accentColor: headerAccent,
+                            secondaryAccentColor: theme.colorScheme.secondary,
+                            intensity: 0.36,
+                            opacity: isDark ? 0.14 : 0.09,
+                            borderRadius: BorderRadius.circular(AppRadii.card),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.sm,
+                            ),
+                            visible: widget.visible,
+                            child: SectionHeader(
+                              title: _session!.name,
+                              prominent: true,
+                              subtitle:
+                                  '${_statusLabel(_session!.status)} · ${_date(_session!.startedAt)}',
+                              metadata: _historyTiming(_session!),
+                              key: const Key('completed_workout_heading'),
+                            ),
+                          ),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     LayoutBuilder(
