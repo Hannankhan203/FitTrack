@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
@@ -1304,11 +1305,12 @@ Color nutritionSeriesColor(BuildContext context, NutritionMetric metric) =>
     _nutritionSeriesColor(context, metric);
 
 Color _nutritionSeriesColor(BuildContext context, NutritionMetric metric) {
-  final colors = Theme.of(context).colorScheme;
+  final theme = Theme.of(context);
+  final colors = theme.colorScheme;
   final brand = context.brandColors;
   return switch (metric) {
     NutritionMetric.calories => brand.accent,
-    NutritionMetric.protein => colors.primary,
+    NutritionMetric.protein => AppColors.dataBlueOf(theme.brightness),
     NutritionMetric.carbohydrates => colors.secondary,
     NutritionMetric.fat => colors.tertiary,
   };

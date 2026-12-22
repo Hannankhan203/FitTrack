@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -351,7 +352,7 @@ class _DailyNutritionDashboardPageState
                       target: goals?.dailyProteinG,
                       targetAvailable:
                           goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
-                      color: theme.colorScheme.primary,
+                      color: AppColors.dataBlueOf(theme.brightness),
                     ),
                     _MacroValue(
                       title: 'Carbohydrates',

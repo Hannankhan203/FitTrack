@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
@@ -1158,7 +1159,7 @@ class _FoodCard extends StatelessWidget {
                         'Protein',
                         nutrition.proteinG,
                         'g',
-                        accentColor: colors.primary,
+                        accentColor: AppColors.dataBlueOf(theme.brightness),
                       ),
                       _macroMetric(
                         context,

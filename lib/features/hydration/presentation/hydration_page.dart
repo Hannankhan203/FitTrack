@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -470,7 +471,6 @@ class _HydrationPageState extends State<HydrationPage> {
 
   Widget _summaryCard(int totalMl) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final semantic = theme.extension<AppSemanticColors>();
     final goal = _goal;
     final progress = goal == null
@@ -479,14 +479,16 @@ class _HydrationPageState extends State<HydrationPage> {
             consumedMl: totalMl,
             targetMl: goal.targetMl,
           );
-    final foreground = colors.onPrimaryContainer;
+    final waterBlue = AppColors.dataBlueOf(theme.brightness);
+    final waterContainer = AppColors.dataBlueContainerOf(theme.brightness);
+    final foreground = AppColors.onDataBlueContainerOf(theme.brightness);
     final trackColor = foreground.withValues(alpha: 0.24);
     final fillColor = progress != null && progress.isAchieved
-        ? (semantic?.success ?? colors.primary)
-        : colors.primary;
+        ? (semantic?.success ?? waterBlue)
+        : waterBlue;
 
     return AppCard(
-      color: colors.primaryContainer,
+      color: waterContainer,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -809,7 +811,7 @@ class _HydrationPageState extends State<HydrationPage> {
         child: Icon(
           Icons.water_drop_outlined,
           size: AppIconSizes.standard,
-          color: colors.primary,
+          color: AppColors.dataBlueOf(theme.brightness),
         ),
       ),
       title: Text(

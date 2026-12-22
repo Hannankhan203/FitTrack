@@ -337,17 +337,23 @@ void main() {
           final semantic = theme.extension<AppSemanticColors>()!;
           final surfaces = theme.extension<AppSurfaceColors>()!;
 
+          final expectedDataBlue = AppColors.dataBlueOf(theme.brightness);
+
           expect(
             AppIconStyle.colorFor(capturedContext, AppIconRole.brand),
             theme.colorScheme.primary,
           );
           expect(
+            AppIconStyle.colorFor(capturedContext, AppIconRole.brand),
+            isNot(expectedDataBlue),
+          );
+          expect(
             AppIconStyle.colorFor(capturedContext, AppIconRole.activity),
-            theme.colorScheme.primary,
+            expectedDataBlue,
           );
           expect(
             AppIconStyle.colorFor(capturedContext, AppIconRole.workout),
-            theme.colorScheme.primary,
+            expectedDataBlue,
           );
           expect(
             AppIconStyle.colorFor(capturedContext, AppIconRole.nutrition),

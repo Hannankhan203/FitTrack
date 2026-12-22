@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
@@ -375,7 +376,7 @@ class HomeDashboardWeeklySection extends StatelessWidget {
                         chartId: 'hydration',
                         title: 'Water by day (ml)',
                         unitLabel: 'ml',
-                        seriesColor: colors.primary,
+                        seriesColor: AppColors.dataBlueOf(theme.brightness),
                         startDate: data.from,
                         periodEndDate: data.through,
                         missingLabel: data.hydrationAvailable

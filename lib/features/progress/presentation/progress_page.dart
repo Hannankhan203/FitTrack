@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
@@ -5320,7 +5321,9 @@ class _HydrationBars extends StatelessWidget {
                                           decoration: BoxDecoration(
                                             color: day.goalAchieved == true
                                                 ? success
-                                                : theme.colorScheme.primary,
+                                                : AppColors.dataBlueOf(
+                                                    theme.brightness,
+                                                  ),
                                             borderRadius:
                                                 const BorderRadius.vertical(
                                                   top: Radius.circular(3),

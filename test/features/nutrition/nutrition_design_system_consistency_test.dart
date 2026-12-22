@@ -1,5 +1,6 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_brand_colors.dart';
+import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_surface_colors.dart';
@@ -121,13 +122,11 @@ void main() {
 
           final brand = theme.extension<AppBrandColors>()!;
           expect(caloriesColor, brand.accent);
-          expect(proteinColor, theme.colorScheme.primary);
+          expect(proteinColor, AppColors.dataBlueOf(theme.brightness));
+          expect(proteinColor, isNot(caloriesColor));
           expect(carbsColor, theme.colorScheme.secondary);
           expect(fatColor, theme.colorScheme.tertiary);
-          expect(
-            {caloriesColor, proteinColor, carbsColor, fatColor}.length,
-            4,
-          );
+          expect({caloriesColor, proteinColor, carbsColor, fatColor}.length, 4);
 
           // Over-target indicator legend renders alongside recorded intake and
           // target marks on all four charts and never uses error red.
@@ -146,10 +145,7 @@ void main() {
             );
           }
           expect(find.text('Above target'), findsNWidgets(4));
-          expect(
-            caloriesColor,
-            isNot(equals(theme.colorScheme.error)),
-          );
+          expect(caloriesColor, isNot(equals(theme.colorScheme.error)));
           expect(tester.takeException(), isNull);
         },
       );
@@ -290,12 +286,7 @@ void main() {
               ),
             ];
           final goals = _FakeGoals()
-            ..saved = _goal(
-              calories: 2000,
-              protein: 120,
-              carbs: 240,
-              fat: 70,
-            );
+            ..saved = _goal(calories: 2000, protein: 120, carbs: 240, fat: 70);
 
           await tester.pumpWidget(
             _wrap(
@@ -598,7 +589,9 @@ void main() {
           final warningCard = tester.widget<AppCard>(
             find
                 .ancestor(
-                  of: find.textContaining('is no longer available in the catalog'),
+                  of: find.textContaining(
+                    'is no longer available in the catalog',
+                  ),
                   matching: find.byType(AppCard),
                 )
                 .first,
@@ -750,9 +743,8 @@ Widget _wrap({
 }) => MaterialApp(
   theme: theme,
   builder: (context, inner) => MediaQuery(
-    data: MediaQuery.of(
-      context,
-    ).copyWith(textScaler: TextScaler.linear(textScale)),
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: TextScaler.linear(textScale)),
     child: inner!,
   ),
   home: child,

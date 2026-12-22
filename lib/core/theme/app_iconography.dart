@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_spacing.dart';
+import 'app_colors.dart';
 import 'app_semantic_colors.dart';
 import 'app_surface_colors.dart';
 
@@ -44,9 +45,9 @@ abstract final class AppIconStyle {
         theme.extension<AppSurfaceColors>() ??
         (isLight ? AppSurfaceColors.light : AppSurfaceColors.dark);
     return switch (role) {
-      AppIconRole.brand ||
+      AppIconRole.brand => colors.primary,
       AppIconRole.activity ||
-      AppIconRole.workout => colors.primary,
+      AppIconRole.workout => AppColors.dataBlueOf(theme.brightness),
       AppIconRole.nutrition => colors.tertiary,
       AppIconRole.progress => colors.secondary,
       AppIconRole.success => semantic.success,

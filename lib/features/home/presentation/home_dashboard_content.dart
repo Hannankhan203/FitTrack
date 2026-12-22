@@ -368,8 +368,10 @@ class HomeDashboardContent extends StatelessWidget {
   }
 
   List<Widget> _hydrationGoalRows(BuildContext context) {
-    final mutedStyle = Theme.of(context).textTheme.bodyMedium
-        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final theme = Theme.of(context);
+    final mutedStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     switch (summary.hydration) {
       case HomeDashboardUnavailable<HomeDashboardHydrationSummary>(
         :final reason,
@@ -420,6 +422,11 @@ class HomeDashboardContent extends StatelessWidget {
                 status: value.consumedMl == 0
                     ? 'No water logged today'
                     : status,
+                accentColor: AppColors.dataBlueOf(theme.brightness),
+                badgeColor: AppColors.dataBlueContainerOf(theme.brightness),
+                badgeForeground: AppColors.onDataBlueContainerOf(
+                  theme.brightness,
+                ),
               ),
             ];
         }
@@ -598,7 +605,8 @@ class HomeDashboardContent extends StatelessWidget {
         (section as HomeDashboardAvailable<HomeDashboardHydrationSummary>)
             .value;
     final consumed = hydration.consumedMl;
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return _FeatureCard(
       icon: Icons.water_drop_outlined,
       title: 'Hydration',
@@ -607,7 +615,7 @@ class HomeDashboardContent extends StatelessWidget {
         _ActivityHighlightTile(
           key: const Key('home_hydration_intake_metric'),
           icon: Icons.water_drop_outlined,
-          iconColor: colors.primary,
+          iconColor: AppColors.dataBlueOf(theme.brightness),
           label: 'Water consumed',
           value: _water(consumed),
           supportingText: consumed == 0 ? 'No water logged today.' : null,
@@ -952,7 +960,7 @@ class _NutritionGoalsSection extends StatelessWidget {
                   semanticsLabel: 'Protein',
                   actual: value.intake.proteinG,
                   target: goals.dailyProteinG!,
-                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                  color: AppColors.dataBlueOf(theme.brightness),
                 ),
               if (goals.dailyCarbohydratesG != null)
                 _NutritionMacroGoalData(
@@ -1347,6 +1355,9 @@ class _GoalProgressRow extends StatelessWidget {
     this.progressAvailable = true,
     this.unavailableMessage =
         'Progress unavailable: intake data is incomplete.',
+    this.accentColor,
+    this.badgeColor,
+    this.badgeForeground,
     super.key,
   });
 
@@ -1358,6 +1369,9 @@ class _GoalProgressRow extends StatelessWidget {
   final String status;
   final bool progressAvailable;
   final String unavailableMessage;
+  final Color? accentColor;
+  final Color? badgeColor;
+  final Color? badgeForeground;
 
   @override
   Widget build(BuildContext context) {
@@ -1388,7 +1402,7 @@ class _GoalProgressRow extends StatelessWidget {
                       ? colors.surfaceContainerHighest
                       : isAchieved
                       ? semantic.successContainer
-                      : colors.primaryContainer,
+                      : (badgeColor ?? colors.primaryContainer),
                   borderRadius: BorderRadius.circular(AppRadii.pill),
                 ),
                 child: Padding(
@@ -1405,7 +1419,7 @@ class _GoalProgressRow extends StatelessWidget {
                           ? colors.onSurface
                           : isAchieved
                           ? semantic.onSuccessContainer
-                          : colors.onPrimaryContainer,
+                          : (badgeForeground ?? colors.onPrimaryContainer),
                       fontWeight: FontWeight.w700,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -1431,7 +1445,9 @@ class _GoalProgressRow extends StatelessWidget {
               value: visualProgress,
               minHeight: 8,
               borderRadius: BorderRadius.circular(AppRadii.pill),
-              color: isAchieved ? semantic.success : colors.primary,
+              color: isAchieved
+                  ? semantic.success
+                  : (accentColor ?? colors.primary),
               backgroundColor: colors.surfaceContainerHighest,
               semanticsLabel: '$label progress',
               // Flutter's progress semantics value is numeric and bounded
@@ -1503,10 +1519,10 @@ class _OverviewMetric extends StatelessWidget {
               colors.onSecondaryContainer,
             ),
             'Water' => (
-              colors.primaryContainer,
-              colors.onPrimaryContainer,
+              AppColors.dataBlueContainerOf(theme.brightness),
+              AppColors.onDataBlueContainerOf(theme.brightness),
               colors.surface.withValues(alpha: 0.72),
-              colors.onPrimaryContainer,
+              AppColors.onDataBlueContainerOf(theme.brightness),
             ),
             _ => (
               colors.surfaceContainerHighest,

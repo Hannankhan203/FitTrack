@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
@@ -2026,6 +2027,8 @@ Color _accentColor(BuildContext context, AppIconRole role) {
   return switch (role) {
     AppIconRole.nutrition => colors.tertiary,
     AppIconRole.progress => colors.secondary,
+    AppIconRole.activity ||
+    AppIconRole.workout => AppColors.dataBlueOf(theme.brightness),
     _ => colors.primary,
   };
 }

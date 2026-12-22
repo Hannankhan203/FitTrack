@@ -563,7 +563,7 @@ void main() {
     expect(lightSurfaces.base, const Color(0xFFFFFFFF));
     expect(lightSurfaces.raised, const Color(0xFFEAEFF6));
     expect(lightSurfaces.interactive, const Color(0xFFE8EEF7));
-    expect(lightSurfaces.selected, const Color(0xFFE4ECFA));
+    expect(lightSurfaces.selected, const Color(0xFFE9F7CE));
     expect(lightSurfaces.disabled, const Color(0xFFE4E9F1));
     expect(lightSurfaces.disabledContent, const Color(0xFF5C697D));
     expect(light.colorScheme.surface, const Color(0xFFFFFFFF));
@@ -572,13 +572,14 @@ void main() {
     expect(light.colorScheme.surfaceContainer, const Color(0xFFEAEFF6));
     expect(light.colorScheme.surfaceContainerHigh, const Color(0xFFE3E9F2));
     expect(light.colorScheme.surfaceContainerHighest, const Color(0xFFDCE3EE));
-    expect(light.colorScheme.primaryContainer, const Color(0xFFE4ECFA));
-    expect(light.colorScheme.onPrimaryContainer, const Color(0xFF1A2D50));
+    expect(light.colorScheme.primaryContainer, const Color(0xFFE9F7CE));
+    expect(light.colorScheme.onPrimaryContainer, const Color(0xFF264000));
     expect(light.colorScheme.onSurface, const Color(0xFF101A2C));
     expect(light.colorScheme.onSurfaceVariant, const Color(0xFF4D5B70));
     expect(light.colorScheme.outline, const Color(0xFF68758A));
     expect(light.colorScheme.outlineVariant, const Color(0xFFCFD8E6));
-    expect(light.colorScheme.primary, const Color(0xFF315FC7));
+    expect(light.colorScheme.primary, const Color(0xFF101A2C));
+    expect(light.colorScheme.onPrimary, const Color(0xFFFFFFFF));
     expect(
       AppTypography.textTheme(Brightness.light).bodyMedium?.color,
       const Color(0xFF101A2C),
@@ -595,7 +596,7 @@ void main() {
     expect(darkSurfaces.base, const Color(0xFF162238));
     expect(darkSurfaces.raised, const Color(0xFF1E2E4A));
     expect(darkSurfaces.interactive, const Color(0xFF243554));
-    expect(darkSurfaces.selected, const Color(0xFF1D2F52));
+    expect(darkSurfaces.selected, const Color(0xFF1D331B));
     expect(darkSurfaces.disabled, const Color(0xFF233047));
     expect(darkSurfaces.disabledContent, const Color(0xFF8C99AF));
     expect(dark.colorScheme.surface, const Color(0xFF162238));
@@ -604,13 +605,14 @@ void main() {
     expect(dark.colorScheme.surfaceContainer, const Color(0xFF1E2E4A));
     expect(dark.colorScheme.surfaceContainerHigh, const Color(0xFF243554));
     expect(dark.colorScheme.surfaceContainerHighest, const Color(0xFF2B3D5E));
-    expect(dark.colorScheme.primaryContainer, const Color(0xFF1D2F52));
-    expect(dark.colorScheme.onPrimaryContainer, const Color(0xFFE6EEFF));
+    expect(dark.colorScheme.primaryContainer, const Color(0xFF1D331B));
+    expect(dark.colorScheme.onPrimaryContainer, const Color(0xFFD9FF8C));
     expect(dark.colorScheme.onSurface, const Color(0xFFF3F6FA));
     expect(dark.colorScheme.onSurfaceVariant, const Color(0xFF9BA9BF));
     expect(dark.colorScheme.outline, const Color(0xFF7E8CA4));
     expect(dark.colorScheme.outlineVariant, const Color(0xFF2C3C59));
-    expect(dark.colorScheme.primary, const Color(0xFF9AB2FF));
+    expect(dark.colorScheme.primary, const Color(0xFFA3FF12));
+    expect(dark.colorScheme.onPrimary, const Color(0xFF101A2C));
     expect(
       AppTypography.textTheme(Brightness.dark).bodyMedium?.color,
       const Color(0xFFF3F6FA),
@@ -636,6 +638,10 @@ void main() {
       );
       expect(
         _contrast(theme.colorScheme.onSurfaceVariant, surfaces.base),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(theme.colorScheme.onPrimary, theme.colorScheme.primary),
         greaterThanOrEqualTo(4.5),
       );
       expect(

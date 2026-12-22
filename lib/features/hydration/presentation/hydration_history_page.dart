@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -482,7 +483,7 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
                     child: Icon(
                       Icons.water_drop_outlined,
                       size: AppIconSizes.standard,
-                      color: colors.primary,
+                      color: AppColors.dataBlueOf(theme.brightness),
                     ),
                   ),
                 ),

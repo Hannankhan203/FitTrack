@@ -1420,7 +1420,7 @@ class _NutritionPreviewCard extends StatelessWidget {
                 label: 'Protein',
                 value: nutrition.proteinG,
                 unit: 'g',
-                accentColor: colors.primary,
+                accentColor: AppColors.dataBlueOf(theme.brightness),
               ),
               _PreviewValue(
                 label: 'Carbs',

@@ -1,4 +1,5 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
@@ -68,7 +69,10 @@ void main() {
             find.byKey(const Key('hydration_goal_achieved')),
           );
           expect(achieved.data, 'Goal achieved · 250 ml over target');
-          expect(achieved.style?.color, theme.colorScheme.onPrimaryContainer);
+          expect(
+            achieved.style?.color,
+            AppColors.onDataBlueContainerOf(theme.brightness),
+          );
           expect(
             achieved.style?.fontFeatures,
             contains(const FontFeature.tabularFigures()),

@@ -16,22 +16,19 @@ abstract final class AppTheme {
   static ThemeData _buildTheme(Brightness brightness) {
     final isLight = brightness == Brightness.light;
     final surfaces = isLight ? AppSurfaceColors.light : AppSurfaceColors.dark;
+    final brand = isLight ? AppBrandColors.light : AppBrandColors.dark;
     final text = isLight ? AppColors.midnightNavy : AppColors.darkText;
     final muted = isLight ? AppColors.muted : AppColors.darkMuted;
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: isLight ? AppColors.primary : AppColors.darkPrimary,
+          seedColor: isLight ? brand.surface : brand.accent,
           brightness: brightness,
           surface: surfaces.base,
         ).copyWith(
-          primary: isLight ? AppColors.primary : AppColors.darkPrimary,
-          onPrimary: isLight ? Colors.white : AppColors.darkOnPrimary,
-          primaryContainer: isLight
-              ? AppColors.softBlue
-              : AppColors.darkPrimaryContainer,
-          onPrimaryContainer: isLight
-              ? AppColors.onSoftBlue
-              : AppColors.darkOnPrimaryContainer,
+          primary: isLight ? brand.surface : brand.accent,
+          onPrimary: isLight ? brand.onSurface : brand.onAccent,
+          primaryContainer: brand.accentContainer,
+          onPrimaryContainer: brand.onAccentContainer,
           secondary: isLight ? AppColors.deepViolet : AppColors.darkSecondary,
           onSecondary: isLight ? Colors.white : AppColors.darkOnSecondary,
           secondaryContainer: isLight
@@ -80,8 +77,8 @@ abstract final class AppTheme {
           onInverseSurface: isLight
               ? AppColors.darkText
               : AppColors.midnightNavy,
-          inversePrimary: isLight ? AppColors.darkPrimary : AppColors.primary,
-          surfaceTint: isLight ? AppColors.primary : AppColors.darkPrimary,
+          inversePrimary: isLight ? brand.electricLime : brand.surface,
+          surfaceTint: Colors.transparent,
         );
     final textTheme = AppTypography.textTheme(brightness);
     final overlaySurface = surfaces.raised;
@@ -124,7 +121,7 @@ abstract final class AppTheme {
       extensions: [
         isLight ? AppSemanticColors.light : AppSemanticColors.dark,
         surfaces,
-        isLight ? AppBrandColors.light : AppBrandColors.dark,
+        brand,
       ],
       appBarTheme: AppBarTheme(
         backgroundColor: surfaces.canvas,

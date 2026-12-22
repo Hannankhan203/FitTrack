@@ -28,7 +28,7 @@ class AppSurfaceColors extends ThemeExtension<AppSurfaceColors> {
     base: AppColors.lightSurface,
     raised: AppColors.lightSurfaceRaised,
     interactive: AppColors.lightInteractive,
-    selected: AppColors.softBlue,
+    selected: AppColors.primaryContainer,
     disabled: AppColors.lightDisabled,
     disabledContent: AppColors.lightDisabledContent,
   );

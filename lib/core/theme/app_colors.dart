@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 
 /// Canonical FitTrack visual identity palette.
 ///
-/// Brand signature colors (Midnight Navy and Electric Lime) are kept separate
-/// from accessible interactive and semantic colors so controls and status
-/// feedback maintain WCAG-compliant contrast in both light and dark themes.
+/// Brand signature colors (Midnight Navy and Electric Lime) anchor the global
+/// light and dark primary roles, while explicit blue data-color tokens preserve
+/// existing water, activity, workout, and protein visuals without colliding
+/// with Electric Lime accents.
 abstract final class AppColors {
   static const Color midnightNavy = Color(0xFF101A2C);
   static const Color electricLime = Color(0xFFA3FF12);
@@ -14,9 +15,15 @@ abstract final class AppColors {
   static const Color darkLimeContainer = Color(0xFF1D331B);
   static const Color onDarkLimeContainer = Color(0xFFD9FF8C);
 
-  static const Color primary = Color(0xFF315FC7);
-  static const Color softBlue = Color(0xFFE4ECFA);
-  static const Color onSoftBlue = Color(0xFF1A2D50);
+  static const Color primary = midnightNavy;
+  static const Color onPrimary = Colors.white;
+  static const Color primaryContainer = lightLimeContainer;
+  static const Color onPrimaryContainer = onLightLimeContainer;
+
+  static const Color dataBlue = Color(0xFF315FC7);
+  static const Color onDataBlue = Colors.white;
+  static const Color dataBlueContainer = Color(0xFFE4ECFA);
+  static const Color onDataBlueContainer = Color(0xFF1A2D50);
 
   static const Color deepViolet = Color(0xFF6B4AA5);
   static const Color softViolet = Color(0xFFE9E0FA);
@@ -71,10 +78,15 @@ abstract final class AppColors {
   static const Color errorContainer = Color(0xFFF9DEDC);
   static const Color onErrorContainer = Color(0xFF410E0B);
 
-  static const Color darkPrimary = Color(0xFF9AB2FF);
-  static const Color darkOnPrimary = Color(0xFF14264D);
-  static const Color darkPrimaryContainer = Color(0xFF1D2F52);
-  static const Color darkOnPrimaryContainer = Color(0xFFE6EEFF);
+  static const Color darkPrimary = electricLime;
+  static const Color darkOnPrimary = midnightNavy;
+  static const Color darkPrimaryContainer = darkLimeContainer;
+  static const Color darkOnPrimaryContainer = onDarkLimeContainer;
+
+  static const Color darkDataBlue = Color(0xFF9AB2FF);
+  static const Color darkOnDataBlue = Color(0xFF14264D);
+  static const Color darkDataBlueContainer = Color(0xFF1D2F52);
+  static const Color darkOnDataBlueContainer = Color(0xFFE6EEFF);
   static const Color darkSecondary = Color(0xFFC0A9F2);
   static const Color darkOnSecondary = Color(0xFF30204F);
   static const Color darkSecondaryContainer = Color(0xFF49366E);
@@ -100,4 +112,18 @@ abstract final class AppColors {
   static const Color darkOnError = Color(0xFF601410);
   static const Color darkErrorContainer = Color(0xFF8C1D18);
   static const Color darkOnErrorContainer = Color(0xFFF9DEDC);
+
+  static Color dataBlueOf(Brightness brightness) =>
+      brightness == Brightness.dark ? darkDataBlue : dataBlue;
+
+  static Color onDataBlueOf(Brightness brightness) =>
+      brightness == Brightness.dark ? darkOnDataBlue : onDataBlue;
+
+  static Color dataBlueContainerOf(Brightness brightness) =>
+      brightness == Brightness.dark ? darkDataBlueContainer : dataBlueContainer;
+
+  static Color onDataBlueContainerOf(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? darkOnDataBlueContainer
+      : onDataBlueContainer;
 }

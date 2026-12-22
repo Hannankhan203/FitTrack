@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
@@ -720,11 +721,15 @@ void main() {
   );
 
   testWidgets(
-    'summary card uses onPrimaryContainer contrast, track color, and remaining or exceeded progress',
+    'summary card uses explicit water blue container contrast, track color, and remaining or exceeded progress',
     (tester) async {
       for (final mode in [ThemeMode.light, ThemeMode.dark]) {
         final theme = mode == ThemeMode.light ? AppTheme.light : AppTheme.dark;
         final scheme = theme.colorScheme;
+        final waterContainer = AppColors.dataBlueContainerOf(theme.brightness);
+        final waterForeground = AppColors.onDataBlueContainerOf(
+          theme.brightness,
+        );
         final today = DateTime.now();
         final repo = FakeHydrationRepository()
           ..goal = HydrationGoal(
@@ -755,21 +760,22 @@ void main() {
             matching: find.byType(AppCard),
           ),
         );
-        expect(summaryCard.color, scheme.primaryContainer);
+        expect(summaryCard.color, waterContainer);
+        expect(summaryCard.color, isNot(scheme.primaryContainer));
         expect(
           tester.widget<Text>(find.text('Water consumed')).style?.color,
-          scheme.onPrimaryContainer,
+          waterForeground,
         );
         expect(
           tester
               .widget<Text>(find.byKey(const Key('hydration_total')))
               .style
               ?.color,
-          scheme.onPrimaryContainer,
+          waterForeground,
         );
         expect(
           tester.widget<Text>(find.text('600 of 2200 ml goal')).style?.color,
-          scheme.onPrimaryContainer,
+          waterForeground,
         );
         expect(
           tester
@@ -782,7 +788,7 @@ void main() {
               .widget<Text>(find.byKey(const Key('hydration_goal_remaining')))
               .style
               ?.color,
-          scheme.onPrimaryContainer,
+          waterForeground,
         );
         expect(find.byKey(const Key('hydration_goal_achieved')), findsNothing);
 
@@ -791,9 +797,9 @@ void main() {
         );
         expect(
           progressBar.backgroundColor,
-          scheme.onPrimaryContainer.withValues(alpha: 0.24),
+          waterForeground.withValues(alpha: 0.24),
         );
-        expect(progressBar.backgroundColor, isNot(scheme.primaryContainer));
+        expect(progressBar.backgroundColor, isNot(waterContainer));
 
         // Exact goal reached.
         repo.records.add(

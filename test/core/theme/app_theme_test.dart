@@ -183,6 +183,14 @@ void main() {
       expect(light.useMaterial3, isTrue);
       expect(light.brightness, Brightness.light);
       expect(light.colorScheme.primary, AppColors.primary);
+      expect(light.colorScheme.onPrimary, AppColors.onPrimary);
+      expect(light.colorScheme.primaryContainer, AppColors.primaryContainer);
+      expect(
+        light.colorScheme.onPrimaryContainer,
+        AppColors.onPrimaryContainer,
+      );
+      expect(light.colorScheme.inversePrimary, AppColors.electricLime);
+      expect(light.colorScheme.surfaceTint, Colors.transparent);
       expect(light.colorScheme.secondary, AppColors.deepViolet);
       expect(light.colorScheme.tertiary, AppColors.deepCoral);
       expect(light.colorScheme.onTertiary, Colors.white);
@@ -195,6 +203,14 @@ void main() {
       expect(dark.useMaterial3, isTrue);
       expect(dark.brightness, Brightness.dark);
       expect(dark.colorScheme.primary, AppColors.darkPrimary);
+      expect(dark.colorScheme.onPrimary, AppColors.darkOnPrimary);
+      expect(dark.colorScheme.primaryContainer, AppColors.darkPrimaryContainer);
+      expect(
+        dark.colorScheme.onPrimaryContainer,
+        AppColors.darkOnPrimaryContainer,
+      );
+      expect(dark.colorScheme.inversePrimary, AppColors.midnightNavy);
+      expect(dark.colorScheme.surfaceTint, Colors.transparent);
       expect(dark.colorScheme.secondary, AppColors.darkSecondary);
       expect(dark.colorScheme.tertiary, AppColors.darkTertiary);
       expect(dark.colorScheme.onTertiary, AppColors.darkOnTertiary);
@@ -516,9 +532,17 @@ void main() {
         final surfaces = theme.extension<AppSurfaceColors>()!;
         final semantic = theme.extension<AppSemanticColors>()!;
 
-        // Functional primary, secondary, tertiary, error
+        // Functional primary, secondary, tertiary, error, and dataBlue pairs
         expect(
           _wcagContrast(scheme.primary, surfaces.base),
+          greaterThanOrEqualTo(_wcagAaTextContrast),
+        );
+        expect(
+          _wcagContrast(scheme.primary, surfaces.canvas),
+          greaterThanOrEqualTo(_wcagAaTextContrast),
+        );
+        expect(
+          _wcagContrast(scheme.primary, surfaces.selected),
           greaterThanOrEqualTo(_wcagAaTextContrast),
         );
         expect(
@@ -527,6 +551,24 @@ void main() {
         );
         expect(
           _wcagContrast(scheme.onPrimaryContainer, scheme.primaryContainer),
+          greaterThanOrEqualTo(_wcagAaTextContrast),
+        );
+        expect(
+          _wcagContrast(AppColors.dataBlueOf(theme.brightness), surfaces.base),
+          greaterThanOrEqualTo(_wcagAaTextContrast),
+        );
+        expect(
+          _wcagContrast(
+            AppColors.onDataBlueOf(theme.brightness),
+            AppColors.dataBlueOf(theme.brightness),
+          ),
+          greaterThanOrEqualTo(_wcagAaTextContrast),
+        );
+        expect(
+          _wcagContrast(
+            AppColors.onDataBlueContainerOf(theme.brightness),
+            AppColors.dataBlueContainerOf(theme.brightness),
+          ),
           greaterThanOrEqualTo(_wcagAaTextContrast),
         );
         expect(

@@ -220,7 +220,7 @@ void main() {
     final waterColor = (waterBar.decoration! as BoxDecoration).color;
     final caloriesColor = (caloriesBar.decoration! as BoxDecoration).color;
     expect(stepsColor, AppTheme.light.colorScheme.secondary);
-    expect(waterColor, AppTheme.light.colorScheme.primary);
+    expect(waterColor, AppColors.dataBlueOf(Brightness.light));
     expect(caloriesColor, AppTheme.light.colorScheme.tertiary);
     expect({stepsColor, waterColor, caloriesColor}.length, 3);
     expect(tester.takeException(), isNull);
