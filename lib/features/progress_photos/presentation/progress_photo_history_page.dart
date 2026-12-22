@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_iconography.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../domain/progress_photo.dart';
 import '../domain/progress_photo_repository.dart';
 import '../domain/progress_photo_values.dart';
@@ -20,12 +23,14 @@ class ProgressPhotoHistoryPage extends StatefulWidget {
     required this.repositories,
     this.picker,
     this.refreshVersion = 0,
+    this.visible = true,
     super.key,
   });
 
   final ProgressPhotoRepositories repositories;
   final ProgressPhotoPicker? picker;
   final int refreshVersion;
+  final bool visible;
 
   @override
   State<ProgressPhotoHistoryPage> createState() =>
@@ -548,6 +553,62 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
               controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                      AppSpacing.md,
+                      0,
+                    ),
+                    child: AmbientMotionHost(
+                      key: const Key('progress_photos_gallery_motion_host'),
+                      visible: widget.visible,
+                      duration: FitTrackMotion.ambientDrift,
+                      isolateRepaint: false,
+                      builder: (context, sharedProgress) =>
+                          FitTrackAmbientBackdrop(
+                            key: const Key(
+                              'progress_photos_gallery_motion_backdrop',
+                            ),
+                            progress: sharedProgress,
+                            primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                            secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                            accentColor: theme.colorScheme.primary,
+                            intensity: 0.28,
+                            opacity: theme.brightness == Brightness.dark
+                                ? 0.12
+                                : 0.07,
+                            borderRadius: BorderRadius.circular(
+                              AppRadii.control,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.sm,
+                            ),
+                            visible: widget.visible,
+                            child: Row(
+                              children: [
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.photo_library_outlined,
+                                    size: AppIconSizes.standard,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    'Private chronological gallery',
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                    ),
+                  ),
+                ),
                 if (_fromDate != null && _throughDate != null)
                   SliverToBoxAdapter(
                     child: Padding(
