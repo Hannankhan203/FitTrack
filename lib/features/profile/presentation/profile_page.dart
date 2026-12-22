@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
@@ -24,9 +27,10 @@ import '../../nutrition/presentation/food_repository_scope.dart';
 import '../../nutrition/presentation/nutrition_goals_page.dart';
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, this.refreshVersion = 0});
+  const ProfilePage({super.key, this.refreshVersion = 0, this.visible = true});
 
   final int refreshVersion;
+  final bool visible;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -1757,7 +1761,27 @@ class _ProfilePageState extends State<ProfilePage> {
         final stackAvatarAboveText =
             constraints.maxWidth < 310 && scaledBody >= 21;
 
-        final avatar = _ProfileAvatar(name: _profile?.fullName);
+        final brand = context.brandColors;
+        final isDark = theme.brightness == Brightness.dark;
+        final avatar = AmbientMotionHost(
+          key: const Key('profile_avatar_halo_host'),
+          visible: widget.visible,
+          duration: FitTrackMotion.ambientDrift,
+          isolateRepaint: false,
+          builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+            key: const Key('profile_avatar_halo_backdrop'),
+            progress: sharedProgress,
+            primaryStyle: FitTrackAmbientStyle.animatedGradient,
+            secondaryStyle: FitTrackAmbientStyle.energyPulse,
+            accentColor: isDark ? brand.electricLime : theme.colorScheme.primary,
+            intensity: 0.34,
+            opacity: isDark ? 0.22 : 0.14,
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            visible: widget.visible,
+            child: _ProfileAvatar(name: _profile?.fullName),
+          ),
+        );
         final identity = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1967,12 +1991,33 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ],
               const SizedBox(height: AppSpacing.md),
-              SectionHeader(
-                title: 'Your profile',
-                subtitle: 'Personal information and fitness details saved to your profile.',
-                leading: _sectionIconWell(
-                  theme.colorScheme,
-                  Icons.badge_outlined,
+              AmbientMotionHost(
+                key: const Key('profile_header_motion_host'),
+                visible: widget.visible,
+                duration: FitTrackMotion.ambientDrift,
+                isolateRepaint: false,
+                builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+                  key: const Key('profile_header_motion_backdrop'),
+                  progress: sharedProgress,
+                  primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                  secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                  accentColor: theme.colorScheme.primary,
+                  intensity: 0.28,
+                  opacity: theme.brightness == Brightness.dark ? 0.12 : 0.07,
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.xs,
+                  ),
+                  visible: widget.visible,
+                  child: SectionHeader(
+                    title: 'Your profile',
+                    subtitle: 'Personal information and fitness details saved to your profile.',
+                    leading: _sectionIconWell(
+                      theme.colorScheme,
+                      Icons.badge_outlined,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),

@@ -401,12 +401,12 @@ void main() {
     );
     await _pumpSettleSafe(tester);
     await tester.tap(find.text('Profile').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     final callsAfterFirstVisit = profiles.profile.loadCalls;
     await tester.tap(find.text('Workouts').last);
     await _pumpSettleSafe(tester);
     await tester.tap(find.text('Profile').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(profiles.profile.loadCalls, greaterThan(callsAfterFirstVisit));
     final callsBeforeResume = profiles.profile.loadCalls;
 
@@ -414,12 +414,12 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(profiles.profile.loadCalls, greaterThan(callsBeforeResume));
 
     final callsAfterResume = profiles.profile.loadCalls;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(profiles.profile.loadCalls, callsAfterResume);
   });
 
@@ -540,7 +540,7 @@ void main() {
 
     for (final destination in destinations.skip(1)) {
       await tester.tap(find.text(destination).last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(tester.takeException(), isNull);
     }
 

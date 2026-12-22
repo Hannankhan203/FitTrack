@@ -21,6 +21,13 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../fakes/fake_auth_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
 
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
+}
+
 void main() {
   group('Profile, Onboarding, and Fitness Goals design consistency', () {
     testWidgets(
@@ -50,8 +57,9 @@ void main() {
               MaterialApp(
                 theme: theme,
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: const TextScaler.linear(2.0)),
                   child: child!,
                 ),
                 home: ProfileCompletionGate(
@@ -60,11 +68,13 @@ void main() {
                 ),
               ),
             );
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
 
             expect(find.byType(AppCard), findsOneWidget);
             expect(
-              tester.widget<Icon>(find.byIcon(Icons.cloud_off_outlined)).size,
+              tester
+                  .widget<Icon>(find.byIcon(Icons.cloud_off_outlined))
+                  .size,
               AppIconSizes.emptyState,
             );
             final errorSemantics = tester.getSemantics(
@@ -106,8 +116,9 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(textScale)),
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(textScale)),
                 child: child!,
               ),
               home: ProfileOnboardingPage(
@@ -117,7 +128,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
         }
 
         // Wide layout keeps Imperial feet & inches side by side.
@@ -137,12 +148,12 @@ void main() {
           'Morgan Blake',
         );
         await tester.tap(find.text('Continue'));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         await tester.tap(find.byKey(const ValueKey('height-unit')));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         await tester.tap(find.text('Feet and inches').last);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final wideFeet = tester.getTopLeft(
           find.byKey(const ValueKey('height-feet')),
@@ -167,13 +178,13 @@ void main() {
         );
         await tester.ensureVisible(find.text('Continue'));
         await tester.tap(find.text('Continue'));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         await tester.ensureVisible(find.byKey(const ValueKey('height-unit')));
         await tester.tap(find.byKey(const ValueKey('height-unit')));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         await tester.tap(find.text('Feet and inches').last);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final narrowFeet = tester.getRect(
           find.byKey(const ValueKey('height-feet')),
@@ -186,21 +197,21 @@ void main() {
 
         await tester.ensureVisible(find.byKey(const ValueKey('weight-unit')));
         await tester.tap(find.byKey(const ValueKey('weight-unit')));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         await tester.tap(find.text('Kilograms (kg)').last);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         await tester.ensureVisible(find.text('Continue'));
         await tester.tap(find.text('Continue'));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         await tester.ensureVisible(find.text('Continue'));
         await tester.tap(find.text('Continue'));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(find.byType(Divider), findsWidgets);
         await tester.ensureVisible(find.text('Save profile'));
         await tester.tap(find.text('Save profile'));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(find.text('Profile saved'), findsOneWidget);
         final semanticColors = AppTheme.dark.extension<AppSemanticColors>()!;
@@ -243,8 +254,9 @@ void main() {
           MaterialApp(
             theme: AppTheme.dark,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
             home: AuthRepositoryScope(
@@ -257,7 +269,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(find.byType(AppCard), findsWidgets);
         expect(find.byType(SectionHeader), findsWidgets);
@@ -273,8 +285,9 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: AuthRepositoryScope(
@@ -289,7 +302,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           expect(find.byKey(const Key('goals_error')), findsOneWidget);
           expect(find.byKey(const Key('goals_retry_load')), findsOneWidget);
@@ -300,8 +313,9 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: AuthRepositoryScope(
@@ -316,7 +330,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           expect(
             find.byWidgetPredicate(
@@ -375,7 +389,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           final avatarFinder = find.byKey(const Key('profile_header_avatar'));
           final circleAvatarFinder = find.descendant(
