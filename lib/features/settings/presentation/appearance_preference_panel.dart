@@ -3,15 +3,67 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../domain/appearance_preference.dart';
+import 'appearance_controller.dart';
 import 'appearance_controller_scope.dart';
 
 /// Reusable appearance control shared by signed-out and Settings entry points.
-class AppearancePreferencePanel extends StatelessWidget {
+class AppearancePreferencePanel extends StatefulWidget {
   const AppearancePreferencePanel({super.key});
+
+  @override
+  State<AppearancePreferencePanel> createState() =>
+      _AppearancePreferencePanelState();
+}
+
+class _AppearancePreferencePanelState extends State<AppearancePreferencePanel>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _confirmController = AnimationController(
+    vsync: this,
+    duration: FitTrackMotion.normal,
+  );
+  late final Animation<double> _confirmScale = TweenSequence<double>([
+    TweenSequenceItem<double>(
+      tween: Tween<double>(
+        begin: 1.0,
+        end: 1.08,
+      ).chain(CurveTween(curve: FitTrackMotion.entrance)),
+      weight: 45,
+    ),
+    TweenSequenceItem<double>(
+      tween: Tween<double>(
+        begin: 1.08,
+        end: 1.0,
+      ).chain(CurveTween(curve: FitTrackMotion.standard)),
+      weight: 55,
+    ),
+  ]).animate(_confirmController);
+
+  int _selectionToken = 0;
+
+  @override
+  void dispose() {
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _selectPreference(
+    AppearanceController controller,
+    AppearancePreference preference,
+  ) async {
+    final token = ++_selectionToken;
+    final saved = await controller.select(preference);
+    if (!saved || !mounted || token != _selectionToken) return;
+    if (FitTrackMotion.isReducedMotion(context) || !TickerMode.of(context)) {
+      _confirmController.value = 0.0;
+      return;
+    }
+    _confirmController.forward(from: 0.0);
+  }
 
   IconData _iconFor(AppearancePreference preference) => switch (preference) {
     AppearancePreference.system => Icons.brightness_auto_outlined,
@@ -36,25 +88,33 @@ class AppearancePreferencePanel extends StatelessWidget {
             Row(
               children: [
                 ExcludeSemantics(
-                  child: SizedBox.square(
-                    key: const Key('appearance_header_brand_well'),
-                    dimension: AppIconSizes.large,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: brand.surface,
-                        borderRadius: BorderRadius.circular(AppRadii.compact),
-                        border: isDark
-                            ? Border.all(
-                                color: brand.electricLime.withValues(
-                                  alpha: 0.35,
-                                ),
-                              )
-                            : null,
-                      ),
-                      child: Icon(
-                        Icons.palette_outlined,
-                        size: AppIconSizes.standard,
-                        color: brand.electricLime,
+                  child: RepaintBoundary(
+                    child: ScaleTransition(
+                      key: const Key('appearance_confirm_pulse'),
+                      scale: _confirmScale,
+                      child: SizedBox.square(
+                        key: const Key('appearance_header_brand_well'),
+                        dimension: AppIconSizes.large,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: brand.surface,
+                            borderRadius: BorderRadius.circular(
+                              AppRadii.compact,
+                            ),
+                            border: isDark
+                                ? Border.all(
+                                    color: brand.electricLime.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          child: Icon(
+                            Icons.palette_outlined,
+                            size: AppIconSizes.standard,
+                            color: brand.electricLime,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -105,7 +165,7 @@ class AppearancePreferencePanel extends StatelessWidget {
                       label: Text(preference.label),
                       selected: controller.preference == preference,
                       onSelected: (_) =>
-                          unawaited(controller.select(preference)),
+                          unawaited(_selectPreference(controller, preference)),
                     ),
                   ),
               ],

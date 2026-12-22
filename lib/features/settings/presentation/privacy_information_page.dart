@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../account_data/domain/account_data_repository.dart';
 import '../../account_data/presentation/personal_data_page.dart';
@@ -15,9 +18,14 @@ import 'settings_page.dart';
 /// Describes the current app's actual data behavior and links to existing
 /// account controls. This screen makes no legal or compliance assertions.
 class PrivacyInformationPage extends StatelessWidget {
-  const PrivacyInformationPage({required this.onEditProfile, super.key});
+  const PrivacyInformationPage({
+    required this.onEditProfile,
+    this.visible = true,
+    super.key,
+  });
 
   final VoidCallback onEditProfile;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
@@ -75,25 +83,53 @@ class PrivacyInformationPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Semantics(
-                        container: true,
-                        header: true,
-                        label: 'What FitTrack stores and what you can control',
-                        child: ExcludeSemantics(
-                          child: Text(
-                            'What FitTrack stores and what you can control',
-                            style: theme.textTheme.headlineSmall,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        'FitTrack is a personal fitness tracker. The information below '
-                        'describes the features currently present in this app; it is not '
-                        'a statement of legal or regulatory certification.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                      AmbientMotionHost(
+                        key: const Key('privacy_header_motion_host'),
+                        visible: visible,
+                        duration: FitTrackMotion.ambientDrift,
+                        isolateRepaint: false,
+                        builder: (context, sharedProgress) =>
+                            FitTrackAmbientBackdrop(
+                              key: const Key('privacy_header_motion_backdrop'),
+                              progress: sharedProgress,
+                              primaryStyle:
+                                  FitTrackAmbientStyle.animatedGradient,
+                              accentColor: colors.primary,
+                              intensity: 0.24,
+                              opacity: theme.brightness == Brightness.dark
+                                  ? 0.10
+                                  : 0.06,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.control,
+                              ),
+                              padding: const EdgeInsets.all(AppSpacing.sm),
+                              visible: visible,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Semantics(
+                                    container: true,
+                                    header: true,
+                                    label: 'What FitTrack stores and what you can control',
+                                    child: ExcludeSemantics(
+                                      child: Text(
+                                        'What FitTrack stores and what you can control',
+                                        style: theme.textTheme.headlineSmall,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  Text(
+                                    'FitTrack is a personal fitness tracker. The information below '
+                                    'describes the features currently present in this app; it is not '
+                                    'a statement of legal or regulatory certification.',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                       ),
                       const SizedBox(height: AppSpacing.lg),
                       const _PrivacySection(

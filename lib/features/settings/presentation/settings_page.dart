@@ -4,9 +4,12 @@ import '../../account_data/presentation/personal_data_page.dart';
 import '../../account_data/presentation/personal_data_repository_scope.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
@@ -22,10 +25,15 @@ import 'notification_preferences_panel.dart';
 import 'privacy_information_page.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({required this.onEditProfile, super.key});
+  const SettingsPage({
+    required this.onEditProfile,
+    this.visible = true,
+    super.key,
+  });
 
   /// Returns to the existing Profile editor instead of duplicating its form.
   final VoidCallback onEditProfile;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
@@ -106,13 +114,39 @@ class SettingsPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SectionHeader(
-                      title: 'Privacy',
-                      subtitle: 'Understand how FitTrack stores and protects your information.',
-                      leading: _settingsSectionIcon(
-                        context,
-                        Icons.shield_outlined,
-                      ),
+                    AmbientMotionHost(
+                      key: const Key('settings_header_motion_host'),
+                      visible: visible,
+                      duration: FitTrackMotion.ambientDrift,
+                      isolateRepaint: false,
+                      builder: (context, sharedProgress) =>
+                          FitTrackAmbientBackdrop(
+                            key: const Key('settings_header_motion_backdrop'),
+                            progress: sharedProgress,
+                            primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                            secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                            accentColor: theme.colorScheme.primary,
+                            intensity: 0.28,
+                            opacity: theme.brightness == Brightness.dark
+                                ? 0.12
+                                : 0.07,
+                            borderRadius: BorderRadius.circular(
+                              AppRadii.control,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: AppSpacing.xs,
+                            ),
+                            visible: visible,
+                            child: SectionHeader(
+                              title: 'Privacy',
+                              subtitle: 'Understand how FitTrack stores and protects your information.',
+                              leading: _settingsSectionIcon(
+                                context,
+                                Icons.shield_outlined,
+                              ),
+                            ),
+                          ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     AppCard(

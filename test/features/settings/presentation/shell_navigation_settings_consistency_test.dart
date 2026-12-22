@@ -327,7 +327,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           expect(tester.takeException(), isNull);
 
           final enabledTile = tester.widget<ListTile>(
@@ -402,7 +402,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(find.byKey(const Key('settings_change_password')), findsNothing);
         expect(find.byKey(const Key('settings_personal_data')), findsNothing);
@@ -532,7 +532,7 @@ void main() {
                 ),
               ),
             );
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
             expect(
               tester.takeException(),
               isNull,
@@ -597,7 +597,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           final appearanceWell = find.byKey(
             const Key('appearance_header_brand_well'),
