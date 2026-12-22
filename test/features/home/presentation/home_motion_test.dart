@@ -230,11 +230,21 @@ void main() {
 
         // Switch to Workouts tab: IndexedStack hides Home and disables TickerMode.
         await tester.tap(find.text('Workouts').last);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(find.byType(WorkoutsPage), findsOneWidget);
         expect(homeController.isVisible, isFalse);
         expect(homeController.isTickerModeEnabled, isFalse);
         expect(homeController.isAnimating, isFalse);
+
+        final workoutsController = AmbientMotionScope.maybeControllerOf(
+          tester.element(
+            find.byKey(const Key('exercise_library_header_motion_backdrop')),
+          ),
+        );
+        expect(workoutsController, isNotNull);
+        expect(workoutsController!.isVisible, isTrue);
+        expect(workoutsController.isTickerModeEnabled, isTrue);
+        expect(workoutsController.isAnimating, isTrue);
 
         final pausedProgress = homeController.value;
         await tester.pump(const Duration(milliseconds: 200));
@@ -253,6 +263,9 @@ void main() {
         expect(homeController.isVisible, isTrue);
         expect(homeController.isTickerModeEnabled, isTrue);
         expect(homeController.isAnimating, isTrue);
+        expect(workoutsController.isVisible, isFalse);
+        expect(workoutsController.isTickerModeEnabled, isFalse);
+        expect(workoutsController.isAnimating, isFalse);
         expect(
           tester.state<ScrollableState>(homeScrollable).position.pixels,
           initialOffset,

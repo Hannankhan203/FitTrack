@@ -453,7 +453,7 @@ void main() {
     );
 
     await tester.tap(find.text('Progress').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(
       tester
           .widget<NavigationRail>(find.byKey(const Key('app_navigation_rail')))
@@ -476,7 +476,7 @@ void main() {
       expect(find.byKey(const Key('app_navigation_bar')), findsOneWidget);
       expect(find.byKey(const Key('app_navigation_rail')), findsNothing);
       await tester.tap(find.text('Nutrition').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(
         tester
             .widget<NavigationBar>(find.byKey(const Key('app_navigation_bar')))
@@ -485,7 +485,7 @@ void main() {
       );
 
       tester.view.physicalSize = const Size(1100, 800);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byKey(const Key('app_navigation_bar')), findsNothing);
       expect(find.byKey(const Key('app_navigation_rail')), findsOneWidget);
       expect(
@@ -498,7 +498,7 @@ void main() {
       );
 
       tester.view.physicalSize = const Size(390, 800);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byKey(const Key('app_navigation_rail')), findsNothing);
       expect(find.byKey(const Key('app_navigation_bar')), findsOneWidget);
       expect(

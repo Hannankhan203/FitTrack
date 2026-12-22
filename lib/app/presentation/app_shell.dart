@@ -101,13 +101,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         onOpenNutrition: () => _selectDestination(2),
       ),
       WorkoutsPage(
+        visible: _selectedIndex == 1,
         refreshVersion: _refreshVersions[1],
         onExerciseSelected: (exercise) =>
             _openExerciseDetails(context, exercise),
       ),
-      NutritionPage(refreshVersion: _refreshVersions[2]),
-      ProgressPage(refreshVersion: _refreshVersions[3]),
-      ProfilePage(refreshVersion: _refreshVersions[4]),
+      NutritionPage(
+        visible: _selectedIndex == 2,
+        refreshVersion: _refreshVersions[2],
+      ),
+      ProgressPage(
+        visible: _selectedIndex == 3,
+        refreshVersion: _refreshVersions[3],
+      ),
+      ProfilePage(
+        visible: _selectedIndex == 4,
+        refreshVersion: _refreshVersions[4],
+      ),
     ];
     final theme = Theme.of(context);
     return Scaffold(

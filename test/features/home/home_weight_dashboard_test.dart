@@ -97,7 +97,7 @@ void main() {
       );
       await _pumpSettleSafe(tester);
       await tester.tap(find.byKey(const Key('home_open_weight_management')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(WeightManagementPage), findsOneWidget);
       records.latest = _record(79.5);
       Navigator.of(tester.element(find.byType(WeightManagementPage))).pop();
@@ -148,7 +148,7 @@ void main() {
       );
       await _pumpSettleSafe(tester);
       await tester.tap(find.byKey(const Key('home_open_weight_management')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(WeightManagementPage), findsOneWidget);
       goals.value = _goal(80);
       await tester.pageBack();
