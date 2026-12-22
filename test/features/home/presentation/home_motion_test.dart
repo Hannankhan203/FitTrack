@@ -290,7 +290,7 @@ void main() {
           required bool ambientEnabled,
           ThemeData? theme,
         }) => FitTrackMotionScope(
-          ambientEnabled: ambientEnabled,
+          config: FitTrackMotionConfig(ambientEnabled: ambientEnabled),
           child: MediaQuery(
             data: MediaQueryData(disableAnimations: disableAnimations),
             child: MaterialApp(
@@ -362,7 +362,7 @@ void main() {
         );
         expect(tester.takeException(), isNull);
 
-        // FitTrackMotionScope(ambientEnabled: false) also freezes ambient motion.
+        // Disabling ambient motion in the scope also freezes ambient motion.
         await tester.pumpWidget(
           buildHarness(
             disableAnimations: false,

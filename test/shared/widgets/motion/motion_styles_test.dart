@@ -44,7 +44,7 @@ void main() {
               theme: theme,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                children: const [
+                children: [
                   FitTrackEnergyPulse(
                     progress: progress,
                     waveCount: 4,
@@ -114,15 +114,17 @@ void main() {
         await tester.pumpWidget(
           _themedHarness(
             theme: AppTheme.dark,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FitTrackEnergyPulse(progress: sharedController),
-                FitTrackFloatingParticles(progress: sharedController),
-                FitTrackFlowingLines(progress: sharedController),
-                FitTrackHeartRateRings(progress: sharedController),
-                FitTrackAnimatedGradient(progress: sharedController),
-              ],
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FitTrackEnergyPulse(progress: sharedController),
+                  FitTrackFloatingParticles(progress: sharedController),
+                  FitTrackFlowingLines(progress: sharedController),
+                  FitTrackHeartRateRings(progress: sharedController),
+                  FitTrackAnimatedGradient(progress: sharedController),
+                ],
+              ),
             ),
           ),
         );
@@ -151,15 +153,17 @@ void main() {
         await tester.pumpWidget(
           _themedHarness(
             theme: AppTheme.dark,
-            child: const Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FitTrackEnergyPulse(),
-                FitTrackFloatingParticles(),
-                FitTrackFlowingLines(),
-                FitTrackHeartRateRings(),
-                FitTrackAnimatedGradient(),
-              ],
+            child: const SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FitTrackEnergyPulse(),
+                  FitTrackFloatingParticles(),
+                  FitTrackFlowingLines(),
+                  FitTrackHeartRateRings(),
+                  FitTrackAnimatedGradient(),
+                ],
+              ),
             ),
           ),
         );

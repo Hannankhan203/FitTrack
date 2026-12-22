@@ -9,7 +9,9 @@ import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
+import 'package:fittrack/features/profile/domain/profile_data_repositories.dart';
 import 'package:fittrack/features/profile/domain/profile_data_result.dart';
+import 'package:fittrack/features/profile/domain/profile_repository.dart';
 import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_completion_gate.dart';
 import 'package:fittrack/features/profile/presentation/profile_onboarding_page.dart';
@@ -347,10 +349,14 @@ void main() {
       await _pumpSettleSafe(tester);
       expect(controller.isAnimating, isTrue);
 
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await _pumpSettleSafe(tester);
       expect(controller.isAnimating, isFalse);
 
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await _pumpSettleSafe(tester);
       expect(controller.isAnimating, isTrue);
@@ -551,10 +557,14 @@ void main() {
       await _pumpSettleSafe(tester);
       expect(controller.isAnimating, isTrue);
 
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await _pumpSettleSafe(tester);
       expect(controller.isAnimating, isFalse);
 
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await _pumpSettleSafe(tester);
       expect(controller.isAnimating, isTrue);
@@ -654,7 +664,7 @@ void main() {
 class _PendingProfileRepository implements ProfileRepository {
   _PendingProfileRepository(this._inner, {required this.pendingLoad});
 
-  final FakeProfileRepository _inner;
+  final ProfileRepository _inner;
   final Completer<ProfileDataResult<PersonalProfile?>> pendingLoad;
 
   @override
