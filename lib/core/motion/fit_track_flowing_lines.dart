@@ -88,7 +88,8 @@ class FitTrackFlowingLines extends StatelessWidget {
           (scopeConfig?.ambientIntensity ??
               FitTrackMotion.defaultAmbientIntensity),
     );
-    final shouldPaint = visible && enabled && scopeEnabled && effectiveIntensity > 0.0;
+    final shouldPaint =
+        visible && enabled && scopeEnabled && effectiveIntensity > 0.0;
     final primary =
         color ??
         (isDark ? context.brandColors.electricLime : AppColors.dataBlue);
@@ -97,17 +98,20 @@ class FitTrackFlowingLines extends StatelessWidget {
         (isDark ? AppColors.darkDataBlue : AppColors.lightLimeAccent);
     final resolvedOpacity = opacity ?? (isDark ? 0.18 : 0.12);
 
-    final externalProgress = progress ?? AmbientMotionScope.maybeProgressOf(context);
+    final externalProgress =
+        progress ?? AmbientMotionScope.maybeProgressOf(context);
     if (externalProgress != null) {
       final reducedMotion = FitTrackMotion.isReducedMotion(context);
-      final tickerEnabled = TickerMode.of(context);
+      final tickerEnabled = TickerMode.valuesOf(context).enabled;
       final Animation<double> effectiveAnimation;
       if (reducedMotion) {
         effectiveAnimation = AlwaysStoppedAnimation<double>(
           FitTrackMotion.clampStaticProgress(staticProgress),
         );
       } else if (!tickerEnabled || !shouldPaint) {
-        effectiveAnimation = AlwaysStoppedAnimation<double>(externalProgress.value);
+        effectiveAnimation = AlwaysStoppedAnimation<double>(
+          externalProgress.value,
+        );
       } else {
         effectiveAnimation = externalProgress;
       }
@@ -184,7 +188,10 @@ class _FitTrackFlowingLinesPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (!shouldPaint || size.isEmpty || intensity <= 0.0 || baseOpacity <= 0.0) {
+    if (!shouldPaint ||
+        size.isEmpty ||
+        intensity <= 0.0 ||
+        baseOpacity <= 0.0) {
       return;
     }
 
@@ -207,8 +214,10 @@ class _FitTrackFlowingLinesPainter extends CustomPainter {
       final baseY = size.height * verticalFraction;
       final phaseOffset = i * 0.68;
       final frequency = 1.25 + i * 0.22;
-      final lineOpacity =
-          (baseOpacity * intensity * (1.0 - i * 0.14)).clamp(0.0, 0.42);
+      final lineOpacity = (baseOpacity * intensity * (1.0 - i * 0.14)).clamp(
+        0.0,
+        0.42,
+      );
       if (lineOpacity <= 0.002) {
         continue;
       }

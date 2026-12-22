@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
+
 import 'fit_track_animated_gradient.dart';
 import 'fit_track_energy_pulse.dart';
 import 'fit_track_floating_particles.dart';
@@ -121,9 +122,7 @@ class FitTrackAmbientBackdrop extends StatelessWidget {
     final Widget? motionLayer = _hasStyles
         ? Positioned.fill(
             child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: _buildMotionLayer(context),
-              ),
+              child: ExcludeSemantics(child: _buildMotionLayer(context)),
             ),
           )
         : null;
@@ -137,7 +136,7 @@ class FitTrackAmbientBackdrop extends StatelessWidget {
               child: DecoratedBox(decoration: staticDecoration),
             ),
           ),
-        if (motionLayer != null) motionLayer,
+        ?motionLayer,
         foreground,
       ],
     );
@@ -156,11 +155,10 @@ class FitTrackAmbientBackdrop extends StatelessWidget {
   }
 
   Widget _buildMotionLayer(BuildContext context) {
-    final externalProgress = progress ?? AmbientMotionScope.maybeProgressOf(context);
+    final externalProgress =
+        progress ?? AmbientMotionScope.maybeProgressOf(context);
     if (externalProgress != null) {
-      return RepaintBoundary(
-        child: _buildStyleStack(externalProgress),
-      );
+      return RepaintBoundary(child: _buildStyleStack(externalProgress));
     }
 
     return AmbientMotionHost(

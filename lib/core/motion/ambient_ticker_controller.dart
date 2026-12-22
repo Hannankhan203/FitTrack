@@ -18,28 +18,21 @@ class AmbientTickerController with WidgetsBindingObserver {
   AmbientTickerController({
     TickerProvider? vsync,
     Duration duration = FitTrackMotion.ambient,
-    bool reverse = false,
-    bool visible = true,
-    bool enabled = true,
-    bool reducedMotion = false,
-    bool tickerModeEnabled = true,
+    this._reverse = false,
+    this._visible = true,
+    this._enabled = true,
+    this._reducedMotion = false,
+    this._tickerModeEnabled = true,
     double staticProgress = FitTrackMotion.reducedMotionStaticProgress,
-    bool observeAppLifecycle = true,
-    WidgetsBinding? widgetsBinding,
+    this._observeAppLifecycle = true,
+    this._widgetsBinding,
   }) : assert(duration > Duration.zero, 'Duration must be greater than zero.'),
        assert(
          staticProgress >= 0.0 && staticProgress <= 1.0,
          'staticProgress must be within [0.0, 1.0].',
        ),
        _duration = duration,
-       _reverse = reverse,
-       _visible = visible,
-       _enabled = enabled,
-       _reducedMotion = reducedMotion,
-       _tickerModeEnabled = tickerModeEnabled,
-       _staticProgress = staticProgress,
-       _observeAppLifecycle = observeAppLifecycle,
-       _widgetsBinding = widgetsBinding {
+       _staticProgress = staticProgress {
     _staticAnimation = AlwaysStoppedAnimation<double>(_staticProgress);
     _progress = ProxyAnimation(_staticAnimation);
     if (_observeAppLifecycle) {
@@ -243,7 +236,8 @@ class AmbientTickerController with WidgetsBindingObserver {
       'Duration must be greater than zero.',
     );
     assert(
-      staticProgress == null || (staticProgress >= 0.0 && staticProgress <= 1.0),
+      staticProgress == null ||
+          (staticProgress >= 0.0 && staticProgress <= 1.0),
       'staticProgress must be within [0.0, 1.0].',
     );
 
@@ -529,7 +523,7 @@ class _AmbientMotionHostState extends State<AmbientMotionHost>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _tickerModeEnabled = TickerMode.of(context);
+    _tickerModeEnabled = TickerMode.valuesOf(context).enabled;
     _routeIsCurrent = ModalRoute.isCurrentOf(context) ?? true;
     _reducedMotion = FitTrackMotion.isReducedMotion(context);
     _scopeConfig = FitTrackMotionScope.maybeOf(context);
@@ -555,7 +549,8 @@ class _AmbientMotionHostState extends State<AmbientMotionHost>
 
   void _applyControllerConfiguration() {
     final scopeEnabled = _scopeConfig?.ambientEnabled ?? true;
-    final scopeSpeed = _scopeConfig?.ambientSpeed ?? FitTrackMotion.defaultAmbientSpeed;
+    final scopeSpeed =
+        _scopeConfig?.ambientSpeed ?? FitTrackMotion.defaultAmbientSpeed;
     final effectiveDuration = FitTrackMotion.scaledAmbientDuration(
       widget.duration,
       speed: scopeSpeed,

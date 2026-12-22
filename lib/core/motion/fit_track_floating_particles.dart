@@ -84,7 +84,8 @@ class FitTrackFloatingParticles extends StatelessWidget {
           (scopeConfig?.ambientIntensity ??
               FitTrackMotion.defaultAmbientIntensity),
     );
-    final shouldPaint = visible && enabled && scopeEnabled && effectiveIntensity > 0.0;
+    final shouldPaint =
+        visible && enabled && scopeEnabled && effectiveIntensity > 0.0;
     final primary =
         color ??
         (isDark ? context.brandColors.electricLime : AppColors.dataBlue);
@@ -93,17 +94,20 @@ class FitTrackFloatingParticles extends StatelessWidget {
         (isDark ? AppColors.darkDataBlue : AppColors.lightLimeAccent);
     final resolvedOpacity = opacity ?? (isDark ? 0.24 : 0.14);
 
-    final externalProgress = progress ?? AmbientMotionScope.maybeProgressOf(context);
+    final externalProgress =
+        progress ?? AmbientMotionScope.maybeProgressOf(context);
     if (externalProgress != null) {
       final reducedMotion = FitTrackMotion.isReducedMotion(context);
-      final tickerEnabled = TickerMode.of(context);
+      final tickerEnabled = TickerMode.valuesOf(context).enabled;
       final Animation<double> effectiveAnimation;
       if (reducedMotion) {
         effectiveAnimation = AlwaysStoppedAnimation<double>(
           FitTrackMotion.clampStaticProgress(staticProgress),
         );
       } else if (!tickerEnabled || !shouldPaint) {
-        effectiveAnimation = AlwaysStoppedAnimation<double>(externalProgress.value);
+        effectiveAnimation = AlwaysStoppedAnimation<double>(
+          externalProgress.value,
+        );
       } else {
         effectiveAnimation = externalProgress;
       }
@@ -197,35 +201,254 @@ class _FitTrackFloatingParticlesPainter extends CustomPainter {
   // Deterministic seed table avoids per-frame RNG allocations and preserves
   // low visual density even at maximum count.
   static const List<_ParticleSeed> _seeds = [
-    _ParticleSeed(x: 0.12, y: 0.22, radiusFactor: 0.35, driftX: 0.030, driftY: 0.045, phase: 0.05, cycles: 1, useSecondary: false),
-    _ParticleSeed(x: 0.84, y: 0.18, radiusFactor: 0.65, driftX: 0.025, driftY: 0.040, phase: 0.21, cycles: 1, useSecondary: true),
-    _ParticleSeed(x: 0.34, y: 0.72, radiusFactor: 0.85, driftX: 0.022, driftY: 0.038, phase: 0.42, cycles: 1, useSecondary: false),
-    _ParticleSeed(x: 0.67, y: 0.62, radiusFactor: 0.45, driftX: 0.035, driftY: 0.032, phase: 0.63, cycles: 2, useSecondary: true),
-    _ParticleSeed(x: 0.20, y: 0.50, radiusFactor: 0.55, driftX: 0.028, driftY: 0.050, phase: 0.79, cycles: 1, useSecondary: true),
-    _ParticleSeed(x: 0.90, y: 0.76, radiusFactor: 0.75, driftX: 0.020, driftY: 0.042, phase: 0.14, cycles: 1, useSecondary: false),
-    _ParticleSeed(x: 0.51, y: 0.28, radiusFactor: 0.30, driftX: 0.032, driftY: 0.036, phase: 0.36, cycles: 2, useSecondary: false),
-    _ParticleSeed(x: 0.74, y: 0.38, radiusFactor: 0.90, driftX: 0.026, driftY: 0.046, phase: 0.55, cycles: 1, useSecondary: true),
-    _ParticleSeed(x: 0.43, y: 0.86, radiusFactor: 0.50, driftX: 0.024, driftY: 0.030, phase: 0.88, cycles: 1, useSecondary: false),
-    _ParticleSeed(x: 0.10, y: 0.84, radiusFactor: 0.70, driftX: 0.029, driftY: 0.035, phase: 0.72, cycles: 2, useSecondary: true),
-    _ParticleSeed(x: 0.59, y: 0.14, radiusFactor: 0.40, driftX: 0.021, driftY: 0.044, phase: 0.29, cycles: 1, useSecondary: true),
-    _ParticleSeed(x: 0.27, y: 0.15, radiusFactor: 0.60, driftX: 0.033, driftY: 0.034, phase: 0.93, cycles: 1, useSecondary: false),
-    _ParticleSeed(x: 0.80, y: 0.54, radiusFactor: 0.25, driftX: 0.026, driftY: 0.039, phase: 0.47, cycles: 2, useSecondary: false),
-    _ParticleSeed(x: 0.48, y: 0.52, radiusFactor: 0.80, driftX: 0.018, driftY: 0.041, phase: 0.68, cycles: 1, useSecondary: true),
-    _ParticleSeed(x: 0.63, y: 0.83, radiusFactor: 0.55, driftX: 0.030, driftY: 0.028, phase: 0.11, cycles: 1, useSecondary: false),
-    _ParticleSeed(x: 0.16, y: 0.36, radiusFactor: 0.95, driftX: 0.022, driftY: 0.037, phase: 0.59, cycles: 1, useSecondary: true),
-    _ParticleSeed(x: 0.93, y: 0.42, radiusFactor: 0.35, driftX: 0.024, driftY: 0.048, phase: 0.84, cycles: 2, useSecondary: false),
-    _ParticleSeed(x: 0.38, y: 0.38, radiusFactor: 0.62, driftX: 0.027, driftY: 0.033, phase: 0.19, cycles: 1, useSecondary: true),
-    _ParticleSeed(x: 0.72, y: 0.12, radiusFactor: 0.48, driftX: 0.023, driftY: 0.043, phase: 0.76, cycles: 1, useSecondary: false),
-    _ParticleSeed(x: 0.06, y: 0.64, radiusFactor: 0.72, driftX: 0.020, driftY: 0.031, phase: 0.33, cycles: 2, useSecondary: true),
-    _ParticleSeed(x: 0.54, y: 0.69, radiusFactor: 0.28, driftX: 0.031, driftY: 0.036, phase: 0.91, cycles: 1, useSecondary: false),
-    _ParticleSeed(x: 0.24, y: 0.65, radiusFactor: 0.66, driftX: 0.025, driftY: 0.045, phase: 0.40, cycles: 1, useSecondary: true),
-    _ParticleSeed(x: 0.86, y: 0.90, radiusFactor: 0.42, driftX: 0.019, driftY: 0.029, phase: 0.61, cycles: 1, useSecondary: false),
-    _ParticleSeed(x: 0.40, y: 0.10, radiusFactor: 0.58, driftX: 0.028, driftY: 0.038, phase: 0.08, cycles: 2, useSecondary: true),
+    _ParticleSeed(
+      x: 0.12,
+      y: 0.22,
+      radiusFactor: 0.35,
+      driftX: 0.030,
+      driftY: 0.045,
+      phase: 0.05,
+      cycles: 1,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.84,
+      y: 0.18,
+      radiusFactor: 0.65,
+      driftX: 0.025,
+      driftY: 0.040,
+      phase: 0.21,
+      cycles: 1,
+      useSecondary: true,
+    ),
+    _ParticleSeed(
+      x: 0.34,
+      y: 0.72,
+      radiusFactor: 0.85,
+      driftX: 0.022,
+      driftY: 0.038,
+      phase: 0.42,
+      cycles: 1,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.67,
+      y: 0.62,
+      radiusFactor: 0.45,
+      driftX: 0.035,
+      driftY: 0.032,
+      phase: 0.63,
+      cycles: 2,
+      useSecondary: true,
+    ),
+    _ParticleSeed(
+      x: 0.20,
+      y: 0.50,
+      radiusFactor: 0.55,
+      driftX: 0.028,
+      driftY: 0.050,
+      phase: 0.79,
+      cycles: 1,
+      useSecondary: true,
+    ),
+    _ParticleSeed(
+      x: 0.90,
+      y: 0.76,
+      radiusFactor: 0.75,
+      driftX: 0.020,
+      driftY: 0.042,
+      phase: 0.14,
+      cycles: 1,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.51,
+      y: 0.28,
+      radiusFactor: 0.30,
+      driftX: 0.032,
+      driftY: 0.036,
+      phase: 0.36,
+      cycles: 2,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.74,
+      y: 0.38,
+      radiusFactor: 0.90,
+      driftX: 0.026,
+      driftY: 0.046,
+      phase: 0.55,
+      cycles: 1,
+      useSecondary: true,
+    ),
+    _ParticleSeed(
+      x: 0.43,
+      y: 0.86,
+      radiusFactor: 0.50,
+      driftX: 0.024,
+      driftY: 0.030,
+      phase: 0.88,
+      cycles: 1,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.10,
+      y: 0.84,
+      radiusFactor: 0.70,
+      driftX: 0.029,
+      driftY: 0.035,
+      phase: 0.72,
+      cycles: 2,
+      useSecondary: true,
+    ),
+    _ParticleSeed(
+      x: 0.59,
+      y: 0.14,
+      radiusFactor: 0.40,
+      driftX: 0.021,
+      driftY: 0.044,
+      phase: 0.29,
+      cycles: 1,
+      useSecondary: true,
+    ),
+    _ParticleSeed(
+      x: 0.27,
+      y: 0.15,
+      radiusFactor: 0.60,
+      driftX: 0.033,
+      driftY: 0.034,
+      phase: 0.93,
+      cycles: 1,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.80,
+      y: 0.54,
+      radiusFactor: 0.25,
+      driftX: 0.026,
+      driftY: 0.039,
+      phase: 0.47,
+      cycles: 2,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.48,
+      y: 0.52,
+      radiusFactor: 0.80,
+      driftX: 0.018,
+      driftY: 0.041,
+      phase: 0.68,
+      cycles: 1,
+      useSecondary: true,
+    ),
+    _ParticleSeed(
+      x: 0.63,
+      y: 0.83,
+      radiusFactor: 0.55,
+      driftX: 0.030,
+      driftY: 0.028,
+      phase: 0.11,
+      cycles: 1,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.16,
+      y: 0.36,
+      radiusFactor: 0.95,
+      driftX: 0.022,
+      driftY: 0.037,
+      phase: 0.59,
+      cycles: 1,
+      useSecondary: true,
+    ),
+    _ParticleSeed(
+      x: 0.93,
+      y: 0.42,
+      radiusFactor: 0.35,
+      driftX: 0.024,
+      driftY: 0.048,
+      phase: 0.84,
+      cycles: 2,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.38,
+      y: 0.38,
+      radiusFactor: 0.62,
+      driftX: 0.027,
+      driftY: 0.033,
+      phase: 0.19,
+      cycles: 1,
+      useSecondary: true,
+    ),
+    _ParticleSeed(
+      x: 0.72,
+      y: 0.12,
+      radiusFactor: 0.48,
+      driftX: 0.023,
+      driftY: 0.043,
+      phase: 0.76,
+      cycles: 1,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.06,
+      y: 0.64,
+      radiusFactor: 0.72,
+      driftX: 0.020,
+      driftY: 0.031,
+      phase: 0.33,
+      cycles: 2,
+      useSecondary: true,
+    ),
+    _ParticleSeed(
+      x: 0.54,
+      y: 0.69,
+      radiusFactor: 0.28,
+      driftX: 0.031,
+      driftY: 0.036,
+      phase: 0.91,
+      cycles: 1,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.24,
+      y: 0.65,
+      radiusFactor: 0.66,
+      driftX: 0.025,
+      driftY: 0.045,
+      phase: 0.40,
+      cycles: 1,
+      useSecondary: true,
+    ),
+    _ParticleSeed(
+      x: 0.86,
+      y: 0.90,
+      radiusFactor: 0.42,
+      driftX: 0.019,
+      driftY: 0.029,
+      phase: 0.61,
+      cycles: 1,
+      useSecondary: false,
+    ),
+    _ParticleSeed(
+      x: 0.40,
+      y: 0.10,
+      radiusFactor: 0.58,
+      driftX: 0.028,
+      driftY: 0.038,
+      phase: 0.08,
+      cycles: 2,
+      useSecondary: true,
+    ),
   ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (!shouldPaint || size.isEmpty || intensity <= 0.0 || baseOpacity <= 0.0) {
+    if (!shouldPaint ||
+        size.isEmpty ||
+        intensity <= 0.0 ||
+        baseOpacity <= 0.0) {
       return;
     }
 

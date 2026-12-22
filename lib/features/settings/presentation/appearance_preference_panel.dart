@@ -58,7 +58,8 @@ class _AppearancePreferencePanelState extends State<AppearancePreferencePanel>
     final token = ++_selectionToken;
     final saved = await controller.select(preference);
     if (!saved || !mounted || token != _selectionToken) return;
-    if (FitTrackMotion.isReducedMotion(context) || !TickerMode.of(context)) {
+    if (FitTrackMotion.isReducedMotion(context) ||
+        !TickerMode.valuesOf(context).enabled) {
       _confirmController.value = 0.0;
       return;
     }

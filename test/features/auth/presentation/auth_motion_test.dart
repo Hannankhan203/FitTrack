@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
-import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_page_layout.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
@@ -37,15 +36,24 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         tester.view.devicePixelRatio = 1.0;
 
-        final screens = <({String name, Widget widget, int expectedGradientWidgets})>[
-          (name: 'LoginPage', widget: const LoginPage(), expectedGradientWidgets: 2),
-          (name: 'SignUpPage', widget: const SignUpPage(), expectedGradientWidgets: 2),
-          (
-            name: 'ForgotPasswordPage',
-            widget: const ForgotPasswordPage(),
-            expectedGradientWidgets: 1,
-          ),
-        ];
+        final screens =
+            <({String name, Widget widget, int expectedGradientWidgets})>[
+              (
+                name: 'LoginPage',
+                widget: const LoginPage(),
+                expectedGradientWidgets: 2,
+              ),
+              (
+                name: 'SignUpPage',
+                widget: const SignUpPage(),
+                expectedGradientWidgets: 2,
+              ),
+              (
+                name: 'ForgotPasswordPage',
+                widget: const ForgotPasswordPage(),
+                expectedGradientWidgets: 1,
+              ),
+            ];
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           for (final screen in screens) {
@@ -54,7 +62,10 @@ void main() {
             await tester.pumpWidget(
               MaterialApp(theme: theme, home: screen.widget),
             );
-            await _pumpBounded(tester, duration: const Duration(milliseconds: 120));
+            await _pumpBounded(
+              tester,
+              duration: const Duration(milliseconds: 120),
+            );
 
             expect(
               find.byType(AmbientMotionHost),
@@ -75,7 +86,10 @@ void main() {
             await tester.pumpWidget(
               MaterialApp(theme: theme, home: screen.widget),
             );
-            await _pumpBounded(tester, duration: const Duration(milliseconds: 120));
+            await _pumpBounded(
+              tester,
+              duration: const Duration(milliseconds: 120),
+            );
 
             expect(
               find.byType(AmbientMotionHost),
@@ -152,7 +166,10 @@ void main() {
               ),
             ),
           );
-          await _pumpBounded(tester, duration: const Duration(milliseconds: 100));
+          await _pumpBounded(
+            tester,
+            duration: const Duration(milliseconds: 100),
+          );
 
           final backdropElement = tester.element(
             find.byType(FitTrackAmbientBackdrop).first,
@@ -173,7 +190,10 @@ void main() {
               ),
             ),
           );
-          await _pumpBounded(tester, duration: const Duration(milliseconds: 50));
+          await _pumpBounded(
+            tester,
+            duration: const Duration(milliseconds: 50),
+          );
           expect(controller.isReducedMotion, isTrue);
           expect(controller.isAnimating, isFalse);
           expect(controller.value, FitTrackMotion.reducedMotionStaticProgress);
@@ -188,7 +208,10 @@ void main() {
               ),
             ),
           );
-          await _pumpBounded(tester, duration: const Duration(milliseconds: 50));
+          await _pumpBounded(
+            tester,
+            duration: const Duration(milliseconds: 50),
+          );
           expect(controller.isTickerModeEnabled, isFalse);
           expect(controller.isAnimating, isFalse);
 
@@ -222,16 +245,20 @@ void main() {
 
         final loginController = AmbientMotionScope.maybeControllerOf(
           tester.element(
-            find.descendant(
-              of: find.byType(LoginPage),
-              matching: find.byType(FitTrackAmbientBackdrop),
-            ).first,
+            find
+                .descendant(
+                  of: find.byType(LoginPage),
+                  matching: find.byType(FitTrackAmbientBackdrop),
+                )
+                .first,
           ),
         );
         expect(loginController, isNotNull);
         expect(loginController!.isAnimating, isTrue);
 
-        await tester.ensureVisible(find.byKey(const Key('login_create_account')));
+        await tester.ensureVisible(
+          find.byKey(const Key('login_create_account')),
+        );
         await tester.tap(find.byKey(const Key('login_create_account')));
         await _pumpBounded(tester);
 
@@ -241,10 +268,12 @@ void main() {
 
         final signUpController = AmbientMotionScope.maybeControllerOf(
           tester.element(
-            find.descendant(
-              of: find.byType(SignUpPage),
-              matching: find.byType(FitTrackAmbientBackdrop),
-            ).first,
+            find
+                .descendant(
+                  of: find.byType(SignUpPage),
+                  matching: find.byType(FitTrackAmbientBackdrop),
+                )
+                .first,
           ),
         );
         expect(signUpController, isNotNull);
@@ -275,9 +304,8 @@ void main() {
           MaterialApp(
             theme: AppTheme.dark,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: const TextScaler.linear(2.0),
-              ),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
             home: AuthPageLayout(

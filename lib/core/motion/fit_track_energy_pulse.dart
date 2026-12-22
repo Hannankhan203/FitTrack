@@ -85,23 +85,27 @@ class FitTrackEnergyPulse extends StatelessWidget {
           (scopeConfig?.ambientIntensity ??
               FitTrackMotion.defaultAmbientIntensity),
     );
-    final shouldPaint = visible && enabled && scopeEnabled && effectiveIntensity > 0.0;
+    final shouldPaint =
+        visible && enabled && scopeEnabled && effectiveIntensity > 0.0;
     final resolvedColor =
         color ??
         (isDark ? context.brandColors.electricLime : AppColors.dataBlue);
     final resolvedOpacity = opacity ?? (isDark ? 0.24 : 0.16);
 
-    final externalProgress = progress ?? AmbientMotionScope.maybeProgressOf(context);
+    final externalProgress =
+        progress ?? AmbientMotionScope.maybeProgressOf(context);
     if (externalProgress != null) {
       final reducedMotion = FitTrackMotion.isReducedMotion(context);
-      final tickerEnabled = TickerMode.of(context);
+      final tickerEnabled = TickerMode.valuesOf(context).enabled;
       final Animation<double> effectiveAnimation;
       if (reducedMotion) {
         effectiveAnimation = AlwaysStoppedAnimation<double>(
           FitTrackMotion.clampStaticProgress(staticProgress),
         );
       } else if (!tickerEnabled || !shouldPaint) {
-        effectiveAnimation = AlwaysStoppedAnimation<double>(externalProgress.value);
+        effectiveAnimation = AlwaysStoppedAnimation<double>(
+          externalProgress.value,
+        );
       } else {
         effectiveAnimation = externalProgress;
       }
@@ -172,16 +176,16 @@ class _FitTrackEnergyPulsePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (!shouldPaint || size.isEmpty || intensity <= 0.0 || baseOpacity <= 0.0) {
+    if (!shouldPaint ||
+        size.isEmpty ||
+        intensity <= 0.0 ||
+        baseOpacity <= 0.0) {
       return;
     }
 
     final bounds = Offset.zero & size;
     final center = alignment.alongSize(size);
-    final limitRadius = math.max(
-      1.0,
-      maxRadius ?? (size.shortestSide * 0.48),
-    );
+    final limitRadius = math.max(1.0, maxRadius ?? (size.shortestSide * 0.48));
     final t = progress.value.clamp(0.0, 1.0);
 
     canvas.save();

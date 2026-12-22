@@ -177,7 +177,7 @@ abstract final class FitTrackMotion {
     if (!scopeEnabled) {
       return false;
     }
-    if (!TickerMode.of(context)) {
+    if (!TickerMode.valuesOf(context).enabled) {
       return false;
     }
     return !isReducedMotion(context);
@@ -240,8 +240,12 @@ class FitTrackMotionConfig {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(reducedMotion, ambientEnabled, ambientIntensity, ambientSpeed);
+  int get hashCode => Object.hash(
+    reducedMotion,
+    ambientEnabled,
+    ambientIntensity,
+    ambientSpeed,
+  );
 }
 
 /// Propagates [FitTrackMotionConfig] overrides to descendant widgets.

@@ -79,7 +79,8 @@ class FitTrackAnimatedGradient extends StatelessWidget {
           (scopeConfig?.ambientIntensity ??
               FitTrackMotion.defaultAmbientIntensity),
     );
-    final shouldPaint = visible && enabled && scopeEnabled && effectiveIntensity > 0.0;
+    final shouldPaint =
+        visible && enabled && scopeEnabled && effectiveIntensity > 0.0;
     final resolvedOpacity = opacity ?? (isDark ? 0.22 : 0.14);
     final resolvedColors = _resolveColors(
       context: context,
@@ -105,17 +106,20 @@ class FitTrackAnimatedGradient extends StatelessWidget {
       return ClipRRect(borderRadius: borderRadius!, child: painted);
     }
 
-    final externalProgress = progress ?? AmbientMotionScope.maybeProgressOf(context);
+    final externalProgress =
+        progress ?? AmbientMotionScope.maybeProgressOf(context);
     if (externalProgress != null) {
       final reducedMotion = FitTrackMotion.isReducedMotion(context);
-      final tickerEnabled = TickerMode.of(context);
+      final tickerEnabled = TickerMode.valuesOf(context).enabled;
       final Animation<double> effectiveAnimation;
       if (reducedMotion) {
         effectiveAnimation = AlwaysStoppedAnimation<double>(
           FitTrackMotion.clampStaticProgress(staticProgress),
         );
       } else if (!tickerEnabled || !shouldPaint) {
-        effectiveAnimation = AlwaysStoppedAnimation<double>(externalProgress.value);
+        effectiveAnimation = AlwaysStoppedAnimation<double>(
+          externalProgress.value,
+        );
       } else {
         effectiveAnimation = externalProgress;
       }
@@ -148,7 +152,9 @@ class FitTrackAnimatedGradient extends StatelessWidget {
     if (isDark) {
       final lime = context.brandColors.electricLime;
       return [
-        AppColors.midnightNavy.withValues(alpha: (scale * 0.90).clamp(0.0, 0.45)),
+        AppColors.midnightNavy.withValues(
+          alpha: (scale * 0.90).clamp(0.0, 0.45),
+        ),
         AppColors.darkSurfaceElevated.withValues(
           alpha: (scale * 0.70).clamp(0.0, 0.35),
         ),

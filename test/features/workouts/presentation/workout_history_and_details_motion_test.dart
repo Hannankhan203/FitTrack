@@ -5,8 +5,6 @@ import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
-import 'package:fittrack/features/workouts/domain/exercise.dart';
-import 'package:fittrack/features/workouts/domain/exercise_category.dart';
 import 'package:fittrack/features/workouts/domain/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
@@ -61,9 +59,8 @@ Widget _wrapApp(
     darkTheme: AppTheme.dark,
     themeMode: themeMode,
     builder: (context, inner) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: TextScaler.linear(textScale),
-      ),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: inner ?? const SizedBox.shrink(),
     ),
     home: wrapped,
@@ -72,10 +69,7 @@ Widget _wrapApp(
 
 class _FakeSessionRepository
     implements WorkoutSessionRepository, WorkoutHistoryRepository {
-  _FakeSessionRepository({
-    required this.session,
-    required this.exercises,
-  });
+  _FakeSessionRepository({required this.session, required this.exercises});
 
   final WorkoutSession? session;
   final List<WorkoutSessionExercise> exercises;
@@ -235,10 +229,7 @@ _createWorkoutFixtures() {
   final sessionExercise = WorkoutSessionExercise(
     id: _exerciseRowId,
     sessionId: _sessionId,
-    exercise: WorkoutExerciseReference(
-      exerciseId: builtIn.id,
-      isCustom: false,
-    ),
+    exercise: WorkoutExerciseReference(exerciseId: builtIn.id, isCustom: false),
     order: 1,
     plannedSets: 3,
     targetRepetitions: 8,
@@ -261,7 +252,11 @@ _createWorkoutFixtures() {
       session: completedSession,
       exercises: [sessionExercise],
     ),
-    sets: _FakeSetRepository(setsByExercise: {_exerciseRowId: [workoutSet]}),
+    sets: _FakeSetRepository(
+      setsByExercise: {
+        _exerciseRowId: [workoutSet],
+      },
+    ),
   );
 }
 
@@ -413,9 +408,7 @@ void main() {
     'ExerciseDetailsPage integrates Style E + Style C on hero header, keeps instructions/muscles static, and stays static when missing',
     (tester) async {
       await tester.pumpWidget(
-        _wrapApp(
-          const ExerciseDetailsPage(exerciseId: 'barbell_bench_press'),
-        ),
+        _wrapApp(const ExerciseDetailsPage(exerciseId: 'barbell_bench_press')),
       );
       await _pumpSettleSafe(tester);
 

@@ -91,23 +91,27 @@ class FitTrackHeartRateRings extends StatelessWidget {
           (scopeConfig?.ambientIntensity ??
               FitTrackMotion.defaultAmbientIntensity),
     );
-    final shouldPaint = visible && enabled && scopeEnabled && effectiveIntensity > 0.0;
+    final shouldPaint =
+        visible && enabled && scopeEnabled && effectiveIntensity > 0.0;
     final resolvedColor =
         color ??
         (isDark ? context.brandColors.electricLime : AppColors.dataBlue);
     final resolvedOpacity = opacity ?? (isDark ? 0.28 : 0.18);
 
-    final externalProgress = progress ?? AmbientMotionScope.maybeProgressOf(context);
+    final externalProgress =
+        progress ?? AmbientMotionScope.maybeProgressOf(context);
     if (externalProgress != null) {
       final reducedMotion = FitTrackMotion.isReducedMotion(context);
-      final tickerEnabled = TickerMode.of(context);
+      final tickerEnabled = TickerMode.valuesOf(context).enabled;
       final Animation<double> effectiveAnimation;
       if (reducedMotion) {
         effectiveAnimation = AlwaysStoppedAnimation<double>(
           FitTrackMotion.clampStaticProgress(staticProgress),
         );
       } else if (!tickerEnabled || !shouldPaint) {
-        effectiveAnimation = AlwaysStoppedAnimation<double>(externalProgress.value);
+        effectiveAnimation = AlwaysStoppedAnimation<double>(
+          externalProgress.value,
+        );
       } else {
         effectiveAnimation = externalProgress;
       }
@@ -182,16 +186,16 @@ class _FitTrackHeartRateRingsPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (!shouldPaint || size.isEmpty || intensity <= 0.0 || baseOpacity <= 0.0) {
+    if (!shouldPaint ||
+        size.isEmpty ||
+        intensity <= 0.0 ||
+        baseOpacity <= 0.0) {
       return;
     }
 
     final bounds = Offset.zero & size;
     final center = alignment.alongSize(size);
-    final outerLimit = math.max(
-      4.0,
-      maxRadius ?? (size.shortestSide * 0.44),
-    );
+    final outerLimit = math.max(4.0, maxRadius ?? (size.shortestSide * 0.44));
     final t = progress.value.clamp(0.0, 1.0);
 
     // Strictly periodic double-beat envelope (`f(0) == f(1)`).
@@ -213,7 +217,8 @@ class _FitTrackHeartRateRingsPainter extends CustomPainter {
     for (var i = 0; i < ringCount; i++) {
       final indexFraction = (i + 1) / ringCount;
       final baseRadius = outerLimit * (0.28 + 0.60 * indexFraction);
-      final expansion = outerLimit * (0.10 * (1.0 - indexFraction * 0.35)) * beatEnvelope;
+      final expansion =
+          outerLimit * (0.10 * (1.0 - indexFraction * 0.35)) * beatEnvelope;
       final radius = baseRadius + expansion;
       final ringAlpha =
           (baseOpacity *
@@ -247,11 +252,8 @@ class _FitTrackHeartRateRingsPainter extends CustomPainter {
         2.5,
         outerLimit * (0.09 + 0.04 * beatEnvelope),
       );
-      final dotAlpha =
-          (baseOpacity * intensity * (0.75 + 0.25 * beatEnvelope)).clamp(
-            0.0,
-            0.65,
-          );
+      final dotAlpha = (baseOpacity * intensity * (0.75 + 0.25 * beatEnvelope))
+          .clamp(0.0, 0.65);
       final dotPaint = Paint()
         ..style = PaintingStyle.fill
         ..isAntiAlias = true
