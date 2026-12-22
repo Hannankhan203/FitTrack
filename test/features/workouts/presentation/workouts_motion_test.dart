@@ -205,9 +205,7 @@ Widget _buildWorkoutsHarness({
       ),
       child: HomeDashboardRepositoryScope(
         repository: dashboard,
-        child: Scaffold(
-          body: child ?? WorkoutsPage(visible: visible),
-        ),
+        child: Scaffold(body: child ?? WorkoutsPage(visible: visible)),
       ),
     ),
   );
@@ -311,10 +309,7 @@ void main() {
             const Key('exercise_library_header_motion_backdrop'),
           );
           expect(identical(gradient.progress, controller.progress), isTrue);
-          expect(
-            identical(flowingLines.progress, controller.progress),
-            isTrue,
-          );
+          expect(identical(flowingLines.progress, controller.progress), isTrue);
           expect(controller.isAnimating, isTrue);
 
           // Decorative layer blocks pointer hits and excludes semantics.
@@ -370,6 +365,8 @@ void main() {
             findsNothing,
           );
           expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
         }
       },
     );
@@ -686,10 +683,18 @@ void main() {
         );
         expect(controller.isAnimating, isTrue);
 
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
         expect(controller.isAnimating, isFalse);
 
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
@@ -760,7 +765,27 @@ void main() {
         final searchField = find.byKey(const Key('exercise_search_field'));
         await tester.enterText(searchField, 'bench');
         await _pumpSettleSafe(tester);
+        await tester.scrollUntilVisible(
+          find.text('Barbell Bench Press'),
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const Key('exercise_library_scroll')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         expect(find.text('Barbell Bench Press'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          searchField,
+          -200,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const Key('exercise_library_scroll')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
 
         // Verify ticking animation frames advances progress without recreating
         // the TextEditingController or rebuilding the search widget state.

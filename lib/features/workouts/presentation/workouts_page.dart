@@ -10,7 +10,9 @@ import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_typography.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../../shared/widgets/section_switcher.dart';
 import '../../cardio/presentation/cardio_repository_scope.dart';
 import '../../home/presentation/home_dashboard_repository_scope.dart';
@@ -435,8 +437,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                         _buildLibraryView(
                           theme,
                           visibleExercises,
-                          sectionSwitcher:
-                              !pinSwitcher && _selectedSection == 0
+                          sectionSwitcher: !pinSwitcher && _selectedSection == 0
                               ? switcher
                               : null,
                         ),
@@ -448,7 +449,8 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                         1,
                         _loggingVisited
                             ? WorkoutLoggingPage(
-                                visible: widget.visible && _selectedSection == 1,
+                                visible:
+                                    widget.visible && _selectedSection == 1,
                                 refreshVersion: _loggingRefreshVersion,
                                 template: _templateForLogging,
                                 exercises: _repository!,
@@ -477,7 +479,8 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                         2,
                         _templatesVisited
                             ? WorkoutTemplatesPage(
-                                visible: widget.visible && _selectedSection == 2,
+                                visible:
+                                    widget.visible && _selectedSection == 2,
                                 refreshVersion: _templatesRefreshVersion,
                                 sectionSwitcher:
                                     !pinSwitcher && _selectedSection == 2
@@ -503,7 +506,8 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
 
   Widget _buildLibraryHeaderWithMotion(ThemeData theme) {
     final isDark = theme.brightness == Brightness.dark;
-    final brand = theme.extension<AppBrandColors>() ??
+    final brand =
+        theme.extension<AppBrandColors>() ??
         (isDark ? AppBrandColors.dark : AppBrandColors.light);
     final isVisible = widget.visible && _selectedSection == 0;
     final gradientColors = isDark
@@ -529,8 +533,9 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
         secondaryStyle: FitTrackAmbientStyle.flowingLines,
         gradientColors: gradientColors,
         accentColor: isDark ? brand.electricLime : AppColors.midnightNavy,
-        secondaryAccentColor:
-            isDark ? AppColors.darkDataBlue : brand.electricLime,
+        secondaryAccentColor: isDark
+            ? AppColors.darkDataBlue
+            : brand.electricLime,
         intensity: isDark ? 0.62 : 0.58,
         opacity: isDark ? 0.15 : 0.12,
         visible: isVisible,
@@ -844,6 +849,18 @@ class _ExerciseListRow extends StatelessWidget {
         child: InkWell(
           key: Key('exercise_item_${exercise.id}'),
           onTap: onTap,
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return colors.primary.withValues(alpha: 0.14);
+            }
+            if (states.contains(WidgetState.focused)) {
+              return colors.primary.withValues(alpha: 0.16);
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return colors.primary.withValues(alpha: 0.08);
+            }
+            return null;
+          }),
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.md,

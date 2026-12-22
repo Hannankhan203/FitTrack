@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_ambient_backdrop.dart';
 import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
@@ -10,7 +12,9 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+
 import 'package:fittrack/core/motion/fit_track_heart_rate_rings.dart';
+
 import '../../../shared/widgets/section_header.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_analytics.dart';
@@ -280,6 +284,8 @@ class HomeDashboardContent extends StatelessWidget {
                     AppSizes.minimumTapTarget,
                     AppSizes.buttonHeight,
                   ),
+                  overlayColor: Theme.of(context).colorScheme.primary
+                      .withValues(alpha: 0.12),
                 ),
                 icon: ExcludeSemantics(
                   child: Icon(action.icon, size: AppIconSizes.standard),
@@ -301,70 +307,82 @@ class HomeDashboardContent extends StatelessWidget {
     ];
     final hydrationChildren = _hydrationGoalRows(context);
     final stepsChildren = _stepsGoalRows(context);
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const _SectionIcon(icon: Icons.track_changes_outlined),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text('Daily goals', style: theme.textTheme.titleLarge),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            _completionLabel(completion),
-            key: const Key('home_daily_goal_completion'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurface,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          if (completion.hasUnavailableData) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Some goal or activity data is unavailable. It is excluded from the completion count.',
-              key: const Key('home_daily_goals_partial'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
+    final goalsContent = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const _SectionIcon(icon: Icons.track_changes_outlined),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text('Daily goals', style: theme.textTheme.titleLarge),
             ),
           ],
-          const SizedBox(height: AppSpacing.md),
-          _goalGroup(
-            context,
-            title: 'Calories and macronutrients',
-            icon: Icons.restaurant_outlined,
-            children: nutritionChildren,
-            onManage: onOpenNutrition,
-            actionLabel: 'Manage nutrition goals',
-            actionKey: const Key('home_manage_nutrition_goals'),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          _completionLabel(completion),
+          key: const Key('home_daily_goal_completion'),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurface,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
-          const Divider(height: AppSpacing.lg),
-          _goalGroup(
-            context,
-            title: 'Hydration',
-            icon: Icons.water_drop_outlined,
-            children: hydrationChildren,
-            onManage: onOpenHydration,
-            actionLabel: 'Manage hydration goal',
-            actionKey: const Key('home_manage_hydration_goal'),
-          ),
-          const Divider(height: AppSpacing.lg),
-          _goalGroup(
-            context,
-            title: 'Steps',
-            icon: Icons.directions_walk_outlined,
-            children: stepsChildren,
-            onManage: onOpenSteps,
-            actionLabel: 'Manage steps goal',
-            actionKey: const Key('home_manage_steps_goal'),
+        ),
+        if (completion.hasUnavailableData) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Some goal or activity data is unavailable. It is excluded from the completion count.',
+            key: const Key('home_daily_goals_partial'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
         ],
-      ),
+        const SizedBox(height: AppSpacing.md),
+        _goalGroup(
+          context,
+          title: 'Calories and macronutrients',
+          icon: Icons.restaurant_outlined,
+          children: nutritionChildren,
+          onManage: onOpenNutrition,
+          actionLabel: 'Manage nutrition goals',
+          actionKey: const Key('home_manage_nutrition_goals'),
+        ),
+        const Divider(height: AppSpacing.lg),
+        _goalGroup(
+          context,
+          title: 'Hydration',
+          icon: Icons.water_drop_outlined,
+          children: hydrationChildren,
+          onManage: onOpenHydration,
+          actionLabel: 'Manage hydration goal',
+          actionKey: const Key('home_manage_hydration_goal'),
+        ),
+        const Divider(height: AppSpacing.lg),
+        _goalGroup(
+          context,
+          title: 'Steps',
+          icon: Icons.directions_walk_outlined,
+          children: stepsChildren,
+          onManage: onOpenSteps,
+          actionLabel: 'Manage steps goal',
+          actionKey: const Key('home_manage_steps_goal'),
+        ),
+      ],
+    );
+    final progress = AmbientMotionScope.maybeProgressOf(context);
+    return AppCard(
+      child: progress == null
+          ? goalsContent
+          : FitTrackAmbientBackdrop(
+              key: const Key('home_daily_goals_motion_backdrop'),
+              progress: progress,
+              primaryStyle: FitTrackAmbientStyle.animatedGradient,
+              intensity: 0.55,
+              opacity: theme.brightness == Brightness.dark ? 0.24 : 0.17,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              child: goalsContent,
+            ),
     );
   }
 

@@ -51,7 +51,7 @@ void main() {
               (
                 name: 'ForgotPasswordPage',
                 widget: const ForgotPasswordPage(),
-                expectedGradientWidgets: 1,
+                expectedGradientWidgets: 2,
               ),
             ];
 
@@ -144,7 +144,7 @@ void main() {
       );
       expect(AuthMotionConfig.login.showHeaderMotion, isTrue);
       expect(AuthMotionConfig.register.showHeaderMotion, isTrue);
-      expect(AuthMotionConfig.recovery.showHeaderMotion, isFalse);
+      expect(AuthMotionConfig.recovery.showHeaderMotion, isTrue);
     });
 
     testWidgets(

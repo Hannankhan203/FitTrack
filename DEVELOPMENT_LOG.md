@@ -1,5 +1,13 @@
 # Development log
 
+## Motion enhancement final audit — 2026-12-22
+
+- Audited Prompt 2 and compared the failing Auth and Workouts suites against archived `HEAD`. The same 88 failures occur at baseline. Motion tests and Home regressions pass. See `docs/reports/FITTRACK_MOTION_FINAL_AUDIT_REPORT.md` for evidence and remaining manual verification.
+
+## Motion visibility and interaction enhancements — 2026-12-22
+
+- Refined authentication motion presets, added a shared-progress gradient to Home Daily goals, and clarified exercise-row interaction states. Updated focused motion test expectations and lifecycle/scroll harnesses. See `docs/reports/FITTRACK_MOTION_VISUAL_ENHANCEMENT_REPORT.md`.
+
 ## Consolidated focused test repairs — 2026-12-20
 
 - Kept Progress section anchors mounted within the existing scroll view so section navigation can reveal distant sections. Corrected loading semantics, test visibility and repository ordering fixtures, and the weekly partial flag. Restricted active completion duration sources and validated template loads independently of set and repetition fields.

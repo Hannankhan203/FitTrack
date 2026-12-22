@@ -39,7 +39,10 @@ void main() {
         tester.view.devicePixelRatio = 1.0;
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
-          for (final viewport in [const Size(360, 800), const Size(1280, 900)]) {
+          for (final viewport in [
+            const Size(360, 800),
+            const Size(1280, 900),
+          ]) {
             tester.view.physicalSize = viewport;
             final repository = HomeDashboardRepository(
               currentUserId: () => fakeProfileUserId,
@@ -49,9 +52,7 @@ void main() {
             await tester.pumpWidget(
               MaterialApp(
                 theme: theme,
-                home: Scaffold(
-                  body: HomePage(dashboardRepository: repository),
-                ),
+                home: Scaffold(body: HomePage(dashboardRepository: repository)),
               ),
             );
             await _pumpSettleSafe(tester);
@@ -61,7 +62,7 @@ void main() {
               findsOneWidget,
               reason: '${theme.brightness} @ $viewport',
             );
-            expect(find.byType(FitTrackAmbientBackdrop), findsNWidgets(2));
+            expect(find.byType(FitTrackAmbientBackdrop), findsNWidgets(3));
             expect(
               find.byKey(const Key('home_dashboard_background_backdrop')),
               findsOneWidget,
@@ -69,6 +70,13 @@ void main() {
             expect(
               find.descendant(
                 of: find.byKey(const Key('home_dashboard_background_backdrop')),
+                matching: find.byType(FitTrackAnimatedGradient),
+              ),
+              findsNWidgets(2),
+            );
+            expect(
+              find.descendant(
+                of: find.byKey(const Key('home_daily_goals_motion_backdrop')),
                 matching: find.byType(FitTrackAnimatedGradient),
               ),
               findsOneWidget,
@@ -99,10 +107,7 @@ void main() {
               const Key('home_featured_workout_rings'),
             );
             expect(ringsFinder, findsOneWidget);
-            expect(
-              find.byType(FitTrackHeartRateRings),
-              findsOneWidget,
-            );
+            expect(find.byType(FitTrackHeartRateRings), findsOneWidget);
             final workoutsHero = find.byWidgetPredicate(
               (widget) =>
                   widget is Semantics &&
@@ -296,14 +301,11 @@ void main() {
             child: MaterialApp(
               theme: theme ?? AppTheme.dark,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  disableAnimations: disableAnimations,
-                ),
+                data: MediaQuery.of(context)
+                    .copyWith(disableAnimations: disableAnimations),
                 child: child!,
               ),
-              home: Scaffold(
-                body: HomePage(dashboardRepository: repository),
-              ),
+              home: Scaffold(body: HomePage(dashboardRepository: repository)),
             ),
           ),
         );
@@ -326,15 +328,15 @@ void main() {
         expect(homeController.isAppForeground, isFalse);
         expect(homeController.isAnimating, isFalse);
 
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
         expect(homeController.isAppForeground, isTrue);
         expect(homeController.isAnimating, isTrue);
 
         // Pushing a full-screen route pauses Home's ticker; popping resumes.
-        Navigator.of(
-          tester.element(find.byType(HomePage)),
-        ).push<void>(
+        Navigator.of(tester.element(find.byType(HomePage))).push<void>(
           MaterialPageRoute<void>(
             builder: (_) => const Scaffold(body: Center(child: Text('Detail'))),
           ),
@@ -456,9 +458,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: const TextScaler.linear(2.0),
-                ),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: Scaffold(
@@ -468,8 +469,14 @@ void main() {
           );
           await _pumpSettleSafe(tester);
           expect(tester.takeException(), isNull);
-          expect(find.byKey(const Key('home_header_motion_backdrop')), findsOneWidget);
-          expect(find.byKey(const Key('home_featured_workout_rings')), findsOneWidget);
+          expect(
+            find.byKey(const Key('home_header_motion_backdrop')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('home_featured_workout_rings')),
+            findsOneWidget,
+          );
         }
 
         final readsBeforeRefresh = refreshReads;

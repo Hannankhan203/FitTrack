@@ -7,7 +7,9 @@ import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/fit_track_logo_mark.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../../shared/widgets/section_header.dart';
 import 'auth_brand_header.dart';
 
@@ -61,11 +63,11 @@ class AuthMotionConfig {
   static const login = AuthMotionConfig(
     primaryStyle: FitTrackAmbientStyle.animatedGradient,
     secondaryStyle: FitTrackAmbientStyle.floatingParticles,
-    backdropIntensity: 0.55,
-    backdropOpacity: 0.16,
+    backdropIntensity: 0.72,
+    backdropOpacity: 0.28,
     brandPanelIntensity: 0.85,
-    brandPanelOpacity: 0.24,
-    headerIntensity: 0.48,
+    brandPanelOpacity: 0.34,
+    headerIntensity: 0.68,
     duration: FitTrackMotion.ambientDrift,
     showHeaderMotion: true,
     swapParticlePolarity: false,
@@ -75,11 +77,11 @@ class AuthMotionConfig {
   static const register = AuthMotionConfig(
     primaryStyle: FitTrackAmbientStyle.animatedGradient,
     secondaryStyle: FitTrackAmbientStyle.floatingParticles,
-    backdropIntensity: 0.44,
-    backdropOpacity: 0.13,
+    backdropIntensity: 0.54,
+    backdropOpacity: 0.21,
     brandPanelIntensity: 0.72,
-    brandPanelOpacity: 0.20,
-    headerIntensity: 0.40,
+    brandPanelOpacity: 0.27,
+    headerIntensity: 0.50,
     duration: Duration(seconds: 16),
     showHeaderMotion: true,
     swapParticlePolarity: true,
@@ -89,13 +91,13 @@ class AuthMotionConfig {
   static const recovery = AuthMotionConfig(
     primaryStyle: FitTrackAmbientStyle.animatedGradient,
     secondaryStyle: FitTrackAmbientStyle.floatingParticles,
-    backdropIntensity: 0.24,
-    backdropOpacity: 0.09,
+    backdropIntensity: 0.36,
+    backdropOpacity: 0.16,
     brandPanelIntensity: 0.40,
-    brandPanelOpacity: 0.14,
-    headerIntensity: 0.26,
+    brandPanelOpacity: 0.19,
+    headerIntensity: 0.32,
     duration: Duration(seconds: 18),
-    showHeaderMotion: false,
+    showHeaderMotion: true,
     swapParticlePolarity: false,
   );
 }
@@ -155,9 +157,7 @@ class AuthPageLayout extends StatelessWidget {
                       ? _desktopContentWidth
                       : AppSizes.pageContentCompact,
                 ),
-                child: wide
-                    ? _desktopLayout(context)
-                    : _mobileLayout(context),
+                child: wide ? _desktopLayout(context) : _mobileLayout(context),
               ),
             ),
           );
