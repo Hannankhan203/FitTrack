@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../home/domain/home_dashboard.dart';
 import '../../home/domain/home_dashboard_repository.dart';
@@ -95,6 +98,7 @@ class ProgressPage extends StatefulWidget {
     this.mealRepository,
     this.nutritionGoalsRepository,
     this.weeklyRepository,
+    this.visible = true,
     super.key,
   });
   final int refreshVersion;
@@ -108,6 +112,7 @@ class ProgressPage extends StatefulWidget {
   final MealRepository? mealRepository;
   final NutritionGoalsRepository? nutritionGoalsRepository;
   final HomeDashboardRepository? weeklyRepository;
+  final bool visible;
   @override
   State<ProgressPage> createState() => _ProgressPageState();
 }
@@ -2246,6 +2251,7 @@ class _ProgressPageState extends State<ProgressPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final horizontalPadding = _progressHorizontalPadding(context);
     final summary = _summary;
     final today = DateTime.now();
@@ -2256,6 +2262,7 @@ class _ProgressPageState extends State<ProgressPage> {
     final goalCompletion = ProgressGoalCompletionSection(
       key: const Key('progress_goal_completion_section'),
       range: _range,
+      visible: widget.visible,
       nutrition: DailyGoalSourceSnapshot(
         title: 'Nutrition goals',
         manageLabel: 'Manage nutrition goals',
@@ -2385,10 +2392,32 @@ class _ProgressPageState extends State<ProgressPage> {
               ),
               sliver: SliverToBoxAdapter(
                 child: _constrainProgressWidth(
-                  const SectionHeader(
-                    key: Key('progress_page_heading'),
-                    title: 'Progress',
-                    prominent: true,
+                  AmbientMotionHost(
+                    key: const Key('progress_header_motion_host'),
+                    visible: widget.visible,
+                    duration: FitTrackMotion.ambientDrift,
+                    isolateRepaint: false,
+                    builder: (context, sharedProgress) =>
+                        FitTrackAmbientBackdrop(
+                          key: const Key('progress_header_motion_backdrop'),
+                          progress: sharedProgress,
+                          primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                          secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                          accentColor: colors.primary,
+                          intensity: 0.42,
+                          opacity: isDark ? 0.14 : 0.09,
+                          borderRadius: BorderRadius.circular(AppRadii.card),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm,
+                          ),
+                          visible: widget.visible,
+                          child: const SectionHeader(
+                            key: Key('progress_page_heading'),
+                            title: 'Progress',
+                            prominent: true,
+                          ),
+                        ),
                   ),
                 ),
               ),
@@ -2426,6 +2455,7 @@ class _ProgressPageState extends State<ProgressPage> {
                           currentWeekStart: currentWeekStart,
                           loading: _weeklyLoading,
                           error: _weeklyError,
+                          visible: widget.visible,
                           onPrevious: () => _shiftWeekly(-7),
                           onNext: () => _shiftWeekly(7),
                           onRetry: _retryWeeklyProgress,
@@ -2445,28 +2475,57 @@ class _ProgressPageState extends State<ProgressPage> {
                     _constrainProgressWidth(
                       KeyedSubtree(
                         key: _longTermSectionAnchor,
-                        child: SectionHeader(
-                          key: const Key('long_term_progress_heading'),
-                          title: 'Long-term progress',
-                          subtitle: 'Explore your fitness trends across different time ranges.',
-                          leading: ExcludeSemantics(
-                            child: Container(
-                              width: AppSpacing.xl,
-                              height: AppSpacing.xl,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: colors.primaryContainer,
+                        child: AmbientMotionHost(
+                          key: const Key('long_term_header_motion_host'),
+                          visible: widget.visible,
+                          duration: FitTrackMotion.ambientDrift,
+                          isolateRepaint: false,
+                          builder: (context, sharedProgress) =>
+                              FitTrackAmbientBackdrop(
+                                key: const Key(
+                                  'long_term_header_motion_backdrop',
+                                ),
+                                progress: sharedProgress,
+                                primaryStyle:
+                                    FitTrackAmbientStyle.animatedGradient,
+                                secondaryStyle:
+                                    FitTrackAmbientStyle.flowingLines,
+                                accentColor: colors.primary,
+                                intensity: 0.34,
+                                opacity: isDark ? 0.12 : 0.07,
                                 borderRadius: BorderRadius.circular(
-                                  AppRadii.compact,
+                                  AppRadii.card,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                  vertical: AppSpacing.sm,
+                                ),
+                                visible: widget.visible,
+                                child: SectionHeader(
+                                  key: const Key('long_term_progress_heading'),
+                                  title: 'Long-term progress',
+                                  subtitle:
+                                      'Explore your fitness trends across different time ranges.',
+                                  leading: ExcludeSemantics(
+                                    child: Container(
+                                      width: AppSpacing.xl,
+                                      height: AppSpacing.xl,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: colors.primaryContainer,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.compact,
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        Icons.insights_outlined,
+                                        size: AppIconSizes.standard,
+                                        color: colors.onPrimaryContainer,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                              child: Icon(
-                                Icons.insights_outlined,
-                                size: AppIconSizes.standard,
-                                color: colors.onPrimaryContainer,
-                              ),
-                            ),
-                          ),
                         ),
                       ),
                     ),

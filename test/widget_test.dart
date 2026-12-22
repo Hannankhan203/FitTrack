@@ -854,7 +854,7 @@ void main() {
 
       // Progress: analytics list content is constrained to AppSizes.pageContentWide.
       await tester.tap(find.text('Progress').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final progressConstrained = tester.widgetList<ConstrainedBox>(
         find.descendant(
           of: find.byType(ProgressPage),
@@ -870,10 +870,10 @@ void main() {
 
       // Profile: edit fields inherit AppTheme.inputDecorationTheme (14 px radius, not raw OutlineInputBorder).
       await tester.tap(find.text('Profile').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.ensureVisible(find.byKey(const Key('profile_edit')));
       await tester.tap(find.byKey(const Key('profile_edit')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.ensureVisible(find.byKey(const Key('profile_display_name')));
       final profileDecoratorFinder = find
           .descendant(

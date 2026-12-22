@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../steps/presentation/step_formatters.dart';
 import '../domain/goal_completion_analytics.dart';
@@ -73,6 +76,7 @@ class ProgressGoalCompletionSection extends StatelessWidget {
     required this.hydration,
     required this.steps,
     required this.weight,
+    this.visible = true,
     super.key,
   });
 
@@ -81,12 +85,14 @@ class ProgressGoalCompletionSection extends StatelessWidget {
   final DailyGoalSourceSnapshot hydration;
   final DailyGoalSourceSnapshot steps;
   final WeightGoalSourceSnapshot weight;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
+    final semanticColors = theme.extension<AppSemanticColors>();
     final isDark = theme.brightness == Brightness.dark;
     final now = DateTime.now();
     final bounds = range.calendarBounds(now: now);
@@ -97,6 +103,13 @@ class ProgressGoalCompletionSection extends StatelessWidget {
     final weightContainerColor = colors.primaryContainer.withValues(
       alpha: isDark ? 0.38 : 0.45,
     );
+    final weightAchieved =
+        !weight.loading &&
+        !weight.historyUnavailable &&
+        !weight.goalUnavailable &&
+        weight.goalConfigured &&
+        !weight.analytics.baselineUnavailable &&
+        weight.analytics.targetReached;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -105,11 +118,36 @@ class ProgressGoalCompletionSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionHeader(
-              title: 'Goal completion',
-              subtitle:
-                  '${range.label} vs current targets · Weight goal since target date',
-              semanticHeader: true,
+            AmbientMotionHost(
+              key: const Key('goal_completion_motion_host'),
+              visible: visible,
+              duration: FitTrackMotion.ambientDrift,
+              isolateRepaint: false,
+              builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+                key: const Key('goal_completion_motion_backdrop'),
+                progress: sharedProgress,
+                primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                secondaryStyle: weightAchieved
+                    ? FitTrackAmbientStyle.energyPulse
+                    : null,
+                accentColor: weightAchieved
+                    ? (semanticColors?.success ?? colors.primary)
+                    : colors.primary,
+                intensity: weightAchieved ? 0.44 : 0.34,
+                opacity: isDark ? 0.14 : 0.08,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs,
+                ),
+                visible: visible,
+                child: SectionHeader(
+                  title: 'Goal completion',
+                  subtitle:
+                      '${range.label} vs current targets · Weight goal since target date',
+                  semanticHeader: true,
+                ),
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             Container(

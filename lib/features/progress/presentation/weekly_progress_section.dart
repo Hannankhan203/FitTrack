@@ -3,12 +3,15 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../home/domain/home_dashboard.dart';
 import '../domain/weekly_progress_analytics.dart';
 
@@ -22,6 +25,7 @@ class WeeklyProgressSection extends StatelessWidget {
     required this.onPrevious,
     required this.onNext,
     required this.onRetry,
+    this.visible = true,
     super.key,
   });
 
@@ -33,12 +37,14 @@ class WeeklyProgressSection extends StatelessWidget {
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback onRetry;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
+    final isDark = theme.brightness == Brightness.dark;
     final data = analytics;
     final comparisonSummary = data?.previous;
     final comparisonDayCount = data?.comparisonDayCount ?? 0;
@@ -58,78 +64,105 @@ class WeeklyProgressSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: [
-              Semantics(
-                container: true,
-                header: true,
-                label: 'Weekly progress',
-                child: ExcludeSemantics(
-                  child: Text(
-                    'Weekly progress',
-                    style: theme.textTheme.titleLarge,
-                  ),
-                ),
+          AmbientMotionHost(
+            key: const Key('weekly_progress_header_motion_host'),
+            visible: visible,
+            duration: FitTrackMotion.ambientDrift,
+            isolateRepaint: false,
+            builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+              key: const Key('weekly_progress_header_motion_backdrop'),
+              progress: sharedProgress,
+              primaryStyle: FitTrackAmbientStyle.animatedGradient,
+              accentColor: colors.primary,
+              intensity: 0.36,
+              opacity: isDark ? 0.13 : 0.08,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xs,
               ),
-              if (isCurrentWeekClipped)
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: surfaces?.raised ?? colors.surfaceContainer,
-                    borderRadius: BorderRadius.circular(AppRadii.pill),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.xs,
-                    ),
-                    child: Text(
-                      'Current week · through today',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+              visible: visible,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      Semantics(
+                        container: true,
+                        header: true,
+                        label: 'Weekly progress',
+                        child: ExcludeSemantics(
+                          child: Text(
+                            'Weekly progress',
+                            style: theme.textTheme.titleLarge,
+                          ),
+                        ),
                       ),
-                    ),
+                      if (isCurrentWeekClipped)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: surfaces?.raised ?? colors.surfaceContainer,
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: AppSpacing.xs,
+                            ),
+                            child: Text(
+                              'Current week · through today',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Previous week',
-                constraints: const BoxConstraints(
-                  minWidth: AppSizes.minimumTapTarget,
-                  minHeight: AppSizes.minimumTapTarget,
-                ),
-                onPressed: onPrevious,
-                icon: const Icon(Icons.chevron_left),
-              ),
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    '${_localizedDate(context, bounds.from)} – ${_localizedDate(context, bounds.through)}',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Previous week',
+                        constraints: const BoxConstraints(
+                          minWidth: AppSizes.minimumTapTarget,
+                          minHeight: AppSizes.minimumTapTarget,
+                        ),
+                        onPressed: onPrevious,
+                        icon: const Icon(Icons.chevron_left),
+                      ),
+                      Expanded(
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            '${_localizedDate(context, bounds.from)} – ${_localizedDate(context, bounds.through)}',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Next week',
+                        constraints: const BoxConstraints(
+                          minWidth: AppSizes.minimumTapTarget,
+                          minHeight: AppSizes.minimumTapTarget,
+                        ),
+                        onPressed: canNext ? onNext : null,
+                        icon: const Icon(Icons.chevron_right),
+                      ),
+                    ],
                   ),
-                ),
+                ],
               ),
-              IconButton(
-                tooltip: 'Next week',
-                constraints: const BoxConstraints(
-                  minWidth: AppSizes.minimumTapTarget,
-                  minHeight: AppSizes.minimumTapTarget,
-                ),
-                onPressed: canNext ? onNext : null,
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
+            ),
           ),
           if (data == null && loading) ...[
             const SizedBox(height: AppSpacing.xs),
