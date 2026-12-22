@@ -78,6 +78,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   Widget build(BuildContext context) {
     return AuthPageLayout(
       appBar: AppBar(title: const Text('Password recovery')),
+      compactBrandHeader: true,
       title: _sent ? 'Check your email' : 'Forgot password',
       subtitle: _sent ? 'Your password reset request has been received.' : 'Enter your account email and we’ll send instructions to reset your password.',
       content: _sent

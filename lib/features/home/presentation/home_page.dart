@@ -405,50 +405,65 @@ class _HomePageState extends State<HomePage> {
                       onPressed: _loading ? null : () => _refreshOverview(),
                       icon: const Icon(Icons.refresh_rounded),
                     );
-                    if (compact) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(child: introduction),
-                              refresh,
-                            ],
+                    final brand = context.brandColors;
+                    final isDark = theme.brightness == Brightness.dark;
+                    final brandWell = ExcludeSemantics(
+                      child: SizedBox.square(
+                        key: const Key('home_header_brand_well'),
+                        dimension: AppSizes.compactIconWell,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: brand.surface,
+                            borderRadius: BorderRadius.circular(
+                              AppRadii.control,
+                            ),
+                            border: isDark
+                                ? Border.all(
+                                    color: brand.electricLime.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                  )
+                                : null,
                           ),
+                          child: Icon(
+                            Icons.home_rounded,
+                            color: brand.electricLime,
+                            size: AppIconSizes.standard,
+                          ),
+                        ),
+                      ),
+                    );
+                    if (compact) {
+                      final scaledBody = MediaQuery.textScalerOf(
+                        context,
+                      ).scale(14);
+                      if (scaledBody >= 22) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [brandWell, refresh],
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            introduction,
+                          ],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          brandWell,
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(child: introduction),
+                          refresh,
                         ],
                       );
                     }
-                    final brand = context.brandColors;
-                    final isDark = theme.brightness == Brightness.dark;
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        ExcludeSemantics(
-                          child: SizedBox.square(
-                            dimension: AppSizes.compactIconWell,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: brand.surface,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.control,
-                                ),
-                                border: isDark
-                                    ? Border.all(
-                                        color: brand.electricLime.withValues(
-                                          alpha: 0.35,
-                                        ),
-                                      )
-                                    : null,
-                              ),
-                              child: Icon(
-                                Icons.home_rounded,
-                                color: brand.electricLime,
-                                size: AppIconSizes.standard,
-                              ),
-                            ),
-                          ),
-                        ),
+                        brandWell,
                         const SizedBox(width: AppSpacing.md),
                         Expanded(child: introduction),
                         refresh,

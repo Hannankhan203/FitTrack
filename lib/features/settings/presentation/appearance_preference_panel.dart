@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../domain/appearance_preference.dart';
@@ -24,19 +25,55 @@ class AppearancePreferencePanel extends StatelessWidget {
     if (controller == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final brand = context.brandColors;
+    final isDark = theme.brightness == Brightness.dark;
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) => AppCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(
-              container: true,
-              header: true,
-              label: 'Appearance',
-              child: ExcludeSemantics(
-                child: Text('Appearance', style: theme.textTheme.titleMedium),
-              ),
+            Row(
+              children: [
+                ExcludeSemantics(
+                  child: SizedBox.square(
+                    key: const Key('appearance_header_brand_well'),
+                    dimension: AppIconSizes.large,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: brand.surface,
+                        borderRadius: BorderRadius.circular(AppRadii.compact),
+                        border: isDark
+                            ? Border.all(
+                                color: brand.electricLime.withValues(
+                                  alpha: 0.35,
+                                ),
+                              )
+                            : null,
+                      ),
+                      child: Icon(
+                        Icons.palette_outlined,
+                        size: AppIconSizes.standard,
+                        color: brand.electricLime,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Semantics(
+                    container: true,
+                    header: true,
+                    label: 'Appearance',
+                    child: ExcludeSemantics(
+                      child: Text(
+                        'Appearance',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(

@@ -1,5 +1,6 @@
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_brand_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_surface_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -555,6 +556,88 @@ void main() {
         await tester.tap(find.byTooltip('Show current password'));
         await tester.pump();
         expect(find.byTooltip('Hide current password'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'SettingsPage section headers use onPrimaryContainer icon wells and AppearancePreferencePanel anchors brand colors in light and dark themes',
+      (tester) async {
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(400, 900);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final appearance = AppearanceController(
+          FakeAppearancePreferenceRepository(stored: AppearancePreference.dark),
+        );
+        final notifications = NotificationPreferencesController(
+          FakeNotificationPreferencesRepository(),
+        );
+        await appearance.load();
+        await notifications.load();
+        addTearDown(() {
+          appearance.dispose();
+          notifications.dispose();
+        });
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final brand = theme.extension<AppBrandColors>()!;
+          await tester.pumpWidget(
+            AppearanceControllerScope(
+              controller: appearance,
+              child: NotificationPreferencesControllerScope(
+                controller: notifications,
+                child: MaterialApp(
+                  theme: theme,
+                  home: SettingsPage(
+                    key: ValueKey('settings_brand_${theme.brightness}'),
+                    onEditProfile: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final appearanceWell = find.byKey(
+            const Key('appearance_header_brand_well'),
+          );
+          expect(appearanceWell, findsOneWidget);
+          final wellBox = tester.widget<DecoratedBox>(
+            find.descendant(
+              of: appearanceWell,
+              matching: find.byType(DecoratedBox),
+            ),
+          );
+          expect((wellBox.decoration as BoxDecoration).color, brand.surface);
+          final wellIcon = tester.widget<Icon>(
+            find.descendant(
+              of: appearanceWell,
+              matching: find.byIcon(Icons.palette_outlined),
+            ),
+          );
+          expect(wellIcon.color, brand.electricLime);
+
+          final darkChip = tester.widget<ChoiceChip>(
+            find.byKey(const Key('appearance_dark')),
+          );
+          expect(darkChip.selected, isTrue);
+
+          final notificationIcon = tester.widget<Icon>(
+            find.byIcon(Icons.notifications_outlined).first,
+          );
+          expect(
+            notificationIcon.color,
+            theme.colorScheme.onPrimaryContainer,
+          );
+          expect(
+            tester
+                .widget<Icon>(find.byIcon(Icons.tune_rounded).first)
+                .color,
+            theme.colorScheme.onPrimaryContainer,
+          );
+          expect(tester.takeException(), isNull);
+        }
       },
     );
   });

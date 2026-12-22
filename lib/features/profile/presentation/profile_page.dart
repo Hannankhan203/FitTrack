@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_action_button.dart';
@@ -1868,14 +1869,41 @@ class _ProfilePageState extends State<ProfilePage> {
     ),
   );
 
-  Widget _cardTitle(ThemeData theme, String title) => Semantics(
-    container: true,
-    header: true,
-    label: title,
-    child: ExcludeSemantics(
-      child: Text(title, style: theme.textTheme.titleMedium),
-    ),
-  );
+  Widget _sectionIconWell(ColorScheme colors, IconData icon) =>
+      ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: AppIconSizes.large,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.primaryContainer,
+              borderRadius: BorderRadius.circular(AppRadii.compact),
+            ),
+            child: Icon(
+              icon,
+              size: AppIconSizes.standard,
+              color: colors.onPrimaryContainer,
+            ),
+          ),
+        ),
+      );
+
+  Widget _cardTitle(ThemeData theme, String title, {IconData? icon}) =>
+      Semantics(
+        container: true,
+        header: true,
+        label: title,
+        child: ExcludeSemantics(
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                _sectionIconWell(theme.colorScheme, icon),
+                const SizedBox(width: AppSpacing.sm),
+              ],
+              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+            ],
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -1939,16 +1967,24 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ],
               const SizedBox(height: AppSpacing.md),
-              const SectionHeader(
+              SectionHeader(
                 title: 'Your profile',
                 subtitle: 'Personal information and fitness details saved to your profile.',
+                leading: _sectionIconWell(
+                  theme.colorScheme,
+                  Icons.badge_outlined,
+                ),
               ),
               const SizedBox(height: AppSpacing.sm),
               AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _cardTitle(theme, 'Personal information'),
+                    _cardTitle(
+                      theme,
+                      'Personal information',
+                      icon: Icons.person_outline_rounded,
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     _personalContent(),
                   ],
@@ -1959,7 +1995,11 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _cardTitle(theme, 'Fitness details'),
+                    _cardTitle(
+                      theme,
+                      'Fitness details',
+                      icon: Icons.fitness_center_outlined,
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     _fitnessContent(),
                   ],
@@ -2039,9 +2079,13 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ],
               const SizedBox(height: AppSpacing.lg),
-              const SectionHeader(
+              SectionHeader(
                 title: 'Goals and settings',
                 subtitle: 'Manage app preferences, nutrition, weight, and fitness targets.',
+                leading: _sectionIconWell(
+                  theme.colorScheme,
+                  Icons.tune_rounded,
+                ),
               ),
               if (navigationLocked) ...[
                 const SizedBox(height: AppSpacing.xs),
@@ -2125,7 +2169,11 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _cardTitle(theme, 'Account'),
+                    _cardTitle(
+                      theme,
+                      'Account',
+                      icon: Icons.manage_accounts_outlined,
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     _info('Account display name', _originalAccountName),
                     Semantics(
@@ -2274,25 +2322,39 @@ class _ProfileAvatar extends StatelessWidget {
         .take(2)
         .map((word) => String.fromCharCode(word.runes.first).toUpperCase())
         .join();
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final brand = context.brandColors;
+    final isDark = theme.brightness == Brightness.dark;
     return Semantics(
       key: const Key('profile_header_avatar'),
       image: true,
       label: initials.isEmpty ? 'Profile avatar' : 'Profile avatar, $initials',
       child: ExcludeSemantics(
-        child: CircleAvatar(
-          radius: 28,
-          backgroundColor: colors.primaryContainer,
-          foregroundColor: colors.onPrimaryContainer,
-          child: initials.isEmpty
-              ? const Icon(Icons.person_outline_rounded, size: 28)
-              : Text(
-                  initials,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: colors.onPrimaryContainer,
-                    fontWeight: FontWeight.w700,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: isDark
+                ? Border.all(
+                    color: brand.electricLime.withValues(alpha: 0.35),
+                    width: 1.5,
+                  )
+                : null,
+          ),
+          child: CircleAvatar(
+            radius: 28,
+            backgroundColor: brand.surface,
+            foregroundColor: brand.electricLime,
+            child: initials.isEmpty
+                ? const Icon(Icons.person_outline_rounded, size: 28)
+                : Text(
+                    initials,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: brand.electricLime,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
+          ),
         ),
       ),
     );

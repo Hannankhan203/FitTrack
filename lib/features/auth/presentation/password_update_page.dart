@@ -107,6 +107,7 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
     final theme = Theme.of(context);
     return AuthPageLayout(
       appBar: AppBar(title: const Text('Update password')),
+      compactBrandHeader: true,
       title: 'Choose a new password',
       subtitle: 'Set a strong password for your FitTrack account.',
       content: LayoutBuilder(
@@ -236,6 +237,7 @@ class PasswordRecoveryUnavailablePage extends StatelessWidget {
   const PasswordRecoveryUnavailablePage({super.key});
   @override
   Widget build(BuildContext context) => AuthPageLayout(
+    compactBrandHeader: true,
     title: 'Reset link unavailable',
     subtitle: 'This password reset link is invalid or has expired. Request a new link to continue.',
     content: Column(

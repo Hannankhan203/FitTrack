@@ -24,16 +24,39 @@ class NotificationPreferencesPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(
-              container: true,
-              header: true,
-              label: 'Notification preferences',
-              child: ExcludeSemantics(
-                child: Text(
-                  'Notification preferences',
-                  style: theme.textTheme.titleMedium,
+            Row(
+              children: [
+                ExcludeSemantics(
+                  child: SizedBox.square(
+                    dimension: AppIconSizes.large,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer,
+                        borderRadius: BorderRadius.circular(AppRadii.compact),
+                      ),
+                      child: Icon(
+                        Icons.notifications_outlined,
+                        size: AppIconSizes.standard,
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Semantics(
+                    container: true,
+                    header: true,
+                    label: 'Notification preferences',
+                    child: ExcludeSemantics(
+                      child: Text(
+                        'Notification preferences',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(

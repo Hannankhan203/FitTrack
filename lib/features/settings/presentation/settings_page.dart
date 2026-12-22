@@ -58,6 +58,26 @@ class SettingsPage extends StatelessWidget {
 
   static const _compactPaddingBreakpoint = 360.0;
 
+  Widget _settingsSectionIcon(BuildContext context, IconData icon) {
+    final colors = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: AppIconSizes.large,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.primaryContainer,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
+          ),
+          child: Icon(
+            icon,
+            size: AppIconSizes.standard,
+            color: colors.onPrimaryContainer,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _content(
     BuildContext context, {
     required bool personalSettingsAvailable,
@@ -86,9 +106,13 @@ class SettingsPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SectionHeader(
+                    SectionHeader(
                       title: 'Privacy',
                       subtitle: 'Understand how FitTrack stores and protects your information.',
+                      leading: _settingsSectionIcon(
+                        context,
+                        Icons.shield_outlined,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     AppCard(
@@ -118,9 +142,13 @@ class SettingsPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    const SectionHeader(
+                    SectionHeader(
                       title: 'App preferences',
                       subtitle: 'Choose how FitTrack works on this device.',
+                      leading: _settingsSectionIcon(
+                        context,
+                        Icons.tune_rounded,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     const AppearancePreferencePanel(),
@@ -128,10 +156,14 @@ class SettingsPage extends StatelessWidget {
                     const NotificationPreferencesPanel(),
                     if (accountSecurityAvailable) ...[
                       const SizedBox(height: AppSpacing.lg),
-                      const SectionHeader(
+                      SectionHeader(
                         title: 'Account security',
                         subtitle:
                             'Manage how you access your FitTrack account.',
+                        leading: _settingsSectionIcon(
+                          context,
+                          Icons.lock_outline_rounded,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       AppCard(
@@ -152,9 +184,13 @@ class SettingsPage extends StatelessWidget {
                     ],
                     if (accountSecurityAvailable) ...[
                       const SizedBox(height: AppSpacing.lg),
-                      const SectionHeader(
+                      SectionHeader(
                         title: 'Personal data',
                         subtitle: 'Export your data or permanently delete your account.',
+                        leading: _settingsSectionIcon(
+                          context,
+                          Icons.folder_outlined,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       AppCard(
@@ -175,9 +211,13 @@ class SettingsPage extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: AppSpacing.lg),
-                    const SectionHeader(
+                    SectionHeader(
                       title: 'Personal settings',
                       subtitle: 'Manage your profile, fitness information, and goals.',
+                      leading: _settingsSectionIcon(
+                        context,
+                        Icons.person_outline_rounded,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     AppCard(

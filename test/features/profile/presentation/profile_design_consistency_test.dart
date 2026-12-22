@@ -1,3 +1,4 @@
+import 'package:fittrack/core/theme/app_brand_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -333,6 +334,84 @@ void main() {
             ),
             findsOneWidget,
           );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'ProfilePage header avatar uses Midnight Navy and Electric Lime and section headings use onPrimaryContainer icon wells in light and dark themes',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(400, 900);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final auth = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          accountProfile: const AuthAccountProfile(
+            email: 'jordan@example.com',
+            fullName: 'Jordan Rivera',
+          ),
+        );
+        final session = AuthSessionController(auth);
+        await session.start();
+        addTearDown(session.dispose);
+
+        final data = FakeProfileRepositories(
+          existingProfile: existingPersonalProfile(fullName: 'Jordan Rivera'),
+          existingFitnessProfile: existingFitnessProfile(),
+        );
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final brand = theme.extension<AppBrandColors>()!;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: AuthRepositoryScope(
+                repository: auth,
+                sessionController: session,
+                child: ProfileRepositoryScope(
+                  repositories: data.bundle,
+                  child: Scaffold(
+                    body: ProfilePage(
+                      key: ValueKey('profile_brand_${theme.brightness}'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final avatarFinder = find.byKey(const Key('profile_header_avatar'));
+          final avatar = tester.widget<CircleAvatar>(
+            find.descendant(
+              of: avatarFinder,
+              matching: find.byType(CircleAvatar),
+            ),
+          );
+          expect(avatar.backgroundColor, brand.surface);
+          expect(avatar.foregroundColor, brand.electricLime);
+
+          final avatarDecor = tester.widget<DecoratedBox>(
+            find.descendant(
+              of: avatarFinder,
+              matching: find.byType(DecoratedBox),
+            ),
+          );
+          expect(avatarDecor.position, DecorationPosition.foreground);
+
+          for (final iconData in const [
+            Icons.badge_outlined,
+            Icons.person_outline_rounded,
+            Icons.fitness_center_outlined,
+            Icons.tune_rounded,
+            Icons.manage_accounts_outlined,
+          ]) {
+            final icon = tester.widget<Icon>(find.byIcon(iconData).first);
+            expect(icon.color, theme.colorScheme.onPrimaryContainer);
+          }
           expect(tester.takeException(), isNull);
         }
       },

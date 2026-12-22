@@ -295,6 +295,56 @@ void main() {
   );
 
   testWidgets(
+    'HomePage mobile header retains Midnight Navy and Electric Lime brand well at 320px and 400px across light/dark and 1.0x/2.0x text scale',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final brand = theme.extension<AppBrandColors>()!;
+        for (final width in const [320.0, 400.0]) {
+          for (final scale in const [1.0, 2.0]) {
+            tester.view.physicalSize = Size(width, 800);
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.linear(scale),
+                  ),
+                  child: child!,
+                ),
+                home: const Scaffold(body: HomePage()),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final wellFinder = find.byKey(const Key('home_header_brand_well'));
+            expect(wellFinder, findsOneWidget);
+            final wellBox = tester.widget<DecoratedBox>(
+              find.descendant(
+                of: wellFinder,
+                matching: find.byType(DecoratedBox),
+              ),
+            );
+            expect((wellBox.decoration as BoxDecoration).color, brand.surface);
+
+            final icon = tester.widget<Icon>(
+              find.descendant(
+                of: wellFinder,
+                matching: find.byIcon(Icons.home_rounded),
+              ),
+            );
+            expect(icon.color, brand.electricLime);
+            expect(tester.takeException(), isNull);
+          }
+        }
+      }
+    },
+  );
+
+  testWidgets(
     'Home dashboard and loading state render cleanly at 320x640 with 2.0x text scale in light and dark themes',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);

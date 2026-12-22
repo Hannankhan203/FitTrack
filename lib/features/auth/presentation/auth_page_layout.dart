@@ -20,6 +20,7 @@ class AuthPageLayout extends StatelessWidget {
     this.footer,
     this.brandHeader,
     this.brandPanel,
+    this.compactBrandHeader = false,
     super.key,
   });
 
@@ -30,6 +31,7 @@ class AuthPageLayout extends StatelessWidget {
   final Widget? footer;
   final Widget? brandHeader;
   final Widget? brandPanel;
+  final bool compactBrandHeader;
 
   static const _desktopBreakpoint = 960.0;
   static const _desktopContentWidth = 1040.0;
@@ -76,8 +78,8 @@ class AuthPageLayout extends StatelessWidget {
   Widget _mobileLayout(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      brandHeader ?? const AuthBrandHeader(),
-      const SizedBox(height: AppSpacing.xl),
+      brandHeader ?? AuthBrandHeader(compact: compactBrandHeader),
+      const SizedBox(height: AppSpacing.lg),
       SectionHeader(title: title, subtitle: subtitle, prominent: true),
       const SizedBox(height: AppSpacing.lg),
       content,

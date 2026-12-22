@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/theme/app_brand_colors.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -143,6 +145,79 @@ void main() {
             } else {
               expect(decoration.border, isNull);
             }
+          }
+        }
+      },
+    );
+
+    testWidgets(
+      'mobile AuthBrandHeader renders framed accent bar and differentiates primary vs compact recovery logo sizes across 320px, 400px, and 720px',
+      (tester) async {
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        tester.view.devicePixelRatio = 1.0;
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final brand = theme.extension<AppBrandColors>()!;
+          for (final width in const [320.0, 400.0, 720.0]) {
+            tester.view.physicalSize = Size(width, 900);
+
+            // Primary flow (LoginPage) uses 48px FitTrackLogoMark.
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: theme,
+                home: const LoginPage(),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            expect(
+              find.byKey(const Key('auth_brand_header_surface')),
+              findsOneWidget,
+            );
+            final accentBar = find.byKey(const Key('auth_brand_accent_bar'));
+            expect(accentBar, findsOneWidget);
+            final coloredBoxes = tester
+                .widgetList<ColoredBox>(
+                  find.descendant(
+                    of: accentBar,
+                    matching: find.byType(ColoredBox),
+                  ),
+                )
+                .map((box) => box.color)
+                .toList();
+            expect(coloredBoxes, [brand.electricLime, brand.surface]);
+
+            final loginHeader = tester.widget<AuthBrandHeader>(
+              find.byType(AuthBrandHeader),
+            );
+            expect(loginHeader.compact, isFalse);
+            final loginLogo = tester.widget<FitTrackLogoMark>(
+              find.byType(FitTrackLogoMark),
+            );
+            expect(loginLogo.size, AppSizes.buttonHeight);
+            expect(loginLogo.showBorder, isTrue);
+            expect(tester.takeException(), isNull);
+
+            // Secondary recovery flow uses compact 40px FitTrackLogoMark.
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: theme,
+                home: const ForgotPasswordPage(),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final recoveryHeader = tester.widget<AuthBrandHeader>(
+              find.byType(AuthBrandHeader),
+            );
+            expect(recoveryHeader.compact, isTrue);
+            final recoveryLogo = tester.widget<FitTrackLogoMark>(
+              find.byType(FitTrackLogoMark),
+            );
+            expect(recoveryLogo.size, AppSizes.compactIconWell);
+            expect(recoveryLogo.showBorder, isTrue);
+            expect(tester.takeException(), isNull);
           }
         }
       },
