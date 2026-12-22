@@ -586,9 +586,9 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.ensureVisible(find.byKey(const Key('home_open_hydration')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.byKey(const Key('home_open_hydration')));
     await tester.pumpAndSettle();
     expect(find.text('Hydration'), findsOneWidget);
@@ -649,10 +649,10 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('No water logged'), findsWidgets);
     await tester.ensureVisible(find.byKey(const Key('home_open_hydration')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.byKey(const Key('home_open_hydration')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('hydration_preset_250')));
@@ -661,7 +661,7 @@ void main() {
     await tester.tap(find.byKey(const Key('hydration_add_entry')));
     await tester.pumpAndSettle();
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('250 ml'), findsWidgets);
   });
 
@@ -1114,3 +1114,10 @@ HomeDashboardRepository _homeDashboard(FakeHydrationRepository repository) =>
       hydrationEntries: repository.entryRepository,
       hydrationGoals: repository.goalRepository,
     );
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
+}

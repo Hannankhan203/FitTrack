@@ -94,15 +94,21 @@ void main() {
         );
 
         expect(
-          theme.navigationBarTheme.overlayColor!.resolve({WidgetState.pressed}),
+          theme.navigationBarTheme.overlayColor!.resolve({
+            WidgetState.pressed,
+          }),
           scheme.primary.withValues(alpha: 0.16),
         );
         expect(
-          theme.navigationBarTheme.overlayColor!.resolve({WidgetState.focused}),
+          theme.navigationBarTheme.overlayColor!.resolve({
+            WidgetState.focused,
+          }),
           scheme.primary.withValues(alpha: 0.12),
         );
         expect(
-          theme.navigationBarTheme.overlayColor!.resolve({WidgetState.hovered}),
+          theme.navigationBarTheme.overlayColor!.resolve({
+            WidgetState.hovered,
+          }),
           scheme.primary.withValues(alpha: 0.08),
         );
         expect(
@@ -178,7 +184,7 @@ void main() {
                 FakeNotificationPreferencesRepository(),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         // Mobile shows NavigationBar with matching icon roles and tooltips.
         final barFinder = find.byKey(const Key('app_navigation_bar'));
@@ -267,7 +273,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           expect(
             tester.takeException(),
             isNull,
@@ -620,9 +626,14 @@ void main() {
           final notificationIcon = tester.widget<Icon>(
             find.byIcon(Icons.notifications_outlined).first,
           );
-          expect(notificationIcon.color, theme.colorScheme.onPrimaryContainer);
           expect(
-            tester.widget<Icon>(find.byIcon(Icons.tune_rounded).first).color,
+            notificationIcon.color,
+            theme.colorScheme.onPrimaryContainer,
+          );
+          expect(
+            tester
+                .widget<Icon>(find.byIcon(Icons.tune_rounded).first)
+                .color,
             theme.colorScheme.onPrimaryContainer,
           );
           expect(tester.takeException(), isNull);
@@ -630,4 +641,11 @@ void main() {
       },
     );
   });
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }

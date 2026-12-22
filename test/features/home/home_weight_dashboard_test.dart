@@ -82,7 +82,7 @@ void main() {
           home: const HomePage(),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byKey(const Key('home_dashboard_retry')), findsOneWidget);
     });
 
@@ -95,13 +95,13 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const Key('home_open_weight_management')),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.byKey(const Key('home_open_weight_management')));
       await tester.pumpAndSettle();
       expect(find.byType(WeightManagementPage), findsOneWidget);
       records.latest = _record(79.5);
       Navigator.of(tester.element(find.byType(WeightManagementPage))).pop();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.bySemanticsLabel('Latest weight: 79.50 kg'), findsOneWidget);
       expect(records.latestCalls, 2);
     });
@@ -124,7 +124,7 @@ void main() {
       final records = _Records();
       await _pumpHome(tester, _repositories(records, _Goals(null)));
       await tester.ensureVisible(find.byKey(const Key('home_log_weight')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.byKey(const Key('home_log_weight')));
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -132,7 +132,7 @@ void main() {
         '72.50',
       );
       await tester.tap(find.byKey(const Key('weight_record_save')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(records.createCalls, 1);
       expect(find.bySemanticsLabel('Latest weight: 72.50 kg'), findsOneWidget);
     });
@@ -146,13 +146,13 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const Key('home_open_weight_management')),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.byKey(const Key('home_open_weight_management')));
       await tester.pumpAndSettle();
       expect(find.byType(WeightManagementPage), findsOneWidget);
       goals.value = _goal(80);
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('80.00 kg'), findsWidgets);
       expect(find.text('2.00 kg above target'), findsOneWidget);
       expect(goals.readCalls, greaterThanOrEqualTo(2));
@@ -184,7 +184,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('At your target'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -209,7 +209,7 @@ void main() {
       await tester.pump();
       records.owner = _ownerB;
       pending.complete(WeightSuccess(_record(77, owner: _ownerA)));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('77.00 kg'), findsNothing);
     });
   });
@@ -233,7 +233,14 @@ Future<void> _pumpHome(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }
 
 HomeDashboardRepository _dashboard(WeightRepositories repositories) =>

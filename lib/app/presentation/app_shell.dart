@@ -94,6 +94,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final pages = [
       HomePage(
+        visible: _selectedIndex == 0,
         refreshVersion: _refreshVersions[0],
         dashboardRepository: HomeDashboardRepositoryScope.maybeOf(context),
         onOpenWorkouts: () => _selectDestination(1),
@@ -134,7 +135,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           final content = SafeArea(
             top: false,
             bottom: false,
-            child: IndexedStack(index: _selectedIndex, children: pages),
+            child: IndexedStack(
+              index: _selectedIndex,
+              children: [
+                for (var index = 0; index < pages.length; index++)
+                  TickerMode(
+                    enabled: index == _selectedIndex,
+                    child: pages[index],
+                  ),
+              ],
+            ),
           );
 
           if (!useRail) return content;

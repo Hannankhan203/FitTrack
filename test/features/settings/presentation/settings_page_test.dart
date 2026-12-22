@@ -862,7 +862,7 @@ Future<_SettingsHarness> _openSettings(
       notificationPreferencesRepository: notifications,
     ),
   );
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
   await tester.tap(find.text('Profile').last);
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.byKey(const Key('profile_open_settings')));
@@ -974,4 +974,11 @@ class _StubPersonalDataRepository implements PersonalDataRepository {
     required String currentPassword,
     required String operationId,
   }) async => const AccountDeletionFailure('Unavailable.');
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }

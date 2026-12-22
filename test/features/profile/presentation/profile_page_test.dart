@@ -658,7 +658,7 @@ void main() {
               FakeNotificationPreferencesRepository(),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.tap(find.text('Profile').last);
       await tester.pumpAndSettle();
 
@@ -3226,7 +3226,7 @@ void main() {
               FakeNotificationPreferencesRepository(),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await tester.ensureVisible(
         find.byKey(const Key('home_open_weight_management')),
@@ -3654,7 +3654,7 @@ void main() {
               FakeNotificationPreferencesRepository(),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await tester.tap(
         find.descendant(
@@ -3939,4 +3939,11 @@ class _PendingSignOutAuthRepository extends FakeAuthRepository {
     }
     return result;
   }
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }

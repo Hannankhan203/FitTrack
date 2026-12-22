@@ -52,7 +52,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final heroSemantics = find.byWidgetPredicate(
           (widget) =>
@@ -138,7 +138,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final dailyPartialText = find.text(
           'Some dashboard information is unavailable. Other loaded sections are still shown.',
@@ -245,7 +245,7 @@ void main() {
           home: const Scaffold(body: HomePage()),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final brand = AppTheme.light.extension<AppBrandColors>()!;
       final homeIcon = tester.widget<Icon>(find.byIcon(Icons.home_rounded));
@@ -310,14 +310,15 @@ void main() {
               MaterialApp(
                 theme: theme,
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.linear(scale),
+                  ),
                   child: child!,
                 ),
                 home: const Scaffold(body: HomePage()),
               ),
             );
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
 
             final wellFinder = find.byKey(const Key('home_header_brand_well'));
             expect(wellFinder, findsOneWidget);
@@ -381,7 +382,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(
@@ -406,6 +407,13 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }
 
 HomeDashboardDailySummary _buildSummary({

@@ -38,7 +38,7 @@ void main() {
         appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.byType(ProfileOnboardingPage), findsNothing);
     expect(find.byType(NavigationBar), findsOneWidget);
     // The completion gate and the Profile tab each resolve current data.
@@ -194,4 +194,11 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }

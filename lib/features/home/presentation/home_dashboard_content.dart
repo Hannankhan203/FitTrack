@@ -10,6 +10,7 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/motion/fit_track_heart_rate_rings.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../cardio/domain/cardio_activity.dart';
 import '../../cardio/domain/cardio_analytics.dart';
@@ -1531,6 +1532,52 @@ class _OverviewMetric extends StatelessWidget {
               colors.onSurface,
             ),
           };
+    final metricBody = Padding(
+      padding: EdgeInsets.all(featured ? AppSpacing.md : AppSpacing.sm),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: featured ? 124 : 96),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox.square(
+              dimension: AppSizes.compactIconWell,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: iconWellColor,
+                  borderRadius: BorderRadius.circular(
+                    featured ? AppRadii.control : AppRadii.compact,
+                  ),
+                ),
+                child: Icon(
+                  icon,
+                  size: AppIconSizes.standard,
+                  color: iconColor,
+                ),
+              ),
+            ),
+            SizedBox(height: featured ? AppSpacing.sm : AppSpacing.xs),
+            Text(
+              label,
+              style:
+                  (featured
+                          ? theme.textTheme.titleSmall
+                          : theme.textTheme.labelLarge)
+                      ?.copyWith(color: foreground),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style:
+                  (featured
+                          ? AppTypography.metricMedium(theme.brightness)
+                          : AppTypography.metricCompact(theme.brightness))
+                      .copyWith(color: foreground),
+            ),
+          ],
+        ),
+      ),
+    );
+
     return Semantics(
       container: true,
       label: '$label: $value',
@@ -1551,53 +1598,38 @@ class _OverviewMetric extends StatelessWidget {
                     )
                   : null,
             ),
-            child: Padding(
-              padding: EdgeInsets.all(featured ? AppSpacing.md : AppSpacing.sm),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: featured ? 124 : 96),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox.square(
-                      dimension: AppSizes.compactIconWell,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: iconWellColor,
-                          borderRadius: BorderRadius.circular(
-                            featured ? AppRadii.control : AppRadii.compact,
+            child: featured
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadii.hero),
+                    child: Stack(
+                      children: [
+                        PositionedDirectional(
+                          top: -8,
+                          bottom: -8,
+                          end: AppSpacing.xs,
+                          width: 116,
+                          child: IgnorePointer(
+                            child: ExcludeSemantics(
+                              child: FitTrackHeartRateRings(
+                                key: const Key('home_featured_workout_rings'),
+                                color: brand.electricLime,
+                                ringCount: 3,
+                                maxRadius: 46,
+                                intensity: 0.62,
+                                opacity: 0.24,
+                                strokeWidth: 1.5,
+                                showCenterAccent: true,
+                                alignment: Alignment.center,
+                                size: Size.zero,
+                              ),
+                            ),
                           ),
                         ),
-                        child: Icon(
-                          icon,
-                          size: AppIconSizes.standard,
-                          color: iconColor,
-                        ),
-                      ),
+                        metricBody,
+                      ],
                     ),
-                    SizedBox(height: featured ? AppSpacing.sm : AppSpacing.xs),
-                    Text(
-                      label,
-                      style:
-                          (featured
-                                  ? theme.textTheme.titleSmall
-                                  : theme.textTheme.labelLarge)
-                              ?.copyWith(color: foreground),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      value,
-                      style:
-                          (featured
-                                  ? AppTypography.metricMedium(theme.brightness)
-                                  : AppTypography.metricCompact(
-                                      theme.brightness,
-                                    ))
-                              .copyWith(color: foreground),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+                  )
+                : metricBody,
           ),
         ),
       ),

@@ -122,7 +122,7 @@ void main() {
       }
 
       await tester.tap(find.text('Home').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byKey(const Key('home_welcome_heading')), findsOneWidget);
       expect(
         tester
@@ -151,7 +151,7 @@ void main() {
 
     tester.binding.platformDispatcher.platformBrightnessTestValue =
         Brightness.dark;
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(
       Theme.of(tester.element(find.byKey(const Key('app_navigation_bar'))))
           .brightness,
@@ -399,7 +399,7 @@ void main() {
         appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Profile').last);
     await tester.pumpAndSettle();
     final callsAfterFirstVisit = profiles.profile.loadCalls;
@@ -531,7 +531,7 @@ void main() {
     );
     expect(homeScrollable, findsOneWidget);
     await tester.drag(homeScrollable, const Offset(0, -160));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     final initialScrollOffset = tester
         .state<ScrollableState>(homeScrollable)
         .position
@@ -545,7 +545,7 @@ void main() {
     }
 
     await tester.tap(find.text('Home').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     final restoredScrollOffset = tester
         .state<ScrollableState>(homeScrollable)
         .position
@@ -942,5 +942,12 @@ Future<void> _pumpAuthenticated(WidgetTester tester) async {
       appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
     ),
   );
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }

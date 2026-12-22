@@ -3,10 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/domain/auth_session_controller.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
@@ -25,6 +29,7 @@ import 'home_dashboard_repository_scope.dart';
 /// Daily overview built from the shared dashboard aggregation service.
 class HomePage extends StatefulWidget {
   const HomePage({
+    this.visible = true,
     this.refreshVersion = 0,
     this.dashboardRepository,
     this.clock,
@@ -34,6 +39,7 @@ class HomePage extends StatefulWidget {
     super.key,
   });
 
+  final bool visible;
   final int refreshVersion;
   final HomeDashboardRepository? dashboardRepository;
   final DateTime Function()? clock;
@@ -356,120 +362,174 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final brand = context.brandColors;
     final date = _now();
     final summary = _summary;
-    return RefreshIndicator(
-      onRefresh: _refreshOverview,
-      child: SingleChildScrollView(
-        key: const Key('home_dashboard_scroll_view'),
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppSizes.pageContentWide,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final compact = constraints.maxWidth < 480;
-                    final introduction = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _displayName == null
-                              ? 'Welcome back'
-                              : 'Welcome, $_displayName',
-                          key: const Key('home_welcome_heading'),
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          MaterialLocalizations.of(context)
-                              .formatFullDate(date),
-                          key: const Key('home_dashboard_date'),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    );
-                    final refresh = IconButton(
-                      key: const Key('home_dashboard_refresh'),
-                      tooltip: 'Refresh dashboard',
-                      onPressed: _loading ? null : () => _refreshOverview(),
-                      icon: const Icon(Icons.refresh_rounded),
-                    );
-                    final brand = context.brandColors;
-                    final isDark = theme.brightness == Brightness.dark;
-                    final brandWell = ExcludeSemantics(
-                      child: SizedBox.square(
-                        key: const Key('home_header_brand_well'),
-                        dimension: AppSizes.compactIconWell,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: brand.surface,
-                            borderRadius: BorderRadius.circular(
-                              AppRadii.control,
-                            ),
-                            border: isDark
-                                ? Border.all(
-                                    color: brand.electricLime.withValues(
-                                      alpha: 0.35,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          child: Icon(
-                            Icons.home_rounded,
-                            color: brand.electricLime,
-                            size: AppIconSizes.standard,
-                          ),
-                        ),
-                      ),
-                    );
-                    if (compact) {
-                      final scaledBody = MediaQuery.textScalerOf(context)
-                          .scale(14);
-                      if (scaledBody >= 22) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [brandWell, refresh],
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            introduction,
-                          ],
-                        );
-                      }
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          brandWell,
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(child: introduction),
-                          refresh,
-                        ],
-                      );
-                    }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        brandWell,
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(child: introduction),
-                        refresh,
-                      ],
-                    );
-                  },
+    final backgroundGradientColors = isDark
+        ? [
+            AppColors.midnightNavy.withValues(alpha: 0.78),
+            AppColors.darkSurfaceElevated.withValues(alpha: 0.45),
+            brand.electricLime.withValues(alpha: 0.16),
+          ]
+        : [
+            AppColors.lightSurfaceRaised.withValues(alpha: 0.72),
+            AppColors.dataBlue.withValues(alpha: 0.22),
+            AppColors.midnightNavy.withValues(alpha: 0.14),
+          ];
+    final headerDecoration = BoxDecoration(
+      color: isDark
+          ? AppColors.midnightNavy.withValues(alpha: 0.56)
+          : AppColors.lightSurfaceLow.withValues(alpha: 0.72),
+      borderRadius: BorderRadius.circular(AppRadii.card),
+      border: Border.all(
+        color: isDark
+            ? brand.electricLime.withValues(alpha: 0.18)
+            : theme.colorScheme.outlineVariant.withValues(alpha: 0.42),
+      ),
+    );
+
+    return AmbientMotionHost(
+      visible: widget.visible,
+      duration: FitTrackMotion.ambientDrift,
+      isolateRepaint: false,
+      child: FitTrackAmbientBackdrop(
+        key: const Key('home_dashboard_background_backdrop'),
+        primaryStyle: FitTrackAmbientStyle.animatedGradient,
+        gradientColors: backgroundGradientColors,
+        intensity: isDark ? 0.60 : 0.48,
+        opacity: isDark ? 0.14 : 0.10,
+        visible: widget.visible,
+        child: RefreshIndicator(
+          onRefresh: _refreshOverview,
+          child: SingleChildScrollView(
+            key: const Key('home_dashboard_scroll_view'),
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentWide,
                 ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FitTrackAmbientBackdrop(
+                      key: const Key('home_header_motion_backdrop'),
+                      primaryStyle: FitTrackAmbientStyle.flowingLines,
+                      accentColor: isDark
+                          ? brand.electricLime
+                          : AppColors.midnightNavy,
+                      secondaryAccentColor: isDark
+                          ? AppColors.darkDataBlue
+                          : brand.electricLime,
+                      intensity: isDark ? 0.68 : 0.72,
+                      opacity: isDark ? 0.15 : 0.14,
+                      visible: widget.visible,
+                      staticBackgroundDecoration: headerDecoration,
+                      borderRadius: BorderRadius.circular(AppRadii.card),
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final compact = constraints.maxWidth < 480;
+                          final introduction = Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _displayName == null
+                                    ? 'Welcome back'
+                                    : 'Welcome, $_displayName',
+                                key: const Key('home_welcome_heading'),
+                                style: theme.textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                MaterialLocalizations.of(context)
+                                    .formatFullDate(date),
+                                key: const Key('home_dashboard_date'),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          );
+                          final refresh = IconButton(
+                            key: const Key('home_dashboard_refresh'),
+                            tooltip: 'Refresh dashboard',
+                            onPressed: _loading
+                                ? null
+                                : () => _refreshOverview(),
+                            icon: const Icon(Icons.refresh_rounded),
+                          );
+                          final brandWell = ExcludeSemantics(
+                            child: SizedBox.square(
+                              key: const Key('home_header_brand_well'),
+                              dimension: AppSizes.compactIconWell,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: brand.surface,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.control,
+                                  ),
+                                  border: isDark
+                                      ? Border.all(
+                                          color: brand.electricLime.withValues(
+                                            alpha: 0.35,
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                                child: Icon(
+                                  Icons.home_rounded,
+                                  color: brand.electricLime,
+                                  size: AppIconSizes.standard,
+                                ),
+                              ),
+                            ),
+                          );
+                          if (compact) {
+                            final scaledBody = MediaQuery.textScalerOf(
+                              context,
+                            ).scale(14);
+                            if (scaledBody >= 22) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [brandWell, refresh],
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  introduction,
+                                ],
+                              );
+                            }
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                brandWell,
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(child: introduction),
+                                refresh,
+                              ],
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              brandWell,
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(child: introduction),
+                              refresh,
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                 if (_loading && summary != null) ...[
                   const SizedBox(height: AppSpacing.sm),
                   const LinearProgressIndicator(
@@ -526,6 +586,8 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
+    ),
+    ),
     );
   }
 

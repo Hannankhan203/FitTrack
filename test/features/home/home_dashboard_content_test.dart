@@ -2026,19 +2026,19 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(steps.goalReads, 1);
     expect(find.text('Daily steps goal not set.'), findsOneWidget);
 
     steps.goal = _stepGoal(8000);
     await tester.tap(find.byKey(const Key('home_dashboard_refresh')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(steps.goalReads, 2);
     expect(find.textContaining('8,000 step goal'), findsOneWidget);
 
     steps.goal = _stepGoal(9000);
     updateParent(() => refreshVersion++);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(steps.goalReads, 3);
     expect(find.textContaining('9,000 step goal'), findsOneWidget);
 
@@ -2097,7 +2097,7 @@ void main() {
 
       daily.complete(const DailyStepsSuccess(null));
       weekly.complete(const DailyStepsSuccess(<DailyStepRecord>[]));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Daily overview'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
@@ -2179,7 +2179,7 @@ void main() {
       expect(controller.offset, closeTo(offsetBeforeDaily, 1));
 
       weekly.complete(const DailyStepsSuccess(<DailyStepRecord>[]));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Steps by day'), findsOneWidget);
       expect(controller.offset, closeTo(offsetBeforeDaily, 1));
       expect(tester.takeException(), isNull);
@@ -2217,7 +2217,7 @@ void main() {
       ),
     );
     firstDaily.complete(const DailyStepsSuccess(null));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     steps.pending = secondDaily;
 
     await tester.tap(find.byKey(const Key('home_dashboard_refresh')));
@@ -2232,7 +2232,7 @@ void main() {
     final offsetBeforeCompletion = controller.offset;
 
     secondDaily.complete(const DailyStepsSuccess(null));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(controller.offset, closeTo(offsetBeforeCompletion, 1));
 
     steps.pending = pullRefreshDaily;
@@ -2254,7 +2254,7 @@ void main() {
     expect(steps.dateReads, 3);
     expect(find.byType(RefreshProgressIndicator), findsOneWidget);
     pullRefreshDaily.complete(const DailyStepsSuccess(null));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(steps.dateReads, 3);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -2300,7 +2300,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     final oldDateLabel = tester
         .widget<Text>(find.byKey(const Key('home_dashboard_date')))
         .data;
@@ -2310,7 +2310,7 @@ void main() {
 
     now = DateTime(today.year, today.month, today.day + 1);
     fireDateBoundary();
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(steps.dateReads, 2);
     expect(
       steps.lastDate,
@@ -2321,7 +2321,7 @@ void main() {
       isNot(oldDateLabel),
     );
     updateParent(() => refreshVersion++);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(steps.dateReads, 2);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -2426,7 +2426,7 @@ void main() {
       ]) {
         final button = find.widgetWithText(OutlinedButton, entry.$1);
         await tester.ensureVisible(button);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         await tester.tap(button);
         await tester.pump();
       }
@@ -2480,7 +2480,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(find.text('Welcome back'), findsOneWidget);
     expect(
@@ -2495,7 +2495,7 @@ void main() {
 
     for (final size in [const Size(768, 900), const Size(1280, 900)]) {
       tester.view.physicalSize = size;
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Welcome back'), findsOneWidget);
       expect(find.byKey(const Key('home_dashboard_date')), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -2517,7 +2517,7 @@ void main() {
             home: Scaffold(body: HomePage(dashboardRepository: repository)),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(find.byType(FeatureSurface), findsNothing);
         final context = tester.element(find.text('Daily overview'));
         expect(Theme.of(context).extension<AppSurfaceColors>(), isNotNull);
@@ -2579,7 +2579,7 @@ void main() {
 
     for (final size in sizes) {
       tester.view.physicalSize = size;
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(
         find.byKey(
           Key(
@@ -2665,7 +2665,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.text('Daily overview'), findsOneWidget);
       expect(find.text('Weekly activity'), findsOneWidget);
@@ -2711,7 +2711,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(
           find.ancestor(
@@ -2772,7 +2772,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Welcome, Alex Morgan'), findsOneWidget);
 
     auth.accountProfile = const AuthAccountProfile(
@@ -2781,7 +2781,7 @@ void main() {
     );
     owner = '123e4567-e89b-42d3-a456-426614174200';
     ownerChanges.add(owner);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Welcome, Jamie Lee'), findsOneWidget);
     expect(find.text('Welcome, Alex Morgan'), findsNothing);
 
@@ -2815,7 +2815,7 @@ void main() {
     owner = '123e4567-e89b-42d3-a456-426614174200';
     ownerChanges.add(owner);
     pending.complete(DailyStepsSuccess(_stepRecord(11111)));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(find.text('11,111 steps'), findsNothing);
     expect(find.text('11111 steps'), findsNothing);
@@ -3021,7 +3021,7 @@ void main() {
               home: Scaffold(body: body),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           final caloriesDecorated = tester.widget<DecoratedBox>(
             find
@@ -3361,7 +3361,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           for (final (keyName, statusText) in const [
             ('calories', '120% · 400 kcal over goal'),
@@ -3840,7 +3840,7 @@ void main() {
               home: Scaffold(body: body),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           final strengthRect = tester.getRect(
             find.byKey(const Key('home_strength_sessions_metric')),
@@ -4240,7 +4240,7 @@ void main() {
                 home: Scaffold(body: body),
               ),
             );
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
 
             final icon = tester.widget<Icon>(
               find.descendant(
@@ -4567,7 +4567,7 @@ void main() {
                 home: Scaffold(body: body),
               ),
             );
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
 
             final reason =
                 '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
@@ -4870,7 +4870,7 @@ void main() {
                 home: Scaffold(body: body),
               ),
             );
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
 
             final reason =
                 '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
@@ -4999,7 +4999,14 @@ Future<void> _pumpContent(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
 }
 
 HomeDashboardDailySummary _populatedSummary({
