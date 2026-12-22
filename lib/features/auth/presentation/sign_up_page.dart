@@ -206,6 +206,7 @@ class _SignUpPageState extends State<SignUpPage> {
     final needsConfirmation =
         _successStatus == RegistrationStatus.emailConfirmationRequired;
     return AuthPageLayout(
+      motionConfig: AuthMotionConfig.register,
       title: _isSuccess
           ? needsConfirmation
                 ? 'Check your email'

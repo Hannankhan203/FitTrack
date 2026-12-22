@@ -25,24 +25,24 @@ void main() {
       );
       await tester.ensureVisible(find.text('Forgot password?'));
       await tester.tap(find.text('Forgot password?'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(ForgotPasswordPage), findsOneWidget);
       await tester.tap(find.byKey(const Key('send_reset_link')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Enter your email address.'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('recovery_email')),
         'not-an-email',
       );
       await tester.tap(find.byKey(const Key('send_reset_link')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Enter a valid email address.'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('recovery_email')),
         '  Alex@Example.com  ',
       );
       await tester.tap(find.byKey(const Key('send_reset_link')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(repo.recoveryCalls, 1);
       expect(repo.recoveryEmail, 'Alex@Example.com');
       expect(repo.recoveryRedirect, 'com.fittrack.testing:/auth-callback');
@@ -58,13 +58,13 @@ void main() {
       await _pump(tester, repo);
       await tester.ensureVisible(find.text('Forgot password?'));
       await tester.tap(find.text('Forgot password?'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.enterText(
         find.byKey(const Key('recovery_email')),
         'alex@example.com',
       );
       await tester.tap(find.byKey(const Key('send_reset_link')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(repo.recoveryCalls, 0);
       expect(
         find.textContaining('Password recovery is not configured yet'),
@@ -82,7 +82,7 @@ void main() {
     await _pump(tester, repo);
     expect(find.byType(PasswordUpdatePage), findsOneWidget);
     await tester.tap(find.byKey(const Key('update_password')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Enter a new password.'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('new_password')), 'short');
     await tester.enterText(
@@ -90,7 +90,7 @@ void main() {
       'no-match',
     );
     await tester.tap(find.byKey(const Key('update_password')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Use at least 8 characters.'), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('new_password')),
@@ -101,7 +101,7 @@ void main() {
       'Strongpass2',
     );
     await tester.tap(find.byKey(const Key('update_password')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Passwords do not match.'), findsOneWidget);
     await tester.tap(find.byTooltip('Show password').first);
     await tester.pump();
@@ -125,7 +125,7 @@ void main() {
         'Strongpass1',
       );
       await tester.tap(find.byKey(const Key('update_password')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(repo.passwordUpdateCalls, 1);
       expect(repo.updatedPassword, 'Strongpass1');
       expect(find.byType(NavigationBar), findsOneWidget);
@@ -147,7 +147,7 @@ void main() {
         'Strongpass1',
       );
       await tester.tap(find.byKey(const Key('update_password')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(PasswordUpdatePage), findsOneWidget);
       expect(
         find.text('Choose a stronger password and try again.'),
@@ -182,7 +182,7 @@ void main() {
       'Strongpass1',
     );
     await tester.tap(find.byKey(const Key('cancel_password_recovery')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(repo.logoutCalls, 1);
     expect(find.byType(LoginPage), findsOneWidget);
@@ -197,21 +197,21 @@ void main() {
       );
       await _pump(tester, repo);
       await tester.tap(find.text('Profile').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(ProfilePage), findsOneWidget);
       expect(find.text('alex@example.com'), findsOneWidget);
       expect(find.text('Alex Morgan'), findsWidgets);
       expect(find.text('Delete account'), findsNothing);
       await tester.ensureVisible(find.byKey(const Key('profile_edit')));
       await tester.tap(find.byKey(const Key('profile_edit')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.enterText(
         find.byKey(const Key('profile_display_name')),
         '  Alex M.  ',
       );
       await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
       await tester.tap(find.byKey(const Key('profile_save_name')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(repo.updatedName, 'Alex M.');
       expect(find.text('Display name saved.'), findsOneWidget);
       expect(find.byKey(const Key('profile_sign_out')), findsOneWidget);
@@ -229,17 +229,17 @@ void main() {
       );
       await _pump(tester, repo);
       await tester.tap(find.text('Profile').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.ensureVisible(find.byKey(const Key('profile_edit')));
       await tester.tap(find.byKey(const Key('profile_edit')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       await tester.enterText(
         find.byKey(const Key('profile_display_name')),
         'Alex M.',
       );
       await tester.ensureVisible(find.byKey(const Key('profile_save_name')));
       await tester.tap(find.byKey(const Key('profile_save_name')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(
         find.textContaining('account display name was not'),
         findsOneWidget,
@@ -257,13 +257,13 @@ void main() {
       );
       await _pump(tester, repo);
       await tester.tap(find.text('Profile').last);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Email address unavailable.'), findsOneWidget);
       expect(find.text('Not provided'), findsWidgets);
       expect(find.text('Alex Morgan'), findsWidgets);
       await tester.ensureVisible(find.byKey(const Key('profile_edit')));
       await tester.tap(find.byKey(const Key('profile_edit')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(
         tester
             .widget<TextFormField>(
@@ -291,7 +291,7 @@ void main() {
           Theme.of(tester.element(find.byType(ForgotPasswordPage))).brightness,
           theme.brightness,
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
       }
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;
@@ -328,7 +328,7 @@ Future<void> _pump(
       appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
     ),
   );
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
 }
 
 bool _isObscured(WidgetTester tester, String key) => tester
@@ -339,3 +339,9 @@ bool _isObscured(WidgetTester tester, String key) => tester
       ),
     )
     .obscureText;
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump();
+}

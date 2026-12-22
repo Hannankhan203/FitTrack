@@ -33,7 +33,7 @@ void main() {
         appearancePreferenceRepository: appearance,
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(find.byType(LoginPage), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
@@ -52,7 +52,7 @@ void main() {
 
     await tester.ensureVisible(find.byKey(const Key('appearance_dark')));
     await tester.tap(find.byKey(const Key('appearance_dark')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(
       Theme.of(tester.element(find.byType(LoginPage))).brightness,
       Brightness.dark,
@@ -61,7 +61,7 @@ void main() {
 
     await tester.ensureVisible(find.byKey(const Key('appearance_system')));
     await tester.tap(find.byKey(const Key('appearance_system')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(
       Theme.of(tester.element(find.byType(LoginPage))).brightness,
       Brightness.light,
@@ -90,7 +90,7 @@ void main() {
         appearancePreferenceRepository: appearance,
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(
       tester
@@ -100,7 +100,7 @@ void main() {
     );
     await tester.ensureVisible(find.byKey(const Key('appearance_dark')));
     await tester.tap(find.byKey(const Key('appearance_dark')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(
       find.descendant(
         of: find.byType(AppearancePreferencePanel),
@@ -154,12 +154,12 @@ void main() {
         appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(tester.takeException(), isNull);
 
     await tester.ensureVisible(find.byKey(const Key('appearance_dark')));
     await tester.tap(find.byKey(const Key('appearance_dark')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(tester.takeException(), isNull);
     expect(
       Theme.of(tester.element(find.byType(AppearancePreferencePanel)))
@@ -167,4 +167,10 @@ void main() {
       Brightness.dark,
     );
   });
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump();
 }

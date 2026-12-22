@@ -96,7 +96,7 @@ void main() {
             await tester.pumpWidget(
               MaterialApp(theme: theme, home: entry.value),
             );
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
 
             expect(
               tester.takeException(),
@@ -119,7 +119,7 @@ void main() {
             await tester.pumpWidget(
               MaterialApp(theme: theme, home: entry.value),
             );
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
 
             expect(
               tester.takeException(),
@@ -164,9 +164,12 @@ void main() {
 
             // Primary flow (LoginPage) uses 48px FitTrackLogoMark.
             await tester.pumpWidget(
-              MaterialApp(theme: theme, home: const LoginPage()),
+              MaterialApp(
+                theme: theme,
+                home: const LoginPage(),
+              ),
             );
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
 
             expect(
               find.byKey(const Key('auth_brand_header_surface')),
@@ -198,9 +201,12 @@ void main() {
 
             // Secondary recovery flow uses compact 40px FitTrackLogoMark.
             await tester.pumpWidget(
-              MaterialApp(theme: theme, home: const ForgotPasswordPage()),
+              MaterialApp(
+                theme: theme,
+                home: const ForgotPasswordPage(),
+              ),
             );
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
 
             final recoveryHeader = tester.widget<AuthBrandHeader>(
               find.byType(AuthBrandHeader),
@@ -261,7 +267,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
           expect(tester.takeException(), isNull);
 
           DecoratedBox boxOf(Key key) => tester.widget<DecoratedBox>(
@@ -337,7 +343,7 @@ void main() {
             child: MaterialApp(theme: AppTheme.light, home: const LoginPage()),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(find.byKey(const Key('login_form_card')), findsOneWidget);
         expect(find.byType(AppCard), findsWidgets);
@@ -390,7 +396,7 @@ void main() {
             AuthFailure(AuthFailureKind.invalidCredentials),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final errorCard = tester.widget<AuthStatusCard>(
           find.byKey(const Key('login_error_notice')),
@@ -426,11 +432,11 @@ void main() {
             child: MaterialApp(theme: AppTheme.light, home: const LoginPage()),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         await tester.ensureVisible(find.text('Forgot password?'));
         await tester.tap(find.text('Forgot password?'));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(find.byType(ForgotPasswordPage), findsOneWidget);
         expect(find.byKey(const Key('recovery_form_card')), findsOneWidget);
 
@@ -459,7 +465,7 @@ void main() {
             AuthFailure(AuthFailureKind.connectionUnavailable),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final errorNotice = tester.widget<AuthStatusCard>(
           find.byKey(const Key('recovery_error_notice')),
@@ -470,7 +476,7 @@ void main() {
         // Retry with success to verify AuthStatusCard success notice + return button.
         repo.recoveryCompleter = null;
         await tester.tap(find.byKey(const Key('send_reset_link')));
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final successNotice = tester.widget<AuthStatusCard>(
           find.byKey(const Key('recovery_success_notice')),
@@ -485,7 +491,7 @@ void main() {
           AppButtonVariant.secondary,
         );
         await tester.tap(backButton);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(find.byType(LoginPage), findsOneWidget);
       },
     );
@@ -514,7 +520,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(
           find.byKey(const Key('password_update_form_card')),
@@ -559,7 +565,7 @@ void main() {
         completer.complete(
           const AuthOperationFailed(AuthFailure(AuthFailureKind.weakPassword)),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final errorNotice = tester.widget<AuthStatusCard>(
           find.byKey(const Key('password_update_error_notice')),
@@ -592,7 +598,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final notice = tester.widget<AuthStatusCard>(
           find.byKey(const Key('recovery_unavailable_notice')),
@@ -603,7 +609,7 @@ void main() {
         await tester.tap(
           find.byKey(const Key('recovery_unavailable_back_to_sign_in')),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(controller.status, AuthSessionStatus.unauthenticated);
       },
     );
@@ -631,7 +637,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(
           find.byKey(const Key('change_password_form_card')),
@@ -693,7 +699,7 @@ void main() {
                 ),
               ),
             );
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
             expect(
               tester.takeException(),
               isNull,
@@ -705,4 +711,10 @@ void main() {
       },
     );
   });
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump();
 }

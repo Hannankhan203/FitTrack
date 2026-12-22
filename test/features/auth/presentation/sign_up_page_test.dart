@@ -61,7 +61,7 @@ void main() {
         email: 'alex@example.com',
       );
       await _submit(tester);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(accepted.calls, 1);
       expect(accepted.lastRequest?.fullName.length, 80);
     });
@@ -158,7 +158,7 @@ void main() {
       confirmation: 'strongpass1',
     );
     await _submit(tester);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(repository.calls, 1);
     expect(repository.lastRequest?.fullName, 'Alex Morgan');
@@ -179,7 +179,7 @@ void main() {
     await _pumpSignUp(tester, repository, redirectUri: redirectUri);
     await _fillForm(tester);
     await _submit(tester);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(repository.lastRequest?.emailRedirectTo, redirectUri);
     expect(find.text('Check your email'), findsOneWidget);
@@ -196,7 +196,7 @@ void main() {
     await _pumpSignUp(tester, repository);
     await _fillForm(tester, email: 'alex@example.com');
     await _submit(tester);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(find.text('Account created'), findsOneWidget);
     expect(find.textContaining('you are signed in'), findsOneWidget);
@@ -216,7 +216,7 @@ void main() {
     await _pumpSignUp(tester, repository);
     await _fillForm(tester, email: 'alex@example.com');
     await _submit(tester);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(
       find.text(
@@ -259,7 +259,7 @@ void main() {
     pending.complete(
       const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Check your email'), findsOneWidget);
   });
 
@@ -319,10 +319,10 @@ void main() {
         appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.ensureVisible(find.byKey(const Key('login_create_account')));
     await tester.tap(find.byKey(const Key('login_create_account')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(find.byKey(_nameKey), findsOneWidget);
   });
@@ -347,12 +347,12 @@ void main() {
     );
     await tester.ensureVisible(find.byKey(const Key('login_create_account')));
     await tester.tap(find.byKey(const Key('login_create_account')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.byType(SignUpPage), findsOneWidget);
 
     await tester.ensureVisible(find.text('Sign in'));
     await tester.tap(find.text('Sign in'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(observer.pushes, 2);
     expect(observer.pops, 1);
@@ -366,13 +366,13 @@ void main() {
     await _pumpSignUp(tester, FakeAuthRepository());
     await tester.ensureVisible(find.text('Sign in'));
     await tester.tap(find.text('Sign in'));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(find.byType(LoginPage), findsOneWidget);
     expect(find.byType(SignUpPage), findsNothing);
 
     Navigator.of(tester.element(find.byType(LoginPage))).pop();
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(find.byType(SignUpPage), findsOneWidget);
     expect(find.byType(LoginPage), findsNothing);
@@ -388,7 +388,7 @@ void main() {
     );
 
     await _pumpSignUp(tester, null, theme: AppTheme.dark);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(
       Theme.of(tester.element(find.byType(SignUpPage))).brightness,
       Brightness.dark,
@@ -404,7 +404,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await _pumpSignUp(tester, FakeAuthRepository(), theme: AppTheme.dark);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.byKey(const Key('auth_brand_panel')), findsOneWidget);
       expect(find.byKey(_nameKey), findsOneWidget);
@@ -439,10 +439,10 @@ void main() {
     }
 
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     final submit = find.byKey(_submitKey);
     await tester.ensureVisible(submit);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(tester.getRect(submit).bottom, lessThanOrEqualTo(400));
     expect(tester.takeException(), isNull);
@@ -459,7 +459,7 @@ void main() {
     await _pumpSignUp(tester, null);
     expect(tester.takeException(), isNull);
     await tester.ensureVisible(find.byKey(_submitKey));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(find.byKey(_nameKey), findsOneWidget);
     expect(find.byKey(_submitKey), findsOneWidget);
@@ -485,7 +485,7 @@ void main() {
         home: const SignUpPage(),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.ensureVisible(find.byKey(_submitKey));
 
     expect(find.byKey(_nameKey), findsOneWidget);
@@ -504,7 +504,7 @@ void main() {
     await _pumpSignUp(tester, null);
     expect(tester.takeException(), isNull);
     await tester.ensureVisible(find.byKey(_submitKey));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.byKey(_nameKey), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -525,7 +525,7 @@ void main() {
       await _pumpSignUp(tester, repository);
       await _fillForm(tester, email: 'alex@example.com');
       await _submit(tester);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(signUpCalled, isTrue);
       expect(find.text('Check your email'), findsOneWidget);
@@ -554,12 +554,12 @@ void main() {
 
       await tester.ensureVisible(find.byKey(const Key('login_create_account')));
       await tester.tap(find.byKey(const Key('login_create_account')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(SignUpPage), findsOneWidget);
 
       await _fillForm(tester, email: 'alex@example.com');
       await _submit(tester);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final backToSignIn = find.byKey(const Key('sign_up_back_to_sign_in'));
       expect(backToSignIn, findsOneWidget);
@@ -568,7 +568,7 @@ void main() {
 
       await tester.ensureVisible(backToSignIn);
       await tester.tap(backToSignIn);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(observer.pushes, 2);
       expect(observer.pops, 1);
@@ -584,13 +584,13 @@ void main() {
       await _pumpSignUp(tester, repository);
       await _fillForm(tester, email: 'alex@example.com');
       await _submit(tester);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final backToSignIn = find.byKey(const Key('sign_up_back_to_sign_in'));
       expect(backToSignIn, findsOneWidget);
       await tester.ensureVisible(backToSignIn);
       await tester.tap(backToSignIn);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.byType(LoginPage), findsOneWidget);
       expect(find.byType(SignUpPage), findsNothing);
@@ -622,18 +622,18 @@ void main() {
           appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(AppShell), findsOneWidget);
 
       Navigator.of(
         tester.element(find.byType(AppShell)),
       ).push<void>(MaterialPageRoute<void>(builder: (_) => const SignUpPage()));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(SignUpPage), findsOneWidget);
 
       await _fillForm(tester, email: 'alex@example.com');
       await _submit(tester);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final continueButton = find.byKey(const Key('sign_up_continue'));
       expect(find.text('Account created'), findsOneWidget);
@@ -642,7 +642,7 @@ void main() {
 
       await tester.ensureVisible(continueButton);
       await tester.tap(continueButton);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.byType(AppShell), findsOneWidget);
       expect(find.byType(SignUpPage), findsNothing);
@@ -687,17 +687,17 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await _fillForm(tester, email: 'alex@example.com');
       await _submit(tester);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final continueButton = find.byKey(const Key('sign_up_continue'));
       expect(continueButton, findsOneWidget);
       await tester.ensureVisible(continueButton);
       await tester.tap(continueButton);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.byType(ProfileCompletionGate), findsOneWidget);
       expect(find.byType(AppShell), findsOneWidget);
@@ -719,7 +719,7 @@ void main() {
             await _pumpSignUp(tester, repository, theme: theme);
             await _fillForm(tester, email: 'alex@example.com');
             await _submit(tester);
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
 
             final expectedKey =
                 status == RegistrationStatus.emailConfirmationRequired
@@ -740,7 +740,7 @@ void main() {
             expect(data.flagsCollection.isButton, isTrue);
 
             await tester.pumpWidget(const SizedBox.shrink());
-            await tester.pumpAndSettle();
+            await _pumpSettleSafe(tester);
           }
         }
       } finally {
@@ -779,18 +779,18 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         await _fillForm(tester, email: 'alex@example.com');
         await _submit(tester);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final actionKey = status == RegistrationStatus.emailConfirmationRequired
             ? const Key('sign_up_back_to_sign_in')
             : const Key('sign_up_continue');
         final action = find.byKey(actionKey);
         await tester.ensureVisible(action);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         expect(action, findsOneWidget);
         expect(tester.getSize(action).width, lessThanOrEqualTo(320));
@@ -798,7 +798,7 @@ void main() {
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
       }
     },
   );
@@ -831,7 +831,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await _fillForm(tester, email: 'alex@example.com');
       await _submit(tester);
@@ -863,7 +863,7 @@ void main() {
       pending.complete(
         const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Check your email'), findsOneWidget);
     },
   );
@@ -957,7 +957,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
 
         await _pumpSignUp(tester, FakeAuthRepository());
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final formCard = find.byKey(const Key('sign_up_form_card'));
         expect(formCard, findsOneWidget);
@@ -972,7 +972,7 @@ void main() {
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
       }
     },
   );
@@ -1000,7 +1000,7 @@ void main() {
 
         await _fillForm(tester);
         await _submit(tester);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final errorNotice = find.byKey(const Key('sign_up_error_notice'));
         expect(errorNotice, findsOneWidget);
@@ -1024,7 +1024,7 @@ void main() {
         );
 
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         await _pumpSignUp(
           tester,
@@ -1036,7 +1036,7 @@ void main() {
         );
         await _fillForm(tester);
         await _submit(tester);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         final successNotice = find.byKey(const Key('sign_up_success_notice'));
         expect(successNotice, findsOneWidget);
@@ -1120,7 +1120,7 @@ void main() {
           RegistrationFailure(RegistrationFailureKind.unexpected),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       for (final key in [
         _nameKey,
@@ -1172,16 +1172,16 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(find.byType(FitTrackLogoMark), findsOneWidget);
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
 
         tester.view.physicalSize = const Size(1280, 900);
         await _pumpSignUp(tester, FakeAuthRepository(), theme: theme);
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
         expect(find.byKey(const Key('auth_brand_panel')), findsOneWidget);
         expect(find.byType(FitTrackLogoMark), findsOneWidget);
         expect(
@@ -1191,7 +1191,7 @@ void main() {
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
+        await _pumpSettleSafe(tester);
       }
     },
   );
@@ -1370,11 +1370,11 @@ void main() {
 
       await _fillForm(tester);
       await _submit(tester);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Back to Sign in'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await _pumpSignUp(
         tester,
@@ -1386,7 +1386,7 @@ void main() {
       );
       await _fillForm(tester);
       await _submit(tester);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.text('Continue to FitTrack'), findsOneWidget);
     },
   );
@@ -1408,11 +1408,11 @@ void main() {
           child: MaterialApp(theme: AppTheme.light, home: const SignUpPage()),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await _fillForm(tester);
       await _submit(tester);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(unavailableRepo.calls, 0);
       expect(find.byKey(const Key('sign_up_error_notice')), findsOneWidget);
@@ -1424,12 +1424,12 @@ void main() {
       );
 
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       await _pumpSignUp(tester, _ThrowingAuthRepository());
       await _fillForm(tester);
       await _submit(tester);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(find.byKey(const Key('sign_up_error_notice')), findsOneWidget);
       expect(
@@ -1463,7 +1463,7 @@ void main() {
           tester.view.devicePixelRatio = 1;
 
           await _pumpSignUp(tester, FakeAuthRepository(), theme: theme);
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
 
           expect(
             Theme.of(tester.element(find.byType(SignUpPage))).brightness,
@@ -1479,7 +1479,7 @@ void main() {
           expect(tester.takeException(), isNull);
 
           await tester.pumpWidget(const SizedBox.shrink());
-          await tester.pumpAndSettle();
+          await _pumpSettleSafe(tester);
         }
       }
     },
@@ -1529,13 +1529,13 @@ void main() {
       );
 
       await _submit(tester);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(repository.calls, 1);
       expect(repository.lastRequest?.fullName.length, 80);
 
       // More than 80 effective characters with surrounding whitespace shows error counter and rejects.
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final rejected = FakeAuthRepository();
       await _pumpSignUp(tester, rejected);
 
@@ -1700,3 +1700,9 @@ bool _obscureText(WidgetTester tester, Key fieldKey) => tester
       ),
     )
     .obscureText;
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump();
+}

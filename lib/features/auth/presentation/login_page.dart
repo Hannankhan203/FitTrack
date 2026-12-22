@@ -87,6 +87,7 @@ class _LoginPageState extends State<LoginPage> {
     return AuthPageLayout(
       title: 'Welcome back',
       subtitle: 'Sign in to continue your FitTrack journey.',
+      motionConfig: AuthMotionConfig.login,
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

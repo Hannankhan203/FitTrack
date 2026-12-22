@@ -40,7 +40,9 @@ void main() {
           bundle: _UnavailableConfigurationBundle(),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
 
       expect(find.text('FitTrack'), findsOneWidget);
       expect(find.text('Welcome back'), findsOneWidget);

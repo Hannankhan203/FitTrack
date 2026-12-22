@@ -25,7 +25,7 @@ void main() {
         appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(find.text(reason), findsOneWidget);
     expect(find.textContaining('PlatformException'), findsNothing);
@@ -36,13 +36,13 @@ void main() {
     final repo = FakeAuthRepository();
     await _pump(tester, repo);
     await tester.tap(find.byKey(const Key('login_submit')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Enter your email address.'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('login_email')), 'wrong');
     await tester.enterText(find.byKey(const Key('login_password')), 'x');
     await tester.tap(find.byKey(const Key('login_submit')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.text('Enter a valid email address.'), findsOneWidget);
     expect(repo.loginCalls, 0);
   });
@@ -58,7 +58,7 @@ void main() {
     );
     await tester.enterText(find.byKey(const Key('login_password')), 'secret');
     await tester.tap(find.byKey(const Key('login_submit')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(repo.loginCalls, 1);
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
@@ -109,14 +109,14 @@ void main() {
         appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.enterText(
       find.byKey(const Key('login_email')),
       'alex@example.com',
     );
     await tester.enterText(find.byKey(const Key('login_password')), 'secret');
     await tester.tap(find.byKey(const Key('login_submit')));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(signInCalled, isTrue);
     expect(find.byType(NavigationBar), findsOneWidget);
@@ -137,7 +137,7 @@ void main() {
       );
       await tester.enterText(find.byKey(const Key('login_password')), 'secret');
       await tester.tap(find.byKey(const Key('login_submit')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(
         find.text(
           'Email or password is incorrect. Check your details and try again.',
@@ -147,11 +147,11 @@ void main() {
       expect(find.textContaining('AuthException'), findsNothing);
       await tester.ensureVisible(find.byKey(const Key('login_create_account')));
       await tester.tap(find.byKey(const Key('login_create_account')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(SignUpPage), findsOneWidget);
       await tester.ensureVisible(find.text('Sign in'));
       await tester.tap(find.text('Sign in'));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(LoginPage), findsOneWidget);
     },
   );
@@ -164,17 +164,17 @@ void main() {
     );
     await _pump(tester, repo);
     await tester.tap(find.text('Profile').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.ensureVisible(find.text('Sign out').first);
     await tester.tap(find.text('Sign out').first);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Sign out').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.text('Welcome back'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     final failed = FakeAuthRepository(
       initialStatus: AuthSessionStatus.authenticated,
       logoutResult: const AuthOperationFailed(
@@ -183,12 +183,12 @@ void main() {
     );
     await _pump(tester, failed);
     await tester.tap(find.text('Profile').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.ensureVisible(find.text('Sign out').first);
     await tester.tap(find.text('Sign out').first);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.tap(find.text('Sign out').last);
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(
       find.text('Something went wrong. Please try again.'),
@@ -211,7 +211,7 @@ void main() {
         Theme.of(tester.element(find.byType(LoginPage))).brightness,
         theme.brightness,
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
     }
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
@@ -242,7 +242,7 @@ void main() {
         home: const LoginPage(),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
     await tester.ensureVisible(find.byKey(const Key('login_submit')));
 
     expect(find.byKey(const Key('login_email')), findsOneWidget);
@@ -272,10 +272,10 @@ void main() {
       expect(passwordFocus?.hasPrimaryFocus, isTrue);
 
       tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       final submit = find.byKey(const Key('login_submit'));
       await tester.ensureVisible(submit);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(tester.getRect(submit).bottom, lessThanOrEqualTo(360));
       expect(tester.takeException(), isNull);
@@ -302,7 +302,7 @@ void main() {
         isTrue,
       );
       await tester.tap(showPassword);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(
         tester.getSemantics(find.byTooltip('Hide password')).tooltip,
         'Hide password',
@@ -330,7 +330,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(theme: AppTheme.light, home: const LoginPage()),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
 
     expect(find.byKey(const Key('auth_brand_panel')), findsOneWidget);
     expect(find.byKey(const Key('login_email')), findsOneWidget);
@@ -359,7 +359,7 @@ void main() {
       );
       await tester.enterText(find.byKey(const Key('login_password')), 'secret');
       await tester.tap(find.byKey(const Key('login_submit')));
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       final notice = find.byKey(const Key('login_error_notice'));
       expect(notice, findsOneWidget);
@@ -389,5 +389,11 @@ Future<void> _pump(WidgetTester tester, FakeAuthRepository repo) async {
       appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
     ),
   );
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
+}
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump();
 }
