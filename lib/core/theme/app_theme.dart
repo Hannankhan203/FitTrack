@@ -132,6 +132,10 @@ abstract final class AppTheme {
     final controlOverlay = _controlOverlay(scheme);
     final secondaryForeground = isLight ? scheme.primary : scheme.onSurface;
 
+    final activeIndicatorShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadii.control),
+      side: BorderSide(color: scheme.primary.withValues(alpha: 0.25)),
+    );
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -363,9 +367,7 @@ abstract final class AppTheme {
         elevation: AppElevation.flat,
         surfaceTintColor: Colors.transparent,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        indicatorShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.control),
-        ),
+        indicatorShape: activeIndicatorShape,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
@@ -376,27 +378,18 @@ abstract final class AppTheme {
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return textTheme.labelSmall?.copyWith(
-            color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+            color: selected ? scheme.primary : scheme.onSurfaceVariant,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           );
         }),
-        overlayColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.pressed) ||
-              states.contains(WidgetState.focused) ||
-              states.contains(WidgetState.hovered)) {
-            return scheme.primary.withValues(alpha: 0.08);
-          }
-          return null;
-        }),
+        overlayColor: primaryOverlay,
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: surfaces.base,
         elevation: AppElevation.flat,
         useIndicator: true,
         indicatorColor: scheme.primaryContainer,
-        indicatorShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.control),
-        ),
+        indicatorShape: activeIndicatorShape,
         selectedIconTheme: IconThemeData(
           color: scheme.primary,
           size: AppIconSizes.navigation,
@@ -406,7 +399,7 @@ abstract final class AppTheme {
           size: AppIconSizes.navigation,
         ),
         selectedLabelTextStyle: textTheme.labelSmall?.copyWith(
-          color: scheme.onSurface,
+          color: scheme.primary,
           fontWeight: FontWeight.w700,
         ),
         unselectedLabelTextStyle: textTheme.labelSmall?.copyWith(
@@ -423,9 +416,13 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: AppElevation.flat,
         pressElevation: AppElevation.flat,
-        labelStyle: textTheme.labelLarge?.copyWith(color: scheme.onSurface),
+        labelStyle: textTheme.labelLarge?.copyWith(
+          color: scheme.onSurface,
+          fontWeight: FontWeight.w500,
+        ),
         secondaryLabelStyle: textTheme.labelLarge?.copyWith(
           color: scheme.onPrimaryContainer,
+          fontWeight: FontWeight.w700,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.compact),

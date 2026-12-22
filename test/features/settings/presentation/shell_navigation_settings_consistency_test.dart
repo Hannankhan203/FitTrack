@@ -37,7 +37,20 @@ void main() {
         expect(theme.appBarTheme.scrolledUnderElevation, AppElevation.flat);
         expect(theme.appBarTheme.surfaceTintColor, Colors.transparent);
 
-        // NavigationBar icon theme aligns with NavigationRail icon theme.
+        // NavigationBar and NavigationRail share active indicator, icon, and
+        // label tokens.
+        final barIndicator =
+            theme.navigationBarTheme.indicatorShape! as RoundedRectangleBorder;
+        final railIndicator =
+            theme.navigationRailTheme.indicatorShape! as RoundedRectangleBorder;
+        expect(
+          barIndicator.borderRadius,
+          BorderRadius.circular(AppRadii.control),
+        );
+        expect(barIndicator.side.color, scheme.primary.withValues(alpha: 0.25));
+        expect(railIndicator.borderRadius, barIndicator.borderRadius);
+        expect(railIndicator.side.color, barIndicator.side.color);
+
         final navBarSelectedIcon = theme.navigationBarTheme.iconTheme!.resolve({
           WidgetState.selected,
         })!;
@@ -54,11 +67,66 @@ void main() {
         expect(navBarSelectedIcon.size, AppIconSizes.navigation);
         expect(navBarUnselectedIcon.size, AppIconSizes.navigation);
 
+        final navBarSelectedLabel = theme.navigationBarTheme.labelTextStyle!
+            .resolve({WidgetState.selected})!;
+        final navBarUnselectedLabel = theme.navigationBarTheme.labelTextStyle!
+            .resolve({})!;
+        expect(navBarSelectedLabel.color, scheme.primary);
+        expect(navBarSelectedLabel.fontWeight, FontWeight.w700);
+        expect(navBarUnselectedLabel.color, scheme.onSurfaceVariant);
+        expect(navBarUnselectedLabel.fontWeight, FontWeight.w500);
+        expect(
+          theme.navigationRailTheme.selectedLabelTextStyle!.color,
+          navBarSelectedLabel.color,
+        );
+        expect(
+          theme.navigationRailTheme.selectedLabelTextStyle!.fontWeight,
+          navBarSelectedLabel.fontWeight,
+        );
+        expect(
+          theme.navigationRailTheme.unselectedLabelTextStyle!.color,
+          navBarUnselectedLabel.color,
+        );
+        expect(
+          theme.navigationRailTheme.unselectedLabelTextStyle!.fontWeight,
+          navBarUnselectedLabel.fontWeight,
+        );
+
+        expect(
+          theme.navigationBarTheme.overlayColor!.resolve({
+            WidgetState.pressed,
+          }),
+          scheme.primary.withValues(alpha: 0.16),
+        );
+        expect(
+          theme.navigationBarTheme.overlayColor!.resolve({
+            WidgetState.focused,
+          }),
+          scheme.primary.withValues(alpha: 0.12),
+        );
+        expect(
+          theme.navigationBarTheme.overlayColor!.resolve({
+            WidgetState.hovered,
+          }),
+          scheme.primary.withValues(alpha: 0.08),
+        );
+        expect(
+          theme.navigationBarTheme.overlayColor!.resolve({
+            WidgetState.disabled,
+          }),
+          isNull,
+        );
+
         // ChipTheme enforces distinct resting, selected, and disabled states.
         expect(theme.chipTheme.backgroundColor, surfaces.base);
         expect(theme.chipTheme.selectedColor, scheme.primaryContainer);
         expect(theme.chipTheme.disabledColor, surfaces.disabled);
         expect(theme.chipTheme.checkmarkColor, scheme.onPrimaryContainer);
+        expect(theme.chipTheme.labelStyle?.fontWeight, FontWeight.w500);
+        expect(
+          theme.chipTheme.secondaryLabelStyle?.fontWeight,
+          FontWeight.w700,
+        );
         final restingSide = WidgetStateProperty.resolveAs<BorderSide?>(
           theme.chipTheme.side,
           const <WidgetState>{},
@@ -75,6 +143,11 @@ void main() {
         expect(selectedSide?.color, scheme.primary);
         expect(disabledSide?.color, surfaces.disabled);
       }
+
+      expect(
+        () => ThemeData.lerp(AppTheme.light, AppTheme.dark, 0.5),
+        returnsNormally,
+      );
     });
   });
 

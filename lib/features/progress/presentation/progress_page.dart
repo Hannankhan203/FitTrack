@@ -3185,21 +3185,6 @@ class _LongTermRangeSelector extends StatelessWidget {
                   label: Text(entry.value),
                   selected: selected == entry.key,
                   materialTapTargetSize: MaterialTapTargetSize.padded,
-                  selectedColor: colors.primaryContainer,
-                  checkmarkColor: colors.onPrimaryContainer,
-                  side: BorderSide(
-                    color: selected == entry.key
-                        ? colors.primary
-                        : colors.outlineVariant,
-                  ),
-                  labelStyle: theme.textTheme.labelLarge?.copyWith(
-                    color: selected == entry.key
-                        ? colors.onPrimaryContainer
-                        : colors.onSurface,
-                    fontWeight: selected == entry.key
-                        ? FontWeight.w600
-                        : FontWeight.w400,
-                  ),
                   onSelected: (_) => onSelected(entry.key),
                 ),
             ],
@@ -3285,7 +3270,7 @@ class _ProgressSectionNavigation extends StatelessWidget {
                         AppSizes.minimumTapTarget,
                       ),
                       backgroundColor: isActive
-                          ? colors.primaryContainer.withValues(alpha: 0.45)
+                          ? colors.primaryContainer
                           : null,
                       foregroundColor: isActive
                           ? colors.onPrimaryContainer
@@ -3296,8 +3281,8 @@ class _ProgressSectionNavigation extends StatelessWidget {
                       section.label,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: isActive
-                            ? FontWeight.w600
-                            : FontWeight.w400,
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                       ),
                     ),
                   ),
@@ -3328,12 +3313,11 @@ class _ProgressSectionNavigation extends StatelessWidget {
                 horizontal: AppSpacing.md - AppSpacing.xs,
                 vertical: AppSpacing.sm,
               ),
-              backgroundColor: colors.surfaceContainerLow,
+              backgroundColor:
+                  theme.extension<AppSurfaceColors>()?.base ?? colors.surface,
               foregroundColor: colors.onSurface,
               side: BorderSide(
-                color: controller.isOpen
-                    ? colors.primary
-                    : colors.outlineVariant,
+                color: controller.isOpen ? colors.primary : colors.outline,
               ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadii.control),

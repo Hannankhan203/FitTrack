@@ -433,8 +433,6 @@ class _CategoryFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final label = count == null
         ? category.label
         : '${category.label} ($count${isPartial ? '+' : ''})';
@@ -445,19 +443,13 @@ class _CategoryFilterChip extends StatelessWidget {
         : '${category.label}, $count loaded';
     return ChoiceChip(
       key: Key('activity_filter_${category.name}'),
-      label: Text(label, semanticsLabel: semanticsLabel),
+      label: Text(
+        label,
+        semanticsLabel: semanticsLabel,
+        style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+      ),
       selected: selected,
       materialTapTargetSize: MaterialTapTargetSize.padded,
-      selectedColor: colors.primaryContainer,
-      checkmarkColor: colors.onPrimaryContainer,
-      side: BorderSide(
-        color: selected ? colors.primary : colors.outlineVariant,
-      ),
-      labelStyle: theme.textTheme.labelLarge?.copyWith(
-        color: selected ? colors.onPrimaryContainer : colors.onSurface,
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
       onSelected: (_) => onSelected(),
     );
   }

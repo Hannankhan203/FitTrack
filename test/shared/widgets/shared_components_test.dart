@@ -1216,5 +1216,184 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'SectionSwitcher and filter chips stay aligned across 320px, 400px, and 720px at 1.0x and 2.0x in light and dark themes',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final scheme = theme.colorScheme;
+          for (final width in [320.0, 400.0, 720.0]) {
+            tester.view.physicalSize = Size(width, 840);
+            for (final textScale in [1.0, 2.0]) {
+              var section = 0;
+              var selectedRange = 0;
+              var filterEnabled = true;
+              await tester.pumpWidget(
+                MaterialApp(
+                  key: ValueKey('${theme.brightness.name}_${width}_$textScale'),
+                  theme: theme,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      textScaler: TextScaler.linear(textScale),
+                    ),
+                    child: child!,
+                  ),
+                  home: Scaffold(
+                    body: SingleChildScrollView(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: StatefulBuilder(
+                        builder: (context, setState) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SectionSwitcher(
+                              key: const Key('aligned_switcher'),
+                              items: const [
+                                SectionSwitcherItem(
+                                  key: Key('aligned_seg_0'),
+                                  value: 0,
+                                  label: 'Overview',
+                                ),
+                                SectionSwitcherItem(
+                                  key: Key('aligned_seg_1'),
+                                  value: 1,
+                                  label: 'Foods',
+                                ),
+                                SectionSwitcherItem(
+                                  key: Key('aligned_seg_2'),
+                                  value: 2,
+                                  label: 'Meals',
+                                ),
+                              ],
+                              selectedValue: section,
+                              onSelected: (value) =>
+                                  setState(() => section = value),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.xs,
+                              children: [
+                                ChoiceChip(
+                                  key: const Key('aligned_range_7'),
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.padded,
+                                  label: const Text('7 days'),
+                                  selected: selectedRange == 0,
+                                  onSelected: (_) =>
+                                      setState(() => selectedRange = 0),
+                                ),
+                                ChoiceChip(
+                                  key: const Key('aligned_range_30'),
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.padded,
+                                  label: const Text('30 days'),
+                                  selected: selectedRange == 1,
+                                  onSelected: (_) =>
+                                      setState(() => selectedRange = 1),
+                                ),
+                                FilterChip(
+                                  key: const Key('aligned_filter_active'),
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.padded,
+                                  label: const Text('Strength'),
+                                  selected: filterEnabled,
+                                  onSelected: (value) =>
+                                      setState(() => filterEnabled = value),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+              await tester.pumpAndSettle();
+
+              expect(
+                tester.takeException(),
+                isNull,
+                reason: '${theme.brightness.name} ${width}px ${textScale}x',
+              );
+
+              for (final segKey in const [
+                Key('aligned_seg_0'),
+                Key('aligned_seg_1'),
+                Key('aligned_seg_2'),
+              ]) {
+                final segSize = tester.getSize(find.byKey(segKey));
+                expect(segSize.width, greaterThanOrEqualTo(48));
+                expect(segSize.height, greaterThanOrEqualTo(48));
+              }
+              expect(
+                tester.getSize(find.byKey(const Key('aligned_range_7'))).height,
+                greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+              );
+              expect(
+                tester
+                    .getSize(find.byKey(const Key('aligned_filter_active')))
+                    .height,
+                greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+              );
+
+              final activePill = tester.widget<DecoratedBox>(
+                find
+                    .descendant(
+                      of: find.byKey(const Key('aligned_seg_0')),
+                      matching: find.byType(DecoratedBox),
+                    )
+                    .first,
+              );
+              final activeDeco = activePill.decoration as BoxDecoration;
+              expect(activeDeco.color, scheme.primaryContainer);
+              expect(
+                (activeDeco.border! as Border).top.color,
+                scheme.primary.withValues(alpha: 0.25),
+              );
+
+              for (final tapKey in const [
+                Key('aligned_seg_1'),
+                Key('aligned_range_30'),
+                Key('aligned_filter_active'),
+              ]) {
+                await tester.ensureVisible(find.byKey(tapKey));
+                await tester.tap(find.byKey(tapKey));
+                await tester.pumpAndSettle();
+              }
+
+              expect(
+                tester
+                    .widget<ChoiceChip>(
+                      find.byKey(const Key('aligned_range_30')),
+                    )
+                    .selected,
+                isTrue,
+              );
+              expect(
+                tester
+                    .widget<FilterChip>(
+                      find.byKey(const Key('aligned_filter_active')),
+                    )
+                    .selected,
+                isFalse,
+              );
+              final newActiveText = tester.widget<Text>(
+                find.descendant(
+                  of: find.byKey(const Key('aligned_seg_1')),
+                  matching: find.text('Foods'),
+                ),
+              );
+              expect(newActiveText.style?.color, scheme.onPrimaryContainer);
+              expect(newActiveText.style?.fontWeight, FontWeight.w700);
+            }
+          }
+        }
+      },
+    );
   });
 }
