@@ -507,6 +507,7 @@ class _AmbientMotionHostState extends State<AmbientMotionHost>
   late final AmbientTickerController _controller;
 
   bool _tickerModeEnabled = true;
+  bool _routeIsCurrent = true;
   bool _reducedMotion = false;
   FitTrackMotionConfig? _scopeConfig;
   bool _initializedDependencies = false;
@@ -529,6 +530,7 @@ class _AmbientMotionHostState extends State<AmbientMotionHost>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _tickerModeEnabled = TickerMode.of(context);
+    _routeIsCurrent = ModalRoute.isCurrentOf(context) ?? true;
     _reducedMotion = FitTrackMotion.isReducedMotion(context);
     _scopeConfig = FitTrackMotionScope.maybeOf(context);
     _applyControllerConfiguration();
@@ -559,7 +561,7 @@ class _AmbientMotionHostState extends State<AmbientMotionHost>
       speed: scopeSpeed,
     );
     _controller.configure(
-      visible: widget.visible,
+      visible: widget.visible && _routeIsCurrent,
       enabled: widget.enabled && scopeEnabled,
       reducedMotion: _reducedMotion,
       tickerModeEnabled: _tickerModeEnabled,
