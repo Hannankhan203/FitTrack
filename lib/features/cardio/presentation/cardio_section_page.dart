@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
+import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
@@ -14,9 +19,10 @@ import 'cardio_repository_scope.dart';
 
 /// Owner-scoped cardio history. The repository bounds every page request.
 class CardioSectionPage extends StatefulWidget {
-  const CardioSectionPage({this.repository, super.key});
+  const CardioSectionPage({this.repository, this.visible = true, super.key});
 
   final CardioActivityRepository? repository;
+  final bool visible;
 
   @override
   State<CardioSectionPage> createState() => _CardioSectionPageState();
@@ -308,10 +314,66 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
       ? 'Any date'
       : MaterialLocalizations.of(context).formatMediumDate(date);
 
+  Widget _buildCardioHeaderWithMotion(ThemeData theme) {
+    final isDark = theme.brightness == Brightness.dark;
+    final brand = theme.extension<AppBrandColors>() ??
+        (isDark ? AppBrandColors.dark : AppBrandColors.light);
+    final colors = theme.colorScheme;
+    final gradientColors = isDark
+        ? [
+            AppColors.midnightNavy.withValues(alpha: 0.68),
+            AppColors.darkSurfaceElevated.withValues(alpha: 0.45),
+            brand.electricLime.withValues(alpha: 0.14),
+          ]
+        : [
+            AppColors.lightSurfaceRaised.withValues(alpha: 0.68),
+            AppColors.dataBlue.withValues(alpha: 0.20),
+            AppColors.midnightNavy.withValues(alpha: 0.12),
+          ];
+
+    return AmbientMotionHost(
+      key: const Key('cardio_history_motion_host'),
+      visible: widget.visible,
+      duration: FitTrackMotion.ambientDrift,
+      isolateRepaint: false,
+      child: FitTrackAmbientBackdrop(
+        key: const Key('cardio_history_header_motion_backdrop'),
+        primaryStyle: FitTrackAmbientStyle.animatedGradient,
+        secondaryStyle: FitTrackAmbientStyle.flowingLines,
+        gradientColors: gradientColors,
+        accentColor: isDark ? brand.electricLime : AppColors.dataBlue,
+        secondaryAccentColor:
+            isDark ? AppColors.darkDataBlue : brand.electricLime,
+        intensity: isDark ? 0.60 : 0.54,
+        opacity: isDark ? 0.14 : 0.11,
+        visible: widget.visible,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Record cardio separately from strength workouts.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            FilledButton.icon(
+              key: const Key('log_cardio_activity'),
+              onPressed: _loading ? null : () => _openForm(),
+              icon: const ExcludeSemantics(
+                child: Icon(Icons.add, size: AppIconSizes.standard),
+              ),
+              label: const Text('Log cardio activity'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final repository = _repository;
     return Scaffold(
       appBar: AppBar(
@@ -367,24 +429,7 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
                           ),
                           sliver: SliverList.list(
                             children: [
-                              Text(
-                                'Record cardio separately from strength workouts.',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              FilledButton.icon(
-                                key: const Key('log_cardio_activity'),
-                                onPressed: _loading ? null : () => _openForm(),
-                                icon: const ExcludeSemantics(
-                                  child: Icon(
-                                    Icons.add,
-                                    size: AppIconSizes.standard,
-                                  ),
-                                ),
-                                label: const Text('Log cardio activity'),
-                              ),
+                              _buildCardioHeaderWithMotion(theme),
                               const SizedBox(height: AppSpacing.lg),
                               const SectionHeader(title: 'Filter history'),
                               const SizedBox(height: AppSpacing.sm),

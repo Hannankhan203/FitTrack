@@ -417,7 +417,10 @@ void main() {
             .first;
         final swatchPaint = tester.widget<CustomPaint>(
           find
-              .descendant(of: belowGoalWrap, matching: find.byType(CustomPaint))
+              .descendant(
+                of: belowGoalWrap,
+                matching: find.byType(CustomPaint),
+              )
               .first,
         );
         final dynamic painter = swatchPaint.painter;
@@ -985,11 +988,11 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(CardioActivityDetailsPage), findsOneWidget);
       expect(find.text('Activity details'), findsOneWidget);
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byKey(const Key('cardio_progress_heading')), findsOneWidget);
     },
   );
@@ -1084,7 +1087,7 @@ void main() {
         greaterThanOrEqualTo(48),
       );
       await tester.tap(emptyHistoryButton);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(CardioSectionPage), findsOneWidget);
     },
   );
@@ -2014,17 +2017,17 @@ void main() {
       await tester.ensureVisible(historyButton);
       await tester.pumpAndSettle();
       await tester.tap(historyButton);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(CardioSectionPage), findsOneWidget);
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       // Tapping a Recent cardio row opens CardioActivityDetailsPage for that activity.
       await _scrollProgressUntil(tester, swimRow);
       await tester.ensureVisible(swimRow);
       await tester.pumpAndSettle();
       await tester.tap(swimRow);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(CardioActivityDetailsPage), findsOneWidget);
       expect(find.text('Swimming'), findsWidgets);
       expect(tester.takeException(), isNull);
@@ -3138,11 +3141,11 @@ void main() {
       await tester.ensureVisible(rowFinder);
       await tester.pumpAndSettle();
       await tester.tap(rowFinder);
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
       expect(find.byType(CardioActivityDetailsPage), findsOneWidget);
 
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpSettleSafe(tester);
 
       expect(cardio.analyticsCalls, greaterThan(analyticsBefore));
       expect(cardio.listCalls, greaterThan(listBefore));
@@ -4135,3 +4138,10 @@ CardioActivity _cardio(
   createdAt: DateTime.utc(2026, 12, 7, 11),
   updatedAt: DateTime.utc(2026, 12, 7, 11),
 );
+
+Future<void> _pumpSettleSafe(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
+}

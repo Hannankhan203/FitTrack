@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
 import 'cardio_activity_form_page.dart';
@@ -24,11 +28,13 @@ class CardioActivityDetailsPage extends StatefulWidget {
   const CardioActivityDetailsPage({
     required this.repository,
     required this.activityId,
+    this.visible = true,
     super.key,
   });
 
   final CardioActivityRepository repository;
   final String activityId;
+  final bool visible;
 
   @override
   State<CardioActivityDetailsPage> createState() =>
@@ -226,73 +232,111 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
                           children: [
                             Container(
                               key: const Key('cardio_details_hero'),
-                              padding: const EdgeInsets.all(AppSpacing.card),
+                              clipBehavior: Clip.antiAlias,
                               decoration: BoxDecoration(
                                 color: brand.surface,
                                 borderRadius: BorderRadius.circular(
                                   AppRadii.card,
                                 ),
                               ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ExcludeSemantics(
-                                    child: Container(
-                                      width: AppSizes.compactIconWell,
-                                      height: AppSizes.compactIconWell,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: brand.electricLime.withValues(
-                                          alpha: 0.16,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          AppRadii.control,
+                              child: AmbientMotionHost(
+                                key: const Key('cardio_details_motion_host'),
+                                visible: widget.visible,
+                                duration: FitTrackMotion.ambientDrift,
+                                isolateRepaint: false,
+                                child: FitTrackAmbientBackdrop(
+                                  key: const Key(
+                                    'cardio_details_hero_motion_backdrop',
+                                  ),
+                                  primaryStyle:
+                                      FitTrackAmbientStyle.animatedGradient,
+                                  secondaryStyle:
+                                      FitTrackAmbientStyle.flowingLines,
+                                  gradientColors: [
+                                    AppColors.midnightNavy.withValues(
+                                      alpha: 0.55,
+                                    ),
+                                    AppColors.darkSurfaceElevated.withValues(
+                                      alpha: 0.42,
+                                    ),
+                                    brand.electricLime.withValues(alpha: 0.16),
+                                  ],
+                                  accentColor: brand.electricLime,
+                                  secondaryAccentColor: AppColors.darkDataBlue,
+                                  intensity: 0.62,
+                                  opacity: 0.16,
+                                  visible: widget.visible,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.card,
+                                  ),
+                                  padding: const EdgeInsets.all(AppSpacing.card),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      ExcludeSemantics(
+                                        child: Container(
+                                          width: AppSizes.compactIconWell,
+                                          height: AppSizes.compactIconWell,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: brand.electricLime
+                                                .withValues(alpha: 0.16),
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadii.control,
+                                            ),
+                                          ),
+                                          child: Icon(
+                                            cardioActivityTypeIcon(
+                                              activity.activityType,
+                                            ),
+                                            size: AppIconSizes.standard,
+                                            color: brand.electricLime,
+                                          ),
                                         ),
                                       ),
-                                      child: Icon(
-                                        cardioActivityTypeIcon(
-                                          activity.activityType,
+                                      const SizedBox(width: AppSpacing.md),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              activity.displayTitle,
+                                              key: const Key(
+                                                'cardio_details_title',
+                                              ),
+                                              style: theme
+                                                  .textTheme
+                                                  .headlineSmall
+                                                  ?.copyWith(
+                                                    color: brand.onSurface,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                            const SizedBox(
+                                              height: AppSpacing.xs,
+                                            ),
+                                            Text(
+                                              activity.exerciseSourceLabel ==
+                                                      null
+                                                  ? activity.activityType.label
+                                                  : '${activity.exerciseSourceLabel!} library exercise · ${activity.activityType.label}',
+                                              key: const Key(
+                                                'cardio_details_subtitle',
+                                              ),
+                                              style: theme.textTheme.titleSmall
+                                                  ?.copyWith(
+                                                    color: brand.electricLime,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                          ],
                                         ),
-                                        size: AppIconSizes.standard,
-                                        color: brand.electricLime,
                                       ),
-                                    ),
+                                    ],
                                   ),
-                                  const SizedBox(width: AppSpacing.md),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          activity.displayTitle,
-                                          key: const Key(
-                                            'cardio_details_title',
-                                          ),
-                                          style: theme.textTheme.headlineSmall
-                                              ?.copyWith(
-                                                color: brand.onSurface,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                        ),
-                                        const SizedBox(height: AppSpacing.xs),
-                                        Text(
-                                          activity.exerciseSourceLabel == null
-                                              ? activity.activityType.label
-                                              : '${activity.exerciseSourceLabel!} library exercise · ${activity.activityType.label}',
-                                          key: const Key(
-                                            'cardio_details_subtitle',
-                                          ),
-                                          style: theme.textTheme.titleSmall
-                                              ?.copyWith(
-                                                color: brand.electricLime,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                             const SizedBox(height: AppSpacing.md),

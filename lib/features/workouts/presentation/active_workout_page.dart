@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/safe_integer.dart';
+import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
@@ -23,12 +26,14 @@ class ActiveWorkoutPage extends StatefulWidget {
     required this.sessionRepository,
     required this.setRepository,
     required this.exerciseRepository,
+    this.visible = true,
     super.key,
   });
   final WorkoutSession session;
   final WorkoutSessionRepository sessionRepository;
   final WorkoutSetRepository setRepository;
   final ExerciseRepository exerciseRepository;
+  final bool visible;
 
   @override
   State<ActiveWorkoutPage> createState() => _ActiveWorkoutPageState();
@@ -534,105 +539,138 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                         children: [
                           Container(
                             key: const Key('active_workout_status_header'),
-                            padding: const EdgeInsets.all(AppSpacing.md),
                             color: _active
                                 ? brand.surface
                                 : _session.status ==
                                       WorkoutSessionStatus.completed
                                 ? semantic.successContainer
                                 : colors.surfaceContainerHighest,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                            child: AmbientMotionHost(
+                              key: const Key('active_workout_motion_host'),
+                              visible: widget.visible,
+                              enabled: _active ||
+                                  _session.status ==
+                                      WorkoutSessionStatus.completed,
+                              duration: FitTrackMotion.ambientPulse,
+                              isolateRepaint: false,
+                              child: FitTrackAmbientBackdrop(
+                                key: const Key(
+                                  'active_workout_header_motion_backdrop',
+                                ),
+                                primaryStyle:
+                                    FitTrackAmbientStyle.heartRateRings,
+                                secondaryStyle:
+                                    FitTrackAmbientStyle.energyPulse,
+                                accentColor: _active
+                                    ? brand.electricLime
+                                    : semantic.success,
+                                intensity: _active ? 0.68 : 0.36,
+                                opacity: _active ? 0.20 : 0.12,
+                                visible: widget.visible,
+                                enabled: _active ||
+                                    _session.status ==
+                                        WorkoutSessionStatus.completed,
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    ExcludeSemantics(
-                                      child: Container(
-                                        width: AppSpacing.sm,
-                                        height: AppSpacing.sm,
-                                        decoration: BoxDecoration(
-                                          color: _active
-                                              ? brand.electricLime
-                                              : _session.status ==
-                                                    WorkoutSessionStatus
-                                                        .completed
-                                              ? semantic.success
-                                              : colors.onSurfaceVariant,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                    Expanded(
-                                      child: Text(
-                                        _statusLabel,
-                                        style: theme.textTheme.titleMedium
-                                            ?.copyWith(
+                                    Row(
+                                      children: [
+                                        ExcludeSemantics(
+                                          child: Container(
+                                            width: AppSpacing.sm,
+                                            height: AppSpacing.sm,
+                                            decoration: BoxDecoration(
                                               color: _active
                                                   ? brand.electricLime
                                                   : _session.status ==
                                                         WorkoutSessionStatus
                                                             .completed
-                                                  ? semantic.onSuccessContainer
-                                                  : colors.onSurface,
-                                              fontWeight: FontWeight.w700,
+                                                  ? semantic.success
+                                                  : colors.onSurfaceVariant,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: AppSpacing.sm),
+                                        Expanded(
+                                          child: Text(
+                                            _statusLabel,
+                                            style: theme.textTheme.titleMedium
+                                                ?.copyWith(
+                                                  color: _active
+                                                      ? brand.electricLime
+                                                      : _session.status ==
+                                                            WorkoutSessionStatus
+                                                                .completed
+                                                      ? semantic
+                                                            .onSuccessContainer
+                                                      : colors.onSurface,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    if (_active)
+                                      Text(
+                                        'Elapsed $_elapsed',
+                                        style: AppTypography.metricMedium(
+                                          theme.brightness,
+                                        ).copyWith(color: brand.onSurface),
+                                      )
+                                    else if (_session.status ==
+                                        WorkoutSessionStatus.completed)
+                                      Text(
+                                        formatWorkoutSessionDuration(_session),
+                                        style:
+                                            AppTypography.metricCompact(
+                                              theme.brightness,
+                                            ).copyWith(
+                                              color:
+                                                  semantic.onSuccessContainer,
                                             ),
                                       ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Text(
+                                      'Started ${_session.startedAt.toLocal()}',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: _active
+                                                ? brand.onSurface.withValues(
+                                                    alpha: 0.82,
+                                                  )
+                                                : _session.status ==
+                                                      WorkoutSessionStatus
+                                                          .completed
+                                                ? semantic.onSuccessContainer
+                                                : colors.onSurfaceVariant,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Text(
+                                      '$_completedSets of $_totalSets logged sets completed',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: _active
+                                                ? brand.onSurface
+                                                : _session.status ==
+                                                      WorkoutSessionStatus
+                                                          .completed
+                                                ? semantic.onSuccessContainer
+                                                : colors.onSurface,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: AppSpacing.xs),
-                                if (_active)
-                                  Text(
-                                    'Elapsed $_elapsed',
-                                    style: AppTypography.metricMedium(
-                                      theme.brightness,
-                                    ).copyWith(color: brand.onSurface),
-                                  )
-                                else if (_session.status ==
-                                    WorkoutSessionStatus.completed)
-                                  Text(
-                                    formatWorkoutSessionDuration(_session),
-                                    style:
-                                        AppTypography.metricCompact(
-                                          theme.brightness,
-                                        ).copyWith(
-                                          color: semantic.onSuccessContainer,
-                                        ),
-                                  ),
-                                const SizedBox(height: AppSpacing.xs),
-                                Text(
-                                  'Started ${_session.startedAt.toLocal()}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: _active
-                                        ? brand.onSurface.withValues(
-                                            alpha: 0.82,
-                                          )
-                                        : _session.status ==
-                                              WorkoutSessionStatus.completed
-                                        ? semantic.onSuccessContainer
-                                        : colors.onSurfaceVariant,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: AppSpacing.xs),
-                                Text(
-                                  '$_completedSets of $_totalSets logged sets completed',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: _active
-                                        ? brand.onSurface
-                                        : _session.status ==
-                                              WorkoutSessionStatus.completed
-                                        ? semantic.onSuccessContainer
-                                        : colors.onSurface,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
                           if (_active || _session.notes?.isNotEmpty == true)
