@@ -41,7 +41,18 @@ class _StepGoalFormPageState extends State<StepGoalFormPage> {
       _loading = true;
       _error = null;
     });
-    final result = await widget.repository.getGoal();
+    final DailyStepsResult<StepGoal?> result;
+    try {
+      result = await widget.repository.getGoal();
+    } on Object {
+      if (!mounted || request != _request) return;
+      setState(() {
+        _loading = false;
+        _error = _loadFailureMessage(DailyStepsFailureKind.unexpected);
+        _loadFailed = true;
+      });
+      return;
+    }
     if (!mounted || request != _request) return;
     switch (result) {
       case DailyStepsSuccess<StepGoal?>(:final value):
@@ -83,9 +94,19 @@ class _StepGoalFormPageState extends State<StepGoalFormPage> {
       _saving = true;
       _error = null;
     });
-    final result = await widget.repository.saveGoal(
-      StepGoalDraft(dailyTarget: target),
-    );
+    final DailyStepsResult<StepGoal> result;
+    try {
+      result = await widget.repository.saveGoal(
+        StepGoalDraft(dailyTarget: target),
+      );
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = _saveFailureMessage(DailyStepsFailureKind.unexpected);
+      });
+      return;
+    }
     if (!mounted) return;
     switch (result) {
       case DailyStepsSuccess<StepGoal>():

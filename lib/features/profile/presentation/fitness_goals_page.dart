@@ -550,7 +550,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
   }
 
   Future<void> _save() async {
-    if (_saving) return;
+    if (_saving || _reloading) return;
     if (_unit == null) {
       setState(() {
         _error = 'Choose a preferred weight unit before saving.';
@@ -751,7 +751,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         setState(() {
           _editing = false;
           _blockedNavigationMessage = null;
-          _success = 'Fitness goals and targets saved.';
+          _success = _loadFailed ? null : 'Fitness goals and targets saved.';
         });
         _revealScrollTarget(null);
       }
@@ -881,7 +881,7 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
               label: 'Reload latest goals',
               leadingIcon: Icons.sync,
               variant: AppButtonVariant.text,
-              onPressed: _saving ? null : _reloadLatest,
+              onPressed: _saving || _reloading ? null : _reloadLatest,
             ),
           ),
         ],
@@ -1546,7 +1546,9 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
                                   label: 'Cancel',
                                   variant: AppButtonVariant.secondary,
                                   expand: vertical,
-                                  onPressed: _saving ? null : _cancel,
+                                  onPressed: _saving || _reloading
+                                      ? null
+                                      : _cancel,
                                 );
                                 final save = AppActionButton(
                                   key: const Key('goals_save'),

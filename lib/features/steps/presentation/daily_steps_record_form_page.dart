@@ -60,7 +60,18 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
       _loading = true;
       _error = null;
     });
-    final result = await widget.repository.getForDate(_selectedDate);
+    final DailyStepsResult<DailyStepRecord?> result;
+    try {
+      result = await widget.repository.getForDate(_selectedDate);
+    } on Object {
+      if (!mounted || request != _loadRequest) return;
+      setState(() {
+        _loading = false;
+        _error = _failureMessage(DailyStepsFailureKind.unexpected);
+        _loadFailed = true;
+      });
+      return;
+    }
     if (!mounted || request != _loadRequest) return;
     switch (result) {
       case DailyStepsSuccess<DailyStepRecord?>(:final value):
@@ -92,10 +103,16 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
 
   Future<void> _selectDate() async {
     if (_saving || _loading) return;
+    final firstDate = DateTime(1900);
+    final initialDate = _selectedDate.isBefore(firstDate)
+        ? firstDate
+        : _selectedDate.isAfter(_today)
+        ? _today
+        : _selectedDate;
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(1900),
+      initialDate: initialDate,
+      firstDate: firstDate,
       lastDate: _today,
       helpText: 'Select step record date',
     );
@@ -178,11 +195,21 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
       _saving = true;
       _error = null;
     });
-    final result = await widget.repository.saveForDate(
-      draft,
-      updateRecordId: _recordId,
-      expectedUpdatedAt: _recordUpdatedAt,
-    );
+    final DailyStepsResult<DailyStepRecord> result;
+    try {
+      result = await widget.repository.saveForDate(
+        draft,
+        updateRecordId: _recordId,
+        expectedUpdatedAt: _recordUpdatedAt,
+      );
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = _failureMessage(DailyStepsFailureKind.unexpected);
+      });
+      return;
+    }
     if (!mounted) return;
     switch (result) {
       case DailyStepsSuccess<DailyStepRecord>():
@@ -395,7 +422,9 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
                                             : 'Retry loading',
                                         leadingIcon: Icons.refresh,
                                         variant: AppButtonVariant.secondary,
-                                        onPressed: _loadSelectedDate,
+                                        onPressed: _loading || _saving
+                                            ? null
+                                            : _loadSelectedDate,
                                       ),
                                     ),
                                   ],

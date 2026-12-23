@@ -121,10 +121,16 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
 
   Future<void> _chooseDate() async {
     if (_saving) return;
+    final firstDate = DateTime(1900);
+    final initialDate = _date.isBefore(firstDate)
+        ? firstDate
+        : _date.isAfter(_today)
+        ? _today
+        : _date;
     final selected = await showDatePicker(
       context: context,
-      initialDate: _date,
-      firstDate: DateTime(1900),
+      initialDate: initialDate,
+      firstDate: firstDate,
       lastDate: _today,
       helpText: 'Select measurement date',
     );
@@ -193,13 +199,23 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
       _saveError = null;
     });
     final record = widget.record;
-    final result = record == null
-        ? await widget.repository.create(draft)
-        : await widget.repository.update(
-            record.id,
-            draft,
-            expectedUpdatedAt: record.updatedAt,
-          );
+    final WeightResult<WeightRecord> result;
+    try {
+      result = record == null
+          ? await widget.repository.create(draft)
+          : await widget.repository.update(
+              record.id,
+              draft,
+              expectedUpdatedAt: record.updatedAt,
+            );
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveError = _message(WeightFailureKind.unexpected);
+      });
+      return;
+    }
     if (!mounted) return;
     setState(() => _saving = false);
     if (result is WeightFailure<WeightRecord>) {

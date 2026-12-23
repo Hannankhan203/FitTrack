@@ -90,16 +90,35 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
 
   Future<void> _selectRange(StepHistoryRange range) async {
     if (range == StepHistoryRange.custom) {
-      final pickerStart = _from.year < 1900
+      final now = DateTime.now();
+      final todayLocal = DateTime(now.year, now.month, now.day);
+      final firstDate = DateTime(1900);
+      final rawEnd = DateTime(_through.year, _through.month, _through.day);
+      final clampedEnd = rawEnd.isBefore(firstDate)
+          ? firstDate
+          : rawEnd.isAfter(todayLocal)
+          ? todayLocal
+          : rawEnd;
+      final rawStart = _from.year < 1900
           ? _today.subtract(const Duration(days: 29))
           : _from;
+      final startCandidate = DateTime(
+        rawStart.year,
+        rawStart.month,
+        rawStart.day,
+      );
+      final clampedStart = startCandidate.isBefore(firstDate)
+          ? firstDate
+          : startCandidate.isAfter(clampedEnd)
+          ? clampedEnd
+          : startCandidate;
       final picked = await showDateRangePicker(
         context: context,
-        firstDate: DateTime(1900),
-        lastDate: DateTime.now(),
+        firstDate: firstDate,
+        lastDate: todayLocal,
         initialDateRange: DateTimeRange(
-          start: DateTime(pickerStart.year, pickerStart.month, pickerStart.day),
-          end: DateTime(_through.year, _through.month, _through.day),
+          start: clampedStart,
+          end: clampedEnd,
         ),
         helpText: 'Choose an inclusive step history range',
       );
@@ -142,11 +161,21 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
       _beforeDate = null;
       _hasMore = true;
     });
-    final result = await widget.repository.list(
-      from: from,
-      through: through,
-      limit: _pageSize,
-    );
+    final DailyStepsResult<List<DailyStepRecord>> result;
+    try {
+      result = await widget.repository.list(
+        from: from,
+        through: through,
+        limit: _pageSize,
+      );
+    } on Object {
+      if (!mounted || request != _request) return;
+      setState(() {
+        _loading = false;
+        _error = _failureMessage(DailyStepsFailureKind.unexpected);
+      });
+      return;
+    }
     if (!mounted || request != _request) return;
     switch (result) {
       case DailyStepsSuccess<List<DailyStepRecord>>(:final value):
@@ -175,12 +204,22 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
       _loadingMore = true;
       _error = null;
     });
-    final result = await widget.repository.list(
-      from: from,
-      through: through,
-      beforeDate: cursor,
-      limit: _pageSize,
-    );
+    final DailyStepsResult<List<DailyStepRecord>> result;
+    try {
+      result = await widget.repository.list(
+        from: from,
+        through: through,
+        beforeDate: cursor,
+        limit: _pageSize,
+      );
+    } on Object {
+      if (!mounted || request != _request) return;
+      setState(() {
+        _loadingMore = false;
+        _error = _failureMessage(DailyStepsFailureKind.unexpected);
+      });
+      return;
+    }
     if (!mounted || request != _request) return;
     switch (result) {
       case DailyStepsSuccess<List<DailyStepRecord>>(:final value):

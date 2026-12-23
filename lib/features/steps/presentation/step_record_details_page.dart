@@ -79,10 +79,20 @@ class _StepRecordDetailsPageState extends State<StepRecordDetailsPage> {
       _deleting = true;
       _error = null;
     });
-    final result = await widget.repository.delete(
-      widget.record.id,
-      expectedUpdatedAt: widget.record.updatedAt,
-    );
+    final DailyStepsResult<void> result;
+    try {
+      result = await widget.repository.delete(
+        widget.record.id,
+        expectedUpdatedAt: widget.record.updatedAt,
+      );
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _deleting = false;
+        _error = _failureMessage(DailyStepsFailureKind.unexpected);
+      });
+      return;
+    }
     if (!mounted) return;
     switch (result) {
       case DailyStepsSuccess<void>():

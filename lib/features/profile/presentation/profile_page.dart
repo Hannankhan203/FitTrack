@@ -880,11 +880,13 @@ class _ProfilePageState extends State<ProfilePage> {
             ? 'Display name saved.'
             : 'Profile changes saved.';
       });
-      await _load();
+      await _load(preserveCurrent: true);
       if (mounted) {
         setState(() {
           _editing = false;
-          _success = accountNameChanged
+          _success = _loadFailed
+              ? null
+              : accountNameChanged
               ? 'Display name saved.'
               : 'Profile changes saved.';
         });
@@ -1181,11 +1183,20 @@ class _ProfilePageState extends State<ProfilePage> {
             onTap: _saving || _reloading
                 ? null
                 : () async {
+                    final now = DateTime.now();
+                    final today = DateTime(now.year, now.month, now.day);
+                    final firstDate = DateTime(1900);
+                    final candidate = _birthDate ?? DateTime(2000);
+                    final initialDate = candidate.isBefore(firstDate)
+                        ? firstDate
+                        : candidate.isAfter(today)
+                        ? today
+                        : candidate;
                     final chosen = await showDatePicker(
                       context: context,
-                      initialDate: _birthDate ?? DateTime(2000),
-                      firstDate: DateTime(1900),
-                      lastDate: DateTime.now(),
+                      initialDate: initialDate,
+                      firstDate: firstDate,
+                      lastDate: today,
                     );
                     if (chosen != null && mounted) {
                       setState(() {

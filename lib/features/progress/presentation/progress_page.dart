@@ -813,12 +813,22 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   void _shiftWeekly(int days) {
-    final proposed = _weeklySelectedDate.add(Duration(days: days));
-    final local = DateTime(proposed.year, proposed.month, proposed.day);
+    final local = DateTime(
+      _weeklySelectedDate.year,
+      _weeklySelectedDate.month,
+      _weeklySelectedDate.day + days,
+    );
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final currentWeek = today.subtract(Duration(days: today.weekday - 1));
-    final selectedWeek = local.subtract(Duration(days: local.weekday - 1));
+    final currentWeek = DateTime(
+      now.year,
+      now.month,
+      now.day - (now.weekday - 1),
+    );
+    final selectedWeek = DateTime(
+      local.year,
+      local.month,
+      local.day - (local.weekday - 1),
+    );
     if (selectedWeek.isAfter(currentWeek)) return;
     setState(() => _weeklySelectedDate = local);
     unawaited(_loadWeeklyProgress());
@@ -981,7 +991,7 @@ class _ProgressPageState extends State<ProgressPage> {
       NutritionGoalsResult<NutritionGoals?> result;
       try {
         result = await goalsRepository.loadCurrent();
-      } on Exception {
+      } on Object {
         result = const NutritionGoalsFailure(
           NutritionGoalsFailureKind.unexpected,
         );
@@ -1053,7 +1063,7 @@ class _ProgressPageState extends State<ProgressPage> {
         before: before,
         limit: limit,
       );
-    } on Exception {
+    } on Object {
       return const MealRepositoryFailure(MealRepositoryFailureKind.unexpected);
     }
   }
@@ -2256,8 +2266,10 @@ class _ProgressPageState extends State<ProgressPage> {
     final summary = _summary;
     final today = DateTime.now();
     final todayStart = DateTime(today.year, today.month, today.day);
-    final currentWeekStart = todayStart.subtract(
-      Duration(days: todayStart.weekday - 1),
+    final currentWeekStart = DateTime(
+      todayStart.year,
+      todayStart.month,
+      todayStart.day - (todayStart.weekday - 1),
     );
     final goalCompletion = ProgressGoalCompletionSection(
       key: const Key('progress_goal_completion_section'),

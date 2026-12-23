@@ -735,7 +735,7 @@ final class HomeDashboardRepository {
             !cardioSection.isAvailable ||
             cardioSection.isPartial,
       );
-    } on Exception {
+    } on Object {
       return const HomeDashboardUnavailable(
         HomeDashboardUnavailableReason.unexpected,
       );
@@ -795,7 +795,7 @@ final class HomeDashboardRepository {
         ),
         partial: entries.length == 200 || !goalSection.isAvailable,
       );
-    } on Exception {
+    } on Object {
       return const HomeDashboardUnavailable(
         HomeDashboardUnavailableReason.unexpected,
       );
@@ -845,7 +845,7 @@ final class HomeDashboardRepository {
         ),
         partial: !goalSection.isAvailable,
       );
-    } on Exception {
+    } on Object {
       return const HomeDashboardUnavailable(
         HomeDashboardUnavailableReason.unexpected,
       );
@@ -897,7 +897,7 @@ final class HomeDashboardRepository {
         HomeDashboardStepsSummary(record: value, goal: goalSection),
         partial: !goalSection.isAvailable,
       );
-    } on Exception {
+    } on Object {
       return const HomeDashboardUnavailable(
         HomeDashboardUnavailableReason.unexpected,
       );
@@ -941,7 +941,7 @@ final class HomeDashboardRepository {
         HomeDashboardWeightSummary(latest: latest, goal: goalSection),
         partial: !goalSection.isAvailable,
       );
-    } on Exception {
+    } on Object {
       return const HomeDashboardUnavailable(
         HomeDashboardUnavailableReason.unexpected,
       );
@@ -967,7 +967,7 @@ final class HomeDashboardRepository {
         ProfileDataFailure<FitnessTargets?>(:final kind) =>
           HomeDashboardUnavailable<FitnessTargets?>(_profileReason(kind)),
       };
-    } on Exception {
+    } on Object {
       return const HomeDashboardUnavailable(
         HomeDashboardUnavailableReason.unexpected,
       );

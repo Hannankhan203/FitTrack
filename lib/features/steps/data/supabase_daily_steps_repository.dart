@@ -26,7 +26,12 @@ class SupabaseDailyStepsRepository implements DailyStepsRepository {
   ) async {
     final ownerId = _userId;
     if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
-    final date = stepsCalendarDate(calendarDate);
+    final DateTime date;
+    try {
+      date = stepsCalendarDate(calendarDate);
+    } on DailyStepsValidationException {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
     return _getForDate(ownerId, date);
   }
 
@@ -59,9 +64,16 @@ class SupabaseDailyStepsRepository implements DailyStepsRepository {
   }) async {
     final ownerId = _userId;
     if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
-    final start = stepsCalendarDate(from);
-    final end = stepsCalendarDate(through);
-    final before = beforeDate == null ? null : stepsCalendarDate(beforeDate);
+    final DateTime start;
+    final DateTime end;
+    final DateTime? before;
+    try {
+      start = stepsCalendarDate(from);
+      end = stepsCalendarDate(through);
+      before = beforeDate == null ? null : stepsCalendarDate(beforeDate);
+    } on DailyStepsValidationException {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
     if (limit < 1 ||
         limit > 100 ||
         start.isAfter(end) ||
@@ -316,7 +328,7 @@ class SupabaseDailyStepsRepository implements DailyStepsRepository {
       return DailyStepsSuccess(value);
     } on DailyStepsGatewayException catch (error) {
       return _failure(_map(error.kind));
-    } on Exception {
+    } on Object {
       return _failure(
         _gateway.authenticatedUserId == ownerId
             ? DailyStepsFailureKind.unexpected

@@ -274,6 +274,67 @@ void main() {
       expect(gateway.record?['full_name'], 'Latest value');
     },
   );
+
+  test(
+    'rejects a foreign-owner row returned by load or save',
+    () async {
+      final foreignRow = <String, dynamic>{
+        'user_id': _otherUserId,
+        'full_name': 'Other User',
+        'preferred_measurement_unit': 'metric',
+        'created_at': '2026-12-08T00:00:00.000Z',
+        'updated_at': '2026-12-08T00:00:00.000Z',
+      };
+      final gateway = _FakeProfileTableGateway(_userId)
+        ..recordTable = 'profiles'
+        ..record = foreignRow
+        ..returnForeignOwnerRows = true;
+      final repository = SupabaseProfileRepository.withGateway(gateway);
+
+      final loaded = await repository.loadCurrentProfile();
+      expect(
+        (loaded as ProfileDataFailure<PersonalProfile?>).kind,
+        ProfileFailureKind.ownershipMismatch,
+      );
+
+      final profile = PersonalProfile(
+        userId: _userId,
+        fullName: 'Alex Morgan',
+        preferredMeasurementUnit: MeasurementSystem.metric,
+      );
+      final saved = await repository.saveProfile(profile);
+      expect(
+        (saved as ProfileDataFailure<PersonalProfile>).kind,
+        ProfileFailureKind.ownershipMismatch,
+      );
+    },
+  );
+
+  test(
+    'maps unexpected non-Exception throws from the gateway to unexpected',
+    () async {
+      final gateway = _FakeProfileTableGateway(_userId)
+        ..failure = StateError('unexpected failure');
+      final repository = SupabaseProfileRepository.withGateway(gateway);
+
+      final loaded = await repository.loadCurrentProfile();
+      expect(
+        (loaded as ProfileDataFailure<PersonalProfile?>).kind,
+        ProfileFailureKind.unexpected,
+      );
+
+      final profile = PersonalProfile(
+        userId: _userId,
+        fullName: 'Alex Morgan',
+        preferredMeasurementUnit: MeasurementSystem.metric,
+      );
+      final saved = await repository.saveProfile(profile);
+      expect(
+        (saved as ProfileDataFailure<PersonalProfile>).kind,
+        ProfileFailureKind.unexpected,
+      );
+    },
+  );
 }
 
 class _FakeProfileTableGateway implements ProfileTableGateway {
@@ -285,7 +346,8 @@ class _FakeProfileTableGateway implements ProfileTableGateway {
 
   ProfileDataRow? record;
   String? recordTable;
-  Exception? failure;
+  Object? failure;
+  bool returnForeignOwnerRows = false;
   String? lastTable;
   String? lastUserId;
   ProfileDataRow? lastValues;
@@ -301,7 +363,7 @@ class _FakeProfileTableGateway implements ProfileTableGateway {
     if (failure case final error?) throw error;
     if (selectCompletion case final completion?) return completion.future;
     if (recordTable != null && recordTable != table) return null;
-    if (record?['user_id'] != userId) return null;
+    if (!returnForeignOwnerRows && record?['user_id'] != userId) return null;
     return record;
   }
 
@@ -315,6 +377,11 @@ class _FakeProfileTableGateway implements ProfileTableGateway {
     upsertCalls++;
     lastTable = table;
     lastUserId = userId;
+    if (failure case final error?) throw error;
+    if (returnForeignOwnerRows && record != null) {
+      lastValues = Map.of(values);
+      return record!;
+    }
     if (recordTable != null && recordTable != table) record = null;
     if (expectedUpdatedAt != null) {
       final currentTimestamp = DateTime.tryParse(
@@ -327,7 +394,6 @@ class _FakeProfileTableGateway implements ProfileTableGateway {
       throw const ProfileGatewayException(ProfileGatewayFailureKind.conflict);
     }
     lastValues = Map.of(values);
-    if (failure case final error?) throw error;
     record = {
       ...values,
       'user_id': userId,

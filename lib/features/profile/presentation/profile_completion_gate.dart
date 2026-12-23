@@ -96,7 +96,7 @@ class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
         _complete = _profile != null && _fitness != null;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || revision != _loadRevision) return;
       setState(() {
         _loading = false;
         _error =

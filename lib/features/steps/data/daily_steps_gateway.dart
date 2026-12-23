@@ -209,7 +209,7 @@ class SupabaseDailyStepsGateway implements DailyStepsGateway {
       throw const DailyStepsGatewayException(
         DailyStepsGatewayFailureKind.unavailable,
       );
-    } on Exception {
+    } on Object {
       throw const DailyStepsGatewayException(
         DailyStepsGatewayFailureKind.unavailable,
       );

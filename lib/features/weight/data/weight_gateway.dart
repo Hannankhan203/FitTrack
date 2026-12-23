@@ -235,7 +235,7 @@ class SupabaseWeightGateway implements WeightGateway {
         );
       }
       throw const WeightGatewayException(WeightGatewayFailureKind.unavailable);
-    } on Exception {
+    } on Object {
       throw const WeightGatewayException(WeightGatewayFailureKind.unavailable);
     }
   }

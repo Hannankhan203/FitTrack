@@ -251,6 +251,7 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     if (!_validateStep()) return;
     final profileRepo = widget.repositories.profile;
     final fitnessRepo = widget.repositories.fitnessProfile;
@@ -320,6 +321,12 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
       }
       _savedPersonalVersion = profileResult.value;
       _personalSavedInAttempt = true;
+      if (profileRepo.currentUserId != userId ||
+          fitnessRepo.currentUserId != userId) {
+        throw const _SaveFailure(
+          'Your session changed. Sign in again to finish saving your profile.',
+        );
+      }
       final fitnessResult = await fitnessRepo.saveFitnessProfile(fitness);
       if (fitnessResult case ProfileDataFailure<FitnessProfile>(:final kind)) {
         throw _SaveFailure(
@@ -464,13 +471,22 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
               onPressed: _saving
                   ? null
                   : () async {
+                      final now = DateTime.now();
+                      final today = DateTime(now.year, now.month, now.day);
+                      final firstDate = DateTime(1900);
+                      final candidate = _birthDate ?? DateTime(2000);
+                      final initialDate = candidate.isBefore(firstDate)
+                          ? firstDate
+                          : candidate.isAfter(today)
+                          ? today
+                          : candidate;
                       final selected = await showDatePicker(
                         context: context,
-                        initialDate: _birthDate ?? DateTime(2000),
-                        firstDate: DateTime(1900),
-                        lastDate: DateTime.now(),
+                        initialDate: initialDate,
+                        firstDate: firstDate,
+                        lastDate: today,
                       );
-                      if (selected != null) {
+                      if (selected != null && mounted) {
                         setState(() => _birthDate = selected);
                       }
                     },

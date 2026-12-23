@@ -376,6 +376,73 @@ void main() {
         ),
       );
     });
+
+    test(
+      'listHistory returns invalidData for out-of-range calendar years',
+      () async {
+        final result = await records.listHistory(
+          from: DateTime.utc(10000, 1, 1),
+        );
+        expect(
+          result,
+          isA<WeightFailure<List<WeightRecord>>>().having(
+            (failure) => failure.kind,
+            'kind',
+            WeightFailureKind.invalidData,
+          ),
+        );
+      },
+    );
+
+    test(
+      'goal update rejects session change before fallback getCurrent lookup',
+      () async {
+        final created =
+            (await goals.create(
+                  WeightGoalDraft(targetWeightKg: 68.5, goalCreatedOn: _date(-2)),
+                ))
+                as WeightSuccess<WeightGoal>;
+        gateway.onUpdateGoalNull = () =>
+            gateway.authenticatedUserId = secondOwnerId;
+
+        final result = await goals.update(
+          created.value.id,
+          WeightGoalDraft(targetWeightKg: 69.0, goalCreatedOn: _date(-1)),
+          expectedUpdatedAt: now.subtract(const Duration(days: 5)),
+        );
+        expect(
+          result,
+          isA<WeightFailure<WeightGoal>>().having(
+            (failure) => failure.kind,
+            'kind',
+            WeightFailureKind.ownershipMismatch,
+          ),
+        );
+      },
+    );
+
+    test(
+      'non-Exception throws from weight gateway map to unexpected',
+      () async {
+        gateway.thrownError = StateError('boom');
+        expect(
+          await records.getLatest(),
+          isA<WeightFailure<WeightRecord?>>().having(
+            (failure) => failure.kind,
+            'kind',
+            WeightFailureKind.unexpected,
+          ),
+        );
+        expect(
+          await goals.getCurrent(),
+          isA<WeightFailure<WeightGoal?>>().having(
+            (failure) => failure.kind,
+            'kind',
+            WeightFailureKind.unexpected,
+          ),
+        );
+      },
+    );
   });
 }
 
@@ -399,7 +466,9 @@ class _FakeWeightGateway implements WeightGateway {
   final rows = <Map<String, dynamic>>[];
   Map<String, dynamic>? goalRow;
   WeightGatewayFailureKind? failure;
+  Object? thrownError;
   void Function()? afterRead;
+  void Function()? onUpdateGoalNull;
   bool returnForeignOwnerRows = false;
   DateTime clock = now;
   int _id = 10;
@@ -407,6 +476,7 @@ class _FakeWeightGateway implements WeightGateway {
       '123e4567-e89b-42d3-a456-${(_id++).toString().padLeft(12, '0')}';
 
   void _throwIfFailed() {
+    if (thrownError case final error?) throw error;
     if (failure != null) throw WeightGatewayException(failure!);
   }
 
@@ -574,6 +644,7 @@ class _FakeWeightGateway implements WeightGateway {
         row['id'] != id ||
         DateTime.parse(row['updated_at'] as String) !=
             expectedUpdatedAt.toUtc()) {
+      onUpdateGoalNull?.call();
       return null;
     }
     row

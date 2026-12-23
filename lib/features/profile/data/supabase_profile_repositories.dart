@@ -36,14 +36,21 @@ abstract class _SupabaseOwnedRepository<T> {
       if (_currentUserId() != userId) {
         return const ProfileDataFailure(ProfileFailureKind.unauthenticated);
       }
-      return ProfileDataSuccess(row == null ? null : decode(row));
+      if (row == null) {
+        return const ProfileDataSuccess(null);
+      }
+      final decoded = decode(row);
+      if (ownerId(decoded) != userId) {
+        return const ProfileDataFailure(ProfileFailureKind.ownershipMismatch);
+      }
+      return ProfileDataSuccess(decoded);
     } on ProfileGatewayException catch (error) {
       return ProfileDataFailure(_mapGatewayFailure(error.kind));
     } on ProfileValidationException {
       return const ProfileDataFailure(ProfileFailureKind.invalidData);
     } on FormatException {
       return const ProfileDataFailure(ProfileFailureKind.invalidData);
-    } on Exception {
+    } on Object {
       return const ProfileDataFailure(ProfileFailureKind.unexpected);
     }
   }
@@ -70,14 +77,18 @@ abstract class _SupabaseOwnedRepository<T> {
       if (_currentUserId() != userId) {
         return const ProfileDataFailure(ProfileFailureKind.unauthenticated);
       }
-      return ProfileDataSuccess(decode(row));
+      final decoded = decode(row);
+      if (ownerId(decoded) != userId) {
+        return const ProfileDataFailure(ProfileFailureKind.ownershipMismatch);
+      }
+      return ProfileDataSuccess(decoded);
     } on ProfileGatewayException catch (error) {
       return ProfileDataFailure(_mapGatewayFailure(error.kind));
     } on ProfileValidationException {
       return const ProfileDataFailure(ProfileFailureKind.invalidData);
     } on FormatException {
       return const ProfileDataFailure(ProfileFailureKind.invalidData);
-    } on Exception {
+    } on Object {
       return const ProfileDataFailure(ProfileFailureKind.unexpected);
     }
   }

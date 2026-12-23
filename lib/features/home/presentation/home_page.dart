@@ -226,7 +226,14 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => _displayName = null);
       return;
     }
-    final result = await controller.getAccountProfile();
+    final AuthAccountResult result;
+    try {
+      result = await controller.getAccountProfile();
+    } on Object {
+      if (!mounted || revision != _profileRevision) return;
+      setState(() => _displayName = null);
+      return;
+    }
     if (!mounted || revision != _profileRevision) return;
     final name = result is AuthAccountLoaded
         ? result.profile.fullName?.trim()
@@ -258,7 +265,17 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    final result = await repository.loadDaily(selectedDate);
+    final HomeDashboardLoadResult result;
+    try {
+      result = await repository.loadDaily(selectedDate);
+    } on Object {
+      if (!mounted || revision != _loadRevision) return;
+      setState(() {
+        _loading = false;
+        _loadError = 'Today’s dashboard could not be loaded. Try again.';
+      });
+      return;
+    }
     if (!mounted || revision != _loadRevision) return;
     if (repository.currentUserId() != owner) {
       _checkAccountIdentity();
@@ -289,7 +306,17 @@ class _HomePageState extends State<HomePage> {
     final revision = ++_weeklyRevision;
     final owner = repository.currentUserId();
     setState(() => _weeklyLoading = true);
-    final result = await repository.loadWeekly(_now());
+    final HomeDashboardWeeklyLoadResult result;
+    try {
+      result = await repository.loadWeekly(_now());
+    } on Object {
+      if (!mounted || revision != _weeklyRevision) return;
+      setState(() {
+        _weeklySummary = null;
+        _weeklyLoading = false;
+      });
+      return;
+    }
     if (!mounted ||
         revision != _weeklyRevision ||
         repository.currentUserId() != owner) {
@@ -544,7 +571,9 @@ class _HomePageState extends State<HomePage> {
                   )
                 else if (summary == null)
                   _DashboardErrorState(
-                    message: _loadError!,
+                    message:
+                        _loadError ??
+                        'Today’s dashboard could not be loaded. Try again.',
                     onRetry: _loadDashboard,
                     onOpenWorkouts:
                         widget.onOpenWorkouts ??

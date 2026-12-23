@@ -1971,6 +1971,79 @@ void main() {
         expect(find.text('165.35 lb'), findsNothing);
       },
     );
+
+    testWidgets(
+      'WeightRecordFormPage recovers from throwing create without getting stuck',
+      (tester) async {
+        final records = _FakeRecords()..createError = StateError('boom');
+        await tester.pumpWidget(
+          _themedApp(WeightRecordFormPage(repository: records)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('weight_record_value')),
+          '72.5',
+        );
+        await tester.tap(find.byKey(const Key('weight_record_save')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('weight_record_save_error')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<AppActionButton>(
+                find.byKey(const Key('weight_record_save')),
+              )
+              .isLoading,
+          isFalse,
+        );
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_record_value')))
+              .controller
+              ?.text,
+          '72.5',
+        );
+      },
+    );
+
+    testWidgets(
+      'WeightGoalFormPage recovers from throwing create without getting stuck',
+      (tester) async {
+        final goals = _FakeGoals()..createError = StateError('boom');
+        await tester.pumpWidget(
+          _themedApp(WeightGoalFormPage(repository: goals)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '68.5',
+        );
+        await tester.tap(find.byKey(const Key('weight_goal_save')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('weight_goal_save_error')), findsOneWidget);
+        expect(
+          tester
+              .widget<AppActionButton>(
+                find.byKey(const Key('weight_goal_save')),
+              )
+              .isLoading,
+          isFalse,
+        );
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight_goal_target')))
+              .controller
+              ?.text,
+          '68.5',
+        );
+      },
+    );
   });
 }
 
@@ -2097,6 +2170,7 @@ class _FakeRecords implements WeightRecordRepository {
   bool failHistory = false;
   bool failLatest = false;
   bool conflictUpdates = false;
+  Object? createError;
   DateTime? lastExpectedUpdate;
   int createCalls = 0;
   int nextId = 300;
@@ -2104,6 +2178,7 @@ class _FakeRecords implements WeightRecordRepository {
   @override
   Future<WeightResult<WeightRecord>> create(WeightRecordDraft draft) async {
     createCalls++;
+    if (createError case final error?) throw error;
     if (pendingCreate != null) return pendingCreate!.future;
     final record = WeightRecord(
       id: '123e4567-e89b-42d3-a456-${(nextId++).toString().padLeft(12, '0')}',
@@ -2202,6 +2277,7 @@ class _FakeGoals implements WeightGoalRepository {
   bool failRead = false;
   bool conflictUpdates = false;
   WeightFailureKind? saveFailure;
+  Object? createError;
   Completer<WeightResult<WeightGoal>>? pendingSave;
   int createCalls = 0;
   int updateCalls = 0;
@@ -2214,6 +2290,7 @@ class _FakeGoals implements WeightGoalRepository {
   @override
   Future<WeightResult<WeightGoal>> create(WeightGoalDraft draft) async {
     createCalls++;
+    if (createError case final error?) throw error;
     if (pendingSave != null) return pendingSave!.future;
     if (saveFailure != null) return WeightFailure(saveFailure!);
     goal = WeightGoal(

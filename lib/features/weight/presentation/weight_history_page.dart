@@ -55,6 +55,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
   bool _loadingMore = false;
   bool _hasMore = false;
   bool _safetyLimitReached = false;
+  final Set<String> _deletingIds = <String>{};
   String? _loadError;
   String? _pageError;
   String? _profileError;
@@ -111,16 +112,29 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       _beforeDate = null;
       _beforeId = null;
     });
-    final values = await Future.wait<Object>([
-      widget.repositories.records.listHistory(
-        from: from,
-        through: through,
-        limit: weightHistoryPageSize,
-      ),
-      widget.repositories.goals.getCurrent(),
-      _loadProfile(),
-      _loadWeightUnit(),
-    ]);
+    final List<Object> values;
+    try {
+      values = await Future.wait<Object>([
+        widget.repositories.records.listHistory(
+          from: from,
+          through: through,
+          limit: weightHistoryPageSize,
+        ),
+        widget.repositories.goals.getCurrent(),
+        _loadProfile(),
+        _loadWeightUnit(),
+      ]);
+    } on Object {
+      if (!mounted || token != _request) return;
+      setState(() {
+        _loading = false;
+        _loadError = _failureMessage(
+          WeightFailureKind.unexpected,
+          'weight history',
+        );
+      });
+      return;
+    }
     if (!mounted || token != _request) return;
     if (widget.repositories.currentUserId != owner) {
       setState(() {
@@ -210,7 +224,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       return profile != null && profile.userId != owner
           ? (null, 'Profile details are unavailable for this account.')
           : (profile, null);
-    } on Exception {
+    } on Object {
       return (null, 'Profile details could not be loaded.');
     }
   }
@@ -230,7 +244,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         }
       }
       return widget.weightUnit;
-    } on Exception {
+    } on Object {
       return widget.weightUnit;
     }
   }
@@ -271,13 +285,26 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       _pageError = null;
     });
     final (from, through) = _bounds;
-    final result = await widget.repositories.records.listHistory(
-      from: from,
-      through: through,
-      beforeDate: _beforeDate,
-      beforeId: _beforeId,
-      limit: weightHistoryPageSize,
-    );
+    final WeightResult<List<WeightRecord>> result;
+    try {
+      result = await widget.repositories.records.listHistory(
+        from: from,
+        through: through,
+        beforeDate: _beforeDate,
+        beforeId: _beforeId,
+        limit: weightHistoryPageSize,
+      );
+    } on Object {
+      if (!mounted || token != _request) return false;
+      setState(() {
+        _loadingMore = false;
+        _pageError = _failureMessage(
+          WeightFailureKind.unexpected,
+          'older measurements',
+        );
+      });
+      return false;
+    }
     if (!mounted || token != _request) return false;
     if (widget.repositories.currentUserId != _loadedOwner) {
       setState(() {
@@ -358,7 +385,9 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       await _load();
       if (mounted) {
         _showMessage(
-          record == null ? 'Measurement saved.' : 'Measurement updated.',
+          _loadError == null
+              ? (record == null ? 'Measurement saved.' : 'Measurement updated.')
+              : 'Measurement saved, but history could not be reloaded.',
         );
       }
     }
@@ -383,7 +412,11 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
     if (saved == true && mounted) {
       await _load();
       if (mounted) {
-        _showMessage(creating ? 'Weight goal saved.' : 'Weight goal updated.');
+        _showMessage(
+          _loadError == null && !_goalUnavailable
+              ? (creating ? 'Weight goal saved.' : 'Weight goal updated.')
+              : 'Weight goal saved, but history could not be reloaded.',
+        );
       }
     }
   }
@@ -420,18 +453,35 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       ),
     );
     if (confirm != true || !mounted) return;
-    final result = await widget.repositories.records.delete(
-      record.id,
-      expectedUpdatedAt: record.updatedAt,
-    );
-    if (!mounted) return;
-    if (result is WeightFailure<void>) {
-      _showMessage(_failureMessage(result.kind, 'measurement'));
-      if (result.kind == WeightFailureKind.conflict) await _load();
-      return;
+    if (!_deletingIds.add(record.id)) return;
+    try {
+      final result = await widget.repositories.records.delete(
+        record.id,
+        expectedUpdatedAt: record.updatedAt,
+      );
+      if (!mounted) return;
+      if (result is WeightFailure<void>) {
+        _showMessage(_failureMessage(result.kind, 'measurement'));
+        if (result.kind == WeightFailureKind.conflict) await _load();
+        return;
+      }
+      await _load();
+      if (mounted) {
+        _showMessage(
+          _loadError == null
+              ? 'Measurement deleted.'
+              : 'Measurement deleted, but history could not be reloaded.',
+        );
+      }
+    } on Object {
+      if (mounted) {
+        _showMessage(
+          _failureMessage(WeightFailureKind.unexpected, 'measurement'),
+        );
+      }
+    } finally {
+      _deletingIds.remove(record.id);
     }
-    await _load();
-    if (mounted) _showMessage('Measurement deleted.');
   }
 
   WeightHistoryAnalytics get _analytics => WeightHistoryAnalytics.calculate(

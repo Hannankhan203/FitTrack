@@ -38,6 +38,25 @@ class _GatedStepsRepository extends FakeDailyStepsRepository {
   }
 }
 
+class _ThrowingStepsRepository extends FakeDailyStepsRepository {
+  bool throwOnGetForDate = false;
+  bool throwOnSaveGoal = false;
+
+  @override
+  Future<DailyStepsResult<DailyStepRecord?>> getForDate(
+    DateTime calendarDate,
+  ) async {
+    if (throwOnGetForDate) throw StateError('boom');
+    return super.getForDate(calendarDate);
+  }
+
+  @override
+  Future<DailyStepsResult<StepGoal>> saveGoal(StepGoalDraft draft) async {
+    if (throwOnSaveGoal) throw StateError('boom');
+    return super.saveGoal(draft);
+  }
+}
+
 Widget _themedApp(
   Widget child, {
   ThemeMode mode = ThemeMode.light,
@@ -1050,6 +1069,56 @@ void main() {
             greaterThanOrEqualTo(AppSizes.minimumTapTarget),
           );
         }
+      },
+    );
+
+    testWidgets(
+      'DailyStepsPage recovers from a throwing getForDate call',
+      (tester) async {
+        final repository = _ThrowingStepsRepository()..throwOnGetForDate = true;
+        await _pumpSteps(tester, repository);
+        expect(find.byKey(const Key('daily_steps_error')), findsOneWidget);
+        expect(find.byKey(const Key('retry_daily_steps')), findsOneWidget);
+
+        repository.throwOnGetForDate = false;
+        await tester.tap(find.byKey(const Key('retry_daily_steps')));
+        await tester.pumpAndSettle();
+        expect(find.text('Not recorded'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'StepGoalFormPage recovers from a throwing saveGoal call and preserves input',
+      (tester) async {
+        final repository = _ThrowingStepsRepository()..throwOnSaveGoal = true;
+        await tester.pumpWidget(
+          _themedApp(StepGoalFormPage(repository: repository)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('step_goal_field')),
+          '8500',
+        );
+        await tester.tap(find.byKey(const Key('save_step_goal')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('step_goal_error')), findsOneWidget);
+        expect(
+          tester
+              .widget<AppActionButton>(find.byKey(const Key('save_step_goal')))
+              .isLoading,
+          isFalse,
+        );
+        expect(
+          (tester
+                  .widget<TextFormField>(
+                    find.byKey(const Key('step_goal_field')),
+                  )
+                  .controller!)
+              .text,
+          '8500',
+        );
       },
     );
   });

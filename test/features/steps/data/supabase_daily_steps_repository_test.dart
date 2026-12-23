@@ -356,4 +356,54 @@ void main() {
       DailyStepsFailureKind.unavailable,
     );
   });
+
+  test(
+    'getForDate and list return invalidData for out-of-range calendar years',
+    () async {
+      final calls = gateway.ownerArguments.length;
+      expect(
+        (await repository.getForDate(
+          DateTime.utc(10000, 1, 1),
+        ) as DailyStepsFailure).kind,
+        DailyStepsFailureKind.invalidData,
+      );
+      expect(
+        (await repository.list(
+          from: DateTime.utc(10000, 1, 1),
+          through: DateTime.utc(10000, 1, 2),
+        ) as DailyStepsFailure).kind,
+        DailyStepsFailureKind.invalidData,
+      );
+      expect(gateway.ownerArguments.length, calls);
+    },
+  );
+
+  test(
+    'non-Exception throws from steps gateway map to unexpected',
+    () async {
+      final throwingRepo = SupabaseDailyStepsRepository(
+        _ThrowingDailyStepsGateway(),
+      );
+      expect(
+        (await throwingRepo.getForDate(_day(0)) as DailyStepsFailure).kind,
+        DailyStepsFailureKind.unexpected,
+      );
+      expect(
+        (await throwingRepo.getGoal() as DailyStepsFailure).kind,
+        DailyStepsFailureKind.unexpected,
+      );
+    },
+  );
+}
+
+class _ThrowingDailyStepsGateway extends FakeDailyStepsGateway {
+  @override
+  Future<DailyStepsDataRow?> selectDate(String ownerId, String date) async {
+    throw StateError('boom');
+  }
+
+  @override
+  Future<DailyStepsDataRow?> selectGoal(String ownerId) async {
+    throw StateError('boom');
+  }
 }

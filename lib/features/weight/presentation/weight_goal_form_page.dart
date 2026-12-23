@@ -95,7 +95,14 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     if (recordsRepository == null) return;
     final token = ++_latestWeightRequest;
     setState(() => _loadingLatestWeight = true);
-    final result = await recordsRepository.getLatest();
+    final WeightResult<WeightRecord?> result;
+    try {
+      result = await recordsRepository.getLatest();
+    } on Object {
+      if (!mounted || token != _latestWeightRequest) return;
+      setState(() => _loadingLatestWeight = false);
+      return;
+    }
     if (!mounted || token != _latestWeightRequest) return;
     setState(() {
       _loadingLatestWeight = false;
@@ -178,10 +185,16 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
 
   Future<void> _chooseDate() async {
     if (_saving) return;
+    final firstDate = DateTime(1900);
+    final initialDate = _goalDate.isBefore(firstDate)
+        ? firstDate
+        : _goalDate.isAfter(_today)
+        ? _today
+        : _goalDate;
     final selected = await showDatePicker(
       context: context,
-      initialDate: _goalDate,
-      firstDate: DateTime(1900),
+      initialDate: initialDate,
+      firstDate: firstDate,
       lastDate: _today,
       helpText: 'Select goal start date',
     );
@@ -254,13 +267,23 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
       _saveError = null;
     });
     final goal = widget.goal;
-    final result = goal == null
-        ? await widget.repository.create(draft)
-        : await widget.repository.update(
-            goal.id,
-            draft,
-            expectedUpdatedAt: goal.updatedAt,
-          );
+    final WeightResult<WeightGoal> result;
+    try {
+      result = goal == null
+          ? await widget.repository.create(draft)
+          : await widget.repository.update(
+              goal.id,
+              draft,
+              expectedUpdatedAt: goal.updatedAt,
+            );
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveError = _message(WeightFailureKind.unexpected);
+      });
+      return;
+    }
     if (!mounted) return;
     if (result is WeightFailure<WeightGoal>) {
       setState(() {

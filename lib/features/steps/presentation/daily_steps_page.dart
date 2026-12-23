@@ -72,10 +72,20 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
       _loading = true;
       _error = null;
     });
-    final results = await Future.wait<Object>([
-      repository.getForDate(_today),
-      repository.getGoal(),
-    ]);
+    final List<Object> results;
+    try {
+      results = await Future.wait<Object>([
+        repository.getForDate(_today),
+        repository.getGoal(),
+      ]);
+    } on Object {
+      if (!mounted || request != _request) return;
+      setState(() {
+        _loading = false;
+        _error = _failureMessage(DailyStepsFailureKind.unexpected);
+      });
+      return;
+    }
     if (!mounted || request != _request) return;
     final recordResult = results[0] as DailyStepsResult<DailyStepRecord?>;
     final goalResult = results[1] as DailyStepsResult<StepGoal?>;

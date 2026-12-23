@@ -117,9 +117,16 @@ class SupabaseWeightRecordRepository implements WeightRecordRepository {
   }) async {
     final owner = _owner;
     if (owner == null) return _failure(WeightFailureKind.unauthenticated);
-    final start = from == null ? null : weightCalendarDate(from);
-    final end = through == null ? null : weightCalendarDate(through);
-    final cursor = beforeDate == null ? null : weightCalendarDate(beforeDate);
+    final DateTime? start;
+    final DateTime? end;
+    final DateTime? cursor;
+    try {
+      start = from == null ? null : weightCalendarDate(from);
+      end = through == null ? null : weightCalendarDate(through);
+      cursor = beforeDate == null ? null : weightCalendarDate(beforeDate);
+    } on WeightValidationException {
+      return _failure(WeightFailureKind.invalidData);
+    }
     final invalidCursor =
         ((cursor == null) != (beforeId == null)) ||
         (cursor != null &&
@@ -238,7 +245,7 @@ class SupabaseWeightRecordRepository implements WeightRecordRepository {
       return _failure(_map(error.kind));
     } on WeightValidationException {
       return _failure(WeightFailureKind.invalidData);
-    } on Exception {
+    } on Object {
       return _failure(
         _sameUser(owner)
             ? WeightFailureKind.unexpected
@@ -313,7 +320,13 @@ class SupabaseWeightGoalRepository implements WeightGoalRepository {
     }
     final row = (result as WeightSuccess<WeightDataRow?>).value;
     if (row == null) {
+      if (_gateway.authenticatedUserId != owner) {
+        return _failure(WeightFailureKind.ownershipMismatch);
+      }
       final current = await getCurrent();
+      if (_gateway.authenticatedUserId != owner) {
+        return _failure(WeightFailureKind.ownershipMismatch);
+      }
       if (current case WeightSuccess<WeightGoal?>(value: final value?)
           when value.id == id) {
         return _failure(WeightFailureKind.conflict);
@@ -364,7 +377,7 @@ class SupabaseWeightGoalRepository implements WeightGoalRepository {
       });
     } on WeightValidationException {
       return _failure(WeightFailureKind.invalidData);
-    } on Exception {
+    } on Object {
       return _failure(
         _gateway.authenticatedUserId == owner
             ? WeightFailureKind.unexpected
