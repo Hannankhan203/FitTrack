@@ -220,6 +220,12 @@ class SupabaseProgressPhotoRepository implements ProgressPhotoRepository {
       return _failure(ProgressPhotoFailureKind.ownershipMismatch);
     } on ProgressPhotoValidationException {
       return _failure(ProgressPhotoFailureKind.invalidData);
+    } on FormatException {
+      return _failure(ProgressPhotoFailureKind.invalidData);
+    } on ArgumentError {
+      return _failure(ProgressPhotoFailureKind.invalidData);
+    } on TypeError {
+      return _failure(ProgressPhotoFailureKind.invalidData);
     }
   }
 
@@ -249,7 +255,11 @@ class SupabaseProgressPhotoRepository implements ProgressPhotoRepository {
           ? ProgressPhotoSuccess(value)
           : _failure(ProgressPhotoFailureKind.ownershipMismatch);
     } on ProgressPhotoGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(owner)
+            ? _map(error.kind)
+            : ProgressPhotoFailureKind.ownershipMismatch,
+      );
     } on ProgressPhotoValidationException {
       return _failure(ProgressPhotoFailureKind.invalidData);
     } on Object {
@@ -383,18 +393,22 @@ class SupabaseProgressPhotoStorageRepository
     try {
       value = await operation();
     } on ProgressPhotoGatewayException catch (error) {
-      return ProgressPhotoStorageFailure(switch (error.kind) {
-        ProgressPhotoGatewayFailureKind.permissionDenied =>
-          ProgressPhotoFailureKind.permissionDenied,
-        ProgressPhotoGatewayFailureKind.notFound =>
-          ProgressPhotoFailureKind.notFound,
-        ProgressPhotoGatewayFailureKind.invalidData =>
-          ProgressPhotoFailureKind.invalidData,
-        ProgressPhotoGatewayFailureKind.conflict =>
-          ProgressPhotoFailureKind.conflict,
-        ProgressPhotoGatewayFailureKind.unavailable =>
-          ProgressPhotoFailureKind.unavailable,
-      });
+      return ProgressPhotoStorageFailure(
+        _gateway.authenticatedUserId?.toLowerCase() == owner.toLowerCase()
+            ? switch (error.kind) {
+                ProgressPhotoGatewayFailureKind.permissionDenied =>
+                  ProgressPhotoFailureKind.permissionDenied,
+                ProgressPhotoGatewayFailureKind.notFound =>
+                  ProgressPhotoFailureKind.notFound,
+                ProgressPhotoGatewayFailureKind.invalidData =>
+                  ProgressPhotoFailureKind.invalidData,
+                ProgressPhotoGatewayFailureKind.conflict =>
+                  ProgressPhotoFailureKind.conflict,
+                ProgressPhotoGatewayFailureKind.unavailable =>
+                  ProgressPhotoFailureKind.unavailable,
+              }
+            : ProgressPhotoFailureKind.ownershipMismatch,
+      );
     } on Object {
       return ProgressPhotoStorageFailure(
         _gateway.authenticatedUserId?.toLowerCase() == owner.toLowerCase()

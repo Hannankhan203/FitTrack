@@ -259,6 +259,42 @@ void main() {
     );
   });
 
+  test(
+    'searchCustom reports ownershipMismatch when account switches mid-load or on gateway error',
+    () async {
+      final switchedGateway = _CustomGateway()
+        ..authenticatedUserIdValue = owner
+        ..switchUserOnSelect = otherOwner;
+      final switchedRepo = SupabaseCustomFoodRepository(switchedGateway);
+      final midLoadResult = await switchedRepo.searchCustom();
+      expect(
+        midLoadResult,
+        isA<CustomFoodFailure<List<FoodItem>>>().having(
+          (failure) => failure.kind,
+          'kind',
+          CustomFoodFailureKind.ownershipMismatch,
+        ),
+      );
+
+      final errorGateway = _CustomGateway()
+        ..authenticatedUserIdValue = owner
+        ..switchUserOnSelect = otherOwner
+        ..failWith = const CustomFoodGatewayException(
+          CustomFoodFailureKind.permissionDenied,
+        );
+      final errorRepo = SupabaseCustomFoodRepository(errorGateway);
+      final errorResult = await errorRepo.searchCustom();
+      expect(
+        errorResult,
+        isA<CustomFoodFailure<List<FoodItem>>>().having(
+          (failure) => failure.kind,
+          'kind',
+          CustomFoodFailureKind.ownershipMismatch,
+        ),
+      );
+    },
+  );
+
   test('custom food decode rejects non-string provenance fields cleanly', () async {
     final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
     final repo = SupabaseCustomFoodRepository(gateway);
@@ -493,6 +529,7 @@ class _CustomGateway implements CustomFoodGateway {
   int selectPageCalls = 0;
   bool failReads = false;
   Object? failWith;
+  String? switchUserOnSelect;
   @override
   String? get authenticatedUserId => authenticatedUserIdValue;
   @override
@@ -502,6 +539,9 @@ class _CustomGateway implements CustomFoodGateway {
     required int limit,
   }) async {
     selectPageCalls++;
+    if (switchUserOnSelect case final nextOwner?) {
+      authenticatedUserIdValue = nextOwner;
+    }
     if (failWith case final error?) throw error;
     if (failReads) throw Exception('test read failure');
     final owned = rows

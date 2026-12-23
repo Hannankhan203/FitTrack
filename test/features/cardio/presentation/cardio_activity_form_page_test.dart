@@ -405,6 +405,84 @@ void main() {
       expect(saved.durationSeconds, 1510);
     },
   );
+
+  testWidgets('throwing get in edit mode exits loading safely', (tester) async {
+    final activity = _activity(
+      id: '123e4567-e89b-42d3-a456-426614174100',
+      at: now,
+      title: 'Existing walk',
+    );
+    final repository = _ThrowingCardioFormRepository(
+      clock: () => now,
+      initial: [activity],
+    )..throwOnGet = true;
+    await _open(tester, repository, activityId: activity.id);
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.dragUntilVisible(
+      find.text(
+        'Cardio activities are temporarily unavailable. Please try again.',
+      ),
+      find.byKey(const Key('cardio_activity_form_scroll')),
+      const Offset(0, -360),
+    );
+    expect(
+      find.text(
+        'Cardio activities are temporarily unavailable. Please try again.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('throwing create resets saving state and retains user input', (
+    tester,
+  ) async {
+    final repository = _ThrowingCardioFormRepository(clock: () => now)
+      ..throwOnCreate = true;
+    await _open(tester, repository);
+    await _enter(tester, 'cardio_title', 'Evening tempo');
+    await _enter(tester, 'cardio_duration_minutes', '20');
+    await _visible(tester, 'save_cardio_activity');
+    await tester.tap(find.byKey(const Key('save_cardio_activity')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Cardio activities are temporarily unavailable. Please try again.',
+      ),
+      findsOneWidget,
+    );
+    await tester.dragUntilVisible(
+      find.byKey(const Key('cardio_title')),
+      find.byKey(const Key('cardio_activity_form_scroll')),
+      const Offset(0, 360),
+    );
+    final titleField = tester.widget<TextFormField>(
+      find.byKey(const Key('cardio_title')),
+    );
+    expect(titleField.controller?.text, 'Evening tempo');
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _ThrowingCardioFormRepository extends FakeCardioActivityRepository {
+  _ThrowingCardioFormRepository({super.clock, super.initial});
+
+  bool throwOnGet = false;
+  bool throwOnCreate = false;
+
+  @override
+  Future<CardioResult<CardioActivity?>> get(String id) async {
+    if (throwOnGet) throw StateError('cardio form get crashed');
+    return super.get(id);
+  }
+
+  @override
+  Future<CardioResult<CardioActivity>> create(CardioActivityDraft draft) async {
+    if (throwOnCreate) throw StateError('cardio form create crashed');
+    return super.create(draft);
+  }
 }
 
 Future<void> _open(

@@ -87,11 +87,13 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
             _complete = false;
           });
         } on ProgressPhotoValidationException {
+          if (!mounted) return;
           setState(
             () =>
                 _error = 'The image must be smaller than 10 MiB and not empty.',
           );
         } on Object {
+          if (!mounted) return;
           setState(
             () =>
                 _error = 'This image is no longer available. Choose it again.',

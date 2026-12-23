@@ -144,6 +144,13 @@ class SupabasePersonalDataRepository
       }
       return _parseDeletionResponse(response.data, operationId);
     } on FunctionException {
+      if (!_sameUuid(currentUserId, expectedUserId) ||
+          identityRevision != startRevision) {
+        return const AccountDeletionFailure(
+          'Your signed-in account changed. Check deletion status after signing in again.',
+          retryable: true,
+        );
+      }
       return getAccountDeletionStatus(operationId);
     } on Object {
       return const AccountDeletionFailure(
@@ -157,12 +164,22 @@ class SupabasePersonalDataRepository
   Future<AccountDeletionResult> getAccountDeletionStatus(
     String operationId,
   ) async {
+    final startUserId = currentUserId;
     try {
       final response = await _client.functions.invoke(
         'delete-account',
         method: HttpMethod.get,
         queryParameters: {'operation_id': operationId},
       );
+      final latestUserId = currentUserId;
+      if (startUserId != null &&
+          latestUserId != null &&
+          !_sameUuid(latestUserId, startUserId)) {
+        return const AccountDeletionFailure(
+          'Your signed-in account changed. Check deletion status after signing in again.',
+          retryable: true,
+        );
+      }
       return _parseDeletionResponse(response.data, operationId);
     } on Object {
       return const AccountDeletionFailure(

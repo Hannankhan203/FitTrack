@@ -296,6 +296,48 @@ void main() {
         ProgressPhotoFailureKind.conflict,
       );
     });
+
+    test('malformed metadata row in get maps to invalidData', () async {
+      final gateway = _MetadataGateway()..userId = ownerId;
+      gateway.rows.add({
+        'id': photoId,
+        'owner_user_id': ownerId,
+        'capture_date': 12345,
+      });
+      final result = await SupabaseProgressPhotoRepository(gateway).get(photoId);
+      expect(
+        result,
+        isA<ProgressPhotoFailure<ProgressPhoto?>>().having(
+          (failure) => failure.kind,
+          'kind',
+          ProgressPhotoFailureKind.invalidData,
+        ),
+      );
+    });
+
+    test(
+      'gateway error after account switch maps to ownershipMismatch',
+      () async {
+        final gateway = _MetadataGateway()
+          ..userId = ownerId
+          ..beforeSelect = () async {
+            gateway.userId = otherOwnerId;
+            throw const ProgressPhotoGatewayException(
+              ProgressPhotoGatewayFailureKind.permissionDenied,
+            );
+          };
+        final result = await SupabaseProgressPhotoRepository(gateway)
+            .get(photoId);
+        expect(
+          result,
+          isA<ProgressPhotoFailure<ProgressPhoto?>>().having(
+            (failure) => failure.kind,
+            'kind',
+            ProgressPhotoFailureKind.ownershipMismatch,
+          ),
+        );
+      },
+    );
   });
 
   group('storage and lifecycle failure behavior', () {
@@ -570,6 +612,7 @@ class _MetadataGateway implements ProgressPhotoMetadataGateway {
   String? lastBeforeDate;
   String? lastBeforeId;
   Future<void> Function()? beforeInsert;
+  Future<void> Function()? beforeSelect;
   bool returnForeignRows = false;
 
   @override
@@ -591,6 +634,7 @@ class _MetadataGateway implements ProgressPhotoMetadataGateway {
   @override
   Future<ProgressPhotoDataRow?> select(String ownerId, String id) async {
     selectedOwner = ownerId;
+    await beforeSelect?.call();
     for (final row in rows) {
       if (row['owner_user_id'] == ownerId && row['id'] == id) return row;
     }

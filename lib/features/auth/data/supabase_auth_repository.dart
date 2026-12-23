@@ -223,6 +223,11 @@ class SupabaseAuthRepository implements AuthRepository {
         ),
       );
     } on AuthException catch (error) {
+      if (_identityRevision != identityRevision || _readUser()?.id != user.id) {
+        return const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.accountChanged),
+        );
+      }
       return AuthOperationFailed(_mapOperationalError(error));
     } on _AuthIdentityChangedException {
       return const AuthOperationFailed(
@@ -289,6 +294,12 @@ class SupabaseAuthRepository implements AuthRepository {
         ),
       );
     } on AuthException catch (error) {
+      if (identityRevision != _identityRevision ||
+          _readUser()?.id != expectedUserId) {
+        return const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.accountChanged),
+        );
+      }
       return AuthOperationFailed(_mapPasswordChangeError(error));
     } on _AuthIdentityChangedException {
       return const AuthOperationFailed(
@@ -356,6 +367,11 @@ class SupabaseAuthRepository implements AuthRepository {
       }
       return const AuthOperationSuccess();
     } on AuthException catch (error) {
+      if (_identityRevision != identityRevision || _readUser()?.id != user.id) {
+        return const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.accountChanged),
+        );
+      }
       return AuthOperationFailed(_mapAccountError(error));
     } on Object {
       return const AuthOperationFailed(

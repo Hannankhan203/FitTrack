@@ -57,10 +57,11 @@ class SupabaseWorkoutSessionRepository
         }
         final pageSessions = <WorkoutSession>[];
         for (final row in rows) {
-          final sessionJson = row['session_record'] as Map?;
-          if (sessionJson == null) {
+          final rawSession = row['session_record'];
+          if (rawSession is! Map) {
             return _failure(WorkoutFailureKind.invalidData);
           }
+          final sessionJson = rawSession;
           final session = WorkoutSession.fromJson(
             Map<String, dynamic>.from(sessionJson),
           );
@@ -81,9 +82,17 @@ class SupabaseWorkoutSessionRepository
             }
             pageSessions.add(session);
           }
-          final exerciseJson = row['exercise_record'] as Map?;
+          final rawExercise = row['exercise_record'];
+          if (rawExercise != null && rawExercise is! Map) {
+            return _failure(WorkoutFailureKind.invalidData);
+          }
+          final exerciseJson = rawExercise as Map?;
           WorkoutSessionExercise? exercise;
-          String? categoryId = row['category_id'] as String?;
+          final rawCategoryId = row['category_id'];
+          if (rawCategoryId != null && rawCategoryId is! String) {
+            return _failure(WorkoutFailureKind.invalidData);
+          }
+          String? categoryId = rawCategoryId as String?;
           if (exerciseJson != null) {
             final exerciseData = Map<String, dynamic>.from(exerciseJson);
             exercise = _parseExercise(exerciseData, session.id, userId);
@@ -94,7 +103,11 @@ class SupabaseWorkoutSessionRepository
                 .getBuiltInExerciseById(exercise.exercise.exerciseId)
                 ?.categoryId;
           }
-          final setJson = row['set_record'] as Map?;
+          final rawSet = row['set_record'];
+          if (rawSet != null && rawSet is! Map) {
+            return _failure(WorkoutFailureKind.invalidData);
+          }
+          final setJson = rawSet as Map?;
           WorkoutSet? set;
           if (setJson != null) {
             if (exercise == null) {
@@ -222,7 +235,11 @@ class SupabaseWorkoutSessionRepository
       });
       return WorkoutSuccess(List.unmodifiable(sessions));
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -255,18 +272,26 @@ class SupabaseWorkoutSessionRepository
       }
       final output = <WorkoutSessionExercise>[];
       for (final row in rows) {
-        final sessionId = row['session_id'] as String?;
+        final rawSessionId = row['session_id'];
+        if (rawSessionId is! String) {
+          return _failure(WorkoutFailureKind.invalidData);
+        }
+        final sessionId = rawSessionId;
         if (!_sameUuid(row['owner_user_id'], userId) ||
             !sessionIds.contains(sessionId)) {
           return _failure(WorkoutFailureKind.invalidData);
         }
-        final item = _parseExercise(row, sessionId!, userId);
+        final item = _parseExercise(row, sessionId, userId);
         if (item == null) return _failure(WorkoutFailureKind.invalidData);
         output.add(item);
       }
       return WorkoutSuccess(List.unmodifiable(output));
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -297,8 +322,16 @@ class SupabaseWorkoutSessionRepository
         if (!_sameUuid(row['current_owner_user_id'], userId)) {
           return _failure(WorkoutFailureKind.invalidData);
         }
-        final previousSessionJson = row['previous_session'] as Map?;
-        final previousExerciseJson = row['previous_exercise'] as Map?;
+        final rawPreviousSession = row['previous_session'];
+        final rawPreviousExercise = row['previous_exercise'];
+        final rawCurrentExerciseRowId = row['current_exercise_row_id'];
+        if ((rawPreviousSession != null && rawPreviousSession is! Map) ||
+            (rawPreviousExercise != null && rawPreviousExercise is! Map) ||
+            rawCurrentExerciseRowId is! String) {
+          return _failure(WorkoutFailureKind.invalidData);
+        }
+        final previousSessionJson = rawPreviousSession as Map?;
+        final previousExerciseJson = rawPreviousExercise as Map?;
         final session = previousSessionJson == null
             ? null
             : WorkoutSession.fromJson(
@@ -316,7 +349,7 @@ class SupabaseWorkoutSessionRepository
         }
         values.add(
           WorkoutPreviousPerformance(
-            currentExerciseId: row['current_exercise_row_id'] as String,
+            currentExerciseId: rawCurrentExerciseRowId,
             previousSession: session,
             previousExercise: exercise,
           ),
@@ -324,7 +357,11 @@ class SupabaseWorkoutSessionRepository
       }
       return WorkoutSuccess(List.unmodifiable(values));
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -403,7 +440,11 @@ class SupabaseWorkoutSessionRepository
       }
       return WorkoutSuccess(session);
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -554,7 +595,11 @@ class SupabaseWorkoutSessionRepository
           return WorkoutSuccess(session);
       }
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -579,7 +624,11 @@ class SupabaseWorkoutSessionRepository
           ? const WorkoutSuccess(null)
           : _failure(WorkoutFailureKind.ownershipMismatch);
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } catch (_) {
       return _failure(
         _sameUser(userId)
@@ -596,33 +645,33 @@ class SupabaseWorkoutSessionRepository
   }) async {
     final userId = _userId;
     if (userId == null) return _failure(WorkoutFailureKind.unauthenticated);
-    if (templateId != null) {
-      if (!_uuid.hasMatch(templateId)) {
+    try {
+      if (templateId != null) {
+        if (!_uuid.hasMatch(templateId)) {
+          return _failure(WorkoutFailureKind.invalidData);
+        }
+        final templateResult = await _getTemplate(templateId);
+        if (!_sameUser(userId)) {
+          return _failure(WorkoutFailureKind.ownershipMismatch);
+        }
+        switch (templateResult) {
+          case WorkoutFailure<WorkoutTemplate?>(:final kind):
+            return _failure(kind);
+          case WorkoutSuccess<WorkoutTemplate?>(value: null):
+            return _failure(WorkoutFailureKind.notFound);
+          case WorkoutSuccess<WorkoutTemplate?>(:final value):
+            for (final entry in value!.exercises) {
+              if (!_knownExercise(entry.exercise)) {
+                return _failure(WorkoutFailureKind.invalidData);
+              }
+            }
+        }
+      }
+      final cleanedName = name?.trim();
+      if (cleanedName != null &&
+          (cleanedName.isEmpty || cleanedName.length > 100)) {
         return _failure(WorkoutFailureKind.invalidData);
       }
-      final templateResult = await _getTemplate(templateId);
-      if (!_sameUser(userId)) {
-        return _failure(WorkoutFailureKind.ownershipMismatch);
-      }
-      switch (templateResult) {
-        case WorkoutFailure<WorkoutTemplate?>(:final kind):
-          return _failure(kind);
-        case WorkoutSuccess<WorkoutTemplate?>(value: null):
-          return _failure(WorkoutFailureKind.notFound);
-        case WorkoutSuccess<WorkoutTemplate?>(:final value):
-          for (final entry in value!.exercises) {
-            if (!_knownExercise(entry.exercise)) {
-              return _failure(WorkoutFailureKind.invalidData);
-            }
-          }
-      }
-    }
-    final cleanedName = name?.trim();
-    if (cleanedName != null &&
-        (cleanedName.isEmpty || cleanedName.length > 100)) {
-      return _failure(WorkoutFailureKind.invalidData);
-    }
-    try {
       final row = await _gateway.startSession(
         userId,
         templateId: templateId,
@@ -635,7 +684,11 @@ class SupabaseWorkoutSessionRepository
       if (session == null) return _failure(WorkoutFailureKind.invalidData);
       return WorkoutSuccess(session);
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -662,7 +715,11 @@ class SupabaseWorkoutSessionRepository
           ? _failure(WorkoutFailureKind.invalidData)
           : WorkoutSuccess(session);
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } catch (_) {
       return _failure(
         _sameUser(userId)
@@ -688,7 +745,11 @@ class SupabaseWorkoutSessionRepository
           ? _failure(WorkoutFailureKind.invalidData)
           : WorkoutSuccess(session);
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } catch (_) {
       return _failure(
         _sameUser(userId)
@@ -728,7 +789,11 @@ class SupabaseWorkoutSessionRepository
           ? _failure(WorkoutFailureKind.invalidData)
           : WorkoutSuccess(session);
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } catch (_) {
       return _failure(
         _sameUser(userId)
@@ -788,13 +853,18 @@ class SupabaseWorkoutSessionRepository
       }
       final session = _parseSession(row, userId);
       if (session == null ||
+          session.status.name != status ||
           session.recordedDurationSeconds != recordedDurationSeconds ||
           session.durationSource != durationSource) {
         return _failure(WorkoutFailureKind.invalidData);
       }
       return WorkoutSuccess(session);
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -828,7 +898,11 @@ class SupabaseWorkoutSessionRepository
       }
       return WorkoutSuccess(List.unmodifiable(result));
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -888,7 +962,11 @@ class SupabaseWorkoutSessionRepository
           ? _failure(WorkoutFailureKind.invalidData)
           : WorkoutSuccess(item);
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -920,7 +998,11 @@ class SupabaseWorkoutSessionRepository
           ? const WorkoutSuccess(null)
           : _failure(WorkoutFailureKind.ownershipMismatch);
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } catch (_) {
       return _failure(
         _sameUser(userId)
@@ -959,7 +1041,11 @@ class SupabaseWorkoutSessionRepository
         List.unmodifiable(values.cast<WorkoutSessionExercise>()),
       );
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } catch (_) {
       return _failure(
         _sameUser(userId)
@@ -1069,7 +1155,11 @@ class SupabaseWorkoutSetRepository
       }
       return WorkoutSuccess(List.unmodifiable(values));
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -1110,7 +1200,11 @@ class SupabaseWorkoutSetRepository
       }
       return WorkoutSuccess(List.unmodifiable(sets));
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -1164,7 +1258,11 @@ class SupabaseWorkoutSetRepository
       }
       return WorkoutSuccess(WorkoutSet.fromJson(row));
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } on WorkoutValidationException {
       return _failure(WorkoutFailureKind.invalidData);
     } catch (_) {
@@ -1187,7 +1285,11 @@ class SupabaseWorkoutSetRepository
           ? const WorkoutSuccess(null)
           : _failure(WorkoutFailureKind.ownershipMismatch);
     } on WorkoutGatewayException catch (error) {
-      return _failure(_map(error.kind));
+      return _failure(
+        _sameUser(userId)
+            ? _map(error.kind)
+            : WorkoutFailureKind.ownershipMismatch,
+      );
     } catch (_) {
       return _failure(
         _sameUser(userId)

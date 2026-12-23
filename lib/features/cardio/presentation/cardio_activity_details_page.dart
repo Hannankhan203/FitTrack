@@ -60,7 +60,12 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
       _error = null;
       _missing = false;
     });
-    final result = await widget.repository.get(widget.activityId);
+    CardioResult<CardioActivity?> result;
+    try {
+      result = await widget.repository.get(widget.activityId);
+    } on Object {
+      result = const CardioFailure(CardioFailureKind.unexpected);
+    }
     if (!mounted) return;
     switch (result) {
       case CardioSuccess<CardioActivity?>(:final value):
@@ -79,6 +84,7 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
   }
 
   Future<void> _edit() async {
+    if (_busy) return;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => CardioActivityFormPage(
@@ -89,7 +95,7 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
     );
     if (!mounted || saved != true) return;
     await _load();
-    if (!mounted || _activity == null) return;
+    if (!mounted || _activity == null || _error != null) return;
     Navigator.of(context).pop(CardioActivityDetailsResult.updated(_activity!));
   }
 
@@ -125,7 +131,12 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
       _busy = true;
       _error = null;
     });
-    final result = await widget.repository.delete(widget.activityId);
+    CardioResult<void> result;
+    try {
+      result = await widget.repository.delete(widget.activityId);
+    } on Object {
+      result = const CardioFailure(CardioFailureKind.unexpected);
+    }
     if (!mounted) return;
     switch (result) {
       case CardioSuccess<void>():

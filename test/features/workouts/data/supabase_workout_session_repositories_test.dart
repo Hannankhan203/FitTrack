@@ -1754,9 +1754,10 @@ void main() {
       final contractSessions = SupabaseWorkoutSessionRepository(
         contractGateway,
         const LocalExerciseRepository(),
+        getTemplate: (_) async => const WorkoutSuccess(null),
       );
 
-      final active = await contractSessions.getActiveSession();
+      final active = await contractSessions.activeSession();
       expect(active, isA<WorkoutSuccess<WorkoutSession?>>());
       expect(
         (active as WorkoutSuccess<WorkoutSession?>).value?.id,
@@ -1772,10 +1773,90 @@ void main() {
       );
     },
   );
+
+  test(
+    'startSession maps thrown template lookup errors and _finish rejects mismatched returned status',
+    () async {
+      final contractGateway = _Ft09SessionGateway();
+      final throwingTemplateRepo = SupabaseWorkoutSessionRepository(
+        contractGateway,
+        const LocalExerciseRepository(),
+        getTemplate: (_) async => throw StateError('template lookup crashed'),
+      );
+      final startResult = await throwingTemplateRepo.startSession(
+        templateId: templateId,
+      );
+      expect(
+        startResult,
+        isA<WorkoutFailure<WorkoutSession>>().having(
+          (failure) => failure.kind,
+          'kind',
+          WorkoutFailureKind.unexpected,
+        ),
+      );
+
+      final session =
+          (await throwingTemplateRepo.startSession()
+                  as WorkoutSuccess<WorkoutSession>)
+              .value;
+      contractGateway.forcedFinishStatus = 'abandoned';
+      final finishResult = await throwingTemplateRepo.completeSession(session.id);
+      expect(
+        finishResult,
+        isA<WorkoutFailure<WorkoutSession>>().having(
+          (failure) => failure.kind,
+          'kind',
+          WorkoutFailureKind.invalidData,
+        ),
+      );
+    },
+  );
+
+  test(
+    'malformed nested payload maps to invalidData and gateway failure after account switch maps to ownershipMismatch',
+    () async {
+      final contractGateway = _Ft09SessionGateway();
+      final repo = SupabaseWorkoutSessionRepository(
+        contractGateway,
+        const LocalExerciseRepository(),
+        getTemplate: (_) async => const WorkoutSuccess(null),
+      );
+      contractGateway.analyticsRows = [
+        {
+          'session_record': 'not-a-map',
+          'exercise_record': null,
+          'set_record': null,
+          'category_id': null,
+        },
+      ];
+      final badAnalytics = await repo.analytics();
+      expect(
+        badAnalytics,
+        isA<WorkoutFailure<WorkoutAnalyticsData>>().having(
+          (failure) => failure.kind,
+          'kind',
+          WorkoutFailureKind.invalidData,
+        ),
+      );
+
+      contractGateway.switchUserOnStartError = otherUser;
+      final switchedStart = await repo.startSession();
+      expect(
+        switchedStart,
+        isA<WorkoutFailure<WorkoutSession>>().having(
+          (failure) => failure.kind,
+          'kind',
+          WorkoutFailureKind.ownershipMismatch,
+        ),
+      );
+    },
+  );
 }
 
 class _Ft09SessionGateway extends _Gateway {
   Object? forcedError;
+  String? forcedFinishStatus;
+  String? switchUserOnStartError;
 
   @override
   Future<WorkoutDataRow> startSession(
@@ -1783,8 +1864,35 @@ class _Ft09SessionGateway extends _Gateway {
     String? templateId,
     String? name,
   }) async {
+    if (switchUserOnStartError case final nextUser?) {
+      authenticatedUserId = nextUser;
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+    }
     if (forcedError case final error?) throw error;
     return super.startSession(userId, templateId: templateId, name: name);
+  }
+
+  @override
+  Future<WorkoutDataRow> finishSession(
+    String userId,
+    String id,
+    String status, {
+    int? recordedDurationSeconds,
+    String durationSource = 'none',
+  }) async {
+    final row = await super.finishSession(
+      userId,
+      id,
+      status,
+      recordedDurationSeconds: recordedDurationSeconds,
+      durationSource: durationSource,
+    );
+    if (forcedFinishStatus case final override?) {
+      row['status'] = override;
+    }
+    return row;
   }
 
   @override

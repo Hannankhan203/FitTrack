@@ -86,78 +86,87 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
       _loading = true;
       _error = null;
     });
-    final current = await widget.sessionRepository.getSession(_session.id);
-    if (!mounted) return;
-    switch (current) {
-      case WorkoutFailure<WorkoutSession?>(:final kind):
-        setState(() {
-          _loading = false;
-          _error = _failureMessage(kind);
-        });
-        return;
-      case WorkoutSuccess<WorkoutSession?>(value: null):
-        setState(() {
-          _loading = false;
-          _error = 'This workout is no longer available.';
-        });
-        return;
-      case WorkoutSuccess<WorkoutSession?>(:final value):
-        _session = value!;
-    }
-    final result = await widget.sessionRepository.sessionExercises(_session.id);
-    if (!mounted) return;
-    switch (result) {
-      case WorkoutFailure<List<WorkoutSessionExercise>>(:final kind):
-        setState(() {
-          _loading = false;
-          _error = _failureMessage(kind);
-        });
-      case WorkoutSuccess<List<WorkoutSessionExercise>>(:final value):
-        final loaded = <String, List<WorkoutSet>>{};
-        for (final item in value) {
-          final sets = await widget.setRepository.listSets(item.id);
-          if (!mounted) return;
-          switch (sets) {
-            case WorkoutFailure<List<WorkoutSet>>(:final kind):
-              setState(() {
-                _loading = false;
-                _error = _failureMessage(kind);
-              });
-              return;
-            case WorkoutSuccess<List<WorkoutSet>>(:final value):
-              loaded[item.id] = value;
+    try {
+      final current = await widget.sessionRepository.getSession(_session.id);
+      if (!mounted) return;
+      switch (current) {
+        case WorkoutFailure<WorkoutSession?>(:final kind):
+          setState(() {
+            _loading = false;
+            _error = _failureMessage(kind);
+          });
+          return;
+        case WorkoutSuccess<WorkoutSession?>(value: null):
+          setState(() {
+            _loading = false;
+            _error = 'This workout is no longer available.';
+          });
+          return;
+        case WorkoutSuccess<WorkoutSession?>(:final value):
+          _session = value!;
+      }
+      final result = await widget.sessionRepository.sessionExercises(_session.id);
+      if (!mounted) return;
+      switch (result) {
+        case WorkoutFailure<List<WorkoutSessionExercise>>(:final kind):
+          setState(() {
+            _loading = false;
+            _error = _failureMessage(kind);
+          });
+        case WorkoutSuccess<List<WorkoutSessionExercise>>(:final value):
+          final loaded = <String, List<WorkoutSet>>{};
+          for (final item in value) {
+            final sets = await widget.setRepository.listSets(item.id);
+            if (!mounted) return;
+            switch (sets) {
+              case WorkoutFailure<List<WorkoutSet>>(:final kind):
+                setState(() {
+                  _loading = false;
+                  _error = _failureMessage(kind);
+                });
+                return;
+              case WorkoutSuccess<List<WorkoutSet>>(:final value):
+                loaded[item.id] = value;
+            }
           }
-        }
-        final catalog = <String, Exercise>{
-          for (final exercise
-              in widget.exerciseRepository.getAllBuiltInExercises())
-            '${exercise.source.name}:${exercise.id}': exercise,
-        };
-        if (value.any((item) => item.exercise.isCustom)) {
-          final custom = await widget.exerciseRepository.getCustomExercises();
-          if (!mounted) return;
-          if (custom case ExerciseRepositorySuccess<List<Exercise>>(
-            :final value,
-          )) {
-            catalog.addAll({
-              for (final exercise in value)
-                '${exercise.source.name}:${exercise.id}': exercise,
-            });
-          }
-        }
-        setState(() {
-          _exercises = value;
-          _sets = loaded;
-          _exerciseCatalog = catalog;
-          _exerciseNames = {
-            for (final entry in catalog.entries) entry.key: entry.value.name,
+          final catalog = <String, Exercise>{
+            for (final exercise
+                in widget.exerciseRepository.getAllBuiltInExercises())
+              '${exercise.source.name}:${exercise.id}': exercise,
           };
-          _loading = false;
-        });
+          if (value.any((item) => item.exercise.isCustom)) {
+            final custom = await widget.exerciseRepository.getCustomExercises();
+            if (!mounted) return;
+            if (custom case ExerciseRepositorySuccess<List<Exercise>>(
+              :final value,
+            )) {
+              catalog.addAll({
+                for (final exercise in value)
+                  '${exercise.source.name}:${exercise.id}': exercise,
+              });
+            }
+          }
+          setState(() {
+            _exercises = value;
+            _sets = loaded;
+            _exerciseCatalog = catalog;
+            _exerciseNames = {
+              for (final entry in catalog.entries) entry.key: entry.value.name,
+            };
+            _loading = false;
+          });
+      }
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = _failureMessage(WorkoutFailureKind.unexpected);
+      });
     }
   }
 
   Future<void> _saveDetails() async {
+    if (_saving) return;
     setState(() => _saving = true);
     WorkoutResult<WorkoutSession> result;
     try {
@@ -378,6 +387,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
   }
 
   Future<void> _finish({required bool complete}) async {
+    if (_saving) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) {

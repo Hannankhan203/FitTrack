@@ -92,7 +92,12 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
     final repository = _repository;
     final id = widget.activityId;
     if (repository == null || id == null) return;
-    final result = await repository.get(id);
+    CardioResult<CardioActivity?> result;
+    try {
+      result = await repository.get(id);
+    } on Object {
+      result = const CardioFailure(CardioFailureKind.unexpected);
+    }
     if (!mounted) return;
     switch (result) {
       case CardioSuccess<CardioActivity?>(:final value):
@@ -260,29 +265,42 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
 
     final distanceText = _distance.text.trim();
     final caloriesText = _calories.text.trim();
-    final draft = CardioActivityDraft(
-      activityType: _activityType,
-      activityAt: _activityAt.toUtc(),
-      durationSeconds: duration,
-      distanceKm: distanceText.isEmpty ? null : double.parse(distanceText),
-      caloriesBurnedKcal: caloriesText.isEmpty ? null : int.parse(caloriesText),
-      title: _title.text,
-      notes: _notes.text,
-      exerciseReference: _exerciseReference,
-      exerciseNameSnapshot: _exerciseNameSnapshot,
-    );
+    final CardioActivityDraft draft;
+    try {
+      draft = CardioActivityDraft(
+        activityType: _activityType,
+        activityAt: _activityAt.toUtc(),
+        durationSeconds: duration,
+        distanceKm: distanceText.isEmpty ? null : double.parse(distanceText),
+        caloriesBurnedKcal:
+            caloriesText.isEmpty ? null : int.parse(caloriesText),
+        title: _title.text,
+        notes: _notes.text,
+        exerciseReference: _exerciseReference,
+        exerciseNameSnapshot: _exerciseNameSnapshot,
+      );
+    } on Object {
+      setState(() => _pageError = 'Check the entered cardio values and try again.');
+      return;
+    }
     setState(() => _saving = true);
     final activityId = widget.activityId;
-    final result = activityId == null
-        ? await repository.create(draft)
-        : await repository.update(activityId, draft);
+    CardioResult<CardioActivity?> result;
+    try {
+      result = activityId == null
+          ? await repository.create(draft)
+          : await repository.update(activityId, draft);
+    } on Object {
+      result = const CardioFailure<CardioActivity?>(
+        CardioFailureKind.unexpected,
+      );
+    }
     if (!mounted) return;
     switch (result) {
-      case CardioSuccess<CardioActivity>() || CardioSuccess<CardioActivity?>():
+      case CardioSuccess<CardioActivity?>():
         setState(() => _saving = false);
         Navigator.of(context).pop(true);
-      case CardioFailure<CardioActivity>(:final kind) ||
-          CardioFailure<CardioActivity?>(:final kind):
+      case CardioFailure<CardioActivity?>(:final kind):
         setState(() {
           _saving = false;
           _pageError = _failureMessage(kind);

@@ -105,7 +105,14 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
 
     final repository = widget.exerciseRepository;
     final builtIns = repository.getAllBuiltInExercises();
-    final result = await repository.getCustomExercises();
+    ExerciseRepositoryResult<List<Exercise>> result;
+    try {
+      result = await repository.getCustomExercises();
+    } on Object {
+      result = const ExerciseRepositoryFailure(
+        ExerciseRepositoryFailureKind.unexpected,
+      );
+    }
     if (!mounted || generation != _loadGeneration) return;
 
     var customLoadFailed = false;
@@ -268,6 +275,7 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
   }
 
   Future<void> _save() async {
+    if (_saving || _isSaveBlocked) return;
     FocusScope.of(context).unfocus();
     setState(() => _submitted = true);
     _formKey.currentState?.validate();

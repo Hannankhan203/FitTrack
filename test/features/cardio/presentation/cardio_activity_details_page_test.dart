@@ -198,6 +198,130 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('throwing get exits loading with a safe unavailable state', (
+    tester,
+  ) async {
+    final activity = _activity();
+    final repository = _ThrowingCardioDetailsRepository(initial: [activity])
+      ..throwOnGet = true;
+    await _openDetails(tester, repository, activity.id);
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('This cardio activity is unavailable'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('throwing delete resets busy state and shows recoverable error', (
+    tester,
+  ) async {
+    final activity = _activity(title: 'Keep after thrown delete');
+    final repository = _ThrowingCardioDetailsRepository(initial: [activity])
+      ..throwOnDelete = true;
+    await _openDetails(tester, repository, activity.id);
+    await tester.tap(find.byKey(const Key('delete_cardio_detail')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_delete_cardio_detail')));
+    await tester.pumpAndSettle();
+
+    expect(repository.activities.single.title, 'Keep after thrown delete');
+    await tester.dragUntilVisible(
+      find.byKey(const Key('cardio_details_error')),
+      find.byKey(const Key('cardio_details_scroll')),
+      const Offset(0, -300),
+    );
+    expect(find.byKey(const Key('cardio_details_error')), findsOneWidget);
+    expect(find.byKey(const Key('delete_cardio_detail')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed reload after edit does not pop stale pre-edit activity', (
+    tester,
+  ) async {
+    final activity = _activity(title: 'Before edit');
+    final repository = _ThrowingCardioDetailsRepository(initial: [activity]);
+    CardioActivityDetailsResult? poppedResult;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                poppedResult = await Navigator.of(context)
+                    .push<CardioActivityDetailsResult>(
+                      MaterialPageRoute<CardioActivityDetailsResult>(
+                        builder: (_) => CardioActivityDetailsPage(
+                          repository: repository,
+                          activityId: activity.id,
+                        ),
+                      ),
+                    );
+              },
+              child: const Text('Open details'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open details'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('edit_cardio_detail')));
+    await tester.pumpAndSettle();
+    await _enter(tester, 'cardio_title', 'After edit');
+    // Fail the details reload immediately after the form save succeeds.
+    repository.failGetAfterUpdate = true;
+    await _visible(tester, 'save_cardio_activity');
+    await tester.tap(find.byKey(const Key('save_cardio_activity')));
+    await tester.pumpAndSettle();
+
+    expect(poppedResult, isNull);
+    expect(find.text('Activity details'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.byKey(const Key('cardio_details_error')),
+      find.byKey(const Key('cardio_details_scroll')),
+      const Offset(0, -300),
+    );
+    expect(find.byKey(const Key('cardio_details_error')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _ThrowingCardioDetailsRepository extends FakeCardioActivityRepository {
+  _ThrowingCardioDetailsRepository({super.initial});
+
+  bool throwOnGet = false;
+  bool throwOnDelete = false;
+  bool failGetAfterUpdate = false;
+  bool _updated = false;
+
+  @override
+  Future<CardioResult<CardioActivity?>> get(String id) async {
+    if (throwOnGet) throw StateError('cardio get crashed');
+    if (failGetAfterUpdate && _updated) {
+      return const CardioFailure(CardioFailureKind.unavailable);
+    }
+    return super.get(id);
+  }
+
+  @override
+  Future<CardioResult<CardioActivity>> update(
+    String id,
+    CardioActivityDraft draft,
+  ) async {
+    final result = await super.update(id, draft);
+    if (result is CardioSuccess<CardioActivity>) {
+      _updated = true;
+    }
+    return result;
+  }
+
+  @override
+  Future<CardioResult<void>> delete(String id) async {
+    if (throwOnDelete) throw StateError('cardio delete crashed');
+    return super.delete(id);
+  }
 }
 
 Future<void> _openDetails(

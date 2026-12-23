@@ -96,7 +96,14 @@ class SupabaseCustomExerciseGateway implements CustomExerciseGateway {
           .eq('id', exerciseId)
           .eq('user_id', userId)
           .select();
+      if (rows.length > 1) {
+        throw const CustomExerciseGatewayException(
+          ExerciseRepositoryFailureKind.invalidData,
+        );
+      }
       return rows.isEmpty ? null : rows.single;
+    } on CustomExerciseGatewayException {
+      rethrow;
     } on PostgrestException catch (error) {
       throw _mapPostgrestError(error);
     } on Object {

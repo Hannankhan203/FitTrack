@@ -393,6 +393,85 @@ void main() {
       await events.close();
     },
   );
+
+  test(
+    'duplicate signOut calls invoke repository once and keep flag active until completion',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final pending = Completer<AuthOperationResult>();
+      final repo = _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+      )..signOutResult = pending.future;
+      final controller = AuthSessionController(repo);
+      await controller.start();
+
+      final first = controller.signOut();
+      expect(controller.signOutInProgress, isTrue);
+      final second = await controller.signOut();
+      expect(repo.signOutCalls, 1);
+      expect(second, isA<AuthOperationFailed>());
+      expect(controller.signOutInProgress, isTrue);
+
+      pending.complete(const AuthOperationSuccess());
+      final firstResult = await first;
+      expect(firstResult, isA<AuthOperationSuccess>());
+      expect(controller.signOutInProgress, isFalse);
+      expect(controller.status, AuthSessionStatus.unauthenticated);
+
+      controller.dispose();
+      await events.close();
+    },
+  );
+
+  test('signOut after dispose completes without notifying disposed listeners', () async {
+    final events = StreamController<AuthSession>.broadcast();
+    final repo = _Repo(
+      events.stream,
+      const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+    );
+    final controller = AuthSessionController(repo);
+    await controller.start();
+    controller.dispose();
+
+    final result = await controller.signOut();
+    expect(result, isA<AuthOperationSuccess>());
+    expect(controller.signOutInProgress, isFalse);
+
+    await events.close();
+  });
+
+  test(
+    'stale recoverySessionUnavailable does not overwrite a newer same-user recovery event',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final pending = Completer<AuthOperationResult>();
+      final repo = _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.passwordRecovery, userId: 'user-a'),
+      )..updatePasswordResult = pending.future;
+      final controller = AuthSessionController(repo);
+      await controller.start();
+
+      final updating = controller.updatePassword('Strongpass1');
+      events.add(
+        const AuthSession(AuthSessionStatus.passwordRecovery, userId: 'user-a'),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      pending.complete(
+        const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.recoverySessionUnavailable),
+        ),
+      );
+      final result = await updating;
+      expect(result, isA<AuthOperationFailed>());
+      expect(controller.status, AuthSessionStatus.passwordRecovery);
+
+      controller.dispose();
+      await events.close();
+    },
+  );
 }
 
 class _Repo implements AuthRepository {
@@ -401,8 +480,10 @@ class _Repo implements AuthRepository {
   final AuthSession initial;
   final Future<AuthSession>? restoration;
   bool throwOnOperations = false;
+  int signOutCalls = 0;
   Future<AuthOperationResult>? signOutResult;
   Future<AuthOperationResult>? signInResult;
+  Future<AuthOperationResult>? updatePasswordResult;
   Future<AuthOperationResult>? passwordChange;
   Future<AuthOperationResult>? profileUpdate;
   @override
@@ -427,6 +508,7 @@ class _Repo implements AuthRepository {
   }
   @override
   Future<AuthOperationResult> signOut() {
+    signOutCalls++;
     if (throwOnOperations) throw StateError('sign-out crashed');
     return signOutResult ?? Future.value(const AuthOperationSuccess());
   }
@@ -444,7 +526,7 @@ class _Repo implements AuthRepository {
   @override
   Future<AuthOperationResult> updatePassword(String password) async {
     if (throwOnOperations) throw StateError('updatePassword crashed');
-    return const AuthOperationSuccess();
+    return updatePasswordResult ?? Future.value(const AuthOperationSuccess());
   }
   @override
   Future<AuthOperationResult> changeSignedInPassword({

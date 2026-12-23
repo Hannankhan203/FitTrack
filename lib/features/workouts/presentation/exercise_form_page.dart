@@ -981,6 +981,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _submitted = true;

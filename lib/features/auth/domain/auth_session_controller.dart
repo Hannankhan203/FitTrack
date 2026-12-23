@@ -84,6 +84,11 @@ class AuthSessionController extends ChangeNotifier {
   }
 
   Future<AuthOperationResult> signOut() async {
+    if (_signOutInProgress) {
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.connectionUnavailable),
+      );
+    }
     final repository = _repository;
     if (repository == null) {
       return const AuthOperationFailed(
@@ -91,7 +96,7 @@ class AuthSessionController extends ChangeNotifier {
       );
     }
     _signOutInProgress = true;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
     final revision = _eventRevision;
     try {
       final result = await repository.signOut();
@@ -170,7 +175,7 @@ class AuthSessionController extends ChangeNotifier {
       );
     } else if (result case AuthOperationFailed(
       failure: AuthFailure(kind: AuthFailureKind.recoverySessionUnavailable),
-    )) {
+    ) when revision == _eventRevision) {
       _apply(const AuthSession(AuthSessionStatus.recoveryUnavailable));
     }
     return result;

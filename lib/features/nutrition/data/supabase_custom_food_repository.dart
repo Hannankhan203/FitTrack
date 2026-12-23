@@ -36,12 +36,11 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
     if (owner == null) return _failure(CustomFoodFailureKind.unauthenticated);
     try {
       final rows = await _loadOwned(owner);
-      if (rows == null || !_sameUuid(_gateway.authenticatedUserId, owner)) {
-        return _failure(
-          rows == null
-              ? CustomFoodFailureKind.unavailable
-              : CustomFoodFailureKind.ownershipMismatch,
-        );
+      if (!_sameUuid(_gateway.authenticatedUserId, owner)) {
+        return _failure(CustomFoodFailureKind.ownershipMismatch);
+      }
+      if (rows == null) {
+        return _failure(CustomFoodFailureKind.unavailable);
       }
       final foods = rows.where((food) {
         final term = query.trim().toLowerCase();
@@ -54,7 +53,11 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
       }).toList()..sort(compareFoodItems);
       return CustomFoodSuccess(List.unmodifiable(foods));
     } on CustomFoodGatewayException catch (error) {
-      return _failure(error.kind);
+      return _failure(
+        _sameUuid(_gateway.authenticatedUserId, owner)
+            ? error.kind
+            : CustomFoodFailureKind.ownershipMismatch,
+      );
     } on FoodValidationException {
       return _failure(CustomFoodFailureKind.invalidData);
     } on FormatException {
@@ -97,7 +100,11 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
     } on ArgumentError {
       return _failure(CustomFoodFailureKind.invalidData);
     } on CustomFoodGatewayException catch (error) {
-      return _failure(error.kind);
+      return _failure(
+        _sameUuid(_gateway.authenticatedUserId, owner)
+            ? error.kind
+            : CustomFoodFailureKind.ownershipMismatch,
+      );
     } on Object {
       return _failure(CustomFoodFailureKind.unexpected);
     }
@@ -142,7 +149,11 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
     } on ArgumentError {
       return _failure(CustomFoodFailureKind.invalidData);
     } on CustomFoodGatewayException catch (error) {
-      return _failure(error.kind);
+      return _failure(
+        _sameUuid(_gateway.authenticatedUserId, owner)
+            ? error.kind
+            : CustomFoodFailureKind.ownershipMismatch,
+      );
     } on Object {
       return _failure(CustomFoodFailureKind.unexpected);
     }
@@ -176,7 +187,11 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
                   : CustomFoodFailureKind.conflict,
             );
     } on CustomFoodGatewayException catch (error) {
-      return _failure(error.kind);
+      return _failure(
+        _sameUuid(_gateway.authenticatedUserId, owner)
+            ? error.kind
+            : CustomFoodFailureKind.ownershipMismatch,
+      );
     } on Object {
       return _failure(CustomFoodFailureKind.unexpected);
     }
