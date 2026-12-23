@@ -1,5 +1,11 @@
 # Development log
 
+## Complete project functional audit — 2026-12-23
+
+- Reviewed feature workflows, persistence contracts, local migrations and normal owner-scoped application wiring. Investigated the reported strength and cardio save failures without accessing live project data. The strength RPC response shape remains a source-level concern requiring confirmation.
+- Local fixture runs passed 47 and 205 tests respectively, with overlap. The report records the broader historical test failures, verification gaps and release blockers. No application code or database changes were made.
+- See `docs/reports/FITTRACK_COMPLETE_PROJECT_FUNCTIONAL_AUDIT.md` for the scorecard, issue register and remediation roadmap.
+
 ## Motion enhancement final audit — 2026-12-22
 
 - Audited Prompt 2 and compared the failing Auth and Workouts suites against archived `HEAD`. The same 88 failures occur at baseline. Motion tests and Home regressions pass. See `docs/reports/FITTRACK_MOTION_FINAL_AUDIT_REPORT.md` for evidence and remaining manual verification.
