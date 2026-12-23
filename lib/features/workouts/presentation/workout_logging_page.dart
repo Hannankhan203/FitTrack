@@ -883,7 +883,8 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   Future<void> _save() async {
     final repository = widget.sessions;
     if (_saving || repository == null) return;
-    if (!_formKey.currentState!.validate() ||
+    final validForm = _formKey.currentState?.validate() ?? false;
+    if (!validForm ||
         _exercise == null ||
         _categoryId == null) {
       if (_exercise == null || _categoryId == null) {
@@ -952,7 +953,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       return;
     }
     setState(() => _saving = true);
-    final result = await repository.logManualExercise(draft);
+    WorkoutResult<WorkoutSession> result;
+    try {
+      result = await repository.logManualExercise(draft);
+    } catch (_) {
+      result = const WorkoutFailure(WorkoutFailureKind.unexpected);
+    }
     if (!mounted) return;
     setState(() => _saving = false);
     switch (result) {
@@ -961,7 +967,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Exercise logged · $durationLabel')),
         );
-        _formKey.currentState!.reset();
+        _formKey.currentState?.reset();
         setState(() {
           _selectedStrengthExerciseKey = null;
           _categoryId = null;
@@ -1493,7 +1499,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
           key: const Key('save_manual_workout'),
           label: _saving ? 'Saving exercise…' : 'Save completed exercise',
           leadingIcon: Icons.save_outlined,
-          onPressed: widget.sessions == null ? null : _save,
+          onPressed: widget.sessions == null || _saving ? null : _save,
           isLoading: _saving,
           expand: true,
         ),
@@ -1616,7 +1622,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     }
 
     setState(() => _savingCardio = true);
-    final result = await repository.create(draft);
+    CardioResult<CardioActivity> result;
+    try {
+      result = await repository.create(draft);
+    } catch (_) {
+      result = const CardioFailure(CardioFailureKind.unexpected);
+    }
     if (!mounted) return;
     switch (result) {
       case CardioSuccess<CardioActivity>(:final value):

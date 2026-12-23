@@ -5811,6 +5811,316 @@ void main() {
       expect(levelSet.weightKg, isNull);
     },
   );
+
+  testWidgets('inline cardio submission disables repeat save while pending', (
+    tester,
+  ) async {
+    final cardio = FakeCardioActivityRepository()..createGate = Completer<void>();
+    await _open(tester, cardio: cardio);
+    await _openManualStrengthLogger(tester);
+    await _switchLogMode(tester, 'Cardio');
+
+    final minutes = find.byKey(const Key('inline_cardio_duration_minutes'));
+    await tester.ensureVisible(minutes);
+    await tester.pump();
+    await tester.enterText(minutes, '10');
+    final calories = find.byKey(const Key('inline_cardio_calories'));
+    await tester.ensureVisible(calories);
+    await tester.pump();
+    await tester.enterText(calories, '20');
+    final distance = find.byKey(const Key('inline_cardio_distance_km'));
+    await tester.ensureVisible(distance);
+    await tester.pump();
+    await tester.enterText(distance, '2');
+
+    final save = find.byKey(const Key('save_inline_cardio'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pump();
+
+    expect(cardio.createCalls, 1);
+    expect(find.text('Saving activity…'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.descendant(of: save, matching: find.byType(FilledButton)),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    await tester.tap(save, warnIfMissed: false);
+    await tester.pump();
+    expect(cardio.createCalls, 1);
+
+    cardio.createGate!.complete();
+    await tester.pumpAndSettle();
+    expect(cardio.createCalls, 1);
+    expect(cardio.activities, hasLength(1));
+    expect(find.textContaining('Cardio activity logged'), findsOneWidget);
+    expect(tester.widget<TextFormField>(minutes).controller!.text, '0');
+    expect(tester.widget<TextFormField>(calories).controller!.text, isEmpty);
+    expect(tester.widget<TextFormField>(distance).controller!.text, isEmpty);
+  });
+
+  testWidgets(
+    'inline cardio save failure preserves entered values and clears error on retry success',
+    (tester) async {
+      final cardio = FakeCardioActivityRepository()
+        ..createFailure = CardioFailureKind.unavailable;
+      await _open(tester, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+      await _switchLogMode(tester, 'Cardio');
+
+      final minutes = find.byKey(const Key('inline_cardio_duration_minutes'));
+      await tester.ensureVisible(minutes);
+      await tester.pump();
+      await tester.enterText(minutes, '10');
+      final calories = find.byKey(const Key('inline_cardio_calories'));
+      await tester.ensureVisible(calories);
+      await tester.pump();
+      await tester.enterText(calories, '20');
+      final distance = find.byKey(const Key('inline_cardio_distance_km'));
+      await tester.ensureVisible(distance);
+      await tester.pump();
+      await tester.enterText(distance, '2');
+
+      final save = find.byKey(const Key('save_inline_cardio'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(cardio.createCalls, 1);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('inline_cardio_error'))).data,
+        'Cardio activities are temporarily unavailable. Your entries are still here; please try again.',
+      );
+      expect(tester.widget<TextFormField>(minutes).controller!.text, '10');
+      expect(tester.widget<TextFormField>(calories).controller!.text, '20');
+      expect(tester.widget<TextFormField>(distance).controller!.text, '2');
+
+      cardio.createFailure = null;
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(cardio.createCalls, 2);
+      expect(cardio.activities, hasLength(1));
+      expect(find.byKey(const Key('inline_cardio_error')), findsNothing);
+      expect(tester.widget<TextFormField>(minutes).controller!.text, '0');
+      expect(tester.widget<TextFormField>(calories).controller!.text, isEmpty);
+      expect(tester.widget<TextFormField>(distance).controller!.text, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'switching to Cardio during pending strength save completes without error and resets strength form',
+    (tester) async {
+      final sessions = _ManualSessionRepository()..saveGate = Completer<void>();
+      await _open(tester, sessions: sessions);
+      await _openManualStrengthLogger(tester);
+      await _chooseManualExercise(tester);
+      await _enterManualSets(tester);
+
+      final save = find.byKey(const Key('save_manual_workout'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pump();
+      expect(sessions.saveCalls, 1);
+
+      final cardioSegment = find.descendant(
+        of: find.byKey(const Key('workout_log_mode_toggle')),
+        matching: find.text('Cardio'),
+      );
+      await Scrollable.ensureVisible(
+        tester.element(cardioSegment),
+        alignment: 0.5,
+      );
+      await tester.pump();
+      await tester.tap(cardioSegment);
+      await tester.pump();
+
+      sessions.saveGate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Exercise logged · Estimated 0h 3m'), findsOneWidget);
+
+      await _switchLogMode(tester, 'Strength');
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_reps_0')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_weight_0')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'unexpected thrown error restores save button and preserves entries for strength and cardio',
+    (tester) async {
+      final sessions = _ThrowingManualSessionRepository();
+      final cardio = _ThrowingCardioRepository();
+      await _open(tester, sessions: sessions, cardio: cardio);
+      await _openManualStrengthLogger(tester);
+      await _chooseManualExercise(tester);
+      await _enterManualSets(tester);
+
+      final strengthSave = find.byKey(const Key('save_manual_workout'));
+      await tester.ensureVisible(strengthSave);
+      await tester.pumpAndSettle();
+      await tester.tap(strengthSave);
+      await tester.pumpAndSettle();
+
+      expect(sessions.saveCalls, 1);
+      expect(
+        find.text(
+          'The workout could not be saved. Your entries are still here; retry when available.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.descendant(
+                of: strengthSave,
+                matching: find.byType(FilledButton),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_reps_0')))
+            .controller!
+            .text,
+        '8',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_weight_0')))
+            .controller!
+            .text,
+        '42.5',
+      );
+
+      await _switchLogMode(tester, 'Cardio');
+      final minutes = find.byKey(const Key('inline_cardio_duration_minutes'));
+      await tester.ensureVisible(minutes);
+      await tester.pump();
+      await tester.enterText(minutes, '10');
+      final calories = find.byKey(const Key('inline_cardio_calories'));
+      await tester.ensureVisible(calories);
+      await tester.pump();
+      await tester.enterText(calories, '20');
+      final distance = find.byKey(const Key('inline_cardio_distance_km'));
+      await tester.ensureVisible(distance);
+      await tester.pump();
+      await tester.enterText(distance, '2');
+
+      final cardioSave = find.byKey(const Key('save_inline_cardio'));
+      await tester.ensureVisible(cardioSave);
+      await tester.pumpAndSettle();
+      await tester.tap(cardioSave);
+      await tester.pumpAndSettle();
+
+      expect(cardio.createCalls, 1);
+      expect(find.byKey(const Key('inline_cardio_error')), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.descendant(
+                of: cardioSave,
+                matching: find.byType(FilledButton),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(tester.widget<TextFormField>(minutes).controller!.text, '10');
+      expect(tester.widget<TextFormField>(calories).controller!.text, '20');
+      expect(tester.widget<TextFormField>(distance).controller!.text, '2');
+    },
+  );
+
+  testWidgets(
+    'post-save history refresh failure after successful manual strength save keeps form cleared',
+    (tester) async {
+      final sessions = _UnifiedWorkoutLogRepository()
+        ..historyFailure = WorkoutFailureKind.unavailable;
+      await _open(tester, sessions: sessions);
+      await _openManualStrengthLogger(tester);
+      await _chooseManualExercise(tester);
+      await _enterManualSets(tester);
+
+      final initialHistoryCalls = sessions.historyCalls;
+      final save = find.byKey(const Key('save_manual_workout'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(sessions.sessions, hasLength(1));
+      expect(sessions.historyCalls, greaterThan(initialHistoryCalls));
+      expect(find.text('Exercise logged · Estimated 0h 3m'), findsOneWidget);
+      expect(
+        find.textContaining('The workout could not be saved.'),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_reps_0')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('manual_set_weight_0')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'disposing logging page while manual strength save is pending does not throw',
+    (tester) async {
+      final sessions = _ManualSessionRepository()..saveGate = Completer<void>();
+      await _open(tester, sessions: sessions);
+      await _openManualStrengthLogger(tester);
+      await _chooseManualExercise(tester);
+      await _enterManualSets(tester);
+
+      final save = find.byKey(const Key('save_manual_workout'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pump();
+      expect(sessions.saveCalls, 1);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      sessions.saveGate!.complete();
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 void _expectSwitcherSegmentSemantics(
@@ -6435,6 +6745,43 @@ class _UnifiedWorkoutSetRepository
           .toList(),
     );
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ThrowingManualSessionRepository implements WorkoutSessionRepository {
+  int saveCalls = 0;
+
+  @override
+  Future<WorkoutResult<WorkoutSession>> logManualExercise(
+    WorkoutManualExerciseDraft draft,
+  ) async {
+    saveCalls++;
+    throw StateError('simulated unexpected strength save error');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ThrowingCardioRepository implements CardioActivityRepository {
+  int createCalls = 0;
+
+  @override
+  Future<CardioResult<CardioActivity>> create(CardioActivityDraft draft) async {
+    createCalls++;
+    throw StateError('simulated unexpected cardio save error');
+  }
+
+  @override
+  Future<CardioResult<List<CardioActivity>>> list({
+    CardioActivityType? activityType,
+    DateTime? from,
+    DateTime? through,
+    CardioActivity? before,
+    int limit = 20,
+  }) async => const CardioSuccess([]);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
