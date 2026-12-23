@@ -259,6 +259,20 @@ void main() {
     );
   });
 
+  test('custom food decode rejects non-string provenance fields cleanly', () async {
+    final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
+    final repo = SupabaseCustomFoodRepository(gateway);
+    await repo.createCustom(_draft(name: 'Malformed provenance food'));
+    gateway.rows.single['source_name'] = null;
+    final freshRepo = SupabaseCustomFoodRepository(gateway);
+    final result = await freshRepo.searchCustom();
+    expect(result, isA<CustomFoodFailure<List<FoodItem>>>());
+    expect(
+      (result as CustomFoodFailure<List<FoodItem>>).kind,
+      CustomFoodFailureKind.invalidData,
+    );
+  });
+
   test(
     'meal draft calculates a quantity-specific immutable nutrient snapshot',
     () {

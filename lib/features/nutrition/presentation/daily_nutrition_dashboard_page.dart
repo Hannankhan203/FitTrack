@@ -101,15 +101,31 @@ class _DailyNutritionDashboardPageState
 
   Future<_NutritionDashboardData> _load(DateTime date) async {
     final generation = ++_generation;
-    final mealFuture = _loadAllMeals(date);
-    final goalsFuture =
-        widget.goalsRepository?.loadCurrent() ??
-        Future.value(
-          const NutritionGoalsFailure<NutritionGoals?>(
-            NutritionGoalsFailureKind.unauthenticated,
-          ),
+    Future<MealRepositoryResult<List<MealEntry>>> loadMealsSafe() async {
+      try {
+        return await _loadAllMeals(date);
+      } on Object {
+        return const MealRepositoryFailure(MealRepositoryFailureKind.unexpected);
+      }
+    }
+
+    Future<NutritionGoalsResult<NutritionGoals?>> loadGoalsSafe() async {
+      final repository = widget.goalsRepository;
+      if (repository == null) {
+        return const NutritionGoalsFailure<NutritionGoals?>(
+          NutritionGoalsFailureKind.unauthenticated,
         );
-    final results = await Future.wait<Object>([mealFuture, goalsFuture]);
+      }
+      try {
+        return await repository.loadCurrent();
+      } on Object {
+        return const NutritionGoalsFailure<NutritionGoals?>(
+          NutritionGoalsFailureKind.unexpected,
+        );
+      }
+    }
+
+    final results = await Future.wait<Object>([loadMealsSafe(), loadGoalsSafe()]);
     // FutureBuilder also guards inactive futures; this generation documents
     // and enforces that a stale date load is never adopted by this State.
     if (!mounted || generation != _generation) {

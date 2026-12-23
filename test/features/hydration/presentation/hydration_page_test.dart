@@ -1106,6 +1106,69 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'unexpected repository throws clear loading and saving states without trapping goal dialog',
+    (tester) async {
+      // Load throw shows explicit load error card instead of hanging spinner.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: HydrationPage(
+            entryRepository: _ThrowingHydrationEntries(throwOnRead: true),
+            goalRepository: _ThrowingHydrationGoals(throwOnRead: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('hydration_loading')), findsNothing);
+      expect(find.byKey(const Key('hydration_load_error')), findsOneWidget);
+
+      // Write throws recover cleanly for both entries and goal modal dialog.
+      await tester.pumpWidget(
+        const SizedBox.shrink(),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: HydrationPage(
+            entryRepository: _ThrowingHydrationEntries(throwOnWrite: true),
+            goalRepository: _ThrowingHydrationGoals(throwOnWrite: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await scrollTo(tester, find.byKey(const Key('hydration_preset_250')));
+      await tester.tap(find.byKey(const Key('hydration_preset_250')));
+      await scrollTo(tester, find.byKey(const Key('hydration_add_entry')));
+      await tester.tap(find.byKey(const Key('hydration_add_entry')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('hydration_entry_error')), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('hydration_add_entry')))
+            .onPressed,
+        isNotNull,
+      );
+
+      await scrollTo(tester, find.byKey(const Key('hydration_manage_goal')));
+      await tester.tap(find.byKey(const Key('hydration_manage_goal')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('hydration_dialog_amount')),
+        '2000',
+      );
+      await tester.tap(find.byKey(const Key('hydration_dialog_save')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('hydration_goal_error')), findsOneWidget);
+      expect(find.byKey(const Key('hydration_goal_saving')), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('hydration_dialog_amount')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 HomeDashboardRepository _homeDashboard(FakeHydrationRepository repository) =>
@@ -1120,4 +1183,90 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 350));
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump();
+}
+
+class _ThrowingHydrationEntries implements HydrationEntryRepository {
+  _ThrowingHydrationEntries({this.throwOnRead = false, this.throwOnWrite = false});
+  final bool throwOnRead;
+  final bool throwOnWrite;
+
+  @override
+  Future<HydrationResult<HydrationEntry>> create(
+    HydrationEntryDraft draft,
+  ) async {
+    if (throwOnWrite) throw StateError('unexpected create error');
+    return const HydrationFailure(HydrationFailureKind.unavailable);
+  }
+
+  @override
+  Future<HydrationResult<void>> delete(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) async {
+    if (throwOnWrite) throw StateError('unexpected delete error');
+    return const HydrationFailure(HydrationFailureKind.unavailable);
+  }
+
+  @override
+  Future<HydrationResult<List<HydrationEntry>>> getForDate(
+    DateTime date,
+  ) async {
+    if (throwOnRead) throw StateError('unexpected read error');
+    return const HydrationSuccess(<HydrationEntry>[]);
+  }
+
+  @override
+  Future<HydrationResult<List<HydrationEntry>>> listHistory({
+    DateTime? from,
+    DateTime? through,
+    DateTime? beforeDate,
+    String? beforeId,
+    int limit = 30,
+  }) async {
+    if (throwOnRead) throw StateError('unexpected history error');
+    return const HydrationSuccess(<HydrationEntry>[]);
+  }
+
+  @override
+  Future<HydrationResult<int>> totalForDate(DateTime date) async =>
+      const HydrationSuccess(0);
+
+  @override
+  Future<HydrationResult<HydrationEntry>> update(
+    String id,
+    HydrationEntryDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) async {
+    if (throwOnWrite) throw StateError('unexpected update error');
+    return const HydrationFailure(HydrationFailureKind.unavailable);
+  }
+}
+
+class _ThrowingHydrationGoals implements HydrationGoalRepository {
+  _ThrowingHydrationGoals({this.throwOnRead = false, this.throwOnWrite = false});
+  final bool throwOnRead;
+  final bool throwOnWrite;
+
+  @override
+  Future<HydrationResult<HydrationGoal>> create(
+    HydrationGoalDraft draft,
+  ) async {
+    if (throwOnWrite) throw StateError('unexpected goal create error');
+    return const HydrationFailure(HydrationFailureKind.unavailable);
+  }
+
+  @override
+  Future<HydrationResult<HydrationGoal?>> getCurrent() async {
+    if (throwOnRead) throw StateError('unexpected goal read error');
+    return const HydrationSuccess(null);
+  }
+
+  @override
+  Future<HydrationResult<HydrationGoal>> update(
+    HydrationGoalDraft draft, {
+    required DateTime expectedUpdatedAt,
+  }) async {
+    if (throwOnWrite) throw StateError('unexpected goal update error');
+    return const HydrationFailure(HydrationFailureKind.unavailable);
+  }
 }

@@ -346,6 +346,101 @@ void main() {
     },
   );
 
+  testWidgets(
+    'editing meal entry preserves fractional grams and guards extreme preview weights',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 1, 12);
+      final fractionalEntry = MealEntry(
+        id: '123e4567-e89b-42d3-a456-426614174088',
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        foodId: 'legacy-food',
+        foodName: 'Spice blend',
+        mealType: MealType.lunch,
+        calendarDate: DateTime(2026, 12, 1),
+        quantityGrams: 0.5,
+        nutrition: FoodNutrition(
+          caloriesKcal: 10,
+          proteinG: 0.5,
+          carbohydratesG: 1.5,
+          fatG: 0.2,
+        ),
+        createdAt: now,
+        updatedAt: now,
+      );
+      final repository = _FakeMeals()..entries.add(fractionalEntry);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MealEntryFormPage(
+            date: DateTime(2026, 12, 1),
+            repository: _FailingOriginalFoodRepository(),
+            mealRepository: repository,
+            existing: fractionalEntry,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final quantity = find.widgetWithText(TextField, 'Consumed quantity (g)');
+      await tester.scrollUntilVisible(
+        quantity,
+        250,
+        scrollable: _verticalScrollable(),
+      );
+      await tester.ensureVisible(quantity);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(quantity).controller!.text, '0.5');
+
+      // Entering an out-of-range weight must not throw inside build() and suppresses preview.
+      await tester.enterText(quantity, '25000');
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('500000'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'daily meals shows fractional grams and opens editor when catalog lookup throws',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 3, 12);
+      final fractionalEntry = MealEntry(
+        id: '123e4567-e89b-42d3-a456-426614174089',
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        foodId: 'legacy-food',
+        foodName: 'Sea salt',
+        mealType: MealType.lunch,
+        calendarDate: DateTime(2026, 12, 3),
+        quantityGrams: 12.5,
+        nutrition: FoodNutrition(
+          caloriesKcal: 20,
+          proteinG: 0,
+          carbohydratesG: 0,
+          fatG: 0,
+        ),
+        createdAt: now,
+        updatedAt: now,
+      );
+      final meals = _FakeMeals()..entries.add(fractionalEntry);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: daily_meals.DailyMealsPage(
+            repository: meals,
+            foodRepository: _FailingOriginalFoodRepository(),
+            date: DateTime(2026, 12, 3),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('12.5 g consumed'), findsOneWidget);
+      await tester.ensureVisible(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MealEntryFormPage), findsOneWidget);
+      expect(find.text('Editing Sea salt'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('meal form can select a food beyond the first 100 results', (
     tester,
   ) async {

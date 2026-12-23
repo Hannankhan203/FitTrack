@@ -143,6 +143,20 @@ void main() {
   });
 
   testWidgets(
+    'unexpected repository throws surface explicit error states instead of silent empty day',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(meals: _ThrowingMeals(), goals: _ThrowingGoals()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Meal data is unavailable'), findsOneWidget);
+      expect(find.text('Daily goals could not be loaded'), findsOneWidget);
+      expect(find.text('No meals logged for this date'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'late response for an older date cannot replace the selected date',
     (tester) async {
       final meals = _Meals();
@@ -2447,6 +2461,23 @@ class _Meals implements MealRepository {
     MealEntryDraft draft, {
     DateTime? expectedUpdatedAt,
   }) async => throw UnimplementedError();
+}
+
+class _ThrowingMeals extends _Meals {
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listHistory({
+    required DateTime from,
+    required DateTime through,
+    MealType? mealType,
+    MealEntry? before,
+    int limit = 30,
+  }) async => throw StateError('unexpected meals error');
+}
+
+class _ThrowingGoals extends _Goals {
+  @override
+  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async =>
+      throw StateError('unexpected goals error');
 }
 
 class _Goals implements NutritionGoalsRepository {

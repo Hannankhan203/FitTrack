@@ -46,16 +46,16 @@ class MealEntryFormPage extends StatefulWidget {
 
 String _formatInitialGrams(double value) {
   if (value == value.roundToDouble()) return value.toStringAsFixed(0);
-  final fixed = value.toStringAsFixed(2);
+  final fixed = value.toStringAsFixed(3);
   return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
 }
 
 class _MealEntryFormPageState extends State<MealEntryFormPage> {
   late final TextEditingController _search = TextEditingController();
   late final TextEditingController _grams = TextEditingController(
-    text:
-        widget.existing?.quantityGrams.toStringAsFixed(0) ??
-        (widget.initialQuantityGrams != null &&
+    text: widget.existing != null
+        ? _formatInitialGrams(widget.existing!.quantityGrams)
+        : (widget.initialQuantityGrams != null &&
                 widget.initialQuantityGrams!.isFinite &&
                 widget.initialQuantityGrams! > 0
             ? _formatInitialGrams(widget.initialQuantityGrams!)
@@ -237,21 +237,30 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
 
   FoodNutrition? get _preview {
     final weight = _weight;
-    if (weight == null || !weight.isFinite || weight <= 0) return null;
+    if (weight == null || !weight.isFinite || weight <= 0 || weight > 20000) {
+      return null;
+    }
     if (_preservingOriginal) {
       final existing = widget.existing!;
+      if (!existing.quantityGrams.isFinite || existing.quantityGrams <= 0) {
+        return null;
+      }
       final ratio = weight / existing.quantityGrams;
       final old = existing.nutrition;
       double? scale(double? value) => value == null ? null : value * ratio;
-      return FoodNutrition(
-        caloriesKcal: scale(old.caloriesKcal),
-        proteinG: scale(old.proteinG),
-        carbohydratesG: scale(old.carbohydratesG),
-        fatG: scale(old.fatG),
-        fiberG: scale(old.fiberG),
-        sugarG: scale(old.sugarG),
-        saturatedFatG: scale(old.saturatedFatG),
-      );
+      try {
+        return FoodNutrition(
+          caloriesKcal: scale(old.caloriesKcal),
+          proteinG: scale(old.proteinG),
+          carbohydratesG: scale(old.carbohydratesG),
+          fatG: scale(old.fatG),
+          fiberG: scale(old.fiberG),
+          sugarG: scale(old.sugarG),
+          saturatedFatG: scale(old.saturatedFatG),
+        );
+      } on Exception {
+        return null;
+      }
     }
     final food = _selected;
     if (food?.nutrition == null) return null;
@@ -308,6 +317,11 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
               calendarDate: widget.date,
               quantityGrams: weight,
             );
+    } on DailyStepsValidationException {
+      setState(
+        () => _error = 'Choose a valid meal date that is today or earlier.',
+      );
+      return;
     } on Exception {
       setState(
         () => _error = 'This food does not have all required nutrition values and cannot be logged.',

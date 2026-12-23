@@ -60,14 +60,20 @@ class SupabaseNutritionGoalsRepository implements NutritionGoalsRepository {
         'created_at': existing?['created_at'] ?? now.toIso8601String(),
         'updated_at': now.toIso8601String(),
       };
+      DateTime? resolvedExpectedUpdatedAt = expectedUpdatedAt;
+      if (existing != null && resolvedExpectedUpdatedAt == null) {
+        final rawUpdatedAt = existing['updated_at'];
+        if (rawUpdatedAt is! String) {
+          return _failure(NutritionGoalsFailureKind.invalidData);
+        }
+        resolvedExpectedUpdatedAt = DateTime.parse(rawUpdatedAt).toUtc();
+      }
       final saved = existing == null
           ? await _gateway.insertOwned(owner, row)
           : await _gateway.updateOwned(
               owner,
               draft.toJson(),
-              expectedUpdatedAt:
-                  expectedUpdatedAt ??
-                  DateTime.parse(existing['updated_at'] as String).toUtc(),
+              expectedUpdatedAt: resolvedExpectedUpdatedAt!,
             );
       if (_gateway.authenticatedUserId != owner) {
         return _failure(NutritionGoalsFailureKind.ownershipMismatch);

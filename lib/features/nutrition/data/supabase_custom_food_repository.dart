@@ -234,6 +234,14 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
         servings is! List) {
       throw const FoodValidationException('ownership');
     }
+    final sourceName = row['source_name'];
+    final sourceReference = row['source_reference'];
+    final provenanceNotes = row['provenance_notes'];
+    if (sourceName is! String ||
+        sourceReference is! String ||
+        provenanceNotes is! String) {
+      throw const FoodValidationException('provenance');
+    }
     return FoodItem.fromJson({
       'id': row['food_id'],
       'english_name': row['english_name'],
@@ -254,10 +262,10 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
         saturatedFatG: _nullableNum(row['saturated_fat_g']),
       ).toJson(),
       'provenance': FoodProvenance(
-        sourceName: row['source_name'] as String,
-        sourceReference: row['source_reference'] as String,
+        sourceName: sourceName,
+        sourceReference: sourceReference,
         quality: FoodDataQuality.userProvided,
-        notes: row['provenance_notes'] as String,
+        notes: provenanceNotes,
       ).toJson(),
       'created_at': row['created_at'],
       'updated_at': row['updated_at'],

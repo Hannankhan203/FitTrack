@@ -98,10 +98,23 @@ class _HydrationPageState extends State<HydrationPage> {
       _loading = true;
       _loadError = null;
     });
-    final values = await Future.wait<Object>([
-      entries.getForDate(_selectedDate),
-      goals.getCurrent(),
-    ]);
+    Future<HydrationResult<List<HydrationEntry>>> loadEntries() async {
+      try {
+        return await entries.getForDate(_selectedDate);
+      } on Object {
+        return const HydrationFailure(HydrationFailureKind.unexpected);
+      }
+    }
+
+    Future<HydrationResult<HydrationGoal?>> loadGoal() async {
+      try {
+        return await goals.getCurrent();
+      } on Object {
+        return const HydrationFailure(HydrationFailureKind.unexpected);
+      }
+    }
+
+    final values = await Future.wait<Object>([loadEntries(), loadGoal()]);
     if (!mounted || request != _request) return;
     final entryResult = values[0] as HydrationResult<List<HydrationEntry>>;
     final goalResult = values[1] as HydrationResult<HydrationGoal?>;
@@ -165,13 +178,18 @@ class _HydrationPageState extends State<HydrationPage> {
       _entryError = null;
       _amountError = null;
     });
-    final result = await repository.create(
-      HydrationEntryDraft(
-        amountMl: amount,
-        consumedDate: _selectedDate,
-        consumedAt: DateTime.now(),
-      ),
-    );
+    HydrationResult<HydrationEntry> result;
+    try {
+      result = await repository.create(
+        HydrationEntryDraft(
+          amountMl: amount,
+          consumedDate: _selectedDate,
+          consumedAt: DateTime.now(),
+        ),
+      );
+    } on Object {
+      result = const HydrationFailure(HydrationFailureKind.unexpected);
+    }
     if (!mounted) return;
     setState(() => _savingEntry = false);
     if (result is HydrationFailure<HydrationEntry>) {
@@ -201,11 +219,16 @@ class _HydrationPageState extends State<HydrationPage> {
       _savingEntry = true;
       _entryError = null;
     });
-    final result = await repository.update(
-      entry.id,
-      HydrationEntryDraft.editing(entry, amountMl: amount),
-      expectedUpdatedAt: entry.updatedAt,
-    );
+    HydrationResult<HydrationEntry> result;
+    try {
+      result = await repository.update(
+        entry.id,
+        HydrationEntryDraft.editing(entry, amountMl: amount),
+        expectedUpdatedAt: entry.updatedAt,
+      );
+    } on Object {
+      result = const HydrationFailure(HydrationFailureKind.unexpected);
+    }
     if (!mounted) return;
     setState(() => _savingEntry = false);
     if (result is HydrationFailure<HydrationEntry>) {
@@ -253,10 +276,15 @@ class _HydrationPageState extends State<HydrationPage> {
       _savingEntry = true;
       _entryError = null;
     });
-    final result = await repository.delete(
-      entry.id,
-      expectedUpdatedAt: entry.updatedAt,
-    );
+    HydrationResult<void> result;
+    try {
+      result = await repository.delete(
+        entry.id,
+        expectedUpdatedAt: entry.updatedAt,
+      );
+    } on Object {
+      result = const HydrationFailure(HydrationFailureKind.unexpected);
+    }
     if (!mounted) return;
     setState(() => _savingEntry = false);
     if (result is HydrationFailure<void>) {
@@ -283,12 +311,17 @@ class _HydrationPageState extends State<HydrationPage> {
         saveLabel: current == null ? 'Set goal' : 'Save goal',
         onSave: (target) async {
           _pendingGoalTarget = target;
-          final result = current == null
-              ? await repository.create(HydrationGoalDraft(targetMl: target))
-              : await repository.update(
-                  HydrationGoalDraft(targetMl: target),
-                  expectedUpdatedAt: current.updatedAt,
-                );
+          HydrationResult<HydrationGoal> result;
+          try {
+            result = current == null
+                ? await repository.create(HydrationGoalDraft(targetMl: target))
+                : await repository.update(
+                    HydrationGoalDraft(targetMl: target),
+                    expectedUpdatedAt: current.updatedAt,
+                  );
+          } on Object {
+            result = const HydrationFailure(HydrationFailureKind.unexpected);
+          }
           return switch (result) {
             HydrationSuccess<HydrationGoal>(:final value) => (null, value),
             HydrationFailure<HydrationGoal>(:final kind) => (
@@ -326,7 +359,11 @@ class _HydrationPageState extends State<HydrationPage> {
   }
 
   void _changeDate(int days) {
-    final next = _selectedDate.add(Duration(days: days));
+    final next = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day + days,
+    );
     if (next.isAfter(_today)) return;
     setState(() => _selectedDate = next);
     _load();

@@ -185,6 +185,29 @@ void main() {
     );
   });
 
+  test('save returns invalidData when existing updated_at is not a string', () async {
+    final gateway = _FakeGoalsGateway()
+      ..authenticatedUserId = _owner
+      ..row = {
+        'user_id': _owner,
+        'daily_calories_kcal': 2000,
+        'daily_protein_g': null,
+        'daily_carbohydrates_g': null,
+        'daily_fat_g': null,
+        'created_at': DateTime.utc(2026, 5, 1, 9).toIso8601String(),
+        'updated_at': 12345,
+      };
+    final repository = SupabaseNutritionGoalsRepository(gateway);
+    final result = await repository.save(
+      NutritionGoalsDraft(dailyCaloriesKcal: 2100),
+    );
+    expect(
+      (result as NutritionGoalsFailure<NutritionGoals>).kind,
+      NutritionGoalsFailureKind.invalidData,
+    );
+    expect(gateway.writes, 0);
+  });
+
   group('Daily nutrition goals UX polish', () {
     testWidgets(
       'conflict preserves draft, supports inline reload, refreshes populated values, and saves with refreshed version',

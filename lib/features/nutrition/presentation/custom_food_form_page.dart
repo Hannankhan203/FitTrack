@@ -269,7 +269,7 @@ class _CustomFoodFormPageState extends State<CustomFoodFormPage> {
 
   Future<void> _save() async {
     if (_saving) return;
-    if (!_form.currentState!.validate()) {
+    if (_form.currentState?.validate() != true) {
       setState(() {
         _showValidationError = true;
         _error = null;

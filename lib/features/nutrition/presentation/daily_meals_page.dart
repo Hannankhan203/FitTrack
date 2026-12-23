@@ -15,6 +15,7 @@ import '../../../shared/widgets/app_loading_indicator.dart';
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import '../domain/meal_entry.dart';
 import '../domain/meal_repository.dart';
+import '../domain/food_item.dart';
 import '../domain/food_repository.dart';
 import 'food_repository_scope.dart';
 import 'meal_entry_form_page.dart';
@@ -49,6 +50,8 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
   late DateTime _localDate = _today();
   DateTime get _date => widget.date ?? _localDate;
   late Future<MealRepositoryResult<List<MealEntry>>> _entries;
+  bool _editing = false;
+  final Set<String> _deletingEntryIds = {};
   MealRepository? get _repository =>
       widget.repository ?? FoodRepositoryScope.mealOf(context);
   FoodRepository get _foods =>
@@ -87,15 +90,20 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
     });
   }
 
-  Future<MealRepositoryResult<List<MealEntry>>> _loadFor(DateTime date) {
+  Future<MealRepositoryResult<List<MealEntry>>> _loadFor(DateTime date) async {
     final repo = _repository;
-    return repo == null
-        ? Future.value(
-            const MealRepositoryFailure<List<MealEntry>>(
-              MealRepositoryFailureKind.unavailable,
-            ),
-          )
-        : repo.listForDate(date);
+    if (repo == null) {
+      return const MealRepositoryFailure<List<MealEntry>>(
+        MealRepositoryFailureKind.unavailable,
+      );
+    }
+    try {
+      return await repo.listForDate(date);
+    } on Object {
+      return const MealRepositoryFailure<List<MealEntry>>(
+        MealRepositoryFailureKind.unexpected,
+      );
+    }
   }
 
   Future<void> _chooseDate() async {
@@ -141,27 +149,39 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
   }
 
   Future<void> _edit(MealEntry entry) async {
-    final existingFood = await _foods.getById(entry.foodId);
-    if (!mounted) return;
-    final saved = await Navigator.of(context).push<MealEntry>(
-      MaterialPageRoute(
-        builder: (_) => MealEntryFormPage(
-          date: entry.calendarDate,
-          repository: _foods,
-          mealRepository: _repository,
-          existing: entry,
-          initialFood: existingFood,
+    if (_editing) return;
+    _editing = true;
+    FoodItem? existingFood;
+    try {
+      try {
+        existingFood = await _foods.getById(entry.foodId);
+      } on Object {
+        existingFood = null;
+      }
+      if (!mounted) return;
+      final saved = await Navigator.of(context).push<MealEntry>(
+        MaterialPageRoute(
+          builder: (_) => MealEntryFormPage(
+            date: entry.calendarDate,
+            repository: _foods,
+            mealRepository: _repository,
+            existing: entry,
+            initialFood: existingFood,
+          ),
         ),
-      ),
-    );
-    if (!mounted) return;
-    _refresh();
-    if (saved != null) {
-      widget.onMealsChanged?.call();
+      );
+      if (!mounted) return;
+      _refresh();
+      if (saved != null) {
+        widget.onMealsChanged?.call();
+      }
+    } finally {
+      _editing = false;
     }
   }
 
   Future<void> _delete(MealEntry entry) async {
+    if (_deletingEntryIds.contains(entry.id)) return;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -188,13 +208,20 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
         );
       },
     );
-    if (confirm != true || !mounted) return;
+    if (confirm != true || !mounted || _deletingEntryIds.contains(entry.id)) {
+      return;
+    }
     final repo = _repository;
     if (repo == null) return;
-    final result = await repo.delete(
-      entry.id,
-      expectedUpdatedAt: entry.updatedAt,
-    );
+    _deletingEntryIds.add(entry.id);
+    MealRepositoryResult<void> result;
+    try {
+      result = await repo.delete(entry.id, expectedUpdatedAt: entry.updatedAt);
+    } on Object {
+      result = const MealRepositoryFailure(MealRepositoryFailureKind.unexpected);
+    } finally {
+      _deletingEntryIds.remove(entry.id);
+    }
     if (!mounted) return;
     if (result is MealRepositorySuccess<void>) {
       _refresh();
@@ -565,6 +592,11 @@ class _MealGroupCard extends StatelessWidget {
   }
 }
 
+String _formatMealGrams(double value) {
+  if (value == value.roundToDouble()) return value.toStringAsFixed(0);
+  return value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+}
+
 class _MealEntryTile extends StatelessWidget {
   const _MealEntryTile({
     required this.entry,
@@ -607,7 +639,7 @@ class _MealEntryTile extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                '${entry.quantityGrams.toStringAsFixed(0)} g consumed',
+                '${_formatMealGrams(entry.quantityGrams)} g consumed',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
                   fontFeatures: const [FontFeature.tabularFigures()],

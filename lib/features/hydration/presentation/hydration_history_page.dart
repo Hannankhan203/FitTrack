@@ -51,9 +51,11 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
     return DateTime(now.year, now.month, now.day);
   }
 
-  DateTime? get _from => _days == 0
-      ? null
-      : hydrationCalendarDate(_today.subtract(Duration(days: _days - 1)));
+  DateTime? get _from {
+    if (_days == 0) return null;
+    final today = _today;
+    return DateTime.utc(today.year, today.month, today.day - (_days - 1));
+  }
 
   @override
   void initState() {
@@ -80,7 +82,17 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
       });
       return;
     }
-    final goal = await widget.goalRepository?.getCurrent();
+    HydrationResult<HydrationGoal?>? goal;
+    final goalRepository = widget.goalRepository;
+    if (goalRepository != null) {
+      try {
+        goal = await goalRepository.getCurrent();
+      } on Object {
+        goal = const HydrationFailure<HydrationGoal?>(
+          HydrationFailureKind.unexpected,
+        );
+      }
+    }
     if (!mounted || token != _request) return;
     _goalUnavailable = goal is HydrationFailure<HydrationGoal?>;
     _goalMl = goal is HydrationSuccess<HydrationGoal?>
@@ -98,13 +110,20 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
       _loading = true;
       _error = null;
     });
-    final result = await repository.listHistory(
-      from: _from,
-      through: hydrationCalendarDate(_today),
-      beforeDate: _beforeDate,
-      beforeId: _beforeId,
-      limit: _pageSize,
-    );
+    HydrationResult<List<HydrationEntry>> result;
+    try {
+      result = await repository.listHistory(
+        from: _from,
+        through: hydrationCalendarDate(_today),
+        beforeDate: _beforeDate,
+        beforeId: _beforeId,
+        limit: _pageSize,
+      );
+    } on Object {
+      result = const HydrationFailure<List<HydrationEntry>>(
+        HydrationFailureKind.unexpected,
+      );
+    }
     if (!mounted || current != _request) return;
     if (result is HydrationFailure<List<HydrationEntry>>) {
       setState(() {

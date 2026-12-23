@@ -173,11 +173,7 @@ class SupabaseMealRepository implements MealRepository {
       ),
     );
     if (result case MealRepositoryFailure<MealDataRow?>(:final kind)) {
-      return _failure(
-        expectedUpdatedAt == null && kind == MealRepositoryFailureKind.notFound
-            ? kind
-            : kind,
-      );
+      return _failure(kind);
     }
     final row = (result as MealRepositorySuccess<MealDataRow?>).value;
     if (row == null) {
