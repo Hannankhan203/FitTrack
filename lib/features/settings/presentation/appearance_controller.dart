@@ -16,6 +16,8 @@ class AppearanceController extends ChangeNotifier {
   int _revision = 0;
   Future<void> _saveQueue = Future<void>.value();
 
+  Future<void>? _loadFuture;
+
   AppearancePreference get preference => _preference;
   ThemeMode get themeMode => switch (_preference) {
     AppearancePreference.system => ThemeMode.system,
@@ -25,8 +27,14 @@ class AppearanceController extends ChangeNotifier {
   bool get initialized => _initialized;
   String? get persistenceMessage => _persistenceMessage;
 
-  Future<void> load() async {
-    if (_initialized || _disposed) return;
+  Future<void> load() {
+    if (_initialized || _disposed) return Future<void>.value();
+    return _loadFuture ??= _performLoad().whenComplete(() {
+      _loadFuture = null;
+    });
+  }
+
+  Future<void> _performLoad() async {
     final revisionAtStart = _revision;
     try {
       final stored = await _repository.load();

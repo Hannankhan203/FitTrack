@@ -321,6 +321,78 @@ void main() {
       await events.close();
     },
   );
+
+  test(
+    'repository Errors return safe failures and clear signOutInProgress',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final repo = _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+      )..throwOnOperations = true;
+      final controller = AuthSessionController(repo);
+      await controller.start();
+
+      expect(
+        ((await controller.signIn('a@b.com', 'pass')) as AuthOperationFailed)
+            .failure
+            .kind,
+        AuthFailureKind.unexpected,
+      );
+      expect(
+        ((await controller.signOut()) as AuthOperationFailed).failure.kind,
+        AuthFailureKind.unexpected,
+      );
+      expect(controller.signOutInProgress, isFalse);
+      expect(
+        ((await controller.sendPasswordRecovery(
+                  'a@b.com',
+                  'com.fittrack.testing:/auth',
+                ))
+                as AuthOperationFailed)
+            .failure
+            .kind,
+        AuthFailureKind.unexpected,
+      );
+      expect(
+        ((await controller.changeSignedInPassword(
+                  currentPassword: 'Oldpass123',
+                  newPassword: 'Newpass456',
+                ))
+                as AuthOperationFailed)
+            .failure
+            .kind,
+        AuthFailureKind.unexpected,
+      );
+      expect(
+        ((await controller.getAccountProfile()) as AuthAccountFailed)
+            .failure
+            .kind,
+        AuthFailureKind.accountUnavailable,
+      );
+      expect(
+        ((await controller.updateDisplayName('Alex')) as AuthOperationFailed)
+            .failure
+            .kind,
+        AuthFailureKind.accountUnavailable,
+      );
+
+      events.add(
+        const AuthSession(AuthSessionStatus.passwordRecovery, userId: 'user-a'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        ((await controller.updatePassword('Strongpass1'))
+                as AuthOperationFailed)
+            .failure
+            .kind,
+        AuthFailureKind.unexpected,
+      );
+
+      controller.dispose();
+      await events.close();
+    },
+  );
 }
 
 class _Repo implements AuthRepository {
@@ -328,6 +400,7 @@ class _Repo implements AuthRepository {
   final Stream<AuthSession> events;
   final AuthSession initial;
   final Future<AuthSession>? restoration;
+  bool throwOnOperations = false;
   Future<AuthOperationResult>? signOutResult;
   Future<AuthOperationResult>? signInResult;
   Future<AuthOperationResult>? passwordChange;
@@ -340,19 +413,23 @@ class _Repo implements AuthRepository {
   Future<AuthOperationResult> signInWithPassword(
     String email,
     String password,
-  ) =>
-      signInResult ??
-      Future.value(
-        const AuthOperationSuccess(
-          session: AuthSession(
-            AuthSessionStatus.authenticated,
-            userId: 'user-a',
+  ) {
+    if (throwOnOperations) throw StateError('sign-in crashed');
+    return signInResult ??
+        Future.value(
+          const AuthOperationSuccess(
+            session: AuthSession(
+              AuthSessionStatus.authenticated,
+              userId: 'user-a',
+            ),
           ),
-        ),
-      );
+        );
+  }
   @override
-  Future<AuthOperationResult> signOut() =>
-      signOutResult ?? Future.value(const AuthOperationSuccess());
+  Future<AuthOperationResult> signOut() {
+    if (throwOnOperations) throw StateError('sign-out crashed');
+    return signOutResult ?? Future.value(const AuthOperationSuccess());
+  }
   @override
   Future<RegistrationResult> register(RegistrationRequest request) async =>
       const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired);
@@ -360,20 +437,34 @@ class _Repo implements AuthRepository {
   Future<AuthOperationResult> sendPasswordRecovery(
     String email,
     String redirectTo,
-  ) async => const AuthOperationSuccess();
+  ) async {
+    if (throwOnOperations) throw StateError('recovery crashed');
+    return const AuthOperationSuccess();
+  }
   @override
-  Future<AuthOperationResult> updatePassword(String password) async =>
-      const AuthOperationSuccess();
+  Future<AuthOperationResult> updatePassword(String password) async {
+    if (throwOnOperations) throw StateError('updatePassword crashed');
+    return const AuthOperationSuccess();
+  }
   @override
   Future<AuthOperationResult> changeSignedInPassword({
     required String expectedUserId,
     required String currentPassword,
     required String newPassword,
-  }) => passwordChange ?? Future.value(const AuthOperationSuccess());
+  }) {
+    if (throwOnOperations) throw StateError('changeSignedInPassword crashed');
+    return passwordChange ?? Future.value(const AuthOperationSuccess());
+  }
   @override
-  Future<AuthAccountResult> getAccountProfile() async =>
-      const AuthAccountLoaded(AuthAccountProfile(email: null, fullName: null));
+  Future<AuthAccountResult> getAccountProfile() async {
+    if (throwOnOperations) throw StateError('getAccountProfile crashed');
+    return const AuthAccountLoaded(
+      AuthAccountProfile(email: null, fullName: null),
+    );
+  }
   @override
-  Future<AuthOperationResult> updateDisplayName(String fullName) =>
-      profileUpdate ?? Future.value(const AuthOperationSuccess());
+  Future<AuthOperationResult> updateDisplayName(String fullName) {
+    if (throwOnOperations) throw StateError('updateDisplayName crashed');
+    return profileUpdate ?? Future.value(const AuthOperationSuccess());
+  }
 }

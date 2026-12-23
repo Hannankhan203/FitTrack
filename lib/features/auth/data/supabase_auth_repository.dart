@@ -194,7 +194,7 @@ class SupabaseAuthRepository implements AuthRepository {
       return const AuthOperationSuccess();
     } on AuthException catch (error) {
       return AuthOperationFailed(_mapOperationalError(error));
-    } on Exception {
+    } on Object {
       return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
     }
   }
@@ -228,7 +228,7 @@ class SupabaseAuthRepository implements AuthRepository {
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.accountChanged),
       );
-    } on Exception {
+    } on Object {
       return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
     }
   }
@@ -294,7 +294,7 @@ class SupabaseAuthRepository implements AuthRepository {
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.accountChanged),
       );
-    } on Exception {
+    } on Object {
       return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
     }
   }
@@ -331,7 +331,7 @@ class SupabaseAuthRepository implements AuthRepository {
       );
     } on AuthException catch (error) {
       return AuthAccountFailed(_mapAccountError(error));
-    } on Exception {
+    } on Object {
       return const AuthAccountFailed(
         AuthFailure(AuthFailureKind.accountUnavailable),
       );
@@ -357,7 +357,7 @@ class SupabaseAuthRepository implements AuthRepository {
       return const AuthOperationSuccess();
     } on AuthException catch (error) {
       return AuthOperationFailed(_mapAccountError(error));
-    } on Exception {
+    } on Object {
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.accountUnavailable),
       );
@@ -409,7 +409,7 @@ class SupabaseAuthRepository implements AuthRepository {
       );
     } on AuthException catch (error) {
       return AuthOperationFailed(_mapLoginError(error));
-    } on Exception {
+    } on Object {
       return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
     }
   }
@@ -423,7 +423,7 @@ class SupabaseAuthRepository implements AuthRepository {
       );
     } on AuthException catch (error) {
       return AuthOperationFailed(_mapLoginError(error));
-    } on Exception {
+    } on Object {
       return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
     }
   }
@@ -544,7 +544,7 @@ class SupabaseAuthRepository implements AuthRepository {
       );
     } on AuthException catch (error) {
       return RegistrationFailed(_mapAuthException(error));
-    } on Exception {
+    } on Object {
       return const RegistrationFailed(
         RegistrationFailure(RegistrationFailureKind.unexpected),
       );

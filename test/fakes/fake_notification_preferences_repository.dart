@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fittrack/features/settings/domain/notification_preference.dart';
 import 'package:fittrack/features/settings/domain/notification_preferences_repository.dart';
 
@@ -13,11 +15,15 @@ class FakeNotificationPreferencesRepository
   Object? loadError;
   Object? saveError;
   final List<(NotificationPreference, bool)> saves = [];
+  Completer<Set<NotificationPreference>>? loadCompleter;
+  int loadCalls = 0;
 
   @override
   Future<Set<NotificationPreference>> loadEnabled() async {
+    loadCalls++;
     if (loadError case final error?) throw error;
-    return Set.of(enabled);
+    final completer = loadCompleter;
+    return completer == null ? Set.of(enabled) : completer.future;
   }
 
   @override

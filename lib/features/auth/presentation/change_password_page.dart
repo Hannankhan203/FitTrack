@@ -70,7 +70,13 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
   Future<void> _submit() async {
     if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
-    final controller = AuthRepositoryScope.controllerOf(context);
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
+    if (controller == null) {
+      setState(
+        () => _error = 'We could not update your password. Please try again.',
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;

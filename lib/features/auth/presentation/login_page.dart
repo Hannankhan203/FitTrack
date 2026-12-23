@@ -51,13 +51,20 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _submit() async {
     if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
+    if (controller == null) {
+      setState(
+        () => _error =
+            'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final result = await AuthRepositoryScope.controllerOf(context)
-          .signIn(_email.text.trim(), _password.text);
+      final result = await controller.signIn(_email.text.trim(), _password.text);
       if (!mounted) return;
       if (result case AuthOperationFailed(:final failure)) {
         setState(() => _error = failure.userMessage);
@@ -81,7 +88,7 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     final authUnavailable =
         AuthRepositoryScope.maybeOf(context) == null ||
-        AuthRepositoryScope.controllerOf(context).status ==
+        AuthRepositoryScope.maybeControllerOf(context)?.status ==
             AuthSessionStatus.unavailable;
 
     return AuthPageLayout(

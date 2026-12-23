@@ -223,6 +223,24 @@ void main() {
       expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
     },
   );
+
+  testWidgets('unscoped ChangePasswordPage handles submit safely without throwing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: ChangePasswordPage()),
+    );
+    await _fillValidForm(tester);
+    await tester.tap(find.byKey(const Key('change_password_submit')));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('change_password_error')), findsOneWidget);
+    expect(
+      find.text('We could not update your password. Please try again.'),
+      findsOneWidget,
+    );
+  });
 }
 
 Future<void> _fillValidForm(WidgetTester tester) async {

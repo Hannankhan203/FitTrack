@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/account_data/domain/account_data_repository.dart';
 import 'package:fittrack/features/account_data/domain/personal_data_export.dart';
+import 'package:fittrack/features/account_data/presentation/personal_data_archive_sharer.dart';
 import 'package:fittrack/features/account_data/presentation/personal_data_page.dart';
 import 'package:fittrack/features/account_data/presentation/personal_data_repository_scope.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
@@ -829,6 +832,160 @@ void main() {
       await auth.changes.close();
     },
   );
+
+  testWidgets(
+    'export handles unmodifiable archiveBytes and recovers cleanly when export throws an Error',
+    (tester) async {
+      final directory = await Directory.systemTemp.createTemp(
+        'fittrack_export_page_test_',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+      final auth = _AuthRepository();
+      final session = AuthSessionController(auth);
+      await session.start();
+      final data = _DataRepository();
+      final sharer = PersonalDataArchiveSharer(
+        temporaryDirectory: directory,
+        share: (_) async => ShareResultStatus.success,
+      );
+
+      await tester.pumpWidget(
+        PersonalDataRepositoryScope(
+          repository: data,
+          child: AuthRepositoryScope(
+            repository: auth,
+            sessionController: session,
+            child: MaterialApp(home: PersonalDataPage(archiveSharer: sharer)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('personal_data_export')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const Key('personal_data_export_error')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('personal_data_export_status')))
+            .data,
+        'The share sheet closed. Check the destination you selected.',
+      );
+
+      data.exportError = StateError('private export failure');
+      await tester.tap(find.byKey(const Key('personal_data_export')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('personal_data_export_error')))
+            .data,
+        'We could not prepare your export. Please retry.',
+      );
+      final button = tester.widget<AppActionButton>(
+        find.byKey(const Key('personal_data_export')),
+      );
+      expect(button.onPressed, isNotNull);
+      expect(button.isLoading, isFalse);
+
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
+
+  testWidgets(
+    'DeleteAccountPage recovers busy state when signOut or status check throws and across identity change',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = _AuthRepository();
+      final session = AuthSessionController(auth);
+      await session.start();
+      final pendingStatus = Completer<AccountDeletionResult>();
+      final data = _DataRepository()
+        ..nextResult = const AccountDeletionFailure(
+          'Temporary error.',
+          retryable: true,
+        )
+        ..pendingStatus = pendingStatus;
+
+      await tester.pumpWidget(_app(session, auth, data));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('personal_data_delete_account')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), 'current-password');
+      await tester.enterText(find.byType(TextField).at(1), 'DELETE');
+      await tester.pump();
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('account_deletion_submit')),
+      );
+      await tester.tap(find.byKey(const Key('account_deletion_submit')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('account_deletion_check_status')));
+      await tester.pump();
+      auth.emitSession('other-owner');
+      pendingStatus.completeError(StateError('status backend failed'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<AppActionButton>(
+              find.byKey(const Key('account_deletion_check_status')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester.widget<BackButton>(find.byType(BackButton)).onPressed,
+        isNotNull,
+      );
+
+      data.nextResult = const AccountDeletionProgress(
+        AccountDeletionState.completed,
+        operationId: 'op-finish-error',
+      );
+      await tester.enterText(find.byType(TextField).at(0), 'current-password');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('account_deletion_submit')));
+      await tester.pumpAndSettle();
+
+      auth.signOutError = StateError('storage locked');
+      await tester.tap(find.byKey(const Key('account_deletion_finish')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('account_deletion_message')), findsOneWidget);
+      final retryButton = tester.widget<AppActionButton>(
+        find.byKey(const Key('account_deletion_finish')),
+      );
+      expect(retryButton.onPressed, isNotNull);
+      expect(retryButton.isLoading, isFalse);
+      expect(
+        tester.widget<BackButton>(find.byType(BackButton)).onPressed,
+        isNotNull,
+      );
+
+      auth.signOutError = null;
+      await tester.tap(find.byKey(const Key('account_deletion_finish')));
+      await tester.pumpAndSettle();
+      expect(find.byType(DeleteAccountPage), findsNothing);
+      expect(find.byType(PersonalDataPage), findsOneWidget);
+
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
 }
 
 Widget _app(
@@ -848,6 +1005,7 @@ class _AuthRepository implements AuthRepository {
   final changes = StreamController<AuthSession>.broadcast();
   int signOutCalls = 0;
   Completer<AuthOperationResult>? pendingSignOut;
+  Object? signOutError;
   AuthOperationResult nextSignOutResult = const AuthOperationSuccess(
     session: AuthSession(AuthSessionStatus.unauthenticated),
   );
@@ -859,12 +1017,14 @@ class _AuthRepository implements AuthRepository {
   Future<AuthSession> restoreSession() async =>
       const AuthSession(AuthSessionStatus.authenticated, userId: 'owner-1');
   @override
-  Future<AuthOperationResult> signOut() {
+  Future<AuthOperationResult> signOut() async {
     signOutCalls++;
+    final error = signOutError;
+    if (error != null) throw error;
     final pending = pendingSignOut;
     pendingSignOut = null;
     if (pending != null) return pending.future;
-    return Future.value(nextSignOutResult);
+    return nextSignOutResult;
   }
 
   @override
@@ -908,11 +1068,13 @@ class _DataRepository implements PersonalDataRepository {
   String? lastOperationId;
   final operationIds = <String>[];
   Completer<AccountDeletionResult>? pending;
+  Completer<AccountDeletionResult>? pendingStatus;
   AccountDeletionResult nextResult = const AccountDeletionFailure(
     'Unavailable.',
     retryable: true,
   );
   Completer<PersonalDataExport>? pendingExport;
+  Object? exportError;
   void Function(int completedCategories, int totalCategories)? lastProgress;
   @override
   Future<PersonalDataExport> exportPersonalData(
@@ -921,6 +1083,7 @@ class _DataRepository implements PersonalDataRepository {
     void Function(int completedCategories, int totalCategories)? onProgress,
   }) async {
     lastProgress = onProgress;
+    if (exportError != null) throw exportError!;
     final pending = pendingExport;
     pendingExport = null;
     if (pending != null) return pending.future;
@@ -956,7 +1119,12 @@ class _DataRepository implements PersonalDataRepository {
   @override
   Future<AccountDeletionResult> getAccountDeletionStatus(
     String operationId,
-  ) async => nextStatusResult ?? nextResult;
+  ) async {
+    final pending = pendingStatus;
+    pendingStatus = null;
+    if (pending != null) return pending.future;
+    return nextStatusResult ?? nextResult;
+  }
 }
 
 class _ControllableCancellation extends PersonalDataExportCancellation {

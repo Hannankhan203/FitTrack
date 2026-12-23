@@ -8,6 +8,7 @@ import 'package:fittrack/features/auth/presentation/forgot_password_page.dart';
 import 'package:fittrack/features/auth/presentation/login_page.dart';
 import 'package:fittrack/features/auth/presentation/password_update_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_page.dart';
+import 'package:fittrack/features/settings/presentation/settings_page.dart';
 
 import '../../../fakes/fake_auth_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
@@ -301,6 +302,97 @@ void main() {
         MaterialApp(theme: AppTheme.dark, home: const PasswordUpdatePage()),
       );
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'same-user recovery and expired links dismiss pushed routes cleanly',
+    (tester) async {
+      final signedOutRepo = FakeAuthRepository();
+      await _pump(tester, signedOutRepo);
+      await tester.ensureVisible(find.text('Forgot password?'));
+      await tester.tap(find.text('Forgot password?'));
+      await _pumpSettleSafe(tester);
+      expect(find.byType(ForgotPasswordPage), findsOneWidget);
+
+      signedOutRepo.emitSession(AuthSessionStatus.recoveryUnavailable);
+      await _pumpSettleSafe(tester);
+      expect(find.byType(ForgotPasswordPage), findsNothing);
+      expect(find.byType(PasswordRecoveryUnavailablePage), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpSettleSafe(tester);
+
+      final signedInRepo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      await _pump(tester, signedInRepo);
+      await tester.tap(find.text('Profile').last);
+      await _pumpSettleSafe(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_open_settings')));
+      await tester.tap(find.byKey(const Key('profile_open_settings')));
+      await _pumpSettleSafe(tester);
+      expect(find.byType(SettingsPage), findsOneWidget);
+
+      signedInRepo.emitSession(
+        AuthSessionStatus.passwordRecovery,
+        userId: 'test-user',
+      );
+      await _pumpSettleSafe(tester);
+      expect(find.byType(SettingsPage), findsNothing);
+      expect(find.byType(PasswordUpdatePage), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'unscoped recovery and login pages handle actions without throwing',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: ForgotPasswordPage()),
+      );
+      await tester.enterText(
+        find.byKey(const Key('recovery_email')),
+        'alex@example.com',
+      );
+      await tester.tap(find.byKey(const Key('send_reset_link')));
+      await _pumpSettleSafe(tester);
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('We could not send the reset request. Please try again.'),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(home: PasswordUpdatePage()),
+      );
+      await tester.enterText(
+        find.byKey(const Key('new_password')),
+        'Strongpass1',
+      );
+      await tester.enterText(
+        find.byKey(const Key('confirm_new_password')),
+        'Strongpass1',
+      );
+      await tester.tap(find.byKey(const Key('update_password')));
+      await _pumpSettleSafe(tester);
+      expect(tester.takeException(), isNull);
+      expect(
+        find.textContaining('We could not update your password.'),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(home: LoginPage()),
+      );
+      await tester.enterText(
+        find.byKey(const Key('login_email')),
+        'alex@example.com',
+      );
+      await tester.enterText(find.byKey(const Key('login_password')), 'secret');
+      await tester.tap(find.byKey(const Key('login_submit')));
+      await _pumpSettleSafe(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('login_error_notice')), findsOneWidget);
     },
   );
 }

@@ -237,6 +237,15 @@ class _ExportPanelState extends State<_ExportPanel> {
     }
   }
 
+  void _clearArchiveBytes(List<int> bytes) {
+    if (bytes.isEmpty) return;
+    try {
+      bytes.fillRange(0, bytes.length, 0);
+    } on UnsupportedError {
+      // Unmodifiable byte views cannot be zeroed in place.
+    }
+  }
+
   Future<void> _export() async {
     if (_loading) return;
     final cancellation =
@@ -274,7 +283,7 @@ class _ExportPanelState extends State<_ExportPanel> {
           throw const PersonalDataExportCancelled();
         }
         final sharing = _archiveSharer.shareArchive(result.archiveBytes);
-        result.archiveBytes.fillRange(0, result.archiveBytes.length, 0);
+        _clearArchiveBytes(result.archiveBytes);
         if (!mounted ||
             widget.currentOwner() != widget.ownerId ||
             widget.currentGeneration() != widget.generation) {
@@ -302,7 +311,7 @@ class _ExportPanelState extends State<_ExportPanel> {
           ].join(' '),
         );
       } finally {
-        result.archiveBytes.fillRange(0, result.archiveBytes.length, 0);
+        _clearArchiveBytes(result.archiveBytes);
       }
     } on PersonalDataExportCancelled {
       if (mounted &&
@@ -326,7 +335,7 @@ class _ExportPanelState extends State<_ExportPanel> {
           () => _error = 'The share sheet may have completed, but removal of the temporary ZIP could not be confirmed. Check app storage before retrying.',
         );
       }
-    } on Exception {
+    } on Object {
       if (mounted &&
           widget.currentOwner() == widget.ownerId &&
           widget.currentGeneration() == widget.generation) {
@@ -495,7 +504,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
           _failure = result;
         });
       }
-    } on Exception {
+    } on Object {
       if (mounted &&
           controller.userId == userId &&
           controller.generation == generation) {
@@ -539,7 +548,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
       } else {
         setState(() => _failure = result);
       }
-    } on Exception {
+    } on Object {
       if (mounted &&
           (controller == null ||
               (controller.userId == owner &&
@@ -552,12 +561,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
         );
       }
     } finally {
-      if (mounted &&
-          (controller == null ||
-              (controller.userId == owner &&
-                  controller.generation == generation))) {
-        setState(() => _busy = false);
-      }
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -568,9 +572,16 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
       _busy = true;
       _message = null;
     });
-    final result = await controller.signOut();
+    var signedOut = false;
+    try {
+      final result = await controller.signOut();
+      signedOut = result is AuthOperationSuccess;
+    } on Object {
+      signedOut = false;
+    }
     if (!mounted) return;
-    if (result is AuthOperationSuccess) {
+    if (signedOut) {
+      setState(() => _busy = false);
       Navigator.of(context).popUntil((route) => route.isFirst);
     } else {
       setState(() {

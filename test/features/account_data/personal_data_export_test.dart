@@ -232,6 +232,30 @@ void main() {
       throwsA(isA<PersonalDataExportCancelled>()),
     );
   });
+
+  test('exports unmodifiable Uint8List photo bytes without failing zeroing', () async {
+    final gateway = _FakeGateway(owner)
+      ..rows['progress_photos'] = [
+        {
+          'id': 'photo-ro',
+          'owner_user_id': owner,
+          'storage_object_path': '$owner/photo-ro.png',
+          'capture_date': '2026-12-01',
+          'mime_type': 'image/png',
+          'file_size_bytes': 3,
+        },
+      ];
+    gateway.photoBytes['$owner/photo-ro.png'] = Uint8List.fromList([
+      4,
+      5,
+      6,
+    ]).asUnmodifiableView();
+
+    final result = await PersonalDataExportService(gateway).export(owner);
+    final archive = ZipDecoder().decodeBytes(result.archiveBytes);
+    expect(result.isComplete, isTrue);
+    expect(archive.findFile('photos/photo-ro.png')?.content, [4, 5, 6]);
+  });
 }
 
 Object? _readJson(Archive archive, String fileName) =>

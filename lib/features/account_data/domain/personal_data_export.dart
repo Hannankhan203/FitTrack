@@ -223,7 +223,7 @@ class PersonalDataExportService {
               final bytes = await _gateway.downloadPrivatePhoto(path);
               final privateBytes = Uint8List.fromList(bytes);
               transientBuffers.add(privateBytes);
-              if (bytes is Uint8List) bytes.fillRange(0, bytes.length, 0);
+              _zeroIfMutable(bytes);
               guard();
               categoryPhotos.add({'path': name, 'contents': privateBytes});
             }
@@ -250,7 +250,9 @@ class PersonalDataExportService {
           rethrow;
         } on PersonalDataExportCancelled {
           rethrow;
-        } on Exception {
+        } on AssertionError {
+          rethrow;
+        } on Object {
           unavailable.add(category.name);
           statuses.add(
             ExportCategoryStatus(
@@ -339,4 +341,13 @@ class PersonalDataExportCancelled implements Exception {
 
 class _PersonalDataExportException implements Exception {
   const _PersonalDataExportException();
+}
+
+void _zeroIfMutable(List<int> bytes) {
+  if (bytes is! Uint8List || bytes.isEmpty) return;
+  try {
+    bytes.fillRange(0, bytes.length, 0);
+  } on UnsupportedError {
+    // Unmodifiable byte views cannot be overwritten in place.
+  }
 }

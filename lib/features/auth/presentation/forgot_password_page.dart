@@ -43,17 +43,25 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
   Future<void> _send() async {
     if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
+    if (controller == null) {
+      setState(
+        () => _message =
+            'We could not send the reset request. Please try again.',
+      );
+      return;
+    }
+    final recoveryRedirectUri =
+        AuthRepositoryScope.maybeRecoveryRedirectUriOf(context);
     setState(() {
       _busy = true;
       _message = null;
       _sent = false;
     });
     try {
-      final scope = context
-          .dependOnInheritedWidgetOfExactType<AuthRepositoryScope>()!;
-      final result = await scope.sessionController.sendPasswordRecovery(
+      final result = await controller.sendPasswordRecovery(
         _email.text.trim(),
-        scope.recoveryRedirectUri,
+        recoveryRedirectUri,
       );
       if (!mounted) return;
       switch (result) {

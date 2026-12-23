@@ -13,6 +13,8 @@ class NotificationPreferencesController extends ChangeNotifier {
   bool _disposed = false;
   String? _message;
 
+  Future<void>? _loadFuture;
+
   bool get initialized => _initialized;
   bool get saving => _saving;
   String? get message => _message;
@@ -21,8 +23,14 @@ class NotificationPreferencesController extends ChangeNotifier {
   bool isEnabled(NotificationPreference preference) =>
       _enabled.contains(preference);
 
-  Future<void> load() async {
-    if (_initialized || _disposed) return;
+  Future<void> load() {
+    if (_initialized || _disposed) return Future<void>.value();
+    return _loadFuture ??= _performLoad().whenComplete(() {
+      _loadFuture = null;
+    });
+  }
+
+  Future<void> _performLoad() async {
     try {
       _enabled = await _repository.loadEnabled();
       _message = null;

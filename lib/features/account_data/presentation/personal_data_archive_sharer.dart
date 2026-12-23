@@ -64,7 +64,7 @@ class PersonalDataArchiveSharer {
     try {
       if (await file.exists()) await _deleteFile(file);
       _activeFile = null;
-    } on Exception {
+    } on Object {
       throw const PersonalArchiveCleanupFailure();
     }
   }

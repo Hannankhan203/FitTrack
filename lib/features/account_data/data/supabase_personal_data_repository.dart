@@ -116,7 +116,7 @@ class SupabasePersonalDataRepository
       return const AccountDeletionFailure(
         'The password could not be verified. Check it and try again.',
       );
-    } on Exception {
+    } on Object {
       return const AccountDeletionFailure(
         'We could not verify your account right now. Please try again.',
         retryable: true,
@@ -138,7 +138,7 @@ class SupabasePersonalDataRepository
       return _parseDeletionResponse(response.data, operationId);
     } on FunctionException {
       return getAccountDeletionStatus(operationId);
-    } on Exception {
+    } on Object {
       return const AccountDeletionFailure(
         'Deletion status could not be confirmed. Retry using the same operation.',
         retryable: true,
@@ -157,7 +157,7 @@ class SupabasePersonalDataRepository
         queryParameters: {'operation_id': operationId},
       );
       return _parseDeletionResponse(response.data, operationId);
-    } on Exception {
+    } on Object {
       return const AccountDeletionFailure(
         'Deletion status is not available yet. Check again later.',
         retryable: true,

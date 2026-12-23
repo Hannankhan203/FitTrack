@@ -46,13 +46,20 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
 
   Future<void> _submit() async {
     if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
+    if (controller == null) {
+      setState(
+        () => _error =
+            'We could not update your password. Request a new reset link and try again.',
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final result = await AuthRepositoryScope.controllerOf(context)
-          .updatePassword(_password.text);
+      final result = await controller.updatePassword(_password.text);
       if (!mounted) return;
       if (result case AuthOperationFailed(:final failure)) {
         setState(() => _error = failure.userMessage);
@@ -76,13 +83,19 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
 
   Future<void> _cancelRecovery() async {
     if (_busy) return;
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
+    if (controller == null) {
+      setState(
+        () => _error = 'We could not leave password recovery. Please try again.',
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final result = await AuthRepositoryScope.controllerOf(context)
-          .cancelPasswordRecovery();
+      final result = await controller.cancelPasswordRecovery();
       if (!mounted) return;
       if (result case AuthOperationFailed(:final failure)) {
         setState(() => _error = failure.userMessage);
@@ -256,7 +269,7 @@ class PasswordRecoveryUnavailablePage extends StatelessWidget {
           variant: AppButtonVariant.primary,
           expand: true,
           onPressed: () =>
-              AuthRepositoryScope.controllerOf(context).returnToLogin(),
+              AuthRepositoryScope.maybeControllerOf(context)?.returnToLogin(),
         ),
       ],
     ),

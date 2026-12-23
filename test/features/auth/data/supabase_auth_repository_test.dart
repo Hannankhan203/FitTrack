@@ -675,6 +675,93 @@ void main() {
       );
     },
   );
+
+  test(
+    'non-Exception Errors are converted to sanitized typed auth failures',
+    () async {
+      final events = StreamController<AuthSessionStatus>.broadcast();
+      const user = User(
+        id: 'user-id',
+        appMetadata: {},
+        userMetadata: {},
+        aud: 'authenticated',
+        createdAt: '2026-12-07T00:00:00Z',
+        email: 'alex@example.com',
+      );
+      final repository = SupabaseAuthRepository.withOperations(
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => throw StateError('private signUp error'),
+        signIn: ({required email, required password}) async =>
+            throw StateError('private signIn error'),
+        signOut: () async => throw StateError('private signOut error'),
+        restore: () async => AuthSessionStatus.authenticated,
+        authChanges: events.stream,
+        recoveryRequest: (email, {required redirectTo}) async =>
+            throw StateError('private recovery error'),
+        passwordUpdate: (password) async =>
+            throw StateError('private update error'),
+        readUser: () => user,
+        metadataUpdate: (data) async =>
+            throw StateError('private metadata error'),
+        signedInPasswordUpdate: ({
+          required currentPassword,
+          required newPassword,
+          required expectedUserId,
+        }) async => throw StateError('private password change error'),
+      );
+      final subscription = repository.authStateChanges.listen((_) {});
+
+      final reg = await repository.register(_testRequest());
+      expect(
+        (reg as RegistrationFailed).failure.kind,
+        RegistrationFailureKind.unexpected,
+      );
+      expect(
+        ((await repository.signInWithPassword('a@b.com', 'pass'))
+                as AuthOperationFailed)
+            .failure
+            .kind,
+        AuthFailureKind.unexpected,
+      );
+      expect(
+        ((await repository.signOut()) as AuthOperationFailed).failure.kind,
+        AuthFailureKind.unexpected,
+      );
+      expect(
+        ((await repository.sendPasswordRecovery(
+                  'a@b.com',
+                  'test-app://callback/reset',
+                ))
+                as AuthOperationFailed)
+            .failure
+            .kind,
+        AuthFailureKind.unexpected,
+      );
+
+      events.add(AuthSessionStatus.passwordRecovery);
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        ((await repository.updatePassword('Strongpass1'))
+                as AuthOperationFailed)
+            .failure
+            .kind,
+        AuthFailureKind.unexpected,
+      );
+      expect(
+        ((await repository.updateDisplayName('Alex')) as AuthOperationFailed)
+            .failure
+            .kind,
+        AuthFailureKind.accountUnavailable,
+      );
+
+      await subscription.cancel();
+      await events.close();
+    },
+  );
 }
 
 RegistrationRequest _testRequest() => const RegistrationRequest(

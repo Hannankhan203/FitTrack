@@ -17,9 +17,11 @@ class FakeAppearancePreferenceRepository
   final List<AppearancePreference> saves = [];
   Completer<AppearancePreference?>? loadCompleter;
   Completer<void>? firstSaveCompleter;
+  int loadCalls = 0;
 
   @override
   Future<AppearancePreference?> load() async {
+    loadCalls++;
     if (loadError case final error?) throw error;
     final completer = loadCompleter;
     return completer == null ? stored : completer.future;

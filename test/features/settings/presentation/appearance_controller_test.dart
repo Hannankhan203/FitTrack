@@ -97,4 +97,24 @@ void main() {
 
     expect(controller.preference, AppearancePreference.system);
   });
+
+  test('coalesces concurrent load calls into a single repository read', () async {
+    final read = Completer<AppearancePreference?>();
+    final repository = FakeAppearancePreferenceRepository()
+      ..loadCompleter = read;
+    final controller = AppearanceController(repository);
+    addTearDown(controller.dispose);
+
+    final first = controller.load();
+    final second = controller.load();
+    expect(repository.loadCalls, 1);
+
+    read.complete(AppearancePreference.dark);
+    await Future.wait([first, second]);
+
+    expect(controller.initialized, isTrue);
+    expect(controller.preference, AppearancePreference.dark);
+    await controller.load();
+    expect(repository.loadCalls, 1);
+  });
 }

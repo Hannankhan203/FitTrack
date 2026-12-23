@@ -218,11 +218,65 @@ class _AppearanceLoadingPage extends StatelessWidget {
   );
 }
 
-class _AuthGate extends StatelessWidget {
+class _AuthGate extends StatefulWidget {
   const _AuthGate();
+
+  @override
+  State<_AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<_AuthGate> {
+  AuthSessionController? _controller;
+  AuthSessionStatus? _lastStatus;
+  bool _popScheduled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextController = AuthRepositoryScope.maybeControllerOf(context);
+    if (!identical(_controller, nextController)) {
+      _controller?.removeListener(_handleAuthChange);
+      _controller = nextController;
+      _lastStatus = nextController?.status;
+      _controller?.addListener(_handleAuthChange);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.removeListener(_handleAuthChange);
+    super.dispose();
+  }
+
+  void _handleAuthChange() {
+    final controller = _controller;
+    if (controller == null) return;
+    final nextStatus = controller.status;
+    final previousStatus = _lastStatus;
+    _lastStatus = nextStatus;
+    if (previousStatus == null || previousStatus == nextStatus) return;
+    final shouldPop = switch (nextStatus) {
+      AuthSessionStatus.passwordRecovery ||
+      AuthSessionStatus.recoveryUnavailable ||
+      AuthSessionStatus.unauthenticated ||
+      AuthSessionStatus.unavailable =>
+        previousStatus != AuthSessionStatus.initializing,
+      AuthSessionStatus.initializing || AuthSessionStatus.authenticated => false,
+    };
+    if (shouldPop && !_popScheduled) {
+      _popScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _popScheduled = false;
+        if (!mounted) return;
+        Navigator.maybeOf(context)?.popUntil((route) => route.isFirst);
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final controller = AuthRepositoryScope.controllerOf(context);
+    final controller = _controller;
+    if (controller == null) return const LoginPage();
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {

@@ -148,6 +148,10 @@ void main() {
       expect(function, contains('recentAuthentication(token)'));
       expect(function, contains("if (request.method === 'GET')"));
       expect(function, contains("if (request.method !== 'POST')"));
+      expect(
+        function,
+        contains("'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'"),
+      );
     },
   );
 

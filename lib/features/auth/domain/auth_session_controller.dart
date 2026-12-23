@@ -60,7 +60,12 @@ class AuthSessionController extends ChangeNotifier {
       );
     }
     final revision = _eventRevision;
-    final result = await repository.signInWithPassword(email.trim(), password);
+    final AuthOperationResult result;
+    try {
+      result = await repository.signInWithPassword(email.trim(), password);
+    } on Object {
+      return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
+    }
     if (result is AuthOperationSuccess) {
       if (revision == _eventRevision) {
         _apply(
@@ -94,6 +99,8 @@ class AuthSessionController extends ChangeNotifier {
         _apply(const AuthSession(AuthSessionStatus.unauthenticated));
       }
       return result;
+    } on Object {
+      return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
     } finally {
       _signOutInProgress = false;
       if (!_disposed) notifyListeners();
@@ -115,7 +122,14 @@ class AuthSessionController extends ChangeNotifier {
         AuthFailure(AuthFailureKind.recoveryRedirectUnavailable),
       );
     }
-    return repository.sendPasswordRecovery(email.trim(), redirectTo.trim());
+    try {
+      return await repository.sendPasswordRecovery(
+        email.trim(),
+        redirectTo.trim(),
+      );
+    } on Object {
+      return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
+    }
   }
 
   Future<AuthOperationResult> updatePassword(String password) async {
@@ -133,7 +147,17 @@ class AuthSessionController extends ChangeNotifier {
     final startingUserId = userId;
     final startingGeneration = generation;
     final revision = _eventRevision;
-    final result = await repository.updatePassword(password);
+    final AuthOperationResult result;
+    try {
+      result = await repository.updatePassword(password);
+    } on Object {
+      if (startingUserId != userId || startingGeneration != generation) {
+        return const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.accountChanged),
+        );
+      }
+      return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
+    }
     if (startingUserId != userId || startingGeneration != generation) {
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.accountChanged),
@@ -173,11 +197,21 @@ class AuthSessionController extends ChangeNotifier {
         AuthFailure(AuthFailureKind.passwordUnchanged),
       );
     }
-    final result = await repository.changeSignedInPassword(
-      expectedUserId: startingUserId,
-      currentPassword: currentPassword,
-      newPassword: newPassword,
-    );
+    final AuthOperationResult result;
+    try {
+      result = await repository.changeSignedInPassword(
+        expectedUserId: startingUserId,
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+    } on Object {
+      if (startingUserId != userId || startingGeneration != generation) {
+        return const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.accountChanged),
+        );
+      }
+      return const AuthOperationFailed(AuthFailure(AuthFailureKind.unexpected));
+    }
     if (startingUserId != userId || startingGeneration != generation) {
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.accountChanged),
@@ -207,7 +241,13 @@ class AuthSessionController extends ChangeNotifier {
         AuthFailure(AuthFailureKind.accountUnavailable),
       );
     }
-    return _repository.getAccountProfile();
+    try {
+      return await _repository.getAccountProfile();
+    } on Object {
+      return const AuthAccountFailed(
+        AuthFailure(AuthFailureKind.accountUnavailable),
+      );
+    }
   }
 
   Future<AuthOperationResult> updateDisplayName(String fullName) async {
@@ -219,7 +259,21 @@ class AuthSessionController extends ChangeNotifier {
         AuthFailure(AuthFailureKind.accountUnavailable),
       );
     }
-    final result = await repository.updateDisplayName(fullName.trim());
+    final AuthOperationResult result;
+    try {
+      result = await repository.updateDisplayName(fullName.trim());
+    } on Object {
+      if (status != AuthSessionStatus.authenticated ||
+          startingUserId != userId ||
+          startingGeneration != generation) {
+        return const AuthOperationFailed(
+          AuthFailure(AuthFailureKind.accountChanged),
+        );
+      }
+      return const AuthOperationFailed(
+        AuthFailure(AuthFailureKind.accountUnavailable),
+      );
+    }
     if (status != AuthSessionStatus.authenticated ||
         startingUserId != userId ||
         startingGeneration != generation) {
