@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'workout_template_gateway.dart';
@@ -133,7 +134,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
         'p_sets': sets,
       },
     );
-    return Map<String, dynamic>.from(result as Map);
+    return decodeManualExerciseRpcRow(result);
   });
 
   @override
@@ -472,32 +473,65 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
     );
   });
 
+  /// Decodes a single-row manual strength logging RPC payload.
+  ///
+  /// Accepts either a JSON object or a one-element JSON array containing an
+  /// object (in case a deployed function signature or PostgREST response wraps
+  /// the single created row in an array). Any null, empty, multi-element, or
+  /// malformed payload throws [WorkoutGatewayException] with
+  /// [WorkoutGatewayFailureKind.invalidData] instead of leaking a [TypeError].
+  @visibleForTesting
+  static WorkoutDataRow decodeManualExerciseRpcRow(Object? result) {
+    if (result is Map) {
+      return _toDataRow(result);
+    }
+    if (result is List && result.length == 1) {
+      final first = result.first;
+      if (first is Map) {
+        return _toDataRow(first);
+      }
+    }
+    throw const WorkoutGatewayException(WorkoutGatewayFailureKind.invalidData);
+  }
+
+  static WorkoutDataRow _toDataRow(Map<dynamic, dynamic> raw) {
+    final row = <String, dynamic>{};
+    for (final entry in raw.entries) {
+      final key = entry.key;
+      if (key is! String) {
+        throw const WorkoutGatewayException(
+          WorkoutGatewayFailureKind.invalidData,
+        );
+      }
+      row[key] = entry.value;
+    }
+    return row;
+  }
+
+  @visibleForTesting
+  static WorkoutGatewayFailureKind mapPostgrestCode(String? code) {
+    if (code == '42501') {
+      return WorkoutGatewayFailureKind.permissionDenied;
+    }
+    if (code == '23505') {
+      return WorkoutGatewayFailureKind.conflict;
+    }
+    if (code == '23503') {
+      return WorkoutGatewayFailureKind.notFound;
+    }
+    if (code?.startsWith('22') == true || code?.startsWith('23') == true) {
+      return WorkoutGatewayFailureKind.invalidData;
+    }
+    return WorkoutGatewayFailureKind.unavailable;
+  }
+
   Future<T> _guard<T>(Future<T> Function() operation) async {
     try {
       return await operation();
     } on WorkoutGatewayException {
       rethrow;
     } on PostgrestException catch (error) {
-      if (error.code == '42501') {
-        throw const WorkoutGatewayException(
-          WorkoutGatewayFailureKind.permissionDenied,
-        );
-      }
-      if (error.code == '23505') {
-        throw const WorkoutGatewayException(WorkoutGatewayFailureKind.conflict);
-      }
-      if (error.code == '23503') {
-        throw const WorkoutGatewayException(WorkoutGatewayFailureKind.notFound);
-      }
-      if (error.code?.startsWith('22') == true ||
-          error.code?.startsWith('23') == true) {
-        throw const WorkoutGatewayException(
-          WorkoutGatewayFailureKind.invalidData,
-        );
-      }
-      throw const WorkoutGatewayException(
-        WorkoutGatewayFailureKind.unavailable,
-      );
+      throw WorkoutGatewayException(mapPostgrestCode(error.code));
     } on Exception {
       throw const WorkoutGatewayException(
         WorkoutGatewayFailureKind.unavailable,
