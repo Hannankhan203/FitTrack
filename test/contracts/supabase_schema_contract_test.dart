@@ -1860,6 +1860,36 @@ void main() {
       ),
     );
   });
+
+  test(
+    'every application RPC revokes public/anon execute and security definer functions pin search_path',
+    () {
+      for (final fn in [
+        ..._rpcSignatures.keys,
+        'fittrack_account_deletion_in_progress',
+      ]) {
+        final revokeStart = migrationSql.lastIndexOf(
+          'revoke all on function public.$fn(',
+        );
+        expect(revokeStart, greaterThanOrEqualTo(0), reason: '$fn revoke');
+        final revokeEnd = migrationSql.indexOf(';', revokeStart);
+        expect(
+          migrationSql.substring(revokeStart, revokeEnd),
+          contains('from public, anon'),
+          reason: '$fn must revoke public and anon execute',
+        );
+      }
+
+      final definerCount = RegExp(
+        r'\bsecurity definer\b',
+      ).allMatches(migrationSql).length;
+      final pinnedDefinerCount = RegExp(
+        r'\bsecurity definer set search_path = ',
+      ).allMatches(migrationSql).length;
+      expect(definerCount, greaterThan(0));
+      expect(pinnedDefinerCount, definerCount);
+    },
+  );
 }
 
 String _normalizeSql(String sql) => sql

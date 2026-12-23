@@ -8,7 +8,7 @@ class FakeHydrationGateway implements HydrationGateway {
   String? userId = hydrationOwner;
   final entries = <String, HydrationDataRow>{};
   HydrationDataRow? goal;
-  HydrationGatewayException? failure;
+  Object? failure;
   bool switchUserAfterCall = false;
   int _sequence = 0;
 

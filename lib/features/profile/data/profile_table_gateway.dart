@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef ProfileDataRow = Map<String, dynamic>;
@@ -37,8 +38,13 @@ class SupabaseProfileTableGateway implements ProfileTableGateway {
   @override
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
+  @visibleForTesting
+  static bool isSameOwner(String? authUserId, String ownerId) =>
+      authUserId != null &&
+      authUserId.trim().toLowerCase() == ownerId.trim().toLowerCase();
+
   void _requireOwner(String userId) {
-    if (authenticatedUserId != userId) {
+    if (!isSameOwner(authenticatedUserId, userId)) {
       throw const ProfileGatewayException(
         ProfileGatewayFailureKind.permissionDenied,
       );
@@ -58,7 +64,7 @@ class SupabaseProfileTableGateway implements ProfileTableGateway {
       rethrow;
     } on PostgrestException catch (error) {
       throw _mapPostgrestFailure(error);
-    } on Exception {
+    } on Object {
       throw const ProfileGatewayException(
         ProfileGatewayFailureKind.unavailable,
       );
@@ -99,7 +105,7 @@ class SupabaseProfileTableGateway implements ProfileTableGateway {
       rethrow;
     } on PostgrestException catch (error) {
       throw _mapPostgrestFailure(error);
-    } on Exception {
+    } on Object {
       throw const ProfileGatewayException(
         ProfileGatewayFailureKind.unavailable,
       );

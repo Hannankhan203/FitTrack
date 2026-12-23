@@ -55,7 +55,7 @@ class SupabaseHydrationGateway implements HydrationGateway {
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
   void _requireOwner(String ownerId) {
-    if (authenticatedUserId != ownerId) {
+    if (authenticatedUserId?.toLowerCase() != ownerId.toLowerCase()) {
       throw const HydrationGatewayException(
         HydrationGatewayFailureKind.permissionDenied,
       );
@@ -226,7 +226,7 @@ class SupabaseHydrationGateway implements HydrationGateway {
       throw const HydrationGatewayException(
         HydrationGatewayFailureKind.unavailable,
       );
-    } on Exception {
+    } on Object {
       throw const HydrationGatewayException(
         HydrationGatewayFailureKind.unavailable,
       );

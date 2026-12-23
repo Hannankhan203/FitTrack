@@ -26,9 +26,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
       : null;
   @override
   bool canManage(FoodItem food) =>
-      !food.isBuiltIn &&
-      food.ownerUserId != null &&
-      food.ownerUserId == authenticatedUserId;
+      !food.isBuiltIn && _sameUuid(food.ownerUserId, authenticatedUserId);
 
   @override
   Future<CustomFoodResult<List<FoodItem>>> searchCustom({
@@ -38,7 +36,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
     if (owner == null) return _failure(CustomFoodFailureKind.unauthenticated);
     try {
       final rows = await _loadOwned(owner);
-      if (rows == null || _gateway.authenticatedUserId != owner) {
+      if (rows == null || !_sameUuid(_gateway.authenticatedUserId, owner)) {
         return _failure(
           rows == null
               ? CustomFoodFailureKind.unavailable
@@ -59,7 +57,11 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
       return _failure(error.kind);
     } on FoodValidationException {
       return _failure(CustomFoodFailureKind.invalidData);
-    } on Exception {
+    } on FormatException {
+      return _failure(CustomFoodFailureKind.invalidData);
+    } on ArgumentError {
+      return _failure(CustomFoodFailureKind.invalidData);
+    } on Object {
       return _failure(CustomFoodFailureKind.unexpected);
     }
   }
@@ -83,16 +85,20 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
     try {
       final food = _makeFood(id, owner, draft, now, now);
       final row = await _gateway.insertOwned(owner, _toRow(food));
-      if (_gateway.authenticatedUserId != owner) {
+      if (!_sameUuid(_gateway.authenticatedUserId, owner)) {
         return _failure(CustomFoodFailureKind.ownershipMismatch);
       }
       _invalidateCache();
       return CustomFoodSuccess(_decode(row, owner));
     } on FoodValidationException {
       return _failure(CustomFoodFailureKind.invalidData);
+    } on FormatException {
+      return _failure(CustomFoodFailureKind.invalidData);
+    } on ArgumentError {
+      return _failure(CustomFoodFailureKind.invalidData);
     } on CustomFoodGatewayException catch (error) {
       return _failure(error.kind);
-    } on Exception {
+    } on Object {
       return _failure(CustomFoodFailureKind.unexpected);
     }
   }
@@ -122,7 +128,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
         _toRow(updated),
         expectedUpdatedAt: expectedUpdatedAt ?? food.updatedAt,
       );
-      if (_gateway.authenticatedUserId != owner) {
+      if (!_sameUuid(_gateway.authenticatedUserId, owner)) {
         return _failure(CustomFoodFailureKind.ownershipMismatch);
       }
       _invalidateCache();
@@ -131,9 +137,13 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
           : CustomFoodSuccess(_decode(row, owner));
     } on FoodValidationException {
       return _failure(CustomFoodFailureKind.invalidData);
+    } on FormatException {
+      return _failure(CustomFoodFailureKind.invalidData);
+    } on ArgumentError {
+      return _failure(CustomFoodFailureKind.invalidData);
     } on CustomFoodGatewayException catch (error) {
       return _failure(error.kind);
-    } on Exception {
+    } on Object {
       return _failure(CustomFoodFailureKind.unexpected);
     }
   }
@@ -154,7 +164,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
         id,
         expectedUpdatedAt: expectedUpdatedAt,
       );
-      if (_gateway.authenticatedUserId != owner) {
+      if (!_sameUuid(_gateway.authenticatedUserId, owner)) {
         return _failure(CustomFoodFailureKind.ownershipMismatch);
       }
       if (deleted) _invalidateCache();
@@ -167,7 +177,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
             );
     } on CustomFoodGatewayException catch (error) {
       return _failure(error.kind);
-    } on Exception {
+    } on Object {
       return _failure(CustomFoodFailureKind.unexpected);
     }
   }
@@ -176,7 +186,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
     final now = DateTime.now().toUtc();
     final cached = _ownedCache;
     final loadedAt = _cacheLoadedAt;
-    if (_cacheOwner == owner &&
+    if (_sameUuid(_cacheOwner, owner) &&
         cached != null &&
         loadedAt != null &&
         now.difference(loadedAt) <= _cacheLifetime) {
@@ -190,7 +200,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
         offset: offset,
         limit: _pageSize,
       );
-      if (_gateway.authenticatedUserId != owner) return null;
+      if (!_sameUuid(_gateway.authenticatedUserId, owner)) return null;
       foods.addAll(rows.map((row) => _decode(row, owner)));
       if (rows.length < _pageSize) {
         foods.sort(compareFoodItems);
@@ -206,7 +216,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
           offset: offset + _pageSize,
           limit: 1,
         );
-        if (_gateway.authenticatedUserId != owner) return null;
+        if (!_sameUuid(_gateway.authenticatedUserId, owner)) return null;
         if (extra.isNotEmpty) return null;
         foods.sort(compareFoodItems);
         final result = List<FoodItem>.unmodifiable(foods);
@@ -228,7 +238,7 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
   FoodItem _decode(CustomFoodRow row, String owner) {
     final aliases = row['aliases'];
     final servings = row['servings'];
-    if (row['owner_user_id'] != owner ||
+    if (!_sameUuid(row['owner_user_id'], owner) ||
         row['is_built_in'] != false ||
         aliases is! List ||
         servings is! List) {
@@ -242,34 +252,38 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
         provenanceNotes is! String) {
       throw const FoodValidationException('provenance');
     }
-    return FoodItem.fromJson({
-      'id': row['food_id'],
-      'english_name': row['english_name'],
-      'local_name': row['local_name'],
-      'food_category': row['category'],
-      'description': row['description'],
-      'is_built_in': false,
-      'owner_user_id': owner,
-      'aliases': aliases,
-      'servings': servings,
-      'nutrition_per_100g': FoodNutrition(
-        caloriesKcal: _num(row['calories_kcal']),
-        proteinG: _num(row['protein_g']),
-        carbohydratesG: _num(row['carbohydrates_g']),
-        fatG: _num(row['fat_g']),
-        fiberG: _nullableNum(row['fiber_g']),
-        sugarG: _nullableNum(row['sugar_g']),
-        saturatedFatG: _nullableNum(row['saturated_fat_g']),
-      ).toJson(),
-      'provenance': FoodProvenance(
-        sourceName: sourceName,
-        sourceReference: sourceReference,
-        quality: FoodDataQuality.userProvided,
-        notes: provenanceNotes,
-      ).toJson(),
-      'created_at': row['created_at'],
-      'updated_at': row['updated_at'],
-    });
+    try {
+      return FoodItem.fromJson({
+        'id': row['food_id'],
+        'english_name': row['english_name'],
+        'local_name': row['local_name'],
+        'food_category': row['category'],
+        'description': row['description'],
+        'is_built_in': false,
+        'owner_user_id': owner,
+        'aliases': aliases,
+        'servings': servings,
+        'nutrition_per_100g': FoodNutrition(
+          caloriesKcal: _num(row['calories_kcal']),
+          proteinG: _num(row['protein_g']),
+          carbohydratesG: _num(row['carbohydrates_g']),
+          fatG: _num(row['fat_g']),
+          fiberG: _nullableNum(row['fiber_g']),
+          sugarG: _nullableNum(row['sugar_g']),
+          saturatedFatG: _nullableNum(row['saturated_fat_g']),
+        ).toJson(),
+        'provenance': FoodProvenance(
+          sourceName: sourceName,
+          sourceReference: sourceReference,
+          quality: FoodDataQuality.userProvided,
+          notes: provenanceNotes,
+        ).toJson(),
+        'created_at': row['created_at'],
+        'updated_at': row['updated_at'],
+      });
+    } on TypeError {
+      throw const FoodValidationException('food_item');
+    }
   }
 
   FoodItem _makeFood(
@@ -335,6 +349,11 @@ class SupabaseCustomFoodRepository implements CustomFoodRepository {
     final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
+
+  bool _sameUuid(Object? left, String? right) =>
+      left is String &&
+      right != null &&
+      left.toLowerCase() == right.toLowerCase();
 
   CustomFoodFailure<T> _failure<T>(CustomFoodFailureKind kind) =>
       CustomFoodFailure(kind);

@@ -152,4 +152,47 @@ void main() {
       HydrationFailureKind.invalidData,
     );
   });
+
+  test(
+    'maps StateError throws to unexpected, TypeError decode to invalidData, and accepts mixed-case owner UUIDs',
+    () async {
+      gateway.failure = StateError('hydration gateway crash');
+      expect(
+        (await entries.getForDate(
+          day,
+        ) as HydrationFailure<List<HydrationEntry>>).kind,
+        HydrationFailureKind.unexpected,
+      );
+      expect(
+        (await goals.getCurrent() as HydrationFailure<HydrationGoal?>).kind,
+        HydrationFailureKind.unexpected,
+      );
+
+      gateway.failure = null;
+      gateway.goal = {
+        'user_id': hydrationOwner,
+        'target_ml': 'not-an-int',
+        'created_at': hydrationNow.toIso8601String(),
+        'updated_at': hydrationNow.toIso8601String(),
+      };
+      expect(
+        (await goals.getCurrent() as HydrationFailure<HydrationGoal?>).kind,
+        HydrationFailureKind.invalidData,
+      );
+
+      gateway.goal = {
+        'user_id': hydrationOwner,
+        'target_ml': 2500,
+        'created_at': hydrationNow.toIso8601String(),
+        'updated_at': hydrationNow.toIso8601String(),
+      };
+      gateway.userId = hydrationOwner.toUpperCase();
+      final loadedGoal = await goals.getCurrent();
+      expect(loadedGoal, isA<HydrationSuccess<HydrationGoal?>>());
+      expect(
+        (loadedGoal as HydrationSuccess<HydrationGoal?>).value?.targetMl,
+        2500,
+      );
+    },
+  );
 }

@@ -23,7 +23,7 @@ class _FakeGateway implements CardioActivityGateway {
   CardioDataRow? lastInsertedValues;
   CardioDataRow? insertResponseOverride;
   CardioDataRow? aggregateResult;
-  CardioGatewayException? failure;
+  Object? failure;
   bool switchUserAfterNextCall = false;
 
   void _before(String userId) {
@@ -838,6 +838,45 @@ void main() {
       );
       expect(gateway.insertCalls, 2);
       expect(gateway.rows, isEmpty);
+    },
+  );
+
+  test(
+    'accepts mixed-case owner UUIDs and maps StateError gateway throws to unexpected',
+    () async {
+      final draft = CardioActivityDraft(
+        activityType: CardioActivityType.stationaryCycling,
+        activityAt: now,
+        durationSeconds: 600,
+        distanceKm: 2,
+        caloriesBurnedKcal: 20,
+        exerciseReference: WorkoutExerciseReference(
+          exerciseId: 'stationary_bike',
+          isCustom: false,
+        ),
+        exerciseNameSnapshot: 'Stationary Bike',
+      );
+      gateway.authenticatedUserId = ownerId.toUpperCase();
+      gateway.insertResponseOverride = {
+        ...draft.toDatabaseJson(ownerId),
+        'id': activityId,
+        'owner_user_id': ownerId,
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+      };
+
+      final created = await repository.create(draft);
+      expect(created, isA<CardioSuccess<CardioActivity>>());
+
+      gateway.insertResponseOverride = null;
+      gateway.failure = StateError('unexpected cardio driver error');
+      final failed = await repository.create(draft);
+      expect(failed, isA<CardioFailure<CardioActivity>>());
+      expect(
+        (failed as CardioFailure<CardioActivity>).kind,
+        CardioFailureKind.unexpected,
+      );
+      expect(gateway.insertCalls, 2);
     },
   );
 }

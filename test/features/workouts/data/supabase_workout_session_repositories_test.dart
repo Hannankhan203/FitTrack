@@ -1689,6 +1689,115 @@ void main() {
       expect(gateway.sessions, hasLength(1));
     },
   );
+
+  test(
+    'decodeSingleRpcRow and decodeRpcRowList validate single and list RPC shapes',
+    () {
+      final row = <String, dynamic>{
+        'id': sessionId,
+        'owner_user_id': user,
+        'workout_name': 'Upper A',
+        'status': 'unfinished',
+      };
+
+      expect(
+        SupabaseWorkoutSessionGateway.decodeSingleRpcRow(row),
+        equals(row),
+      );
+      expect(
+        SupabaseWorkoutSessionGateway.decodeSingleRpcRow([row]),
+        equals(row),
+      );
+      expect(
+        SupabaseWorkoutSessionGateway.decodeRpcRowList(const <Object?>[]),
+        isEmpty,
+      );
+      expect(
+        SupabaseWorkoutSessionGateway.decodeRpcRowList([row]),
+        equals([row]),
+      );
+
+      for (final badList in <Object?>[
+        null,
+        row,
+        'bad',
+        [null],
+        ['bad'],
+        [
+          <Object?, Object?>{1: 'bad-key'},
+        ],
+      ]) {
+        expect(
+          () => SupabaseWorkoutSessionGateway.decodeRpcRowList(badList),
+          throwsA(
+            isA<WorkoutGatewayException>().having(
+              (error) => error.kind,
+              'failure kind',
+              WorkoutGatewayFailureKind.invalidData,
+            ),
+          ),
+        );
+      }
+    },
+  );
+
+  test(
+    'accepts lowercase database owner UUIDs with uppercase auth session and maps StateError to unexpected',
+    () async {
+      final contractGateway = _Ft09SessionGateway()
+        ..authenticatedUserId = user.toUpperCase();
+      contractGateway.sessions[sessionId] = contractGateway._sessionRow(
+        id: sessionId,
+        owner: user,
+        name: 'Lowercase Owner Session',
+      );
+      final contractSessions = SupabaseWorkoutSessionRepository(
+        contractGateway,
+        const LocalExerciseRepository(),
+      );
+
+      final active = await contractSessions.getActiveSession();
+      expect(active, isA<WorkoutSuccess<WorkoutSession?>>());
+      expect(
+        (active as WorkoutSuccess<WorkoutSession?>).value?.id,
+        sessionId,
+      );
+
+      contractGateway.forcedError = StateError('boom');
+      final failed = await contractSessions.startSession();
+      expect(failed, isA<WorkoutFailure<WorkoutSession>>());
+      expect(
+        (failed as WorkoutFailure<WorkoutSession>).kind,
+        WorkoutFailureKind.unexpected,
+      );
+    },
+  );
+}
+
+class _Ft09SessionGateway extends _Gateway {
+  Object? forcedError;
+
+  @override
+  Future<WorkoutDataRow> startSession(
+    String userId, {
+    String? templateId,
+    String? name,
+  }) async {
+    if (forcedError case final error?) throw error;
+    return super.startSession(userId, templateId: templateId, name: name);
+  }
+
+  @override
+  Future<WorkoutDataRow?> selectActiveSession(String userId) async {
+    if (forcedError case final error?) throw error;
+    final found = sessions.values.where(
+      (row) =>
+          (row['owner_user_id'] as String?)?.toLowerCase() ==
+              userId.toLowerCase() &&
+          row['status'] == 'unfinished',
+    );
+    return found.isEmpty ? null : Map.of(found.first);
+  }
 }
 
 extension _ResultValue<T> on WorkoutResult<T> {

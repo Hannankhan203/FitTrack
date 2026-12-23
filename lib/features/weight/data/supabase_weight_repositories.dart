@@ -100,7 +100,7 @@ class SupabaseWeightRecordRepository implements WeightRecordRepository {
     final current = await get(id);
     if (!_sameUser(owner)) return WeightFailureKind.ownershipMismatch;
     if (current case WeightSuccess<WeightRecord?>(value: final value?)
-        when value.ownerUserId == owner) {
+        when _sameUuid(value.ownerUserId, owner)) {
       return WeightFailureKind.conflict;
     }
     if (current case WeightFailure<WeightRecord?>(:final kind)) return kind;
@@ -220,13 +220,15 @@ class SupabaseWeightRecordRepository implements WeightRecordRepository {
 
   WeightRecord _decodeValue(WeightDataRow row, String owner) {
     final record = WeightRecord.fromJson(row);
-    if (record.ownerUserId != owner) {
+    if (!_sameUuid(record.ownerUserId, owner)) {
       throw const _WeightOwnershipException();
     }
     return record;
   }
 
-  bool _sameUser(String owner) => _gateway.authenticatedUserId == owner;
+  bool _sameUser(String owner) => _sameUuid(_gateway.authenticatedUserId, owner);
+  bool _sameUuid(Object? left, String right) =>
+      left is String && left.toLowerCase() == right.toLowerCase();
   String? _validOwner(String? id) => id != null && _isUuid(id) ? id : null;
   bool _isUuid(String value) => RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
@@ -320,11 +322,11 @@ class SupabaseWeightGoalRepository implements WeightGoalRepository {
     }
     final row = (result as WeightSuccess<WeightDataRow?>).value;
     if (row == null) {
-      if (_gateway.authenticatedUserId != owner) {
+      if (!_sameUuid(_gateway.authenticatedUserId, owner)) {
         return _failure(WeightFailureKind.ownershipMismatch);
       }
       final current = await getCurrent();
-      if (_gateway.authenticatedUserId != owner) {
+      if (!_sameUuid(_gateway.authenticatedUserId, owner)) {
         return _failure(WeightFailureKind.ownershipMismatch);
       }
       if (current case WeightSuccess<WeightGoal?>(value: final value?)
@@ -349,7 +351,7 @@ class SupabaseWeightGoalRepository implements WeightGoalRepository {
   WeightResult<WeightGoal> _decode(WeightDataRow row, String owner) {
     try {
       final goal = WeightGoal.fromJson(row);
-      return goal.ownerUserId == owner
+      return _sameUuid(goal.ownerUserId, owner)
           ? WeightSuccess(goal)
           : _failure(WeightFailureKind.ownershipMismatch);
     } on WeightValidationException {
@@ -363,7 +365,7 @@ class SupabaseWeightGoalRepository implements WeightGoalRepository {
   ) async {
     try {
       final value = await action();
-      return _gateway.authenticatedUserId == owner
+      return _sameUuid(_gateway.authenticatedUserId, owner)
           ? WeightSuccess(value)
           : _failure(WeightFailureKind.ownershipMismatch);
     } on WeightGatewayException catch (error) {
@@ -379,12 +381,15 @@ class SupabaseWeightGoalRepository implements WeightGoalRepository {
       return _failure(WeightFailureKind.invalidData);
     } on Object {
       return _failure(
-        _gateway.authenticatedUserId == owner
+        _sameUuid(_gateway.authenticatedUserId, owner)
             ? WeightFailureKind.unexpected
             : WeightFailureKind.ownershipMismatch,
       );
     }
   }
+
+  bool _sameUuid(Object? left, String right) =>
+      left is String && left.toLowerCase() == right.toLowerCase();
 
   String? _validOwner(String? id) => id != null && _isUuid(id) ? id : null;
   bool _isUuid(String value) => RegExp(

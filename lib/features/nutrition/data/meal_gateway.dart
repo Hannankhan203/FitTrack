@@ -43,7 +43,7 @@ class SupabaseMealGateway implements MealGateway {
   @override
   String? get authenticatedUserId => _client.auth.currentUser?.id;
   void _checkOwner(String owner) {
-    if (authenticatedUserId != owner) {
+    if (authenticatedUserId?.toLowerCase() != owner.toLowerCase()) {
       throw const MealGatewayException(
         MealRepositoryFailureKind.permissionDenied,
       );
@@ -182,7 +182,7 @@ class SupabaseMealGateway implements MealGateway {
         throw const MealGatewayException(MealRepositoryFailureKind.invalidData);
       }
       throw const MealGatewayException(MealRepositoryFailureKind.unavailable);
-    } on Exception {
+    } on Object {
       throw const MealGatewayException(MealRepositoryFailureKind.unavailable);
     }
   }

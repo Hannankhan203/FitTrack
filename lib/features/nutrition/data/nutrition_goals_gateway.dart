@@ -33,7 +33,7 @@ class SupabaseNutritionGoalsGateway implements NutritionGoalsGateway {
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
   void _requireOwner(String userId) {
-    if (authenticatedUserId != userId) {
+    if (authenticatedUserId?.toLowerCase() != userId.toLowerCase()) {
       throw const NutritionGoalsGatewayException(
         NutritionGoalsGatewayFailure.permissionDenied,
       );
@@ -41,62 +41,52 @@ class SupabaseNutritionGoalsGateway implements NutritionGoalsGateway {
   }
 
   @override
-  Future<NutritionGoalRow?> selectOwned(String userId) async {
+  Future<NutritionGoalRow?> selectOwned(String userId) => _guard(() async {
     _requireOwner(userId);
-    try {
-      return await _client
-          .from('nutrition_daily_goals')
-          .select()
-          .eq('user_id', userId)
-          .maybeSingle();
-    } on PostgrestException catch (error) {
-      throw _map(error);
-    } on Exception {
-      throw const NutritionGoalsGatewayException(
-        NutritionGoalsGatewayFailure.unavailable,
-      );
-    }
-  }
+    return await _client
+        .from('nutrition_daily_goals')
+        .select()
+        .eq('user_id', userId)
+        .maybeSingle();
+  });
 
   @override
   Future<NutritionGoalRow> insertOwned(
     String userId,
     NutritionGoalRow values,
-  ) async {
+  ) => _guard(() async {
     _requireOwner(userId);
-    try {
-      return await _client
-          .from('nutrition_daily_goals')
-          .insert({...values, 'user_id': userId})
-          .select()
-          .single();
-    } on PostgrestException catch (error) {
-      throw _map(error);
-    } on Exception {
-      throw const NutritionGoalsGatewayException(
-        NutritionGoalsGatewayFailure.unavailable,
-      );
-    }
-  }
+    return await _client
+        .from('nutrition_daily_goals')
+        .insert({...values, 'user_id': userId})
+        .select()
+        .single();
+  });
 
   @override
   Future<NutritionGoalRow?> updateOwned(
     String userId,
     NutritionGoalRow values, {
     required DateTime expectedUpdatedAt,
-  }) async {
+  }) => _guard(() async {
     _requireOwner(userId);
+    return await _client
+        .from('nutrition_daily_goals')
+        .update(values)
+        .eq('user_id', userId)
+        .eq('updated_at', expectedUpdatedAt.toUtc().toIso8601String())
+        .select()
+        .maybeSingle();
+  });
+
+  Future<T> _guard<T>(Future<T> Function() operation) async {
     try {
-      return await _client
-          .from('nutrition_daily_goals')
-          .update(values)
-          .eq('user_id', userId)
-          .eq('updated_at', expectedUpdatedAt.toUtc().toIso8601String())
-          .select()
-          .maybeSingle();
+      return await operation();
+    } on NutritionGoalsGatewayException {
+      rethrow;
     } on PostgrestException catch (error) {
       throw _map(error);
-    } on Exception {
+    } on Object {
       throw const NutritionGoalsGatewayException(
         NutritionGoalsGatewayFailure.unavailable,
       );

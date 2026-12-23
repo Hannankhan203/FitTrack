@@ -22,8 +22,9 @@ class SupabaseMealRepository implements MealRepository {
       return _failure(MealRepositoryFailureKind.unauthenticated);
     }
     final now = DateTime.now().toUtc();
+    final MealEntry proposed;
     try {
-      final proposed = MealEntry(
+      proposed = MealEntry(
         id: _uuid(),
         ownerUserId: owner,
         foodId: draft.foodId,
@@ -35,20 +36,20 @@ class SupabaseMealRepository implements MealRepository {
         createdAt: now,
         updatedAt: now,
       );
-      final result = await _capture(
-        owner,
-        () => _gateway.insert(owner, proposed.toDatabaseJson()),
-      );
-      if (result case MealRepositoryFailure<MealDataRow>(:final kind)) {
-        return _failure(kind);
-      }
-      return _decode(
-        (result as MealRepositorySuccess<MealDataRow>).value,
-        owner,
-      );
-    } on Exception {
+    } on Object {
       return _failure(MealRepositoryFailureKind.invalidData);
     }
+    final result = await _capture(
+      owner,
+      () => _gateway.insert(owner, proposed.toDatabaseJson()),
+    );
+    if (result case MealRepositoryFailure<MealDataRow>(:final kind)) {
+      return _failure(kind);
+    }
+    return _decode(
+      (result as MealRepositorySuccess<MealDataRow>).value,
+      owner,
+    );
   }
 
   @override
@@ -107,7 +108,7 @@ class SupabaseMealRepository implements MealRepository {
       return _failure(MealRepositoryFailureKind.invalidData);
     }
     if (before != null &&
-        (before.ownerUserId != owner ||
+        (!_sameUuid(before.ownerUserId, owner) ||
             before.calendarDate.isBefore(start) ||
             before.calendarDate.isAfter(end))) {
       return _failure(MealRepositoryFailureKind.invalidData);
@@ -218,14 +219,14 @@ class SupabaseMealRepository implements MealRepository {
   ) async {
     try {
       final value = await action();
-      return _gateway.authenticatedUserId == owner
+      return _sameUuid(_gateway.authenticatedUserId, owner)
           ? MealRepositorySuccess(value)
           : _failure(MealRepositoryFailureKind.ownershipMismatch);
     } on MealGatewayException catch (error) {
       return _failure(error.kind);
-    } on Exception {
+    } on Object {
       return _failure(
-        _gateway.authenticatedUserId == owner
+        _sameUuid(_gateway.authenticatedUserId, owner)
             ? MealRepositoryFailureKind.unexpected
             : MealRepositoryFailureKind.ownershipMismatch,
       );
@@ -239,12 +240,12 @@ class SupabaseMealRepository implements MealRepository {
   }) {
     try {
       final entry = MealEntry.fromJson(row);
-      if (entry.ownerUserId != owner ||
+      if (!_sameUuid(entry.ownerUserId, owner) ||
           (expectedId != null && entry.id != expectedId)) {
         return _failure(MealRepositoryFailureKind.ownershipMismatch);
       }
       return MealRepositorySuccess(entry);
-    } on Exception {
+    } on Object {
       return _failure(MealRepositoryFailureKind.invalidData);
     }
   }
@@ -258,7 +259,7 @@ class SupabaseMealRepository implements MealRepository {
       final entries = rows
           .map((row) => MealEntry.fromJson(row))
           .toList(growable: false);
-      if (entries.any((entry) => entry.ownerUserId != owner)) {
+      if (entries.any((entry) => !_sameUuid(entry.ownerUserId, owner))) {
         return _failure(MealRepositoryFailureKind.ownershipMismatch);
       }
       for (var i = 1; i < entries.length; i++) {
@@ -269,10 +270,13 @@ class SupabaseMealRepository implements MealRepository {
         }
       }
       return MealRepositorySuccess(List.unmodifiable(entries));
-    } on Exception {
+    } on Object {
       return _failure(MealRepositoryFailureKind.invalidData);
     }
   }
+
+  bool _sameUuid(Object? left, String right) =>
+      left is String && left.toLowerCase() == right.toLowerCase();
 
   MealRepositoryFailure<T> _failure<T>(MealRepositoryFailureKind kind) =>
       MealRepositoryFailure(kind);

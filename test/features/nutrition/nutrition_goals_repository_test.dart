@@ -208,6 +208,54 @@ void main() {
     expect(gateway.writes, 0);
   });
 
+  test(
+    'accepts mixed-case owner UUIDs, maps ProfileValidationException to invalidData, and maps StateError to unexpected',
+    () async {
+      final nowIso = DateTime.utc(2026, 5, 1, 9).toIso8601String();
+      final gateway = _FakeGoalsGateway()
+        ..authenticatedUserId = _owner.toUpperCase()
+        ..returnForeignRow = true
+        ..row = {
+          'user_id': _owner,
+          'daily_calories_kcal': 2000,
+          'daily_protein_g': 150,
+          'daily_carbohydrates_g': null,
+          'daily_fat_g': null,
+          'created_at': nowIso,
+          'updated_at': nowIso,
+        };
+      final repository = SupabaseNutritionGoalsRepository(gateway);
+
+      final loaded = await repository.loadCurrent();
+      expect(loaded, isA<NutritionGoalsSuccess<NutritionGoals?>>());
+      expect(
+        (loaded as NutritionGoalsSuccess<NutritionGoals?>)
+            .value
+            ?.dailyCaloriesKcal,
+        2000,
+      );
+
+      gateway.row = {
+        ...gateway.row!,
+        'user_id': 'not-a-valid-uuid',
+      };
+      final invalidRow = await repository.loadCurrent();
+      expect(invalidRow, isA<NutritionGoalsFailure<NutritionGoals?>>());
+      expect(
+        (invalidRow as NutritionGoalsFailure<NutritionGoals?>).kind,
+        NutritionGoalsFailureKind.invalidData,
+      );
+
+      gateway.rawFailure = StateError('unexpected nutrition error');
+      final errorResult = await repository.loadCurrent();
+      expect(errorResult, isA<NutritionGoalsFailure<NutritionGoals?>>());
+      expect(
+        (errorResult as NutritionGoalsFailure<NutritionGoals?>).kind,
+        NutritionGoalsFailureKind.unexpected,
+      );
+    },
+  );
+
   group('Daily nutrition goals UX polish', () {
     testWidgets(
       'conflict preserves draft, supports inline reload, refreshes populated values, and saves with refreshed version',
@@ -1061,6 +1109,7 @@ class _FakeGoalsGateway implements NutritionGoalsGateway {
   bool changeUserOnInsert = false;
   bool returnForeignRow = false;
   NutritionGoalsGatewayFailure? failure;
+  Object? rawFailure;
   NutritionGoalRow? row;
   int writes = 0;
 
@@ -1102,6 +1151,7 @@ class _FakeGoalsGateway implements NutritionGoalsGateway {
   }
 
   void _throwIfFailed() {
+    if (rawFailure case final error?) throw error;
     if (failure case final kind?) throw NutritionGoalsGatewayException(kind);
   }
 }

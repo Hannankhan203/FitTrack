@@ -12,7 +12,7 @@ class SupabasePersonalDataRepository
     _observedUserId = currentUserId;
     _authSubscription = _client.auth.onAuthStateChange.listen((event) {
       final next = event.session?.user.id;
-      if (next != _observedUserId) {
+      if (!_sameUuid(next, _observedUserId)) {
         _observedUserId = next;
         _identityRevision++;
       }
@@ -59,26 +59,33 @@ class SupabasePersonalDataRepository
     required int offset,
     required int limit,
   }) async {
-    if (currentUserId != ownerId) throw const PersonalDataIdentityChanged();
+    if (!_sameUuid(currentUserId, ownerId)) {
+      throw const PersonalDataIdentityChanged();
+    }
     final rows = await _client
         .from(table)
         .select()
         .eq(ownerColumn, ownerId)
         .range(offset, offset + limit - 1);
-    if (currentUserId != ownerId) throw const PersonalDataIdentityChanged();
+    if (!_sameUuid(currentUserId, ownerId)) {
+      throw const PersonalDataIdentityChanged();
+    }
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
   @override
   Future<List<int>> downloadPrivatePhoto(String storagePath) async {
     final user = _client.auth.currentUser;
-    if (user == null || !storagePath.startsWith('${user.id}/')) {
+    if (user == null ||
+        !storagePath.toLowerCase().startsWith('${user.id.toLowerCase()}/')) {
       throw const PersonalDataIdentityChanged();
     }
     final bytes = await _client.storage
         .from('progress-photos')
         .download(storagePath);
-    if (currentUserId != user.id) throw const PersonalDataIdentityChanged();
+    if (!_sameUuid(currentUserId, user.id)) {
+      throw const PersonalDataIdentityChanged();
+    }
     return bytes;
   }
 
@@ -88,7 +95,7 @@ class SupabasePersonalDataRepository
     required String currentPassword,
     required String operationId,
   }) async {
-    if (currentPassword.isEmpty || currentUserId != expectedUserId) {
+    if (currentPassword.isEmpty || !_sameUuid(currentUserId, expectedUserId)) {
       return const AccountDeletionFailure(
         'Your account changed or the password was not provided. Sign in again and retry.',
       );
@@ -105,8 +112,8 @@ class SupabasePersonalDataRepository
         email: email,
         password: currentPassword,
       );
-      if (authResponse.session?.user.id != expectedUserId ||
-          currentUserId != expectedUserId ||
+      if (!_sameUuid(authResponse.session?.user.id, expectedUserId) ||
+          !_sameUuid(currentUserId, expectedUserId) ||
           identityRevision != startRevision) {
         return const AccountDeletionFailure(
           'Your signed-in account changed. Reopen Settings and try again.',
@@ -128,7 +135,7 @@ class SupabasePersonalDataRepository
         'delete-account',
         body: {'intent': 'DELETE_MY_ACCOUNT', 'operation_id': operationId},
       );
-      if (currentUserId != expectedUserId ||
+      if (!_sameUuid(currentUserId, expectedUserId) ||
           identityRevision != startRevision) {
         return const AccountDeletionFailure(
           'Your signed-in account changed. Check deletion status after signing in again.',
@@ -206,4 +213,10 @@ class SupabasePersonalDataRepository
         .join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
+
+  static bool _sameUuid(String? left, String? right) =>
+      (left == null && right == null) ||
+      (left != null &&
+          right != null &&
+          left.toLowerCase() == right.toLowerCase());
 }

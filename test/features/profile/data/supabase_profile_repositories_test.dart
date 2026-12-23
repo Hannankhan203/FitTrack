@@ -335,6 +335,50 @@ void main() {
       );
     },
   );
+
+  test(
+    'treats mixed-case UUID owner IDs as the same authenticated owner',
+    () async {
+      expect(
+        SupabaseProfileTableGateway.isSameOwner(_userId.toUpperCase(), _userId),
+        isTrue,
+      );
+      expect(
+        SupabaseProfileTableGateway.isSameOwner(
+          ' $_userId ',
+          _userId.toUpperCase(),
+        ),
+        isTrue,
+      );
+      expect(
+        SupabaseProfileTableGateway.isSameOwner(_userId, _otherUserId),
+        isFalse,
+      );
+      expect(
+        SupabaseProfileTableGateway.isSameOwner(null, _userId),
+        isFalse,
+      );
+
+      final gateway = _FakeProfileTableGateway(_userId.toUpperCase())
+        ..returnForeignOwnerRows = true
+        ..recordTable = 'profiles'
+        ..record = {
+          'user_id': _userId,
+          'full_name': 'Alex Morgan',
+          'preferred_measurement_unit': 'metric',
+          'created_at': '2026-12-08T00:00:00.000Z',
+          'updated_at': '2026-12-08T00:00:00.000Z',
+        };
+      final repository = SupabaseProfileRepository.withGateway(gateway);
+
+      final loaded = await repository.loadCurrentProfile();
+      expect(loaded, isA<ProfileDataSuccess<PersonalProfile?>>());
+      expect(
+        (loaded as ProfileDataSuccess<PersonalProfile?>).value?.fullName,
+        'Alex Morgan',
+      );
+    },
+  );
 }
 
 class _FakeProfileTableGateway implements ProfileTableGateway {

@@ -166,7 +166,7 @@ class SupabaseHydrationEntryRepository implements HydrationEntryRepository {
       final entries = rows.map((row) => HydrationEntry.fromJson(row)).toList();
       if (entries.any(
         (entry) =>
-            entry.userId != owner ||
+            !_sameUuid(entry.userId, owner) ||
             (expectedDate != null && entry.consumedDate != expectedDate),
       )) {
         return _failure(HydrationFailureKind.ownershipMismatch);
@@ -184,6 +184,12 @@ class SupabaseHydrationEntryRepository implements HydrationEntryRepository {
       return HydrationSuccess(List.unmodifiable(entries));
     } on HydrationValidationException {
       return _failure(HydrationFailureKind.invalidData);
+    } on FormatException {
+      return _failure(HydrationFailureKind.invalidData);
+    } on ArgumentError {
+      return _failure(HydrationFailureKind.invalidData);
+    } on TypeError {
+      return _failure(HydrationFailureKind.invalidData);
     }
   }
 
@@ -195,7 +201,7 @@ class SupabaseHydrationEntryRepository implements HydrationEntryRepository {
   }) {
     try {
       final entry = HydrationEntry.fromJson(row);
-      if (entry.userId != owner) {
+      if (!_sameUuid(entry.userId, owner)) {
         return _failure(HydrationFailureKind.ownershipMismatch);
       }
       if ((id != null && entry.id != id) ||
@@ -204,6 +210,12 @@ class SupabaseHydrationEntryRepository implements HydrationEntryRepository {
       }
       return HydrationSuccess(entry);
     } on HydrationValidationException {
+      return _failure(HydrationFailureKind.invalidData);
+    } on FormatException {
+      return _failure(HydrationFailureKind.invalidData);
+    } on ArgumentError {
+      return _failure(HydrationFailureKind.invalidData);
+    } on TypeError {
       return _failure(HydrationFailureKind.invalidData);
     }
   }
@@ -214,19 +226,22 @@ class SupabaseHydrationEntryRepository implements HydrationEntryRepository {
   ) async {
     try {
       final value = await operation();
-      return _gateway.authenticatedUserId == owner
+      return _sameUuid(_gateway.authenticatedUserId, owner)
           ? HydrationSuccess(value)
           : _failure(HydrationFailureKind.ownershipMismatch);
     } on HydrationGatewayException catch (error) {
       return _failure(_map(error.kind));
-    } on Exception {
+    } on Object {
       return _failure(
-        _gateway.authenticatedUserId == owner
+        _sameUuid(_gateway.authenticatedUserId, owner)
             ? HydrationFailureKind.unexpected
             : HydrationFailureKind.ownershipMismatch,
       );
     }
   }
+
+  bool _sameUuid(Object? left, String right) =>
+      left is String && left.toLowerCase() == right.toLowerCase();
 
   String? _validUser(String? id) => id != null && _validUuid(id) ? id : null;
   bool _validUuid(String value) => RegExp(
@@ -317,10 +332,16 @@ class SupabaseHydrationGoalRepository implements HydrationGoalRepository {
   HydrationResult<HydrationGoal> _decode(HydrationDataRow row, String owner) {
     try {
       final goal = HydrationGoal.fromJson(row);
-      return goal.userId == owner
+      return _sameUuid(goal.userId, owner)
           ? HydrationSuccess(goal)
           : _failure(HydrationFailureKind.ownershipMismatch);
     } on HydrationValidationException {
+      return _failure(HydrationFailureKind.invalidData);
+    } on FormatException {
+      return _failure(HydrationFailureKind.invalidData);
+    } on ArgumentError {
+      return _failure(HydrationFailureKind.invalidData);
+    } on TypeError {
       return _failure(HydrationFailureKind.invalidData);
     }
   }
@@ -331,7 +352,7 @@ class SupabaseHydrationGoalRepository implements HydrationGoalRepository {
   ) async {
     try {
       final value = await action();
-      return _gateway.authenticatedUserId == owner
+      return _sameUuid(_gateway.authenticatedUserId, owner)
           ? HydrationSuccess(value)
           : _failure(HydrationFailureKind.ownershipMismatch);
     } on HydrationGatewayException catch (error) {
@@ -345,14 +366,17 @@ class SupabaseHydrationGoalRepository implements HydrationGoalRepository {
         HydrationGatewayFailureKind.unavailable =>
           HydrationFailureKind.unavailable,
       });
-    } on Exception {
+    } on Object {
       return _failure(
-        _gateway.authenticatedUserId == owner
+        _sameUuid(_gateway.authenticatedUserId, owner)
             ? HydrationFailureKind.unexpected
             : HydrationFailureKind.ownershipMismatch,
       );
     }
   }
+
+  bool _sameUuid(Object? left, String right) =>
+      left is String && left.toLowerCase() == right.toLowerCase();
 
   HydrationFailure<T> _failure<T>(HydrationFailureKind kind) =>
       HydrationFailure(kind);

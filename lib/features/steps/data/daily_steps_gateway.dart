@@ -52,7 +52,7 @@ class SupabaseDailyStepsGateway implements DailyStepsGateway {
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
   void _requireUser(String ownerId) {
-    if (authenticatedUserId != ownerId) {
+    if (authenticatedUserId?.toLowerCase() != ownerId.toLowerCase()) {
       throw const DailyStepsGatewayException(
         DailyStepsGatewayFailureKind.permissionDenied,
       );

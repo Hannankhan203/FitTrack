@@ -36,7 +36,7 @@ class SupabaseCustomExerciseGateway implements CustomExerciseGateway {
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
   void _requireOwner(String userId) {
-    if (authenticatedUserId != userId) {
+    if (authenticatedUserId?.toLowerCase() != userId.toLowerCase()) {
       throw const CustomExerciseGatewayException(
         ExerciseRepositoryFailureKind.permissionDenied,
       );
@@ -53,21 +53,8 @@ class SupabaseCustomExerciseGateway implements CustomExerciseGateway {
           .eq('user_id', userId)
           .order('name');
     } on PostgrestException catch (error) {
-      if (error.code == '42501') {
-        throw const CustomExerciseGatewayException(
-          ExerciseRepositoryFailureKind.permissionDenied,
-        );
-      }
-      if (error.code?.startsWith('22') == true ||
-          error.code?.startsWith('23') == true) {
-        throw const CustomExerciseGatewayException(
-          ExerciseRepositoryFailureKind.invalidData,
-        );
-      }
-      throw const CustomExerciseGatewayException(
-        ExerciseRepositoryFailureKind.unavailable,
-      );
-    } on Exception {
+      throw _mapPostgrestError(error);
+    } on Object {
       throw const CustomExerciseGatewayException(
         ExerciseRepositoryFailureKind.unavailable,
       );
@@ -88,7 +75,7 @@ class SupabaseCustomExerciseGateway implements CustomExerciseGateway {
           .single();
     } on PostgrestException catch (error) {
       throw _mapPostgrestError(error);
-    } on Exception {
+    } on Object {
       throw const CustomExerciseGatewayException(
         ExerciseRepositoryFailureKind.unavailable,
       );
@@ -112,7 +99,7 @@ class SupabaseCustomExerciseGateway implements CustomExerciseGateway {
       return rows.isEmpty ? null : rows.single;
     } on PostgrestException catch (error) {
       throw _mapPostgrestError(error);
-    } on Exception {
+    } on Object {
       throw const CustomExerciseGatewayException(
         ExerciseRepositoryFailureKind.unavailable,
       );
@@ -132,7 +119,7 @@ class SupabaseCustomExerciseGateway implements CustomExerciseGateway {
       return rows.isNotEmpty;
     } on PostgrestException catch (error) {
       throw _mapPostgrestError(error);
-    } on Exception {
+    } on Object {
       throw const CustomExerciseGatewayException(
         ExerciseRepositoryFailureKind.unavailable,
       );

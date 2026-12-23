@@ -23,8 +23,7 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
   @override
   bool canManageExercise(Exercise exercise) =>
       exercise.source == ExerciseSource.custom &&
-      exercise.ownerUserId != null &&
-      exercise.ownerUserId == _activeUserId;
+      _sameUuid(exercise.ownerUserId, _activeUserId);
 
   @override
   List<ExerciseCategory> get categories => ExerciseCatalog.categories;
@@ -80,7 +79,7 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
     }
     try {
       final rows = await gateway.selectOwned(userId);
-      if (gateway.authenticatedUserId != userId) {
+      if (!_sameUuid(gateway.authenticatedUserId, userId)) {
         return const domain.ExerciseRepositoryFailure(
           domain.ExerciseRepositoryFailureKind.ownershipMismatch,
         );
@@ -125,7 +124,7 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       )) {
         return _failure(kind);
       }
-      if (gateway.authenticatedUserId != userId) {
+      if (!_sameUuid(gateway.authenticatedUserId, userId)) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
       final exercises =
@@ -151,7 +150,7 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       );
       _validateForStorage(exercise);
       final row = await gateway.insertOwned(userId, _toStorageRow(exercise));
-      if (gateway.authenticatedUserId != userId) {
+      if (!_sameUuid(gateway.authenticatedUserId, userId)) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
       return domain.ExerciseRepositorySuccess(
@@ -191,7 +190,7 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       )) {
         return _failure(kind);
       }
-      if (gateway.authenticatedUserId != userId) {
+      if (!_sameUuid(gateway.authenticatedUserId, userId)) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
       final exercises =
@@ -204,7 +203,7 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
         exercise.id,
         _toStorageRow(exercise),
       );
-      if (gateway.authenticatedUserId != userId) {
+      if (!_sameUuid(gateway.authenticatedUserId, userId)) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
       if (row == null) {
@@ -246,7 +245,7 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       )) {
         return _failure(kind);
       }
-      if (gateway.authenticatedUserId != userId) {
+      if (!_sameUuid(gateway.authenticatedUserId, userId)) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
       final exercises =
@@ -257,7 +256,7 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
       final deleted = await gateway.deleteOwned(userId, id);
-      if (gateway.authenticatedUserId != userId) {
+      if (!_sameUuid(gateway.authenticatedUserId, userId)) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
       if (!deleted) {
@@ -279,7 +278,7 @@ domain.ExerciseRepositoryFailure<T> _failure<T>(
 Exercise _parseCustomExercise(ExerciseDataRow row, String userId) {
   final exercise = Exercise.fromJson(row);
   if (exercise.source != ExerciseSource.custom ||
-      exercise.ownerUserId != userId) {
+      !_sameUuid(exercise.ownerUserId, userId)) {
     throw const ExerciseValidationException(
       'owner_user_id',
       'Custom exercise owner does not match the active account.',
@@ -356,6 +355,11 @@ Exercise? _findById(List<Exercise> exercises, String exerciseId) {
   }
   return null;
 }
+
+bool _sameUuid(Object? left, String? right) =>
+    left is String &&
+    right != null &&
+    left.toLowerCase() == right.toLowerCase();
 
 final RegExp _uuid = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',

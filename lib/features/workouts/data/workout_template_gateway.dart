@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef WorkoutDataRow = Map<String, dynamic>;
@@ -50,7 +51,7 @@ class SupabaseWorkoutTemplateGateway implements WorkoutTemplateGateway {
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
   void _requireUser(String userId) {
-    if (authenticatedUserId != userId) {
+    if (authenticatedUserId?.toLowerCase() != userId.toLowerCase()) {
       throw const WorkoutGatewayException(
         WorkoutGatewayFailureKind.permissionDenied,
       );
@@ -97,7 +98,7 @@ class SupabaseWorkoutTemplateGateway implements WorkoutTemplateGateway {
         'p_exercises': rows,
       },
     );
-    return Map<String, dynamic>.from(result as Map);
+    return decodeTemplateRpcRow(result);
   });
 
   @override
@@ -117,7 +118,7 @@ class SupabaseWorkoutTemplateGateway implements WorkoutTemplateGateway {
         'p_exercises': rows,
       },
     );
-    return result == null ? null : Map<String, dynamic>.from(result as Map);
+    return decodeNullableTemplateRpcRow(result);
   });
 
   @override
@@ -176,30 +177,88 @@ class SupabaseWorkoutTemplateGateway implements WorkoutTemplateGateway {
             null;
       });
 
+  @visibleForTesting
+  static WorkoutDataRow decodeTemplateRpcRow(Object? result) {
+    if (result is Map) {
+      return _toDataRow(result);
+    }
+    if (result is List && result.length == 1) {
+      final first = result.first;
+      if (first is Map) {
+        return _toDataRow(first);
+      }
+    }
+    throw const WorkoutGatewayException(WorkoutGatewayFailureKind.invalidData);
+  }
+
+  @visibleForTesting
+  static WorkoutDataRow? decodeNullableTemplateRpcRow(Object? result) {
+    if (result == null) return null;
+    if (result is List) {
+      if (result.length != 1) {
+        throw const WorkoutGatewayException(
+          WorkoutGatewayFailureKind.invalidData,
+        );
+      }
+      return decodeNullableTemplateRpcRow(result.first);
+    }
+    if (result is Map) {
+      final row = _toDataRow(result);
+      if (row.isEmpty) {
+        throw const WorkoutGatewayException(
+          WorkoutGatewayFailureKind.invalidData,
+        );
+      }
+      if (row.containsKey('id') &&
+          row['id'] == null &&
+          row['owner_user_id'] == null &&
+          row.values.every((value) => value == null)) {
+        return null;
+      }
+      return row;
+    }
+    throw const WorkoutGatewayException(WorkoutGatewayFailureKind.invalidData);
+  }
+
+  static WorkoutDataRow _toDataRow(Map<dynamic, dynamic> raw) {
+    final row = <String, dynamic>{};
+    for (final entry in raw.entries) {
+      final key = entry.key;
+      if (key is! String) {
+        throw const WorkoutGatewayException(
+          WorkoutGatewayFailureKind.invalidData,
+        );
+      }
+      row[key] = entry.value;
+    }
+    return row;
+  }
+
+  @visibleForTesting
+  static WorkoutGatewayFailureKind mapPostgrestCode(String? code) {
+    if (code == '42501') {
+      return WorkoutGatewayFailureKind.permissionDenied;
+    }
+    if (code == '23505') {
+      return WorkoutGatewayFailureKind.conflict;
+    }
+    if (code == '23503') {
+      return WorkoutGatewayFailureKind.notFound;
+    }
+    if (code?.startsWith('22') == true || code?.startsWith('23') == true) {
+      return WorkoutGatewayFailureKind.invalidData;
+    }
+    return WorkoutGatewayFailureKind.unavailable;
+  }
+
   Future<T> _guard<T>(Future<T> Function() operation) async {
     try {
       return await operation();
     } on WorkoutGatewayException {
       rethrow;
     } on PostgrestException catch (error) {
-      if (error.code == '42501') {
-        throw const WorkoutGatewayException(
-          WorkoutGatewayFailureKind.permissionDenied,
-        );
-      }
-      if (error.code == '23505' || error.code == '23503') {
-        throw const WorkoutGatewayException(WorkoutGatewayFailureKind.conflict);
-      }
-      if (error.code?.startsWith('22') == true ||
-          error.code?.startsWith('23') == true) {
-        throw const WorkoutGatewayException(
-          WorkoutGatewayFailureKind.invalidData,
-        );
-      }
-      throw const WorkoutGatewayException(
-        WorkoutGatewayFailureKind.unavailable,
-      );
-    } on Exception {
+      throw WorkoutGatewayException(mapPostgrestCode(error.code));
+    } on Object {
       throw const WorkoutGatewayException(
         WorkoutGatewayFailureKind.unavailable,
       );

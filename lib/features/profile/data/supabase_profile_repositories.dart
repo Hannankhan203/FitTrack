@@ -40,7 +40,7 @@ abstract class _SupabaseOwnedRepository<T> {
         return const ProfileDataSuccess(null);
       }
       final decoded = decode(row);
-      if (ownerId(decoded) != userId) {
+      if (!_sameOwner(ownerId(decoded), userId)) {
         return const ProfileDataFailure(ProfileFailureKind.ownershipMismatch);
       }
       return ProfileDataSuccess(decoded);
@@ -60,7 +60,7 @@ abstract class _SupabaseOwnedRepository<T> {
     if (userId == null) {
       return const ProfileDataFailure(ProfileFailureKind.unauthenticated);
     }
-    if (ownerId(value) != userId) {
+    if (!_sameOwner(ownerId(value), userId)) {
       return const ProfileDataFailure(ProfileFailureKind.ownershipMismatch);
     }
     try {
@@ -78,7 +78,7 @@ abstract class _SupabaseOwnedRepository<T> {
         return const ProfileDataFailure(ProfileFailureKind.unauthenticated);
       }
       final decoded = decode(row);
-      if (ownerId(decoded) != userId) {
+      if (!_sameOwner(ownerId(decoded), userId)) {
         return const ProfileDataFailure(ProfileFailureKind.ownershipMismatch);
       }
       return ProfileDataSuccess(decoded);
@@ -92,6 +92,9 @@ abstract class _SupabaseOwnedRepository<T> {
       return const ProfileDataFailure(ProfileFailureKind.unexpected);
     }
   }
+
+  bool _sameOwner(String left, String right) =>
+      left.trim().toLowerCase() == right.trim().toLowerCase();
 
   String? _currentUserId() {
     final value = _gateway.authenticatedUserId;

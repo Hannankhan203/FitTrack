@@ -59,7 +59,7 @@ class SupabaseWeightGateway implements WeightGateway {
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
   void _requireOwner(String ownerId) {
-    if (authenticatedUserId != ownerId) {
+    if (authenticatedUserId?.toLowerCase() != ownerId.toLowerCase()) {
       throw const WeightGatewayException(
         WeightGatewayFailureKind.permissionDenied,
       );

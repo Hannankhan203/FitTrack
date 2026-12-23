@@ -36,7 +36,7 @@ class SupabaseCustomFoodGateway implements CustomFoodGateway {
   @override
   String? get authenticatedUserId => _client.auth.currentUser?.id;
   void _check(String owner) {
-    if (authenticatedUserId != owner) {
+    if (authenticatedUserId?.toLowerCase() != owner.toLowerCase()) {
       throw const CustomFoodGatewayException(
         CustomFoodFailureKind.permissionDenied,
       );
@@ -140,7 +140,7 @@ class SupabaseCustomFoodGateway implements CustomFoodGateway {
         );
       }
       throw const CustomFoodGatewayException(CustomFoodFailureKind.unavailable);
-    } on Exception {
+    } on Object {
       throw const CustomFoodGatewayException(CustomFoodFailureKind.unavailable);
     }
   }

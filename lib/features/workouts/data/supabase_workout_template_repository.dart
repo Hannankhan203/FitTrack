@@ -28,7 +28,7 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
       if (!_sameUser(userId)) {
         return _failure(WorkoutFailureKind.ownershipMismatch);
       }
-      if (rows.any((row) => row['owner_user_id'] != userId)) {
+      if (rows.any((row) => !_sameUuid(row['owner_user_id'], userId))) {
         return _failure(WorkoutFailureKind.invalidData);
       }
       final ids = <String>[];
@@ -50,7 +50,7 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
       for (final exerciseRow in exerciseRows) {
         final templateId = exerciseRow['template_id'];
         if (templateId is! String ||
-            exerciseRow['owner_user_id'] != userId ||
+            !_sameUuid(exerciseRow['owner_user_id'], userId) ||
             !ids.contains(templateId)) {
           return _failure(WorkoutFailureKind.invalidData);
         }
@@ -133,7 +133,7 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
     try {
       for (final entry in draft.exercises) {
         if (entry.exercise.isCustom) {
-          if (entry.exercise.ownerUserId != userId) {
+          if (!_sameUuid(entry.exercise.ownerUserId, userId)) {
             return _failure(WorkoutFailureKind.ownershipMismatch);
           }
           if (!await _gateway.customExerciseExists(
@@ -262,10 +262,10 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
 
   bool _validExerciseRows(String userId, List<WorkoutDataRow> exerciseRows) {
     for (final entry in exerciseRows) {
-      if (entry['owner_user_id'] != userId) return false;
+      if (!_sameUuid(entry['owner_user_id'], userId)) return false;
       final ref = WorkoutExerciseReference.fromJson(entry);
       if (ref.isCustom) {
-        if (ref.ownerUserId != userId) {
+        if (!_sameUuid(ref.ownerUserId, userId)) {
           return false;
         }
       } else if (_exerciseRepository.getBuiltInExerciseById(ref.exerciseId) ==
@@ -276,7 +276,8 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
     return true;
   }
 
-  bool _sameUser(String userId) => _gateway.authenticatedUserId == userId;
+  bool _sameUser(String userId) =>
+      _sameUuid(_gateway.authenticatedUserId, userId);
 
   WorkoutFailureKind _mapGatewayFailure(WorkoutGatewayFailureKind kind) =>
       switch (kind) {
@@ -291,6 +292,9 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
   WorkoutFailure<T> _failure<T>(WorkoutFailureKind kind) =>
       WorkoutFailure<T>(kind);
 }
+
+bool _sameUuid(Object? left, String right) =>
+    left is String && left.toLowerCase() == right.toLowerCase();
 
 final RegExp _uuid = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',

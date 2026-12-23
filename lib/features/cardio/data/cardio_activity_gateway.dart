@@ -55,7 +55,7 @@ class SupabaseCardioActivityGateway implements CardioActivityGateway {
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
   void _requireUser(String ownerId) {
-    if (authenticatedUserId != ownerId) {
+    if (authenticatedUserId?.toLowerCase() != ownerId.toLowerCase()) {
       throw const CardioGatewayException(
         CardioGatewayFailureKind.permissionDenied,
       );
@@ -86,7 +86,7 @@ class SupabaseCardioActivityGateway implements CardioActivityGateway {
             .eq('owner_user_id', ownerId)
             .eq('id', id)
             .maybeSingle();
-        return row == null ? null : Map<String, dynamic>.from(row);
+        return row == null ? null : decodeCardioActivityRow(row);
       });
 
   @override
@@ -103,7 +103,7 @@ class SupabaseCardioActivityGateway implements CardioActivityGateway {
         .eq('id', id)
         .select()
         .maybeSingle();
-    return row == null ? null : Map<String, dynamic>.from(row);
+    return row == null ? null : decodeCardioActivityRow(row);
   });
 
   @override
@@ -132,10 +132,7 @@ class SupabaseCardioActivityGateway implements CardioActivityGateway {
         'p_through': through?.toUtc().toIso8601String(),
       },
     );
-    if (result is! Map) {
-      throw const CardioGatewayException(CardioGatewayFailureKind.invalidData);
-    }
-    return Map<String, dynamic>.from(result);
+    return decodeCardioActivityRow(result);
   });
 
   @override
@@ -232,7 +229,7 @@ class SupabaseCardioActivityGateway implements CardioActivityGateway {
       rethrow;
     } on PostgrestException catch (error) {
       throw CardioGatewayException(mapPostgrestCode(error.code));
-    } on Exception {
+    } on Object {
       throw const CardioGatewayException(CardioGatewayFailureKind.unavailable);
     }
   }

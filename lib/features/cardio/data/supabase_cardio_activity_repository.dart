@@ -152,9 +152,10 @@ class SupabaseCardioActivityRepository implements CardioActivityRepository {
         limit > 100 ||
         (from != null && through != null && !from.isBefore(through)) ||
         (before != null &&
-            (before.ownerUserId != userId || !_isUuid(before.id)))) {
+            (!_sameUuid(before.ownerUserId, userId) ||
+                !_isUuid(before.id)))) {
       return _failure(
-        before != null && before.ownerUserId != userId
+        before != null && !_sameUuid(before.ownerUserId, userId)
             ? CardioFailureKind.ownershipMismatch
             : CardioFailureKind.invalidData,
       );
@@ -198,7 +199,7 @@ class SupabaseCardioActivityRepository implements CardioActivityRepository {
   ) {
     if (reference == null) return null;
     if (reference.isCustom) {
-      return reference.ownerUserId == userId
+      return _sameUuid(reference.ownerUserId, userId)
           ? null
           : CardioFailureKind.ownershipMismatch;
     }
@@ -211,13 +212,13 @@ class SupabaseCardioActivityRepository implements CardioActivityRepository {
 
   CardioActivity _decode(CardioDataRow row, String userId) {
     final activity = CardioActivity.fromJson(row);
-    if (activity.ownerUserId != userId) {
+    if (!_sameUuid(activity.ownerUserId, userId)) {
       throw const CardioValidationException('owner_user_id');
     }
     final reference = activity.exerciseReference;
     if (reference != null) {
       if (reference.isCustom) {
-        if (reference.ownerUserId != userId) {
+        if (!_sameUuid(reference.ownerUserId, userId)) {
           throw const CardioValidationException('exercise_owner_id');
         }
       } else {
@@ -253,7 +254,9 @@ class SupabaseCardioActivityRepository implements CardioActivityRepository {
     }
   }
 
-  bool _sameUser(String id) => _gateway.authenticatedUserId == id;
+  bool _sameUser(String id) => _sameUuid(_gateway.authenticatedUserId, id);
+  bool _sameUuid(Object? left, String right) =>
+      left is String && left.toLowerCase() == right.toLowerCase();
   bool _isUuid(String value) => RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
   ).hasMatch(value);

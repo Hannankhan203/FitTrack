@@ -108,7 +108,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
   void _requireUser(String userId) {
-    if (authenticatedUserId != userId) {
+    if (authenticatedUserId?.toLowerCase() != userId.toLowerCase()) {
       throw const WorkoutGatewayException(
         WorkoutGatewayFailureKind.permissionDenied,
       );
@@ -155,7 +155,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
         'p_duration_source': durationSource,
       },
     );
-    return Map<String, dynamic>.from(result as Map);
+    return decodeSingleRpcRow(result);
   });
 
   @override
@@ -179,7 +179,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
       'fittrack_start_workout_session',
       params: {'p_template_id': templateId, 'p_workout_name': name},
     );
-    return Map<String, dynamic>.from(result as Map);
+    return decodeSingleRpcRow(result);
   });
 
   @override
@@ -224,7 +224,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
         'p_notes': notes,
       },
     );
-    return Map<String, dynamic>.from(result as Map);
+    return decodeSingleRpcRow(result);
   });
 
   @override
@@ -280,7 +280,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
         'p_duration_source': durationSource,
       },
     );
-    return Map<String, dynamic>.from(result as Map);
+    return decodeSingleRpcRow(result);
   });
 
   @override
@@ -339,9 +339,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
       'fittrack_previous_workout_performance',
       params: {'p_session_id': sessionId},
     );
-    return (result as List)
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .toList(growable: false);
+    return decodeRpcRowList(result);
   });
 
   @override
@@ -364,9 +362,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
         'p_limit': limit,
       },
     );
-    return (result as List)
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .toList(growable: false);
+    return decodeRpcRowList(result);
   });
 
   @override
@@ -393,7 +389,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
         'p_notes': values['notes'],
       },
     );
-    return Map<String, dynamic>.from(result as Map);
+    return decodeSingleRpcRow(result);
   });
 
   @override
@@ -420,9 +416,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
       'fittrack_reorder_workout_session_exercises',
       params: {'p_session_id': sessionId, 'p_exercise_ids': orderedIds},
     );
-    return (result as List)
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .toList(growable: false);
+    return decodeRpcRowList(result);
   });
 
   @override
@@ -461,7 +455,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
         'p_notes': values['notes'],
       },
     );
-    return Map<String, dynamic>.from(result as Map);
+    return decodeSingleRpcRow(result);
   });
 
   @override
@@ -473,7 +467,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
     );
   });
 
-  /// Decodes a single-row manual strength logging RPC payload.
+  /// Decodes a single-row workout RPC payload.
   ///
   /// Accepts either a JSON object or a one-element JSON array containing an
   /// object (in case a deployed function signature or PostgREST response wraps
@@ -481,7 +475,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
   /// malformed payload throws [WorkoutGatewayException] with
   /// [WorkoutGatewayFailureKind.invalidData] instead of leaking a [TypeError].
   @visibleForTesting
-  static WorkoutDataRow decodeManualExerciseRpcRow(Object? result) {
+  static WorkoutDataRow decodeSingleRpcRow(Object? result) {
     if (result is Map) {
       return _toDataRow(result);
     }
@@ -493,6 +487,31 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
     }
     throw const WorkoutGatewayException(WorkoutGatewayFailureKind.invalidData);
   }
+
+  /// Decodes a list-returning workout RPC payload without leaking [TypeError].
+  @visibleForTesting
+  static List<WorkoutDataRow> decodeRpcRowList(Object? result) {
+    if (result is! List) {
+      throw const WorkoutGatewayException(
+        WorkoutGatewayFailureKind.invalidData,
+      );
+    }
+    final rows = <WorkoutDataRow>[];
+    for (final item in result) {
+      if (item is! Map) {
+        throw const WorkoutGatewayException(
+          WorkoutGatewayFailureKind.invalidData,
+        );
+      }
+      rows.add(_toDataRow(item));
+    }
+    return List<WorkoutDataRow>.unmodifiable(rows);
+  }
+
+  /// Backwards-compatible alias kept for manual strength logging tests.
+  @visibleForTesting
+  static WorkoutDataRow decodeManualExerciseRpcRow(Object? result) =>
+      decodeSingleRpcRow(result);
 
   static WorkoutDataRow _toDataRow(Map<dynamic, dynamic> raw) {
     final row = <String, dynamic>{};
@@ -532,7 +551,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
       rethrow;
     } on PostgrestException catch (error) {
       throw WorkoutGatewayException(mapPostgrestCode(error.code));
-    } on Exception {
+    } on Object {
       throw const WorkoutGatewayException(
         WorkoutGatewayFailureKind.unavailable,
       );
