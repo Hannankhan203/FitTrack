@@ -18,6 +18,10 @@ class _FakeGateway implements CardioActivityGateway {
   String? authenticatedUserId = ownerId;
   final rows = <String, CardioDataRow>{};
   final ownerArguments = <String>[];
+  int insertCalls = 0;
+  String? lastInsertedOwnerId;
+  CardioDataRow? lastInsertedValues;
+  CardioDataRow? insertResponseOverride;
   CardioDataRow? aggregateResult;
   CardioGatewayException? failure;
   bool switchUserAfterNextCall = false;
@@ -48,7 +52,15 @@ class _FakeGateway implements CardioActivityGateway {
     String ownerId,
     CardioDataRow values,
   ) async {
+    insertCalls++;
+    lastInsertedOwnerId = ownerId;
+    lastInsertedValues = Map.of(values);
     _before(ownerId);
+    final override = insertResponseOverride;
+    if (override != null) {
+      _after();
+      return Map.of(override);
+    }
     final row = _persist(ownerId, activityId, values);
     rows[activityId] = row;
     _after();
@@ -632,4 +644,200 @@ void main() {
       CardioFailureKind.invalidData,
     );
   });
+
+  test(
+    'stationary bike 10 min / 20 kcal / 2 km sends exact cardio_activities insert payload',
+    () async {
+      final draft = CardioActivityDraft(
+        activityType: CardioActivityType.stationaryCycling,
+        activityAt: now,
+        durationSeconds: 600,
+        distanceKm: 2,
+        caloriesBurnedKcal: 20,
+        exerciseReference: WorkoutExerciseReference(
+          exerciseId: 'stationary_bike',
+          isCustom: false,
+        ),
+        exerciseNameSnapshot: 'Stationary Bike',
+      );
+
+      final result = await repository.create(draft);
+      expect(result, isA<CardioSuccess<CardioActivity>>());
+      expect(gateway.insertCalls, 1);
+      expect(gateway.lastInsertedOwnerId, ownerId);
+      expect(gateway.lastInsertedValues, {
+        'activity_type_id': 'stationary_cycling',
+        'title': null,
+        'activity_at': now.toIso8601String(),
+        'duration_seconds': 600,
+        'distance_km': 2.0,
+        'calories_burned_kcal': 20,
+        'notes': null,
+        'exercise_id': 'stationary_bike',
+        'exercise_source': 'built_in',
+        'exercise_owner_id': null,
+        'exercise_name_snapshot': 'Stationary Bike',
+      });
+
+      final saved = (result as CardioSuccess<CardioActivity>).value;
+      expect(saved.activityType, CardioActivityType.stationaryCycling);
+      expect(saved.durationSeconds, 600);
+      expect(saved.distanceKm, 2.0);
+      expect(saved.caloriesBurnedKcal, 20);
+      expect(saved.exerciseReference?.exerciseId, 'stationary_bike');
+      expect(saved.exerciseReference?.isCustom, isFalse);
+      expect(saved.exerciseReference?.ownerUserId, isNull);
+      expect(saved.exerciseNameSnapshot, 'Stationary Bike');
+    },
+  );
+
+  test(
+    'decodeCardioActivityRow accepts single object and one-element array responses',
+    () {
+      final row = <String, dynamic>{
+        'id': activityId,
+        'owner_user_id': ownerId,
+        'activity_type_id': 'stationary_cycling',
+        'duration_seconds': 600,
+        'distance_km': 2.0,
+        'calories_burned_kcal': 20,
+      };
+
+      expect(
+        SupabaseCardioActivityGateway.decodeCardioActivityRow(row),
+        equals(row),
+      );
+      expect(
+        SupabaseCardioActivityGateway.decodeCardioActivityRow([row]),
+        equals(row),
+      );
+    },
+  );
+
+  test(
+    'decodeCardioActivityRow rejects empty, multi-element, null, and malformed payloads with invalidData',
+    () {
+      final row = <String, dynamic>{'id': activityId, 'owner_user_id': ownerId};
+      final invalidPayloads = <Object?>[
+        null,
+        const <Object?>[],
+        <Object?>[row, row],
+        'unexpected',
+        42,
+        const <Object?>[null],
+        const <Object?>['unexpected'],
+        <Object?, Object?>{1: 'non-string-key'},
+        <Object?>[
+          <Object?, Object?>{1: 'non-string-key'},
+        ],
+      ];
+
+      for (final payload in invalidPayloads) {
+        expect(
+          () => SupabaseCardioActivityGateway.decodeCardioActivityRow(payload),
+          throwsA(
+            isA<CardioGatewayException>().having(
+              (error) => error.kind,
+              'failure kind',
+              CardioGatewayFailureKind.invalidData,
+            ),
+          ),
+        );
+      }
+    },
+  );
+
+  test(
+    'mapPostgrestCode maps known SQL errors and keeps schema-cache codes unavailable',
+    () {
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode('42501'),
+        CardioGatewayFailureKind.permissionDenied,
+      );
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode('23505'),
+        CardioGatewayFailureKind.conflict,
+      );
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode('23503'),
+        CardioGatewayFailureKind.notFound,
+      );
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode('22P02'),
+        CardioGatewayFailureKind.invalidData,
+      );
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode('23514'),
+        CardioGatewayFailureKind.invalidData,
+      );
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode('PGRST204'),
+        CardioGatewayFailureKind.unavailable,
+      );
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode('PGRST205'),
+        CardioGatewayFailureKind.unavailable,
+      );
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode('PGRST116'),
+        CardioGatewayFailureKind.unavailable,
+      );
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode('42703'),
+        CardioGatewayFailureKind.unavailable,
+      );
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode('42P01'),
+        CardioGatewayFailureKind.unavailable,
+      );
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode('57014'),
+        CardioGatewayFailureKind.unavailable,
+      );
+      expect(
+        SupabaseCardioActivityGateway.mapPostgrestCode(null),
+        CardioGatewayFailureKind.unavailable,
+      );
+    },
+  );
+
+  test(
+    'malformed returned row fails as invalidData and insert failure does not retry',
+    () async {
+      final draft = CardioActivityDraft(
+        activityType: CardioActivityType.stationaryCycling,
+        activityAt: now,
+        durationSeconds: 600,
+        distanceKm: 2,
+        caloriesBurnedKcal: 20,
+        exerciseReference: WorkoutExerciseReference(
+          exerciseId: 'stationary_bike',
+          isCustom: false,
+        ),
+        exerciseNameSnapshot: 'Stationary Bike',
+      );
+
+      gateway.insertResponseOverride = {'id': activityId};
+      final malformed = await repository.create(draft);
+      expect(malformed, isA<CardioFailure<CardioActivity>>());
+      expect(
+        (malformed as CardioFailure<CardioActivity>).kind,
+        CardioFailureKind.invalidData,
+      );
+      expect(gateway.insertCalls, 1);
+
+      gateway.insertResponseOverride = null;
+      gateway.failure = const CardioGatewayException(
+        CardioGatewayFailureKind.unavailable,
+      );
+      final unavailable = await repository.create(draft);
+      expect(unavailable, isA<CardioFailure<CardioActivity>>());
+      expect(
+        (unavailable as CardioFailure<CardioActivity>).kind,
+        CardioFailureKind.unavailable,
+      );
+      expect(gateway.insertCalls, 2);
+      expect(gateway.rows, isEmpty);
+    },
+  );
 }

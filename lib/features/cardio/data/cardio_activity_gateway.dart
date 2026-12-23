@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/cardio_activity.dart';
@@ -72,7 +73,7 @@ class SupabaseCardioActivityGateway implements CardioActivityGateway {
         .insert({...values, 'owner_user_id': ownerId})
         .select()
         .single();
-    return Map<String, dynamic>.from(row);
+    return decodeCardioActivityRow(row);
   });
 
   @override
@@ -173,30 +174,64 @@ class SupabaseCardioActivityGateway implements CardioActivityGateway {
         .limit(limit);
   });
 
+  /// Decodes a single-row cardio activity insert payload.
+  ///
+  /// Accepts either a JSON object or a one-element JSON array containing an
+  /// object with string keys. Null, empty, multi-element, scalar, or malformed
+  /// payloads throw [CardioGatewayException] with
+  /// [CardioGatewayFailureKind.invalidData] instead of leaking a [TypeError].
+  @visibleForTesting
+  static CardioDataRow decodeCardioActivityRow(Object? result) {
+    if (result is Map) {
+      return _toDataRow(result);
+    }
+    if (result is List && result.length == 1) {
+      final first = result.first;
+      if (first is Map) {
+        return _toDataRow(first);
+      }
+    }
+    throw const CardioGatewayException(CardioGatewayFailureKind.invalidData);
+  }
+
+  static CardioDataRow _toDataRow(Map<dynamic, dynamic> raw) {
+    final row = <String, dynamic>{};
+    for (final entry in raw.entries) {
+      final key = entry.key;
+      if (key is! String) {
+        throw const CardioGatewayException(
+          CardioGatewayFailureKind.invalidData,
+        );
+      }
+      row[key] = entry.value;
+    }
+    return row;
+  }
+
+  @visibleForTesting
+  static CardioGatewayFailureKind mapPostgrestCode(String? code) {
+    if (code == '42501') {
+      return CardioGatewayFailureKind.permissionDenied;
+    }
+    if (code == '23505') {
+      return CardioGatewayFailureKind.conflict;
+    }
+    if (code == '23503') {
+      return CardioGatewayFailureKind.notFound;
+    }
+    if (code?.startsWith('22') == true || code?.startsWith('23') == true) {
+      return CardioGatewayFailureKind.invalidData;
+    }
+    return CardioGatewayFailureKind.unavailable;
+  }
+
   Future<T> _guard<T>(Future<T> Function() operation) async {
     try {
       return await operation();
     } on CardioGatewayException {
       rethrow;
     } on PostgrestException catch (error) {
-      if (error.code == '42501') {
-        throw const CardioGatewayException(
-          CardioGatewayFailureKind.permissionDenied,
-        );
-      }
-      if (error.code == '23505') {
-        throw const CardioGatewayException(CardioGatewayFailureKind.conflict);
-      }
-      if (error.code == '23503') {
-        throw const CardioGatewayException(CardioGatewayFailureKind.notFound);
-      }
-      if (error.code?.startsWith('22') == true ||
-          error.code?.startsWith('23') == true) {
-        throw const CardioGatewayException(
-          CardioGatewayFailureKind.invalidData,
-        );
-      }
-      throw const CardioGatewayException(CardioGatewayFailureKind.unavailable);
+      throw CardioGatewayException(mapPostgrestCode(error.code));
     } on Exception {
       throw const CardioGatewayException(CardioGatewayFailureKind.unavailable);
     }
