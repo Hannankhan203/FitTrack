@@ -590,6 +590,40 @@ void main() {
     expect(byId[_uuid(213)]!.description, '10 min');
     expect(byId[_uuid(213)]!.description, isNot(contains('kcal')));
   });
+
+  test(
+    'accepts mixed-case auth owner IDs against lowercase row owner IDs',
+    () async {
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      final repo = _repository(
+        owner: () => _owner.toUpperCase(),
+        workouts: _Workouts([
+          _workout(_id1, _owner, now.subtract(const Duration(hours: 3))),
+        ]),
+        cardio: _Cardio([
+          _cardio(_id2, _owner, now.subtract(const Duration(hours: 2))),
+        ]),
+        steps: _Steps([_stepsRecord(_id1, _owner, today)]),
+        hydration: _Hydration([
+          _hydration(
+            _id2,
+            _owner,
+            today,
+            now.subtract(const Duration(hours: 1)),
+          ),
+        ]),
+        meals: _Meals(_owner, [_meal(_id1, _owner, today)]),
+        weight: _Weight([_weightRecord(_id2, _owner, today)]),
+        photos: _Photos([_photo(_id1, _owner, today)]),
+      );
+
+      final result = await repo.load(ProgressAnalyticsRange.sevenDays);
+      expect(result.isStale, isFalse);
+      expect(result.hasPartialSources, isFalse);
+      expect(result.activities, hasLength(7));
+    },
+  );
 }
 
 RepositoryProgressActivityHistory _repository({

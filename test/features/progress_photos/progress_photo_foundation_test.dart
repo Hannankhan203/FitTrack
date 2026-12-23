@@ -7,6 +7,7 @@ import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_privacy.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_values.dart';
+import 'package:fittrack/features/progress_photos/presentation/progress_photo_url_cache.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image_lib;
 
@@ -475,6 +476,45 @@ void main() {
     );
     expect(gateway.uploadedBytes, sanitizedBytes);
   });
+
+  group('case-insensitive owner checks and Error resilience', () {
+    test(
+      'metadata and storage repositories accept uppercase auth user ID for lowercase rows',
+      () async {
+        final gateway = _MetadataGateway()..userId = ownerId.toUpperCase();
+        final metadata = SupabaseProgressPhotoRepository(gateway);
+        final created = await metadata.create(_draft());
+        expect(created, isA<ProgressPhotoSuccess<ProgressPhoto>>());
+        final photo = (created as ProgressPhotoSuccess<ProgressPhoto>).value;
+        expect(photo.ownerUserId, ownerId);
+
+        final objectGateway = _ObjectGateway()..userId = ownerId.toUpperCase();
+        final storage = SupabaseProgressPhotoStorageRepository(objectGateway);
+        final signed = await storage.signedViewUrl(photo);
+        expect(signed, isA<ProgressPhotoStorageSuccess<String>>());
+      },
+    );
+
+    test(
+      'ProgressPhotoUrlCache matches mixed-case owners and recovers when storage throws an Error',
+      () async {
+        final storage = _ThrowingUrlStorage();
+        final cache = ProgressPhotoUrlCache(
+          storage: storage,
+          currentOwnerId: () => ownerId.toUpperCase(),
+        );
+        final photo = _photo();
+
+        expect(await cache.urlFor(photo), isNull);
+
+        storage.throwError = false;
+        expect(
+          await cache.urlFor(photo),
+          'https://storage.example/recovered',
+        );
+      },
+    );
+  });
 }
 
 ProgressPhotoDraft _draft({
@@ -791,4 +831,31 @@ class _ObjectStorage implements ProgressPhotoStorageRepository {
     deleted = true;
     return const ProgressPhotoStorageSuccess(null);
   }
+}
+
+class _ThrowingUrlStorage implements ProgressPhotoStorageRepository {
+  bool throwError = true;
+
+  @override
+  Future<ProgressPhotoStorageResult<String>> signedViewUrl(
+    ProgressPhoto photo, {
+    Duration lifetime = const Duration(minutes: 10),
+  }) async {
+    if (throwError) {
+      throw StateError('storage channel failure');
+    }
+    return const ProgressPhotoStorageSuccess(
+      'https://storage.example/recovered',
+    );
+  }
+
+  @override
+  Future<ProgressPhotoStorageResult<void>> upload(
+    ProgressPhoto photo,
+    Uint8List bytes,
+  ) async => const ProgressPhotoStorageSuccess(null);
+
+  @override
+  Future<ProgressPhotoStorageResult<void>> delete(ProgressPhoto photo) async =>
+      const ProgressPhotoStorageSuccess(null);
 }

@@ -21,7 +21,7 @@ class ProgressPhotoUrlCache {
       clear();
       return null;
     }
-    if (photo.ownerUserId != owner) return null;
+    if (!_sameOwner(photo.ownerUserId, owner)) return null;
     bindOwner(owner);
     final existing = _urls[photo.id];
     if (existing != null && existing.expiresAt.isAfter(DateTime.now())) {
@@ -48,7 +48,7 @@ class ProgressPhotoUrlCache {
       clear();
       return null;
     }
-    if (owner != photo.ownerUserId) return null;
+    if (!_sameOwner(owner, photo.ownerUserId)) return null;
     bindOwner(owner);
     if (_urls[photo.id]?.url == failedUrl) {
       _evict(failedUrl);
@@ -58,7 +58,7 @@ class ProgressPhotoUrlCache {
   }
 
   void bindOwner(String? owner) {
-    if (_owner == owner) return;
+    if (_owner?.toLowerCase() == owner?.toLowerCase()) return;
     clear();
     _owner = owner;
   }
@@ -81,19 +81,24 @@ class ProgressPhotoUrlCache {
     late final ProgressPhotoStorageResult<String> result;
     try {
       result = await storage.signedViewUrl(photo);
-    } on Exception {
+    } on Object {
       return null;
     }
     if (result is! ProgressPhotoStorageSuccess<String> ||
         generation != _generation ||
-        owner != currentOwnerId() ||
-        owner != photo.ownerUserId) {
+        !_sameOwner(owner, currentOwnerId()) ||
+        !_sameOwner(owner, photo.ownerUserId)) {
       return null;
     }
     final expiresAt = DateTime.now().add(const Duration(minutes: 9));
     _urls[photo.id] = (url: result.value, expiresAt: expiresAt);
     return result.value;
   }
+
+  bool _sameOwner(String? left, String? right) =>
+      left != null &&
+      right != null &&
+      left.toLowerCase() == right.toLowerCase();
 
   void _evict(String url) {
     NetworkImage(url).evict();

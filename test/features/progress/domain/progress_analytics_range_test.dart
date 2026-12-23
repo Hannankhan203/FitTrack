@@ -44,4 +44,40 @@ void main() {
       expect(calendar.through, DateTime.utc(2026, 3, 1));
     },
   );
+
+  test(
+    'timestampBounds uses local calendar boundaries without Duration day drift',
+    () {
+      for (final now in [
+        DateTime(2026, 3, 10, 23, 30),
+        DateTime(2026, 3, 31, 0, 15),
+        DateTime(2026, 11, 2, 0, 15),
+      ]) {
+        for (final range in const [
+          ProgressAnalyticsRange.sevenDays,
+          ProgressAnalyticsRange.thirtyDays,
+          ProgressAnalyticsRange.ninetyDays,
+        ]) {
+          final bounds = range.timestampBounds(now: now);
+          final expectedThrough = DateTime(now.year, now.month, now.day + 1);
+          final days = switch (range) {
+            ProgressAnalyticsRange.sevenDays => 7,
+            ProgressAnalyticsRange.thirtyDays => 30,
+            ProgressAnalyticsRange.ninetyDays => 90,
+            ProgressAnalyticsRange.allHistory => 0,
+          };
+          expect(bounds.through, expectedThrough);
+          expect(
+            bounds.from,
+            DateTime(now.year, now.month, now.day + 1 - days),
+          );
+          expect(bounds.from!.hour, 0);
+          expect(bounds.from!.minute, 0);
+          expect(bounds.from!.second, 0);
+          expect(bounds.through!.hour, 0);
+          expect(bounds.through!.minute, 0);
+        }
+      }
+    },
+  );
 }

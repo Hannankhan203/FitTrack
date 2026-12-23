@@ -991,6 +991,59 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'DST transition weeks render all seven distinct calendar weekday labels',
+    (tester) async {
+      for (final start in [
+        DateTime.utc(2026, 3, 2),
+        DateTime.utc(2026, 3, 23),
+      ]) {
+        final summary = _summary(
+          start,
+          List.generate(
+            7,
+            (i) => _day(
+              DateTime.utc(start.year, start.month, start.day + i),
+              steps: (i + 1) * 1000,
+            ),
+          ),
+          through: DateTime.utc(start.year, start.month, start.day + 6),
+        );
+        await tester.pumpWidget(
+          _host(
+            WeeklyProgressAnalytics(
+              current: summary,
+              previous: null,
+              comparisonDayCount: 7,
+            ),
+            selectedDate: DateTime(start.year, start.month, start.day + 6),
+            currentWeekStart: DateTime(start.year, start.month, start.day),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final stepsSemantics = tester
+            .getSemantics(find.bySemanticsLabel(RegExp('Daily steps')))
+            .label;
+        for (final weekday in const [
+          'Monday:',
+          'Tuesday:',
+          'Wednesday:',
+          'Thursday:',
+          'Friday:',
+          'Saturday:',
+          'Sunday:',
+        ]) {
+          expect(stepsSemantics, contains(weekday));
+        }
+        for (final shortLabel in const ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']) {
+          expect(find.text(shortLabel), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }
 
 Widget _host(

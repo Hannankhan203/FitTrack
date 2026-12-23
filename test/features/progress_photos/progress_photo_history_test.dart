@@ -1413,6 +1413,125 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'photo section, gallery, comparison, and detail recover cleanly when repositories throw Errors',
+    (tester) async {
+      final metadata = _Metadata([
+        _photo(_id1, DateTime.utc(2026, 12, 1)),
+        _photo(_id2, DateTime.utc(2026, 12, 2)),
+      ])..pageThrow = StateError('page error');
+      final repositories = _repositories(metadata);
+
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: SingleChildScrollView(
+              child: ProgressPhotoSection(repositories: repositories),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('progress_photo_section_error')), findsOneWidget);
+      expect(find.byKey(const Key('progress_photo_section_loading')), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        _app(ProgressPhotoHistoryPage(repositories: repositories)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      metadata
+        ..pageThrow = null
+        ..getThrow = StateError('get error');
+      await tester.pumpWidget(
+        _app(ProgressPhotoComparisonPage(repositories: repositories)),
+      );
+      await tester.pumpAndSettle();
+      await _chooseComparisonPhoto(tester, _id1, 'Use as earlier');
+      expect(tester.takeException(), isNull);
+
+      // Verify _selectingPhotoId reset after StateError so a subsequent selection succeeds.
+      metadata.getThrow = null;
+      await _chooseComparisonPhoto(tester, _id2, 'Use as later');
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.selected == true,
+        ),
+        findsWidgets,
+      );
+      expect(tester.takeException(), isNull);
+
+      metadata.getThrow = StateError('detail error');
+      await tester.pumpWidget(
+        _app(
+          ProgressPhotoDetailPage(
+            photoId: _id1,
+            repositories: repositories,
+            urlCache: ProgressPhotoUrlCache(
+              storage: repositories.storage,
+              currentOwnerId: () => _owner,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'edit photo dialog clamps captureDate into local DatePicker bounds',
+    (tester) async {
+      final now = DateTime.now();
+      for (final boundaryDate in [
+        DateTime.utc(1899, 12, 31),
+        DateTime.utc(now.year, now.month, now.day),
+      ]) {
+        final photo = _photo(_id1, boundaryDate);
+        final metadata = _Metadata([photo]);
+        final repositories = _repositories(metadata);
+        final expectedLabel =
+            '${boundaryDate.year.toString().padLeft(4, '0')}-'
+            '${boundaryDate.month.toString().padLeft(2, '0')}-'
+            '${boundaryDate.day.toString().padLeft(2, '0')}';
+
+        await tester.pumpWidget(
+          _app(
+            ProgressPhotoDetailPage(
+              key: ValueKey('edit-${boundaryDate.toIso8601String()}'),
+              photoId: _id1,
+              repositories: repositories,
+              urlCache: ProgressPhotoUrlCache(
+                storage: repositories.storage,
+                currentOwnerId: () => _owner,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Photo actions'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Edit details'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(expectedLabel));
+        await tester.pumpAndSettle();
+        expect(find.byType(DatePickerDialog), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('Cancel').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cancel').last);
+        await tester.pumpAndSettle();
+      }
+    },
+  );
 }
 
 Widget _app(Widget child) => MaterialApp(home: child);
@@ -1459,6 +1578,8 @@ class _Metadata implements ProgressPhotoRepository {
   final List<ProgressPhoto> photos;
   bool failure = false;
   bool deleteSucceeds = false;
+  Object? pageThrow;
+  Object? getThrow;
   int pageCalls = 0;
   ProgressPhotoFilter? lastFilter;
   String? Function() ownerId = () => _owner;
@@ -1472,6 +1593,7 @@ class _Metadata implements ProgressPhotoRepository {
   ) async {
     pageCalls++;
     lastFilter = filter;
+    if (pageThrow != null) throw pageThrow!;
     if (filter.beforeDate == null && firstPageGate != null) {
       final gate = firstPageGate!;
       firstPageGate = null;
@@ -1520,6 +1642,7 @@ class _Metadata implements ProgressPhotoRepository {
 
   @override
   Future<ProgressPhotoResult<ProgressPhoto?>> get(String id) async {
+    if (getThrow != null) throw getThrow!;
     final gate = getGate;
     if (gate != null) {
       getGate = null;

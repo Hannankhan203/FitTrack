@@ -106,10 +106,13 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
     super.dispose();
   }
 
+  bool _sameOwner(String? left, String? right) =>
+      left == null ? right == null : left.toLowerCase() == right?.toLowerCase();
+
   void _handleOwnerChange() {
     if (!mounted) return;
     final owner = widget.repositories.currentUserId;
-    if (owner == _owner) return;
+    if (_sameOwner(owner, _owner)) return;
     _request++;
     _imageGeneration++;
     _owner = owner;
@@ -158,19 +161,33 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       _hasMore = false;
       _error = null;
     });
-    final result = await repositories.metadata.page(
-      ProgressPhotoFilter(
-        from: _fromDate,
-        through: _throughDate,
-        limit: progressPhotoHistoryPageSize,
-      ),
-    );
+    late final ProgressPhotoResult<ProgressPhotoPage> result;
+    try {
+      result = await repositories.metadata.page(
+        ProgressPhotoFilter(
+          from: _fromDate,
+          through: _throughDate,
+          limit: progressPhotoHistoryPageSize,
+        ),
+      );
+    } on Object {
+      if (!mounted ||
+          request != _request ||
+          !identical(repositories, widget.repositories)) {
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _error = 'Progress photos are temporarily unavailable. Retry to reload.';
+      });
+      return;
+    }
     if (!mounted ||
         request != _request ||
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (repositories.currentUserId != owner) {
+    if (!_sameOwner(repositories.currentUserId, owner)) {
       _handleOwnerChange();
       return;
     }
@@ -182,7 +199,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       return;
     }
     final page = (result as ProgressPhotoSuccess<ProgressPhotoPage>).value;
-    if (page.photos.any((photo) => photo.ownerUserId != owner)) {
+    if (page.photos.any((photo) => !_sameOwner(photo.ownerUserId, owner))) {
       setState(() {
         _loading = false;
         _error = 'Photo history is unavailable for this account.';
@@ -216,21 +233,35 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       _loadingMore = true;
       _error = null;
     });
-    final result = await repositories.metadata.page(
-      ProgressPhotoFilter(
-        from: _fromDate,
-        through: _throughDate,
-        beforeDate: cursorDate,
-        beforeId: cursorId,
-        limit: progressPhotoHistoryPageSize,
-      ),
-    );
+    late final ProgressPhotoResult<ProgressPhotoPage> result;
+    try {
+      result = await repositories.metadata.page(
+        ProgressPhotoFilter(
+          from: _fromDate,
+          through: _throughDate,
+          beforeDate: cursorDate,
+          beforeId: cursorId,
+          limit: progressPhotoHistoryPageSize,
+        ),
+      );
+    } on Object {
+      if (!mounted ||
+          request != _request ||
+          !identical(repositories, widget.repositories)) {
+        return;
+      }
+      setState(() {
+        _loadingMore = false;
+        _error = 'Progress photos are temporarily unavailable. Retry to reload.';
+      });
+      return;
+    }
     if (!mounted ||
         request != _request ||
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (owner == null || owner != repositories.currentUserId) {
+    if (owner == null || !_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -242,7 +273,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       return;
     }
     final page = (result as ProgressPhotoSuccess<ProgressPhotoPage>).value;
-    if (page.photos.any((photo) => photo.ownerUserId != owner)) {
+    if (page.photos.any((photo) => !_sameOwner(photo.ownerUserId, owner))) {
       setState(() {
         _photos = const [];
         _loadingMore = false;
@@ -304,7 +335,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -333,7 +364,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       ),
     );
     if (!mounted || !identical(repositories, widget.repositories)) return;
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -360,7 +391,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -382,13 +413,28 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
 
   Future<void> _selectDateRange() async {
     final today = DateTime.now();
+    final firstDate = DateTime(1900);
+    final lastDate = DateTime(today.year, today.month, today.day);
+    DateTimeRange? initialRange;
+    if (_fromDate != null && _throughDate != null) {
+      var start = DateTime(_fromDate!.year, _fromDate!.month, _fromDate!.day);
+      var end = DateTime(
+        _throughDate!.year,
+        _throughDate!.month,
+        _throughDate!.day,
+      );
+      if (start.isBefore(firstDate)) start = firstDate;
+      if (start.isAfter(lastDate)) start = lastDate;
+      if (end.isBefore(firstDate)) end = firstDate;
+      if (end.isAfter(lastDate)) end = lastDate;
+      if (start.isAfter(end)) start = end;
+      initialRange = DateTimeRange(start: start, end: end);
+    }
     final selected = await showDateRangePicker(
       context: context,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(today.year, today.month, today.day),
-      initialDateRange: _fromDate == null || _throughDate == null
-          ? null
-          : DateTimeRange(start: _fromDate!, end: _throughDate!),
+      firstDate: firstDate,
+      lastDate: lastDate,
+      initialDateRange: initialRange,
       helpText: 'Filter progress photos by capture date',
     );
     if (!mounted || selected == null) return;
@@ -988,7 +1034,12 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
     final photo = widget.photo;
     final urls = widget.urls;
     final owner = widget.owner;
-    final url = await urls.urlFor(photo);
+    String? url;
+    try {
+      url = await urls.urlFor(photo);
+    } on Object {
+      url = null;
+    }
     if (!mounted ||
         request != _urlRequest ||
         !identical(urls, widget.urls) ||
@@ -1011,7 +1062,12 @@ class _PhotoGalleryTileState extends State<_PhotoGalleryTile> {
     final urls = widget.urls;
     final owner = widget.owner;
     setState(() => _loading = true);
-    final refreshed = await urls.refreshAfterLoadFailure(photo, failedUrl);
+    String? refreshed;
+    try {
+      refreshed = await urls.refreshAfterLoadFailure(photo, failedUrl);
+    } on Object {
+      refreshed = null;
+    }
     if (!mounted ||
         request != _urlRequest ||
         !identical(urls, widget.urls) ||

@@ -85,7 +85,8 @@ final class RepositoryProgressActivityHistory
       _loadWeight(owner, dates: dates),
       _loadPhotos(owner, dates: dates),
     ]);
-    if (currentUserId != owner || sourceResults.any((result) => result.stale)) {
+    if (!_sameOwner(currentUserId, owner) ||
+        sourceResults.any((result) => result.stale)) {
       return ActivityHistoryResult(
         activities: const [],
         stale: true,
@@ -443,7 +444,7 @@ final class RepositoryProgressActivityHistory
         failed = true;
         break;
       }
-      if (currentUserId != owner) {
+      if (!_sameOwner(currentUserId, owner)) {
         stale = true;
         break;
       }
@@ -455,7 +456,7 @@ final class RepositoryProgressActivityHistory
       var valid = true;
       for (final row in rows) {
         final date = _dateOnly(dateOf(row));
-        if (ownerOf(row) != owner ||
+        if (!_sameOwner(ownerOf(row), owner) ||
             _compareDate(date, dates.from) < 0 ||
             _compareDate(date, dates.through) > 0 ||
             timestampOf(row)?.isAfter(DateTime.now().toUtc()) == true) {
@@ -652,3 +653,8 @@ String _describeMeal(MealEntry row) {
   parts.add('${_number(row.quantityGrams)} g');
   return parts.join(' · ');
 }
+
+bool _sameOwner(String? left, String? right) =>
+    left != null &&
+    right != null &&
+    left.toLowerCase() == right.toLowerCase();

@@ -41,7 +41,9 @@ extension ProgressAnalyticsRangeValues on ProgressAnalyticsRange {
     final through = DateTime(local.year, local.month, local.day + 1);
     final days = dayCount;
     return (
-      from: days == null ? null : through.subtract(Duration(days: days)),
+      from: days == null
+          ? null
+          : DateTime(local.year, local.month, local.day + 1 - days),
       through: days == null ? null : through,
     );
   }

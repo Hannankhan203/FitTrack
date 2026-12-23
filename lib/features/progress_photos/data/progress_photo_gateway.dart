@@ -67,7 +67,7 @@ class SupabaseProgressPhotoMetadataGateway
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
   void _requireOwner(String ownerId) {
-    if (authenticatedUserId != ownerId) {
+    if (authenticatedUserId?.toLowerCase() != ownerId.toLowerCase()) {
       throw const ProgressPhotoGatewayException(
         ProgressPhotoGatewayFailureKind.permissionDenied,
       );
@@ -190,7 +190,7 @@ class SupabaseProgressPhotoMetadataGateway
       throw const ProgressPhotoGatewayException(
         ProgressPhotoGatewayFailureKind.unavailable,
       );
-    } on Exception {
+    } on Object {
       throw const ProgressPhotoGatewayException(
         ProgressPhotoGatewayFailureKind.unavailable,
       );
@@ -208,8 +208,10 @@ class SupabaseProgressPhotoObjectGateway implements ProgressPhotoObjectGateway {
   String? get authenticatedUserId => _client.auth.currentUser?.id;
 
   void _requireOwner(String ownerId, String path) {
-    if (authenticatedUserId != ownerId ||
-        !path.startsWith('$ownerId/') ||
+    final normalizedOwner = ownerId.toLowerCase();
+    if (authenticatedUserId?.toLowerCase() != normalizedOwner ||
+        (!path.startsWith('$ownerId/') &&
+            !path.startsWith('$normalizedOwner/')) ||
         path.split('/').length != 2) {
       throw const ProgressPhotoGatewayException(
         ProgressPhotoGatewayFailureKind.permissionDenied,
@@ -237,7 +239,7 @@ class SupabaseProgressPhotoObjectGateway implements ProgressPhotoObjectGateway {
               cacheControl: '0',
             ),
           );
-      if (authenticatedUserId != ownerId) {
+      if (authenticatedUserId?.toLowerCase() != ownerId.toLowerCase()) {
         throw const ProgressPhotoGatewayException(
           ProgressPhotoGatewayFailureKind.permissionDenied,
         );
@@ -246,7 +248,7 @@ class SupabaseProgressPhotoObjectGateway implements ProgressPhotoObjectGateway {
       rethrow;
     } on StorageException catch (error) {
       throw ProgressPhotoGatewayException(_storageFailure(error));
-    } on Exception {
+    } on Object {
       throw const ProgressPhotoGatewayException(
         ProgressPhotoGatewayFailureKind.unavailable,
       );
@@ -264,7 +266,7 @@ class SupabaseProgressPhotoObjectGateway implements ProgressPhotoObjectGateway {
       final url = await _client.storage
           .from(bucketName)
           .createSignedUrl(path, expiresInSeconds);
-      if (authenticatedUserId != ownerId) {
+      if (authenticatedUserId?.toLowerCase() != ownerId.toLowerCase()) {
         throw const ProgressPhotoGatewayException(
           ProgressPhotoGatewayFailureKind.permissionDenied,
         );
@@ -274,7 +276,7 @@ class SupabaseProgressPhotoObjectGateway implements ProgressPhotoObjectGateway {
       rethrow;
     } on StorageException catch (error) {
       throw ProgressPhotoGatewayException(_storageFailure(error));
-    } on Exception {
+    } on Object {
       throw const ProgressPhotoGatewayException(
         ProgressPhotoGatewayFailureKind.unavailable,
       );
@@ -286,7 +288,7 @@ class SupabaseProgressPhotoObjectGateway implements ProgressPhotoObjectGateway {
     _requireOwner(ownerId, path);
     try {
       await _client.storage.from(bucketName).remove([path]);
-      if (authenticatedUserId != ownerId) {
+      if (authenticatedUserId?.toLowerCase() != ownerId.toLowerCase()) {
         throw const ProgressPhotoGatewayException(
           ProgressPhotoGatewayFailureKind.permissionDenied,
         );
@@ -295,7 +297,7 @@ class SupabaseProgressPhotoObjectGateway implements ProgressPhotoObjectGateway {
       rethrow;
     } on StorageException catch (error) {
       throw ProgressPhotoGatewayException(_storageFailure(error));
-    } on Exception {
+    } on Object {
       throw const ProgressPhotoGatewayException(
         ProgressPhotoGatewayFailureKind.unavailable,
       );

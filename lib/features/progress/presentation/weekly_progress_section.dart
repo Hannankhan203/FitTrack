@@ -51,13 +51,13 @@ class WeeklyProgressSection extends StatelessWidget {
     final comparisonThrough =
         comparisonSummary == null || comparisonDayCount == 0
         ? null
-        : comparisonSummary.from.add(Duration(days: comparisonDayCount - 1));
+        : _addCalendarDays(comparisonSummary.from, comparisonDayCount - 1);
     final bounds = WeeklyProgressAnalytics.bounds(selectedDate);
     final selectedWeekDate = _calendarDate(bounds.from);
     final currentWeekDate = _calendarDate(currentWeekStart);
     final canNext = selectedWeekDate.isBefore(currentWeekDate);
     final isCurrentWeekClipped = bounds.through.isBefore(
-      bounds.from.add(const Duration(days: 6)),
+      _addCalendarDays(bounds.from, 6),
     );
 
     return AppCard(
@@ -1097,7 +1097,7 @@ class _WeeklyMiniBars extends StatelessWidget {
       title,
       ?partialNotice,
       for (var i = 0; i < values.length; i++)
-        '${_fullWeekday(_calendarDate(startDate).add(Duration(days: i)).weekday - 1)}: '
+        '${_fullWeekday(_addCalendarDays(_calendarDate(startDate), i).weekday - 1)}: '
             '${values[i] == null ? missingLabel : '${_exactChartValue(values[i]!)} $unitLabel'}',
     ];
 
@@ -1156,12 +1156,12 @@ class _WeeklyMiniBars extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 2),
                         child: _MiniBarDayCell(
-                          date: _calendarDate(startDate).add(Duration(days: i)),
+                          date: _addCalendarDays(_calendarDate(startDate), i),
                           value: values[i],
                           maxValue: maxValue,
                           barTrackHeight: barTrackHeight,
                           isPeriodEnd: _isSameDay(
-                            _calendarDate(startDate).add(Duration(days: i)),
+                            _addCalendarDays(_calendarDate(startDate), i),
                             periodEndDate,
                           ),
                           seriesColor: seriesColor,
@@ -1276,7 +1276,7 @@ class _WeeklyWeightPointStrip extends StatelessWidget {
       if (!available) 'unavailable',
       if (partial) 'partial data',
       for (var i = 0; i < values.length; i++)
-        '${_fullWeekday(_calendarDate(startDate).add(Duration(days: i)).weekday - 1)}: '
+        '${_fullWeekday(_addCalendarDays(_calendarDate(startDate), i).weekday - 1)}: '
             '${values[i] == null ? (available ? 'not measured' : 'unavailable') : '${values[i]!.toStringAsFixed(1)} kg'}',
     ];
 
@@ -1386,9 +1386,10 @@ class _WeeklyWeightPointStrip extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           child: Text(
                             _weekdayShort(
-                              _calendarDate(startDate)
-                                      .add(Duration(days: i))
-                                      .weekday -
+                              _addCalendarDays(
+                                    _calendarDate(startDate),
+                                    i,
+                                  ).weekday -
                                   1,
                             ),
                             maxLines: 1,
@@ -1396,16 +1397,14 @@ class _WeeklyWeightPointStrip extends StatelessWidget {
                             style: theme.textTheme.labelSmall?.copyWith(
                               color:
                                   _isSameDay(
-                                    _calendarDate(startDate)
-                                        .add(Duration(days: i)),
+                                    _addCalendarDays(_calendarDate(startDate), i),
                                     periodEndDate,
                                   )
                                   ? colors.primary
                                   : colors.onSurfaceVariant,
                               fontWeight:
                                   _isSameDay(
-                                    _calendarDate(startDate)
-                                        .add(Duration(days: i)),
+                                    _addCalendarDays(_calendarDate(startDate), i),
                                     periodEndDate,
                                   )
                                   ? FontWeight.w700
@@ -2220,6 +2219,10 @@ String _water(int milliliters) => milliliters >= 1000
 
 DateTime _calendarDate(DateTime value) =>
     DateTime(value.year, value.month, value.day);
+
+DateTime _addCalendarDays(DateTime value, int days) => value.isUtc
+    ? DateTime.utc(value.year, value.month, value.day + days)
+    : DateTime(value.year, value.month, value.day + days);
 
 bool _isSameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;

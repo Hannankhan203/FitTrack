@@ -129,6 +129,8 @@ class SupabaseProgressPhotoRepository implements ProgressPhotoRepository {
       return _failure(ProgressPhotoFailureKind.ownershipMismatch);
     } on ProgressPhotoValidationException {
       return _failure(ProgressPhotoFailureKind.invalidData);
+    } on Object {
+      return _failure(ProgressPhotoFailureKind.invalidData);
     }
   }
 
@@ -194,7 +196,7 @@ class SupabaseProgressPhotoRepository implements ProgressPhotoRepository {
     final current = await get(id);
     if (!_sameUser(owner)) return ProgressPhotoFailureKind.ownershipMismatch;
     if (current case ProgressPhotoSuccess<ProgressPhoto?>(value: final value?)
-        when value.ownerUserId == owner) {
+        when value.ownerUserId.toLowerCase() == owner.toLowerCase()) {
       return ProgressPhotoFailureKind.conflict;
     }
     if (current case ProgressPhotoFailure<ProgressPhoto?>(:final kind)) {
@@ -223,13 +225,14 @@ class SupabaseProgressPhotoRepository implements ProgressPhotoRepository {
 
   ProgressPhoto _decodeValue(ProgressPhotoDataRow row, String owner) {
     final photo = ProgressPhoto.fromJson(row);
-    if (photo.ownerUserId != owner) {
+    if (photo.ownerUserId.toLowerCase() != owner.toLowerCase()) {
       throw const _ProgressPhotoOwnershipException();
     }
     return photo;
   }
 
-  bool _sameUser(String owner) => _gateway.authenticatedUserId == owner;
+  bool _sameUser(String owner) =>
+      _gateway.authenticatedUserId?.toLowerCase() == owner.toLowerCase();
   String? _validOwner(String? value) =>
       value != null && _isUuid(value) ? value.toLowerCase() : null;
   bool _isUuid(String value) => RegExp(
@@ -249,7 +252,7 @@ class SupabaseProgressPhotoRepository implements ProgressPhotoRepository {
       return _failure(_map(error.kind));
     } on ProgressPhotoValidationException {
       return _failure(ProgressPhotoFailureKind.invalidData);
-    } on Exception {
+    } on Object {
       return _failure(
         _sameUser(owner)
             ? ProgressPhotoFailureKind.unexpected
@@ -371,7 +374,7 @@ class SupabaseProgressPhotoStorageRepository
     String owner,
     Future<T> Function() operation,
   ) async {
-    if (_gateway.authenticatedUserId?.toLowerCase() != owner) {
+    if (_gateway.authenticatedUserId?.toLowerCase() != owner.toLowerCase()) {
       return const ProgressPhotoStorageFailure(
         ProgressPhotoFailureKind.unauthenticated,
       );
@@ -392,14 +395,14 @@ class SupabaseProgressPhotoStorageRepository
         ProgressPhotoGatewayFailureKind.unavailable =>
           ProgressPhotoFailureKind.unavailable,
       });
-    } on Exception {
+    } on Object {
       return ProgressPhotoStorageFailure(
-        _gateway.authenticatedUserId?.toLowerCase() == owner
+        _gateway.authenticatedUserId?.toLowerCase() == owner.toLowerCase()
             ? ProgressPhotoFailureKind.unexpected
             : ProgressPhotoFailureKind.ownershipMismatch,
       );
     }
-    return _gateway.authenticatedUserId?.toLowerCase() == owner
+    return _gateway.authenticatedUserId?.toLowerCase() == owner.toLowerCase()
         ? ProgressPhotoStorageSuccess(value)
         : const ProgressPhotoStorageFailure(
             ProgressPhotoFailureKind.ownershipMismatch,

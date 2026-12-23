@@ -134,6 +134,9 @@ class _ProgressPhotoComparisonPageState
     super.dispose();
   }
 
+  bool _sameOwner(String? left, String? right) =>
+      left == null ? right == null : left.toLowerCase() == right?.toLowerCase();
+
   List<ProgressPhoto> _ownedUnique(
     Iterable<ProgressPhoto> photos,
     String? owner,
@@ -141,14 +144,17 @@ class _ProgressPhotoComparisonPageState
     if (owner == null) return const [];
     final seen = <String>{};
     return List.unmodifiable(
-      photos.where((photo) => photo.ownerUserId == owner && seen.add(photo.id)),
+      photos.where(
+        (photo) =>
+            _sameOwner(photo.ownerUserId, owner) && seen.add(photo.id),
+      ),
     );
   }
 
   void _handleOwnerChange() {
     if (!mounted) return;
     final owner = widget.repositories.currentUserId;
-    if (owner == _owner) return;
+    if (_sameOwner(owner, _owner)) return;
     _request++;
     _selectionRequest++;
     _imageGeneration++;
@@ -197,19 +203,33 @@ class _ProgressPhotoComparisonPageState
       _hasMore = false;
       _error = null;
     });
-    final result = await repositories.metadata.page(
-      ProgressPhotoFilter(
-        from: _fromDate,
-        through: _throughDate,
-        limit: progressPhotoComparisonPageSize,
-      ),
-    );
+    late final ProgressPhotoResult<ProgressPhotoPage> result;
+    try {
+      result = await repositories.metadata.page(
+        ProgressPhotoFilter(
+          from: _fromDate,
+          through: _throughDate,
+          limit: progressPhotoComparisonPageSize,
+        ),
+      );
+    } on Object {
+      if (!mounted ||
+          request != _request ||
+          !identical(repositories, widget.repositories)) {
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _error = 'Progress photos are temporarily unavailable. Retry to reload.';
+      });
+      return;
+    }
     if (!mounted ||
         request != _request ||
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -221,7 +241,7 @@ class _ProgressPhotoComparisonPageState
       return;
     }
     final page = (result as ProgressPhotoSuccess<ProgressPhotoPage>).value;
-    if (page.photos.any((photo) => photo.ownerUserId != owner)) {
+    if (page.photos.any((photo) => !_sameOwner(photo.ownerUserId, owner))) {
       setState(() {
         _loading = false;
         _error = 'Photo history is unavailable for this account.';
@@ -254,21 +274,35 @@ class _ProgressPhotoComparisonPageState
       _loadingMore = true;
       _error = null;
     });
-    final result = await repositories.metadata.page(
-      ProgressPhotoFilter(
-        from: _fromDate,
-        through: _throughDate,
-        beforeDate: cursorDate,
-        beforeId: cursorId,
-        limit: progressPhotoComparisonPageSize,
-      ),
-    );
+    late final ProgressPhotoResult<ProgressPhotoPage> result;
+    try {
+      result = await repositories.metadata.page(
+        ProgressPhotoFilter(
+          from: _fromDate,
+          through: _throughDate,
+          beforeDate: cursorDate,
+          beforeId: cursorId,
+          limit: progressPhotoComparisonPageSize,
+        ),
+      );
+    } on Object {
+      if (!mounted ||
+          request != _request ||
+          !identical(repositories, widget.repositories)) {
+        return;
+      }
+      setState(() {
+        _loadingMore = false;
+        _error = 'Progress photos are temporarily unavailable. Retry to reload.';
+      });
+      return;
+    }
     if (!mounted ||
         request != _request ||
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (owner == null || owner != repositories.currentUserId) {
+    if (owner == null || !_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -280,7 +314,7 @@ class _ProgressPhotoComparisonPageState
       return;
     }
     final page = (result as ProgressPhotoSuccess<ProgressPhotoPage>).value;
-    if (page.photos.any((photo) => photo.ownerUserId != owner)) {
+    if (page.photos.any((photo) => !_sameOwner(photo.ownerUserId, owner))) {
       setState(() {
         _photos = const [];
         _earlier = null;
@@ -324,7 +358,7 @@ class _ProgressPhotoComparisonPageState
     if (_selectingPhotoId != null) return;
     final repositories = widget.repositories;
     final owner = repositories.currentUserId;
-    if (owner == null || owner != _owner) {
+    if (owner == null || !_sameOwner(owner, _owner)) {
       _handleOwnerChange();
       return;
     }
@@ -333,13 +367,28 @@ class _ProgressPhotoComparisonPageState
       _selectingPhotoId = photo.id;
       _selectionMessage = null;
     });
-    final result = await repositories.metadata.get(photo.id);
+    late final ProgressPhotoResult<ProgressPhoto?> result;
+    try {
+      result = await repositories.metadata.get(photo.id);
+    } on Object {
+      if (!mounted ||
+          selectionRequest != _selectionRequest ||
+          !identical(repositories, widget.repositories)) {
+        return;
+      }
+      setState(() {
+        _selectingPhotoId = null;
+        _selectionMessage =
+            'This photo could not be verified. Refresh and try again.';
+      });
+      return;
+    }
     if (!mounted ||
         selectionRequest != _selectionRequest ||
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -353,7 +402,7 @@ class _ProgressPhotoComparisonPageState
       return;
     }
     final current = (result as ProgressPhotoSuccess<ProgressPhoto?>).value;
-    if (current == null || current.ownerUserId != owner) {
+    if (current == null || !_sameOwner(current.ownerUserId, owner)) {
       setState(() {
         _selectingPhotoId = null;
         _selectionMessage =
@@ -407,7 +456,7 @@ class _ProgressPhotoComparisonPageState
       ),
     );
     if (!mounted || !identical(repositories, widget.repositories)) return;
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -428,13 +477,23 @@ class _ProgressPhotoComparisonPageState
     }
     final request = ++_request;
     final selectedIds = [_earlier?.id, _later?.id].whereType<String>();
-    final reads = await Future.wait(selectedIds.map(repositories.metadata.get));
+    final reads = await Future.wait(
+      selectedIds.map((id) async {
+        try {
+          return await repositories.metadata.get(id);
+        } on Object {
+          return const ProgressPhotoFailure<ProgressPhoto?>(
+            ProgressPhotoFailureKind.unexpected,
+          );
+        }
+      }),
+    );
     if (!mounted ||
         request != _request ||
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -442,7 +501,7 @@ class _ProgressPhotoComparisonPageState
     var invalidated = false;
     for (final result in reads) {
       if (result case ProgressPhotoSuccess<ProgressPhoto?>(:final value)
-          when value != null && value.ownerUserId == owner) {
+          when value != null && _sameOwner(value.ownerUserId, owner)) {
         refreshed[value.id] = value;
       } else {
         invalidated = true;
@@ -1124,7 +1183,12 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
     final photo = widget.photo;
     final urls = widget.urls;
     final owner = widget.owner;
-    final url = await urls.urlFor(photo);
+    String? url;
+    try {
+      url = await urls.urlFor(photo);
+    } on Object {
+      url = null;
+    }
     if (!mounted ||
         request != _urlRequest ||
         !identical(urls, widget.urls) ||
@@ -1147,7 +1211,12 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
     final urls = widget.urls;
     final owner = widget.owner;
     setState(() => _loading = true);
-    final url = await urls.refreshAfterLoadFailure(photo, failedUrl);
+    String? url;
+    try {
+      url = await urls.refreshAfterLoadFailure(photo, failedUrl);
+    } on Object {
+      url = null;
+    }
     if (!mounted ||
         request != _urlRequest ||
         !identical(urls, widget.urls) ||
@@ -1175,7 +1244,12 @@ class _ComparisonPhotoPanelState extends State<_ComparisonPhotoPanel> {
     final urls = widget.urls;
     final owner = widget.owner;
     setState(() => _loading = true);
-    final refreshed = await urls.refreshAfterLoadFailure(photo, currentUrl);
+    String? refreshed;
+    try {
+      refreshed = await urls.refreshAfterLoadFailure(photo, currentUrl);
+    } on Object {
+      refreshed = null;
+    }
     if (!mounted ||
         request != _urlRequest ||
         !identical(urls, widget.urls) ||

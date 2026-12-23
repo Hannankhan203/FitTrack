@@ -46,7 +46,16 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
   Future<void> _chooseImage() async {
     if (_busy) return;
     setState(() => _error = null);
-    final result = await _picker.pickFromGallery();
+    late final ProgressPhotoPickResult result;
+    try {
+      result = await _picker.pickFromGallery();
+    } on Object {
+      if (!mounted) return;
+      setState(
+        () => _error = 'The photo picker is unavailable. Please try again.',
+      );
+      return;
+    }
     if (!mounted) return;
     switch (result) {
       case ProgressPhotoPickCancelled():
@@ -82,7 +91,7 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
             () =>
                 _error = 'The image must be smaller than 10 MiB and not empty.',
           );
-        } on Exception {
+        } on Object {
           setState(
             () =>
                 _error = 'This image is no longer available. Choose it again.',
@@ -93,11 +102,20 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
 
   Future<void> _chooseDate() async {
     final today = _today();
+    final firstDate = DateTime(1900);
+    final lastDate = DateTime(today.year, today.month, today.day);
+    var initialDate = DateTime(
+      _captureDate.year,
+      _captureDate.month,
+      _captureDate.day,
+    );
+    if (initialDate.isBefore(firstDate)) initialDate = firstDate;
+    if (initialDate.isAfter(lastDate)) initialDate = lastDate;
     final selected = await showDatePicker(
       context: context,
-      initialDate: _captureDate,
-      firstDate: DateTime(1900),
-      lastDate: today,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
       helpText: 'Choose capture date',
     );
     if (selected != null && mounted) {
@@ -147,7 +165,8 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
       final ownerBefore = widget.repositories.currentUserId;
       final result = await lifecycle.create(draft, sourceBytes);
       if (!mounted) return;
-      if (ownerBefore != widget.repositories.currentUserId) {
+      final ownerAfter = widget.repositories.currentUserId;
+      if (ownerBefore?.toLowerCase() != ownerAfter?.toLowerCase()) {
         setState(() {
           _image = null;
           _note.clear();
@@ -179,7 +198,7 @@ class _ProgressPhotoUploadPageState extends State<ProgressPhotoUploadPage> {
               : 'The selected image is empty, too large, or does not match its file type. Choose another image.',
         );
       }
-    } on Exception {
+    } on Object {
       if (mounted) {
         setState(
           () => _error =

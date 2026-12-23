@@ -98,6 +98,9 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
     });
   }
 
+  bool _sameOwner(String? left, String? right) =>
+      left == null ? right == null : left.toLowerCase() == right?.toLowerCase();
+
   Future<void> _load() async {
     final request = ++_request;
     _imageRequest++;
@@ -122,14 +125,32 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       _imageRefreshTried = false;
       _imageRefreshScheduled = false;
     });
-    final result = await repositories.metadata.get(widget.photoId);
+    late final ProgressPhotoResult<ProgressPhoto?> result;
+    try {
+      result = await repositories.metadata.get(widget.photoId);
+    } on Object {
+      if (!mounted ||
+          request != _request ||
+          !identical(repositories, widget.repositories) ||
+          !identical(urlCache, widget.urlCache)) {
+        return;
+      }
+      setState(() {
+        _photo = null;
+        _url = null;
+        _loading = false;
+        _canRetry = true;
+        _error = 'Photo details are temporarily unavailable. Retry to load them.';
+      });
+      return;
+    }
     if (!mounted ||
         request != _request ||
         !identical(repositories, widget.repositories) ||
         !identical(urlCache, widget.urlCache)) {
       return;
     }
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -163,7 +184,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       });
       return;
     }
-    if (photo.ownerUserId != owner) {
+    if (!_sameOwner(photo.ownerUserId, owner)) {
       setState(() {
         _photo = null;
         _url = null;
@@ -173,14 +194,19 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       });
       return;
     }
-    final url = await urlCache.urlFor(photo);
+    String? url;
+    try {
+      url = await urlCache.urlFor(photo);
+    } on Object {
+      url = null;
+    }
     if (!mounted ||
         request != _request ||
         !identical(repositories, widget.repositories) ||
         !identical(urlCache, widget.urlCache)) {
       return;
     }
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -217,7 +243,12 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
     final repositories = widget.repositories;
     final urlCache = widget.urlCache;
     final owner = repositories.currentUserId;
-    final url = await urlCache.refreshAfterLoadFailure(photo, failedUrl);
+    String? url;
+    try {
+      url = await urlCache.refreshAfterLoadFailure(photo, failedUrl);
+    } on Object {
+      url = null;
+    }
     if (!mounted ||
         request != _request ||
         imageRequest != _imageRequest ||
@@ -226,7 +257,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
         _photo?.id != photo.id) {
       return;
     }
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -250,17 +281,32 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
     }
     setState(() => _busy = true);
     final owner = repositories.currentUserId;
-    final result = await repositories.metadata.update(
-      photo.id,
-      ProgressPhotoUpdate(captureDate: update.captureDate, note: update.note),
-      expectedUpdatedAt: photo.updatedAt,
-    );
+    late final ProgressPhotoResult<ProgressPhoto> result;
+    try {
+      result = await repositories.metadata.update(
+        photo.id,
+        ProgressPhotoUpdate(captureDate: update.captureDate, note: update.note),
+        expectedUpdatedAt: photo.updatedAt,
+      );
+    } on Object {
+      if (!mounted ||
+          request != _request ||
+          !identical(repositories, widget.repositories)) {
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error =
+            'Photo details could not be saved. Your changes are still available; retry.';
+      });
+      return;
+    }
     if (!mounted ||
         request != _request ||
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -274,7 +320,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       return;
     }
     final updated = (result as ProgressPhotoSuccess<ProgressPhoto>).value;
-    if (updated.ownerUserId != owner ||
+    if (!_sameOwner(updated.ownerUserId, owner) ||
         updated.id != photo.id ||
         updated.storageObjectPath != photo.storageObjectPath) {
       setState(() {
@@ -347,13 +393,28 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       _error = null;
     });
     final owner = repositories.currentUserId;
-    final result = await repositories.lifecycle.delete(photo);
+    late final ProgressPhotoResult<void> result;
+    try {
+      result = await repositories.lifecycle.delete(photo);
+    } on Object {
+      if (!mounted ||
+          request != _request ||
+          !identical(repositories, widget.repositories)) {
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error =
+            'The photo could not be deleted. It is still available; retry when ready.';
+      });
+      return;
+    }
     if (!mounted ||
         request != _request ||
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (owner != repositories.currentUserId) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }
@@ -780,11 +841,20 @@ class _EditPhotoDialogState extends State<_EditPhotoDialog> {
             child: TextButton.icon(
               onPressed: () async {
                 final now = DateTime.now();
+                final firstDate = DateTime(1900);
+                final lastDate = DateTime(now.year, now.month, now.day);
+                var initialDate = DateTime(
+                  _captureDate.year,
+                  _captureDate.month,
+                  _captureDate.day,
+                );
+                if (initialDate.isBefore(firstDate)) initialDate = firstDate;
+                if (initialDate.isAfter(lastDate)) initialDate = lastDate;
                 final selected = await showDatePicker(
                   context: context,
-                  initialDate: _captureDate,
-                  firstDate: DateTime(1900),
-                  lastDate: DateTime(now.year, now.month, now.day),
+                  initialDate: initialDate,
+                  firstDate: firstDate,
+                  lastDate: lastDate,
                 );
                 if (selected != null && mounted) {
                   setState(

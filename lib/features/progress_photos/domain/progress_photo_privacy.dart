@@ -51,9 +51,7 @@ Uint8List sanitizeProgressPhotoMetadata(
     return output;
   } on ProgressPhotoValidationException {
     rethrow;
-  } on RangeError {
-    throw const ProgressPhotoValidationException('image_metadata');
-  } on Exception {
+  } on Object {
     throw const ProgressPhotoValidationException('image_metadata');
   }
 }

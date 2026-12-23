@@ -10,6 +10,7 @@ import 'package:fittrack/features/auth/domain/registration.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/progress/domain/weekly_progress_analytics.dart';
+import 'package:fittrack/features/progress/presentation/progress_activity_history_section.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
@@ -47,6 +48,7 @@ import 'package:fittrack/features/workouts/presentation/workout_history_page.dar
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_repository_scope.dart';
+import 'package:fittrack/features/progress_photos/presentation/progress_photo_section.dart';
 import 'package:fittrack/features/workouts/presentation/workout_repository_scope.dart';
 
 const owner = '123e4567-e89b-42d3-a456-426614174000';
@@ -3721,6 +3723,152 @@ void main() {
       await events.close();
     },
   );
+
+  testWidgets(
+    'returning from cardio history invalidates weekly cache and reloads weekly summary',
+    (tester) async {
+      final nowLocal = DateTime.now();
+      final midday = DateTime(
+        nowLocal.year,
+        nowLocal.month,
+        nowLocal.day,
+        12,
+      ).toUtc();
+      final cardio = FakeCardioActivityRepository(ownerId: owner)
+        ..activities.add(
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174970',
+            CardioActivityType.running,
+            date: midday,
+          ),
+        );
+      final weeklyRepo = HomeDashboardRepository(
+        currentUserId: () => owner,
+        cardio: cardio,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: CardioRepositoryScope(
+              repository: cardio,
+              child: ProgressPage(
+                repository: _Analytics(const []),
+                weeklyRepository: weeklyRepo,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final historyButton = find.byKey(
+        const Key('open_cardio_history_from_progress'),
+      );
+      await _scrollProgressUntil(tester, historyButton);
+      await tester.ensureVisible(historyButton);
+      await tester.pumpAndSettle();
+      await tester.tap(historyButton);
+      await _pumpSettleSafe(tester);
+      expect(find.byType(CardioSectionPage), findsOneWidget);
+
+      final callsAfterOpen = cardio.listCalls;
+      await tester.pageBack();
+      await _pumpSettleSafe(tester);
+      expect(cardio.listCalls, greaterThanOrEqualTo(callsAfterOpen + 3));
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      weeklyRepo.dispose();
+    },
+  );
+
+  testWidgets(
+    'throwing steps and hydration repositories clear loading cleanly',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: ProgressPage(
+              repository: _Analytics(const []),
+              stepsRepository: _ThrowingStepsRepository(),
+              hydrationRepository: _ThrowingHydrationEntryRepository(),
+              hydrationGoalRepository: _ThrowingHydrationGoalRepository(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _jumpToProgressSection(tester, 'Daily activity');
+      expect(
+        find.text(
+          'Daily step progress is temporarily unavailable. Please retry.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Hydration progress is temporarily unavailable. Please retry.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ProgressPage propagates visible flag to activity history and photo sections',
+    (tester) async {
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: owner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+      final photoRepos = ProgressPhotoRepositories(
+        metadata: _ProgressTestPhotoMetadata(const []),
+        storage: _ProgressTestPhotoStorage(),
+        authenticatedUserId: () => controller.userId,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: AuthRepositoryScope(
+              repository: authRepository,
+              sessionController: controller,
+              child: ProgressPhotoRepositoryScope(
+                repositories: photoRepos,
+                child: const ProgressPage(visible: false),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final historyFinder = find.byType(ProgressActivityHistorySection);
+      await _scrollProgressUntil(tester, historyFinder);
+      expect(
+        tester.widget<ProgressActivityHistorySection>(historyFinder).visible,
+        isFalse,
+      );
+
+      final photosFinder = find.byType(ProgressPhotoSection);
+      await _scrollProgressUntil(tester, photosFinder);
+      expect(tester.widget<ProgressPhotoSection>(photosFinder).visible, isFalse);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await events.close();
+    },
+  );
 }
 
 ProgressPhoto _progressTestPhoto(String id, String ownerId, DateTime date) =>
@@ -4067,6 +4215,46 @@ class _GatedHydrationEntryRepository implements HydrationEntryRepository {
   @override
   Future<HydrationResult<int>> totalForDate(DateTime date) =>
       _inner.totalForDate(date);
+}
+
+class _ThrowingStepsRepository implements DailyStepsRepository {
+  @override
+  Future<DailyStepsResult<StepGoal?>> getGoal() =>
+      Future.error(StateError('steps goal failure'));
+
+  @override
+  Future<DailyStepsResult<List<DailyStepRecord>>> list({
+    required DateTime from,
+    required DateTime through,
+    DateTime? beforeDate,
+    int limit = 30,
+  }) => Future.error(StateError('steps list failure'));
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ThrowingHydrationEntryRepository implements HydrationEntryRepository {
+  @override
+  Future<HydrationResult<List<HydrationEntry>>> listHistory({
+    DateTime? from,
+    DateTime? through,
+    DateTime? beforeDate,
+    String? beforeId,
+    int limit = 30,
+  }) => Future.error(StateError('hydration history failure'));
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ThrowingHydrationGoalRepository implements HydrationGoalRepository {
+  @override
+  Future<HydrationResult<HydrationGoal?>> getCurrent() =>
+      Future.error(StateError('hydration goal failure'));
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Finder _progressScrollable(WidgetTester tester) => find

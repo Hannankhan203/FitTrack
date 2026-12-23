@@ -107,6 +107,25 @@ void main() {
       ),
       throwsA(isA<ProgressPhotoValidationException>()),
     );
+    expect(
+      () => sanitizeProgressPhotoMetadata(
+        Uint8List.fromList([
+          ...'RIFF'.codeUnits,
+          4,
+          0,
+          0,
+          0,
+          ...'WEBP'.codeUnits,
+          ...'VP8 '.codeUnits,
+          100,
+          0,
+          0,
+          0,
+        ]),
+        mimeType: 'image/webp',
+      ),
+      throwsA(isA<ProgressPhotoValidationException>()),
+    );
   });
 }
 

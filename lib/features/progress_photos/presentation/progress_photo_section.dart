@@ -103,10 +103,13 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
     super.dispose();
   }
 
+  bool _sameOwner(String? left, String? right) =>
+      left == null ? right == null : left.toLowerCase() == right?.toLowerCase();
+
   void _handleOwnerChange() {
     if (!mounted) return;
     final owner = widget.repositories.currentUserId;
-    if (owner == _owner) return;
+    if (_sameOwner(owner, _owner)) return;
     _request++;
     _imageGeneration++;
     _owner = owner;
@@ -141,15 +144,31 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
       _loading = true;
       _error = null;
     });
-    final result = await repositories.metadata.page(
-      ProgressPhotoFilter(limit: _compactPreviewLimit),
-    );
+    late final ProgressPhotoResult<ProgressPhotoPage> result;
+    try {
+      result = await repositories.metadata.page(
+        ProgressPhotoFilter(limit: _compactPreviewLimit),
+      );
+    } on Object {
+      if (!mounted ||
+          request != _request ||
+          !identical(repositories, widget.repositories)) {
+        return;
+      }
+      setState(() {
+        _photos = const [];
+        _hasMore = false;
+        _loading = false;
+        _error = 'Progress photos are temporarily unavailable. Please retry.';
+      });
+      return;
+    }
     if (!mounted ||
         request != _request ||
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (repositories.currentUserId != owner) {
+    if (!_sameOwner(repositories.currentUserId, owner)) {
       _handleOwnerChange();
       return;
     }
@@ -163,7 +182,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
       return;
     }
     final page = (result as ProgressPhotoSuccess<ProgressPhotoPage>).value;
-    if (page.photos.any((photo) => photo.ownerUserId != owner)) {
+    if (page.photos.any((photo) => !_sameOwner(photo.ownerUserId, owner))) {
       setState(() {
         _photos = const [];
         _hasMore = false;
@@ -216,7 +235,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
       ),
     );
     if (!mounted || !identical(repo, widget.repositories)) return;
-    if (changed == true && owner == repo.currentUserId) {
+    if (changed == true && _sameOwner(owner, repo.currentUserId)) {
       _urls.clear();
       _imageGeneration++;
       widget.onPhotosChanged?.call();
@@ -234,7 +253,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
       ),
     );
     if (!mounted || !identical(repo, widget.repositories)) return;
-    if (saved == true && owner == repo.currentUserId) {
+    if (saved == true && _sameOwner(owner, repo.currentUserId)) {
       _urls.clear();
       _imageGeneration++;
       widget.onPhotosChanged?.call();
@@ -257,7 +276,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
       ),
     );
     if (!mounted || !identical(repo, widget.repositories)) return;
-    if (changed == true && owner == repo.currentUserId) {
+    if (changed == true && _sameOwner(owner, repo.currentUserId)) {
       _urls.clear();
       _imageGeneration++;
       widget.onPhotosChanged?.call();
@@ -278,7 +297,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
       ),
     );
     if (!mounted || !identical(repo, widget.repositories)) return;
-    if (changed == true && owner == repo.currentUserId) {
+    if (changed == true && _sameOwner(owner, repo.currentUserId)) {
       _urls.clear();
       _imageGeneration++;
       widget.onPhotosChanged?.call();
@@ -612,7 +631,12 @@ class _SectionThumbnailState extends State<_SectionThumbnail> {
     final photo = widget.photo;
     final urls = widget.urls;
     final owner = widget.owner;
-    final url = await urls.urlFor(photo);
+    String? url;
+    try {
+      url = await urls.urlFor(photo);
+    } on Object {
+      url = null;
+    }
     if (!mounted ||
         request != _urlRequest ||
         !identical(urls, widget.urls) ||
@@ -635,7 +659,12 @@ class _SectionThumbnailState extends State<_SectionThumbnail> {
     final urls = widget.urls;
     final owner = widget.owner;
     setState(() => _loading = true);
-    final refreshed = await urls.refreshAfterLoadFailure(photo, failedUrl);
+    String? refreshed;
+    try {
+      refreshed = await urls.refreshAfterLoadFailure(photo, failedUrl);
+    } on Object {
+      refreshed = null;
+    }
     if (!mounted ||
         request != _urlRequest ||
         !identical(urls, widget.urls) ||
