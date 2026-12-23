@@ -1017,7 +1017,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       );
       return;
     }
-    if (!_formKey.currentState!.validate()) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
     final recordedSeconds = _durationSecondsFromMinutes(_durationMinutes.text);
     final exerciseDrafts = <WorkoutManualExerciseDraft>[];
     try {
@@ -1101,7 +1101,12 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     }
 
     setState(() => _saving = true);
-    final result = await repository.logManualTemplate(draft);
+    WorkoutResult<WorkoutSession> result;
+    try {
+      result = await repository.logManualTemplate(draft);
+    } catch (_) {
+      result = const WorkoutFailure(WorkoutFailureKind.unexpected);
+    }
     if (!mounted) return;
     setState(() => _saving = false);
     switch (result) {
@@ -1110,6 +1115,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Workout logged · $durationLabel')),
         );
+        _formKey.currentState?.reset();
         setState(() {
           _durationMinutes.clear();
           for (final entry in _templateEntries) {

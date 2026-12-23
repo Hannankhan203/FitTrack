@@ -182,7 +182,14 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
       return;
     }
     setState(() => _deleting = true);
-    final result = await repository.deleteCustomExercise(exercise.id);
+    ExerciseRepositoryResult<void> result;
+    try {
+      result = await repository.deleteCustomExercise(exercise.id);
+    } catch (_) {
+      result = const ExerciseRepositoryFailure(
+        ExerciseRepositoryFailureKind.unexpected,
+      );
+    }
     if (!mounted) return;
     switch (result) {
       case ExerciseRepositorySuccess<void>():

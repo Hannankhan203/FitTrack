@@ -1353,6 +1353,114 @@ void main() {
       expect(routeResult, isTrue);
     },
   );
+
+  testWidgets(
+    'preserves defaultLoadType and defaultLoadBasis when editing an existing custom exercise',
+    (tester) async {
+      final existing = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174040',
+        name: 'Custom Dumbbell Row',
+        categoryId: 'back',
+        description: 'Single-arm supported row.',
+        instructions: const [
+          'Brace one hand on the bench.',
+          'Row smoothly to the hip.',
+        ],
+        primaryMuscles: const ['Lats'],
+        equipment: const [Equipment.dumbbell, Equipment.bench],
+        difficulty: ExerciseDifficulty.intermediate,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+        defaultLoadType: WorkoutLoadType.mass,
+        defaultLoadBasis: WorkoutLoadBasis.perHand,
+      );
+      final repo = _FakeFormExerciseRepository();
+      bool? routeResult;
+
+      await _openInRoute(
+        tester,
+        repository: repo,
+        initialExercise: existing,
+        onResult: (value) => routeResult = value,
+      );
+
+      await tester.ensureVisible(find.byKey(const Key('custom_exercise_name')));
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'Custom Dumbbell Row (Heavy)',
+      );
+
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_save')),
+      );
+      await tester.tap(find.byKey(const Key('custom_exercise_save')));
+      await tester.pumpAndSettle();
+
+      expect(repo.updateCalls, 1);
+      expect(repo.lastUpdatedExercise?.name, 'Custom Dumbbell Row (Heavy)');
+      expect(repo.lastUpdatedExercise?.defaultLoadType, WorkoutLoadType.mass);
+      expect(
+        repo.lastUpdatedExercise?.defaultLoadBasis,
+        WorkoutLoadBasis.perHand,
+      );
+      expect(routeResult, isTrue);
+    },
+  );
+
+  testWidgets(
+    'recovers cleanly and preserves form entries when updateCustomExercise throws unexpectedly',
+    (tester) async {
+      final existing = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174041',
+        name: 'Custom Overhead Press',
+        categoryId: 'shoulders',
+        description: 'Strict standing overhead press.',
+        instructions: const ['Brace core tightly.', 'Press bar overhead.'],
+        primaryMuscles: const ['Front Deltoids'],
+        equipment: const [Equipment.barbell],
+        difficulty: ExerciseDifficulty.intermediate,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+      );
+      final repo = _FakeFormExerciseRepository(throwOnUpdate: true);
+
+      await _open(tester, repository: repo, initialExercise: existing);
+
+      await tester.ensureVisible(find.byKey(const Key('custom_exercise_name')));
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'Custom Overhead Press V2',
+      );
+
+      final saveButton = find.byKey(const Key('custom_exercise_save'));
+      await _scrollToControl(tester, saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(repo.updateCalls, 1);
+      expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+      expect(
+        find.text(
+          'The exercise could not be saved. Your entries are still here; please retry.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('custom_exercise_name')),
+            )
+            .controller!
+            .text,
+        'Custom Overhead Press V2',
+      );
+    },
+  );
 }
 
 Future<void> _fillBasicAndPrimaryMuscle(WidgetTester tester) async {
@@ -1541,10 +1649,15 @@ List<String> _suggestionLabels(WidgetTester tester, Key wrapKey) {
 }
 
 class _FakeFormExerciseRepository implements ExerciseRepository {
-  _FakeFormExerciseRepository({this.pendingCreate, this.builtInExercises});
+  _FakeFormExerciseRepository({
+    this.pendingCreate,
+    this.builtInExercises,
+    this.throwOnUpdate = false,
+  });
 
   final Completer<ExerciseRepositoryResult<Exercise>>? pendingCreate;
   final List<Exercise>? builtInExercises;
+  final bool throwOnUpdate;
   ExerciseDraft? lastCreatedDraft;
   Exercise? lastUpdatedExercise;
   int createCalls = 0;
@@ -1627,6 +1740,9 @@ class _FakeFormExerciseRepository implements ExerciseRepository {
     Exercise exercise,
   ) async {
     updateCalls++;
+    if (throwOnUpdate) {
+      throw StateError('simulated unexpected update error');
+    }
     lastUpdatedExercise = exercise;
     return ExerciseRepositorySuccess(exercise);
   }

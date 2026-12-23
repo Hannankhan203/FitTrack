@@ -541,4 +541,91 @@ void main() {
     expect(summary.legacyUnspecifiedDurationRecords, 1);
     expect(summary.unrecordedDurationRecords, 1);
   });
+
+  test('daily and weekly buckets stay aligned to local midnight across DST boundaries', () {
+    final dailyStart = DateTime(2025, 3, 1);
+    final dailyEnd = DateTime(2025, 3, 31);
+    final dailyRecords = <WorkoutAnalyticsRecord>[];
+    for (var day = 0; day < 30; day++) {
+      final sessionStart = DateTime(2025, 3, 1 + day, 9).toUtc();
+      final idSuffix = day.toString().padLeft(3, '0');
+      final session = _session(
+        '123e4567-e89b-42d3-a456-426614173$idSuffix',
+        sessionStart,
+        WorkoutSessionStatus.completed,
+      );
+      dailyRecords.add(
+        _record(
+          session: session,
+          exerciseId: 'bench_press',
+          set: WorkoutSet(
+            id: '123e4567-e89b-42d3-a456-426614174$idSuffix',
+            ownerId: owner,
+            sessionExerciseId: rowA,
+            setNumber: 1,
+            repetitions: 1,
+            weightKg: 10,
+            isCompleted: true,
+            createdAt: sessionStart,
+            updatedAt: sessionStart,
+          ),
+        ),
+      );
+    }
+
+    final daily = calculator.calculate(
+      dailyRecords,
+      periodStart: dailyStart,
+      periodEndExclusive: dailyEnd,
+      allHistory: false,
+    );
+    expect(daily.volume, hasLength(30));
+    expect(
+      daily.volume.every((point) => point.date.hour == 0 && point.date.minute == 0),
+      isTrue,
+    );
+    expect(daily.volume.fold(0.0, (sum, point) => sum + point.value), 300);
+
+    final start = DateTime(2025, 1, 1);
+    final end = DateTime(2026, 1, 1);
+    final records = <WorkoutAnalyticsRecord>[];
+    for (var day = 0; day < 365; day++) {
+      final sessionStart = DateTime(2025, 1, 1 + day, 9).toUtc();
+      final idSuffix = day.toString().padLeft(3, '0');
+      final session = _session(
+        '123e4567-e89b-42d3-a456-426614175$idSuffix',
+        sessionStart,
+        WorkoutSessionStatus.completed,
+      );
+      records.add(
+        _record(
+          session: session,
+          exerciseId: 'bench_press',
+          set: WorkoutSet(
+            id: '123e4567-e89b-42d3-a456-426614176$idSuffix',
+            ownerId: owner,
+            sessionExerciseId: rowA,
+            setNumber: 1,
+            repetitions: 1,
+            weightKg: 10,
+            isCompleted: true,
+            createdAt: sessionStart,
+            updatedAt: sessionStart,
+          ),
+        ),
+      );
+    }
+
+    final weekly = calculator.calculate(
+      records,
+      periodStart: start,
+      periodEndExclusive: end,
+      allHistory: false,
+    );
+    expect(
+      weekly.volume.every((point) => point.date.hour == 0 && point.date.minute == 0),
+      isTrue,
+    );
+    expect(weekly.volume.fold(0.0, (sum, point) => sum + point.value), 3650);
+  });
 }

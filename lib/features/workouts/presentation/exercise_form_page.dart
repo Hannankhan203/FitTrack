@@ -1002,7 +1002,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     final categoryId = _resolvedCategoryId(categories);
     final isCardio = _isCardioCategory(categoryId, categories);
 
-    final formValid = _formKey.currentState!.validate();
+    final formValid = _formKey.currentState?.validate() ?? false;
     final instructions = _instructionEntries
         .map((entry) => entry.controller.text.trim())
         .where((step) => step.isNotEmpty)
@@ -1064,38 +1064,47 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
       _error = null;
     });
     final initial = widget.initialExercise;
-    final result = initial == null
-        ? await repository.createCustomExercise(
-            ExerciseDraft(
-              name: _name.text.trim(),
-              categoryId: categoryId,
-              description: _description.text.trim(),
-              instructions: instructions,
-              primaryMuscles: List.unmodifiable(_primaryMuscles),
-              secondaryMuscles: List.unmodifiable(_secondaryMuscles),
-              equipment: _equipment.toList(growable: false),
-              difficulty: _difficulty,
-              type: _type,
-            ),
-          )
-        : await repository.updateCustomExercise(
-            Exercise(
-              id: initial.id,
-              name: _name.text.trim(),
-              categoryId: categoryId,
-              description: _description.text.trim(),
-              instructions: instructions,
-              primaryMuscles: List.unmodifiable(_primaryMuscles),
-              secondaryMuscles: List.unmodifiable(_secondaryMuscles),
-              equipment: _equipment.toList(growable: false),
-              difficulty: _difficulty,
-              type: _type,
-              source: ExerciseSource.custom,
-              ownerUserId: initial.ownerUserId,
-              createdAt: initial.createdAt,
-              updatedAt: initial.updatedAt,
-            ),
-          );
+    ExerciseRepositoryResult<Exercise> result;
+    try {
+      result = initial == null
+          ? await repository.createCustomExercise(
+              ExerciseDraft(
+                name: _name.text.trim(),
+                categoryId: categoryId,
+                description: _description.text.trim(),
+                instructions: instructions,
+                primaryMuscles: List.unmodifiable(_primaryMuscles),
+                secondaryMuscles: List.unmodifiable(_secondaryMuscles),
+                equipment: _equipment.toList(growable: false),
+                difficulty: _difficulty,
+                type: _type,
+              ),
+            )
+          : await repository.updateCustomExercise(
+              Exercise(
+                id: initial.id,
+                name: _name.text.trim(),
+                categoryId: categoryId,
+                description: _description.text.trim(),
+                instructions: instructions,
+                primaryMuscles: List.unmodifiable(_primaryMuscles),
+                secondaryMuscles: List.unmodifiable(_secondaryMuscles),
+                equipment: _equipment.toList(growable: false),
+                difficulty: _difficulty,
+                type: _type,
+                source: ExerciseSource.custom,
+                ownerUserId: initial.ownerUserId,
+                defaultLoadType: initial.defaultLoadType,
+                defaultLoadBasis: initial.defaultLoadBasis,
+                createdAt: initial.createdAt,
+                updatedAt: initial.updatedAt,
+              ),
+            );
+    } catch (_) {
+      result = const ExerciseRepositoryFailure(
+        ExerciseRepositoryFailureKind.unexpected,
+      );
+    }
     if (!mounted) return;
     setState(() => _saving = false);
     switch (result) {

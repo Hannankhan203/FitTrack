@@ -334,7 +334,8 @@ bool _duplicateName(List<Exercise> exercises, String name, {String? exceptId}) {
   final normalized = name.trim().toLowerCase();
   return exercises.any(
     (exercise) =>
-        exercise.id != exceptId && exercise.name.toLowerCase() == normalized,
+        exercise.id != exceptId &&
+        exercise.name.trim().toLowerCase() == normalized,
   );
 }
 

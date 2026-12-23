@@ -382,6 +382,24 @@ void main() {
       ExerciseRepositoryFailureKind.invalidData,
     );
   });
+
+  test('rejects duplicate names even when stored name has surrounding whitespace', () async {
+    final gateway = _FakeCustomExerciseGateway(_userId)
+      ..rows = [
+        {..._customRow(_userId), 'name': '  My Cable Press  '},
+      ];
+    final repository = LocalExerciseRepository(customGateway: gateway);
+
+    final duplicate = await repository.createCustomExercise(
+      _draft(name: 'my cable press'),
+    );
+
+    expect(
+      (duplicate as ExerciseRepositoryFailure<Exercise>).kind,
+      ExerciseRepositoryFailureKind.duplicateName,
+    );
+    expect(gateway.insertCount, 0);
+  });
 }
 
 Map<String, dynamic> _customRow(String owner) => {

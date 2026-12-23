@@ -319,11 +319,13 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
           });
       }
     } on WorkoutValidationException catch (error) {
+      if (!mounted) return;
       setState(() {
         _formError = _validationMessage(error.field);
         _saving = false;
       });
     } on FormatException catch (error) {
+      if (!mounted) return;
       setState(() {
         final loadMessage = _entries
             .map((entry) => entry.loadError)
@@ -334,6 +336,12 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
             (error.message.isNotEmpty && error.message != 'invalid numbers'
                 ? error.message
                 : 'Check sets, repetitions, and target load. Use whole numbers for sets and repetitions.');
+        _saving = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _formError = _editorFailureMessage(WorkoutFailureKind.unexpected);
         _saving = false;
       });
     }

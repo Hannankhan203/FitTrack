@@ -309,15 +309,8 @@ class WorkoutAnalyticsCalculator {
     final daily =
         !allHistory &&
         periodEndExclusive.difference(periodStart) <= const Duration(days: 30);
-    DateTime bucket(DateTime date) {
-      final local = date.toLocal();
-      if (daily) return DateTime(local.year, local.month, local.day);
-      final day = DateTime(local.year, local.month, local.day);
-      return day.subtract(Duration(days: day.weekday - 1));
-    }
-
     for (final session in sessionList) {
-      final b = bucket(session.startedAt);
+      final b = _bucket(session.startedAt, daily);
       freq[b] = (freq[b] ?? 0) + 1;
     }
     final volumeSetIds = <String>{};
@@ -328,7 +321,7 @@ class WorkoutAnalyticsCalculator {
       if (massKg == null || !volumeSetIds.add(set.id)) {
         continue;
       }
-      final b = bucket(row.session.startedAt);
+      final b = _bucket(row.session.startedAt, daily);
       vol[b] = (vol[b] ?? 0) + massKg * set.repetitions;
     }
     final frequencyPoints = _fillBuckets(
@@ -438,15 +431,30 @@ class WorkoutAnalyticsCalculator {
         ? keys.last
         : _bucket(end.subtract(const Duration(microseconds: 1)), daily);
     final daysPerBucket = daily ? 1 : 7;
-    final totalBuckets = (last.difference(current).inDays ~/ daysPerBucket) + 1;
-    final step = (totalBuckets / 600).ceil().clamp(1, 10000);
+    final calendarDays = DateTime.utc(last.year, last.month, last.day)
+        .difference(DateTime.utc(current.year, current.month, current.day))
+        .inDays;
+    final totalBuckets = calendarDays < 0
+        ? 0
+        : (calendarDays ~/ daysPerBucket) + 1;
+    final step = totalBuckets == 0
+        ? 1
+        : (totalBuckets / 600).ceil().clamp(1, 10000);
     final orderedValues = values.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
     final result = <WorkoutMetricPoint>[];
     var valueIndex = 0;
     for (var offset = 0; offset < totalBuckets; offset += step) {
-      final bucketStart = current.add(Duration(days: offset * daysPerBucket));
-      final bucketEnd = bucketStart.add(Duration(days: step * daysPerBucket));
+      final bucketStart = DateTime(
+        current.year,
+        current.month,
+        current.day + offset * daysPerBucket,
+      );
+      final bucketEnd = DateTime(
+        current.year,
+        current.month,
+        current.day + (offset + step) * daysPerBucket,
+      );
       var aggregate = 0.0;
       while (valueIndex < orderedValues.length &&
           orderedValues[valueIndex].key.isBefore(bucketEnd)) {
@@ -462,7 +470,8 @@ class WorkoutAnalyticsCalculator {
 
   DateTime _bucket(DateTime value, bool daily) {
     final local = value.toLocal();
-    final day = DateTime(local.year, local.month, local.day);
-    return daily ? day : day.subtract(Duration(days: day.weekday - 1));
+    return daily
+        ? DateTime(local.year, local.month, local.day)
+        : DateTime(local.year, local.month, local.day - (local.weekday - 1));
   }
 }

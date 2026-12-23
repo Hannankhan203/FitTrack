@@ -331,6 +331,7 @@ class _SetRepository
     implements WorkoutSetRepository, WorkoutSetBatchRepository {
   Map<String, List<WorkoutSet>> values;
   bool failSave = false;
+  bool throwSave = false;
   int next = 300;
   _SetRepository() : values = const {};
 
@@ -350,6 +351,9 @@ class _SetRepository
     String parent,
     WorkoutSetDraft draft,
   ) async {
+    if (throwSave) {
+      throw StateError('simulated unexpected set save error');
+    }
     if (failSave) return const WorkoutFailure(WorkoutFailureKind.unavailable);
     final old = values[parent] ?? const <WorkoutSet>[];
     final existing = old.where((item) => item.id == draft.id).firstOrNull;
@@ -1429,6 +1433,57 @@ void main() {
       await _pumpSettleSafe(tester);
 
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'set editor clears saving state and preserves values when saveSet throws unexpectedly',
+    (tester) async {
+      const repository = LocalExerciseRepository();
+      final exercise = repository.getAllBuiltInExercises().first;
+      final entry = _fixtureExercise(exercise, exerciseRow1, 1);
+      final sets = _SetRepository()..throwSave = true;
+
+      await _pumpActive(
+        tester,
+        session: _session(),
+        sessions: _SessionRepository(session: _session(), exercises: [entry]),
+        sets: sets,
+        exercises: repository,
+      );
+
+      await tester.ensureVisible(find.byKey(Key('log_set_${entry.id}')));
+      await tester.tap(find.byKey(Key('log_set_${entry.id}')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Weight (kg)'),
+        '40',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Repetitions'),
+        '8',
+      );
+      await tester.tap(find.text('Save set'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Workout service is temporarily unavailable. Please retry.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save set'))
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Weight (kg)'))
+            .controller
+            ?.text,
+        '40',
+      );
     },
   );
 }

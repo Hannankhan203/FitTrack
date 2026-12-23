@@ -603,4 +603,19 @@ void main() {
       expect(created.exercises[1].targetLoadValue, 6);
     },
   );
+
+  test('returns invalidData when a stored template row has a non-string id', () async {
+    gateway.templates[templateId] = {
+      'id': 12345,
+      'owner_user_id': user,
+      'name': 'Malformed row',
+    };
+
+    final result = await repository.getTemplate(templateId);
+
+    expect(
+      (result as WorkoutFailure<WorkoutTemplate?>).kind,
+      WorkoutFailureKind.invalidData,
+    );
+  });
 }

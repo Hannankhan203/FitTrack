@@ -252,7 +252,8 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
     String userId,
     WorkoutDataRow row,
   ) async {
-    final id = row['id'] as String;
+    final id = row['id'];
+    if (id is! String) return null;
     final exerciseRows = await _gateway.selectExercises(userId, id);
     if (!_sameUser(userId)) return null;
     if (!_validExerciseRows(userId, exerciseRows)) return null;

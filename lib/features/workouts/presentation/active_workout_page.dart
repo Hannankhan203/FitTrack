@@ -159,11 +159,16 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
 
   Future<void> _saveDetails() async {
     setState(() => _saving = true);
-    final result = await widget.sessionRepository.updateSession(
-      _session.id,
-      name: _name.text,
-      notes: _notes.text,
-    );
+    WorkoutResult<WorkoutSession> result;
+    try {
+      result = await widget.sessionRepository.updateSession(
+        _session.id,
+        name: _name.text,
+        notes: _notes.text,
+      );
+    } catch (_) {
+      result = const WorkoutFailure(WorkoutFailureKind.unexpected);
+    }
     if (!mounted) return;
     switch (result) {
       case WorkoutSuccess<WorkoutSession>(:final value):
@@ -411,15 +416,20 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
         .inSeconds;
     final hasValidTimer =
         elapsedSeconds > 0 && elapsedSeconds <= maxSafeJavaScriptInteger;
-    final result = complete
-        ? await widget.sessionRepository.completeSession(
-            _session.id,
-            recordedDurationSeconds: hasValidTimer ? elapsedSeconds : null,
-            durationSource: hasValidTimer
-                ? WorkoutDurationSource.activeTimer
-                : WorkoutDurationSource.none,
-          )
-        : await widget.sessionRepository.abandonSession(_session.id);
+    WorkoutResult<WorkoutSession> result;
+    try {
+      result = complete
+          ? await widget.sessionRepository.completeSession(
+              _session.id,
+              recordedDurationSeconds: hasValidTimer ? elapsedSeconds : null,
+              durationSource: hasValidTimer
+                  ? WorkoutDurationSource.activeTimer
+                  : WorkoutDurationSource.none,
+            )
+          : await widget.sessionRepository.abandonSession(_session.id);
+    } catch (_) {
+      result = const WorkoutFailure(WorkoutFailureKind.unexpected);
+    }
     if (!mounted) return;
     switch (result) {
       case WorkoutSuccess<WorkoutSession>(:final value):
@@ -1184,9 +1194,16 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
           });
       }
     } on WorkoutValidationException {
+      if (!mounted) return;
       setState(() {
         _saving = false;
         _error = 'Check the entered set values.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Workout service is temporarily unavailable. Please retry.';
       });
     }
   }
