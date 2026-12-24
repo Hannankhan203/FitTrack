@@ -5,37 +5,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/config/supabase_config.dart';
 
 void main() {
-  test('Android manifest preserves hardened custom-scheme auth callback baseline', () {
-    final manifest = File(
-      'android/app/src/main/AndroidManifest.xml',
-    ).readAsStringSync();
+  test(
+    'Android manifest preserves hardened custom-scheme auth callback baseline',
+    () {
+      final manifest = File('android/app/src/main/AndroidManifest.xml')
+          .readAsStringSync();
 
-    expect(manifest, contains('android:allowBackup="false"'));
-    expect(manifest, contains('android:exported="true"'));
-    expect(manifest, contains('android:launchMode="singleTop"'));
-    expect(manifest, isNot(contains('android:usesCleartextTraffic="true"')));
-    expect(manifest, isNot(contains('autoVerify="true"')));
+      expect(manifest, contains('android:allowBackup="false"'));
+      expect(manifest, contains('android:exported="true"'));
+      expect(manifest, contains('android:launchMode="singleTop"'));
+      expect(manifest, isNot(contains('android:usesCleartextTraffic="true"')));
+      expect(manifest, isNot(contains('autoVerify="true"')));
 
-    expect(manifest, contains('android.intent.action.VIEW'));
-    expect(manifest, contains('android.intent.category.DEFAULT'));
-    expect(manifest, contains('android.intent.category.BROWSABLE'));
-    expect(
-      manifest,
-      contains('android:scheme="${SupabaseConfig.authCallbackScheme}"'),
-    );
-    expect(
-      manifest,
-      contains('android:host="${SupabaseConfig.authCallbackHost}"'),
-    );
-  });
+      expect(manifest, contains('android.intent.action.VIEW'));
+      expect(manifest, contains('android.intent.category.DEFAULT'));
+      expect(manifest, contains('android.intent.category.BROWSABLE'));
+      expect(
+        manifest,
+        contains('android:scheme="${SupabaseConfig.authCallbackScheme}"'),
+      );
+      expect(
+        manifest,
+        contains('android:host="${SupabaseConfig.authCallbackHost}"'),
+      );
+    },
+  );
 
-  test('Android Gradle release build fails closed without debug signing fallback', () {
-    final gradle = File('android/app/build.gradle.kts').readAsStringSync();
+  test(
+    'Android Gradle release build fails closed without debug signing fallback',
+    () {
+      final gradle = File('android/app/build.gradle.kts').readAsStringSync();
 
-    expect(gradle, contains('hasReleaseSigning && releaseKeystoreExists'));
-    expect(gradle, contains('throw GradleException('));
-    expect(gradle, contains('Refusing to fall back to debug signing.'));
-  });
+      expect(gradle, contains('hasReleaseSigning && releaseKeystoreExists'));
+      expect(gradle, contains('throw GradleException('));
+      expect(gradle, contains('Refusing to fall back to debug signing.'));
+    },
+  );
 
   test('iOS URL scheme stays aligned with Dart config without unapproved entitlements', () {
     final infoPlist = File('ios/Runner/Info.plist').readAsStringSync();

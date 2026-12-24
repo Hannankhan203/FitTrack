@@ -1914,21 +1914,106 @@ void main() {
       for (final table in _tableColumns.keys) {
         expect(preflight, contains("'$table'"), reason: table);
       }
+      final normalizedPreflight = _normalizeSql(preflight);
       expect(preflight, contains('has_table_privilege'));
       expect(preflight, contains('aclexplode'));
       expect(preflight, contains('pg_auth_members'));
       expect(preflight, contains('pg_default_acl'));
-      expect(preflight, contains('from acl_entries'));
+
+      final aclEntriesMatch = RegExp(
+        r'\bacl_entries as \((.*?)\), raw_entries as \(',
+      ).firstMatch(normalizedPreflight);
+      expect(
+        aclEntriesMatch,
+        isNotNull,
+        reason: 'Default ACL preflight must define the acl_entries CTE.',
+      );
+      final aclEntriesBody = aclEntriesMatch!.group(1)!;
+      expect(aclEntriesBody, contains('from pg_default_acl d'));
+      expect(
+        aclEntriesBody,
+        contains('cross join lateral aclexplode(d.defaclacl) a'),
+      );
+      expect(aclEntriesBody, contains("where d.defaclobjtype = 'r'"));
+      expect(aclEntriesBody, contains("when a.grantee = 0 then 'public'"));
+      expect(aclEntriesBody, contains('a.is_grantable as grantable'));
+      expect(
+        aclEntriesBody,
+        contains(
+          "pg_has_role( (select oid from pg_roles where rolname = 'anon'), a.grantee, 'member' )",
+        ),
+        reason: 'Default ACL inspection must check inherited anon membership.',
+      );
+      expect(
+        aclEntriesBody,
+        contains(
+          "pg_has_role( (select oid from pg_roles where rolname = 'authenticated'), a.grantee, 'member' )",
+        ),
+        reason:
+            'Default ACL inspection must check inherited authenticated membership.',
+      );
+      expect(aclEntriesBody, contains('as inherited_by_checked_role'));
+
+      final rawEntriesMatch = RegExp(
+        r'\braw_entries as \((.*?)\), empty_expected_scopes as \(',
+      ).firstMatch(normalizedPreflight);
+      expect(
+        rawEntriesMatch,
+        isNotNull,
+        reason: 'Default ACL preflight must define the raw_entries CTE.',
+      );
+      final rawEntriesBody = rawEntriesMatch!.group(1)!;
+      expect(rawEntriesBody, contains('from acl_entries'));
+      expect(rawEntriesBody, contains('grantable,'));
+      expect(
+        rawEntriesBody,
+        contains(
+          "when grantee_oid = 0 or grantee in ('anon', 'authenticated', 'service_role') or inherited_by_checked_role then 'warning'",
+        ),
+        reason:
+            'raw_entries must flag PUBLIC, anon, authenticated, service_role, and inherited grants.',
+      );
+
+      final emptyScopeStart = normalizedPreflight.indexOf(
+        'empty_expected_scopes as (',
+      );
+      final finalSelectStart = normalizedPreflight.indexOf(
+        'select creator_role, scope, grantee, privilege, grantable, status from raw_entries',
+        emptyScopeStart,
+      );
+      final finalOrderBy = normalizedPreflight.indexOf(
+        'order by creator_role',
+        emptyScopeStart,
+      );
+      expect(emptyScopeStart, greaterThanOrEqualTo(0));
+      expect(finalSelectStart, greaterThan(emptyScopeStart));
+      expect(finalOrderBy, greaterThan(finalSelectStart));
+      expect(
+        normalizedPreflight.substring(emptyScopeStart, finalOrderBy),
+        isNot(contains(';')),
+        reason: 'Default ACL final SELECT must belong to the same statement.',
+      );
+      final finalSelect = normalizedPreflight.substring(
+        finalSelectStart,
+        finalOrderBy,
+      );
+      expect(finalSelect, contains('from raw_entries'));
+      expect(finalSelect, contains('from empty_expected_scopes'));
+      expect(finalSelect, contains('from target_owners'));
+
+      // Direct table ACL checks (statement 5) must also cover grantable grants.
+      expect(normalizedPreflight, contains("when a.grantee = 0 then 'fail'"));
+      expect(normalizedPreflight, contains("when a.is_grantable then 'fail'"));
       expect(preflight, contains('candidate_expected_privilege'));
       expect(preflight, contains('account_deletion_operations'));
       expect(
-        preflight,
-        contains("when not coalesce(t.relrowsecurity, false) then 'FAIL'"),
+        normalizedPreflight,
+        contains("when not coalesce(t.relrowsecurity, false) then 'fail'"),
         reason: 'The service-only relation must remain RLS-enabled.',
       );
       expect(
-        preflight,
-        contains("when r.role_name = 'service_role' then 'FAIL'"),
+        normalizedPreflight,
+        contains("when r.role_name = 'service_role' then 'fail'"),
         reason:
             'Missing service-role privileges on the protected relation fail.',
       );

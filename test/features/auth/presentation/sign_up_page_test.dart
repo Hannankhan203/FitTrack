@@ -34,6 +34,7 @@ const _emailKey = Key('sign_up_email');
 const _passwordKey = Key('sign_up_password');
 const _confirmPasswordKey = Key('sign_up_confirm_password');
 const _submitKey = Key('sign_up_submit');
+const _testSignupRedirectUri = 'https://fittrack-test.example/auth/callback';
 
 void main() {
   group('SignUpPage validation', () {
@@ -581,6 +582,7 @@ void main() {
         AuthRepositoryScope(
           repository: repository,
           sessionController: controller,
+          signupRedirectUri: _testSignupRedirectUri,
           child: MaterialApp(
             theme: AppTheme.light,
             navigatorObservers: [observer],
@@ -656,6 +658,7 @@ void main() {
           authRepository: repository,
           profileRepositories: profiles.bundle,
           sessionController: controller,
+          signupRedirectUri: _testSignupRedirectUri,
           appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
         ),
       );
@@ -715,6 +718,7 @@ void main() {
               child: AuthRepositoryScope(
                 repository: repository,
                 sessionController: controller,
+                signupRedirectUri: _testSignupRedirectUri,
                 child: MaterialApp(
                   theme: AppTheme.light,
                   home: const SignUpPage(),
@@ -805,6 +809,7 @@ void main() {
           AuthRepositoryScope(
             repository: repository,
             sessionController: controller,
+            signupRedirectUri: _testSignupRedirectUri,
             child: MaterialApp(
               theme: AppTheme.light,
               builder: (context, child) => MediaQuery(
@@ -857,6 +862,7 @@ void main() {
         AuthRepositoryScope(
           repository: repository,
           sessionController: controller,
+          signupRedirectUri: _testSignupRedirectUri,
           child: MaterialApp(
             theme: AppTheme.light,
             builder: (context, child) => MediaQuery(
@@ -1602,7 +1608,7 @@ Future<void> _pumpSignUp(
   WidgetTester tester,
   AuthRepository? repository, {
   ThemeData? theme,
-  String? redirectUri = 'https://fittrack-test.example/auth/callback',
+  String? redirectUri = _testSignupRedirectUri,
   String? unavailableMessage,
 }) async {
   await tester.pumpWidget(

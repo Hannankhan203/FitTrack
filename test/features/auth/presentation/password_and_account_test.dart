@@ -432,7 +432,14 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('recovery_unavailable_request_new')));
-      await tester.pumpAndSettle();
+      // Execute returnToLogin() rebuild and post-frame push callbacks.
+      await tester.pump();
+      // Mount ForgotPasswordPage and start its route transition (ambient motion
+      // on AuthMotionConfig.recovery runs continuously, so pumpAndSettle hangs).
+      await tester.pump();
+      // Advance past the default 300ms MaterialPageRoute transition.
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.takeException(), isNull);
       expect(find.byType(ForgotPasswordPage), findsOneWidget);
       expect(controller.callbackNotice, isNull);
     },
