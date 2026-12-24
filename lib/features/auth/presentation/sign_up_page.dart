@@ -127,13 +127,24 @@ class _SignUpPageState extends State<SignUpPage> {
       return;
     }
 
+    final signupRedirectUri = SupabaseConfig.validAuthRedirectUriOrNull(
+      AuthRepositoryScope.maybeSignupRedirectUriOf(context),
+    );
+    if (signupRedirectUri == null) {
+      setState(() {
+        _message = const RegistrationFailure(
+          RegistrationFailureKind.signupRedirectUnavailable,
+        ).userMessage;
+        _isSuccess = false;
+      });
+      return;
+    }
+
     final request = RegistrationRequest(
       fullName: _nameController.text.trim(),
       email: _emailController.text.trim(),
       password: _passwordController.text,
-      emailRedirectTo: SupabaseConfig.validAuthRedirectUriOrNull(
-        AuthRepositoryScope.maybeSignupRedirectUriOf(context),
-      ),
+      emailRedirectTo: signupRedirectUri,
     );
 
     setState(() {

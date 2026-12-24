@@ -96,7 +96,11 @@ class SupabaseInitializer {
         SupabaseSetupErrorKind.invalidSiteUrl,
       _
           when issues.any(
-            (issue) => issue.startsWith('SUPABASE_AUTH_REDIRECT_URI'),
+            (issue) =>
+                issue.startsWith('WEB_AUTH_CALLBACK_URL') ||
+                issue.startsWith('LOCAL_WEB_CALLBACK_URL') ||
+                issue.startsWith('MOBILE_APP_CALLBACK_URL') ||
+                issue.startsWith('AUTH_CALLBACK_MODE'),
           ) =>
         SupabaseSetupErrorKind.invalidAuthRedirect,
       _ => SupabaseSetupErrorKind.invalidConfiguration,

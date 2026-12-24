@@ -174,7 +174,7 @@ void main() {
   testWidgets('passes the configured callback into registration', (
     tester,
   ) async {
-    const redirectUri = 'test-app://callback/confirm';
+    const redirectUri = 'https://fittrack-test.example/auth/callback';
     final repository = FakeAuthRepository();
     await _pumpSignUp(tester, repository, redirectUri: redirectUri);
     await _fillForm(tester);
@@ -183,6 +183,35 @@ void main() {
 
     expect(repository.lastRequest?.emailRedirectTo, redirectUri);
     expect(find.text('Check your email'), findsOneWidget);
+  });
+
+  testWidgets('fails closed when signup redirect is missing or unsupported', (
+    tester,
+  ) async {
+    final missingRepo = FakeAuthRepository();
+    await _pumpSignUp(tester, missingRepo, redirectUri: null);
+    await _fillForm(tester);
+    await _submit(tester);
+    await _pumpSettleSafe(tester);
+
+    expect(missingRepo.calls, 0);
+    expect(
+      find.textContaining('Account verification is not configured yet'),
+      findsOneWidget,
+    );
+
+    final invalidRepo = FakeAuthRepository();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpSignUp(tester, invalidRepo, redirectUri: 'test-app://callback');
+    await _fillForm(tester);
+    await _submit(tester);
+    await _pumpSettleSafe(tester);
+
+    expect(invalidRepo.calls, 0);
+    expect(
+      find.textContaining('Account verification is not configured yet'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('shows success when registration returns an active session', (
@@ -1573,7 +1602,7 @@ Future<void> _pumpSignUp(
   WidgetTester tester,
   AuthRepository? repository, {
   ThemeData? theme,
-  String? redirectUri,
+  String? redirectUri = 'https://fittrack-test.example/auth/callback',
   String? unavailableMessage,
 }) async {
   await tester.pumpWidget(

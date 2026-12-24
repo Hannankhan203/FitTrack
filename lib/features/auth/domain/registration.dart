@@ -40,6 +40,7 @@ enum RegistrationFailureKind {
   rateLimited,
   weakPassword,
   registrationRejected,
+  signupRedirectUnavailable,
   unexpected,
 }
 
@@ -56,6 +57,7 @@ class RegistrationFailure {
     RegistrationFailureKind.weakPassword =>
       'Choose a stronger password and try again.',
     RegistrationFailureKind.registrationRejected => 'We could not create an account with those details. Review them or try again later.',
+    RegistrationFailureKind.signupRedirectUnavailable => 'Account verification is not configured yet. Please contact support or try again later.',
     RegistrationFailureKind.unexpected =>
       'Something went wrong while creating your account. Please try again.',
   };

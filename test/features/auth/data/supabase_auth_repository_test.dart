@@ -32,13 +32,14 @@ void main() {
         fullName: '  Alex Morgan  ',
         email: '  alex@example.com  ',
         password: 'strongpass1',
+        emailRedirectTo: 'https://fittrack-test.example/auth/callback',
       );
 
       final result = await repository.register(request);
 
       expect(submittedEmail, 'alex@example.com');
       expect(submittedPassword, 'strongpass1');
-      expect(submittedRedirect, isNull);
+      expect(submittedRedirect, 'https://fittrack-test.example/auth/callback');
       expect(submittedMetadata, {'full_name': 'Alex Morgan'});
       expect(result, isA<RegistrationSuccess>());
       expect(
@@ -73,22 +74,26 @@ void main() {
     },
   );
 
-  test('passes only a valid configured redirect to Supabase signup', () async {
+  test('fails closed unless signup receives an explicit valid redirect', () async {
     final submittedRedirects = <String?>[];
-    final repository = SupabaseAuthRepository.withSignUp(({
-      required email,
-      required password,
-      data,
-      emailRedirectTo,
-    }) async {
-      submittedRedirects.add(emailRedirectTo);
-      return AuthResponse();
-    });
+    final repository = SupabaseAuthRepository.withSignUp(
+      ({required email, required password, data, emailRedirectTo}) async {
+        submittedRedirects.add(emailRedirectTo);
+        return AuthResponse();
+      },
+      isWeb: false,
+      isReleaseMode: false,
+    );
     const configured = RegistrationRequest(
       fullName: 'Alex Morgan',
       email: 'alex@example.com',
       password: 'strongpass1',
-      emailRedirectTo: '  test-app://callback/confirm  ',
+      emailRedirectTo: '  com.example.fittrack://auth-callback  ',
+    );
+    const missing = RegistrationRequest(
+      fullName: 'Alex Morgan',
+      email: 'alex@example.com',
+      password: 'strongpass1',
     );
     const invalid = RegistrationRequest(
       fullName: 'Alex Morgan',
@@ -96,12 +101,40 @@ void main() {
       password: 'strongpass1',
       emailRedirectTo: 'javascript://callback.invalid',
     );
+    const unknownScheme = RegistrationRequest(
+      fullName: 'Alex Morgan',
+      email: 'alex@example.com',
+      password: 'strongpass1',
+      emailRedirectTo: 'test-app://callback/confirm',
+    );
 
-    await repository.register(configured);
-    await repository.register(_testRequest());
-    await repository.register(invalid);
+    expect(await repository.register(configured), isA<RegistrationSuccess>());
+    for (final rejected in [missing, invalid, unknownScheme]) {
+      final result = await repository.register(rejected);
+      expect(result, isA<RegistrationFailed>());
+      expect(
+        (result as RegistrationFailed).failure.kind,
+        RegistrationFailureKind.signupRedirectUnavailable,
+      );
+    }
 
-    expect(submittedRedirects, ['test-app://callback/confirm', null, null]);
+    expect(submittedRedirects, ['com.example.fittrack://auth-callback']);
+
+    final webRepository = SupabaseAuthRepository.withSignUp(
+      ({required email, required password, data, emailRedirectTo}) async {
+        submittedRedirects.add(emailRedirectTo);
+        return AuthResponse();
+      },
+      isWeb: true,
+      isReleaseMode: false,
+    );
+    final webCustomSchemeResult = await webRepository.register(configured);
+    expect(webCustomSchemeResult, isA<RegistrationFailed>());
+    expect(
+      (webCustomSchemeResult as RegistrationFailed).failure.kind,
+      RegistrationFailureKind.signupRedirectUnavailable,
+    );
+    expect(submittedRedirects, ['com.example.fittrack://auth-callback']);
   });
 
   test(
@@ -296,12 +329,12 @@ void main() {
     expect(
       await repository.sendPasswordRecovery(
         '  taylor@example.com ',
-        'com.fittrack.testing://callback/reset',
+        'com.example.fittrack://auth-callback',
       ),
       isA<AuthOperationSuccess>(),
     );
     expect(recoveryEmail, 'taylor@example.com');
-    expect(redirect, 'com.fittrack.testing://callback/reset');
+    expect(redirect, 'com.example.fittrack://auth-callback');
     expect(
       await repository.updatePassword('Strongpass1'),
       isA<AuthOperationSuccess>(),
@@ -667,11 +700,36 @@ void main() {
       );
       final offlineResult = await offline.sendPasswordRecovery(
         'person@example.com',
-        'test-app://callback/reset',
+        'com.example.fittrack://auth-callback',
       );
       expect(
         (offlineResult as AuthOperationFailed).failure.kind,
         AuthFailureKind.connectionUnavailable,
+      );
+
+      final webRecovery = SupabaseAuthRepository.withOperations(
+        signUp: ({
+          required email,
+          required password,
+          data,
+          emailRedirectTo,
+        }) async => AuthResponse(),
+        signIn: ({required email, required password}) async => AuthResponse(),
+        signOut: () async {},
+        restore: () async => AuthSessionStatus.unauthenticated,
+        authChanges: const Stream.empty(),
+        recoveryRequest: (email, {required redirectTo}) async =>
+            throw StateError('must not be called on Web with custom scheme'),
+        isWeb: true,
+        isReleaseMode: false,
+      );
+      final webCustomScheme = await webRecovery.sendPasswordRecovery(
+        'person@example.com',
+        'com.example.fittrack://auth-callback',
+      );
+      expect(
+        (webCustomScheme as AuthOperationFailed).failure.kind,
+        AuthFailureKind.recoveryRedirectUnavailable,
       );
     },
   );
@@ -734,7 +792,7 @@ void main() {
       expect(
         ((await repository.sendPasswordRecovery(
           'a@b.com',
-          'test-app://callback/reset',
+          'com.example.fittrack://auth-callback',
         )) as AuthOperationFailed).failure.kind,
         AuthFailureKind.unexpected,
       );
@@ -764,6 +822,7 @@ RegistrationRequest _testRequest() => const RegistrationRequest(
   fullName: 'Alex Morgan',
   email: 'alex@example.com',
   password: 'strongpass1',
+  emailRedirectTo: 'https://fittrack-test.example/auth/callback',
 );
 
 User _testUser() => const User(

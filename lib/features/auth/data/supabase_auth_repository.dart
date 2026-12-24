@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/supabase_config.dart';
@@ -37,32 +38,42 @@ typedef SupabaseMetadataUpdate = Future<void> Function(
 
 /// Supabase implementation of the app-owned authentication repository.
 class SupabaseAuthRepository implements AuthRepository {
-  SupabaseAuthRepository(SupabaseClient client)
-    : _signUp = _createSdkSignUp(client),
-      _signIn = _createSdkSignIn(client),
-      _signOut = _createSdkSignOut(client),
-      _restore = _createSdkRestore(client),
-      _recoveryRequest = _createSdkRecoveryRequest(client),
-      _guardedPasswordUpdate = _createSdkGuardedPasswordUpdate(client),
-      _signedInPasswordUpdate = _createSdkSignedInPasswordUpdate(client),
-      _readUser = _createSdkReadUser(client),
-      _metadataUpdate = _createSdkMetadataUpdate(client) {
+  SupabaseAuthRepository(
+    SupabaseClient client, {
+    bool isWeb = kIsWeb,
+    bool isReleaseMode = kReleaseMode,
+  }) : _signUp = _createSdkSignUp(client),
+       _signIn = _createSdkSignIn(client),
+       _signOut = _createSdkSignOut(client),
+       _restore = _createSdkRestore(client),
+       _recoveryRequest = _createSdkRecoveryRequest(client),
+       _guardedPasswordUpdate = _createSdkGuardedPasswordUpdate(client),
+       _signedInPasswordUpdate = _createSdkSignedInPasswordUpdate(client),
+       _readUser = _createSdkReadUser(client),
+       _metadataUpdate = _createSdkMetadataUpdate(client),
+       _isWeb = isWeb,
+       _isReleaseMode = isReleaseMode {
     _observedUserId = _readUser()?.id;
     _authChanges = client.auth.onAuthStateChange.map(_mapAuthState);
   }
 
   /// Injectable SDK boundary for deterministic repository tests.
-  SupabaseAuthRepository.withSignUp(SupabaseSignUp signUp)
-    : _signUp = signUp,
-      _signIn = _unavailableSignIn,
-      _signOut = _unavailableSignOut,
-      _recoveryRequest = _unavailableRecovery,
-      _guardedPasswordUpdate = _unavailableGuardedPasswordUpdate,
-      _signedInPasswordUpdate = _unavailableSignedInPasswordUpdate,
-      _readUser = _noCurrentUser,
-      _metadataUpdate = _unavailableMetadataUpdate,
-      _restore = _unavailableRestore,
-      _authChanges = const Stream.empty();
+  SupabaseAuthRepository.withSignUp(
+    SupabaseSignUp signUp, {
+    bool isWeb = kIsWeb,
+    bool isReleaseMode = kReleaseMode,
+  }) : _signUp = signUp,
+       _signIn = _unavailableSignIn,
+       _signOut = _unavailableSignOut,
+       _recoveryRequest = _unavailableRecovery,
+       _guardedPasswordUpdate = _unavailableGuardedPasswordUpdate,
+       _signedInPasswordUpdate = _unavailableSignedInPasswordUpdate,
+       _readUser = _noCurrentUser,
+       _metadataUpdate = _unavailableMetadataUpdate,
+       _restore = _unavailableRestore,
+       _authChanges = const Stream.empty(),
+       _isWeb = isWeb,
+       _isReleaseMode = isReleaseMode;
 
   SupabaseAuthRepository.withOperations({
     required this._signUp,
@@ -76,6 +87,8 @@ class SupabaseAuthRepository implements AuthRepository {
     SupabaseSignedInPasswordUpdate? signedInPasswordUpdate,
     SupabaseReadUser? readUser,
     SupabaseMetadataUpdate? metadataUpdate,
+    bool isWeb = kIsWeb,
+    bool isReleaseMode = kReleaseMode,
   }) : _restore = (() async => AuthSession(await restore())),
        _recoveryRequest = recoveryRequest ?? _unavailableRecovery,
        _guardedPasswordUpdate =
@@ -85,7 +98,9 @@ class SupabaseAuthRepository implements AuthRepository {
        _signedInPasswordUpdate =
            signedInPasswordUpdate ?? _unavailableSignedInPasswordUpdate,
        _readUser = readUser ?? _noCurrentUser,
-       _metadataUpdate = metadataUpdate ?? _unavailableMetadataUpdate {
+       _metadataUpdate = metadataUpdate ?? _unavailableMetadataUpdate,
+       _isWeb = isWeb,
+       _isReleaseMode = isReleaseMode {
     _observedUserId = _readUser()?.id;
     _authChanges = authChanges.map(_rememberRecoveryStatus);
   }
@@ -99,6 +114,8 @@ class SupabaseAuthRepository implements AuthRepository {
   final SupabaseReadUser _readUser;
   final SupabaseMetadataUpdate _metadataUpdate;
   final Future<AuthSession> Function() _restore;
+  final bool _isWeb;
+  final bool _isReleaseMode;
   late final Stream<AuthSession> _authChanges;
   bool _hasRecoverySession = false;
   String? _observedUserId;
@@ -184,7 +201,11 @@ class SupabaseAuthRepository implements AuthRepository {
     String email,
     String redirectTo,
   ) async {
-    if (!SupabaseConfig.isSupportedAuthRedirectUri(redirectTo)) {
+    if (!SupabaseConfig.isSupportedAuthRedirectUri(
+      redirectTo,
+      allowLoopbackHttp: !_isReleaseMode,
+      allowCustomScheme: !_isWeb,
+    )) {
       return const AuthOperationFailed(
         AuthFailure(AuthFailureKind.recoveryRedirectUnavailable),
       );
@@ -543,14 +564,22 @@ class SupabaseAuthRepository implements AuthRepository {
 
   @override
   Future<RegistrationResult> register(RegistrationRequest request) async {
+    final redirectTo = SupabaseConfig.validAuthRedirectUriOrNull(
+      request.emailRedirectTo,
+      allowLoopbackHttp: !_isReleaseMode,
+      allowCustomScheme: !_isWeb,
+    );
+    if (redirectTo == null) {
+      return const RegistrationFailed(
+        RegistrationFailure(RegistrationFailureKind.signupRedirectUnavailable),
+      );
+    }
     try {
       final response = await _signUp(
         email: request.email.trim(),
         password: request.password,
         data: {'full_name': request.fullName.trim()},
-        emailRedirectTo: SupabaseConfig.validAuthRedirectUriOrNull(
-          request.emailRedirectTo,
-        ),
+        emailRedirectTo: redirectTo,
       );
 
       return RegistrationSuccess(

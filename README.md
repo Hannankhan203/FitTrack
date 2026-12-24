@@ -11,24 +11,27 @@ FitTrack is a Flutter application for personal fitness, workout, and nutrition t
 
 ## Local Supabase configuration
 
-FitTrack loads `config/supabase.local.json` as its single Supabase configuration source before initializing Supabase. The existing ignored file uses these four string fields:
+FitTrack loads `config/supabase.local.json` as its single Supabase configuration source before initializing Supabase. The ignored file supports these string fields:
 
-- `SUPABASE_URL`
-- `SUPABASE_PUBLISHABLE_KEY`
-- `SITE_URL`
-- `REDIRECT_URL`
+- `SUPABASE_URL` (required) — HTTPS project root URL (loopback HTTP allowed only in non-release builds)
+- `SUPABASE_PUBLISHABLE_KEY` (required) — public `sb_publishable_...` client key
+- `SITE_URL` (required) — canonical HTTPS Auth site origin (loopback HTTP allowed only in non-release builds)
+- `WEB_AUTH_CALLBACK_URL` (required for release Web builds) — deployed HTTPS callback URL matching the `SITE_URL` origin (e.g. `https://<WEB_ORIGIN>/auth/callback`)
+- `LOCAL_WEB_CALLBACK_URL` (optional, non-release only) — fixed loopback HTTP callback URL for local Flutter Web development (rejected in release builds)
+- `MOBILE_APP_CALLBACK_URL` (optional) — FitTrack's explicitly registered native callback URI (`com.example.fittrack://auth-callback` during interim development)
+- `AUTH_CALLBACK_MODE` (optional, defaults to `pkce`) — only `pkce` is enabled in this build
 
-The JSON file is ignored by Git. `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` configure the client. `REDIRECT_URL` is the optional explicit signup/recovery redirect and auth callback; when absent, FitTrack preserves its established callback fallback. `SITE_URL` is required, retained, and validated as the Auth site origin and accepted as a configured web callback origin. The Supabase Flutter SDK does not accept a separate `siteUrl` initialization option.
+The legacy `REDIRECT_URL` field is deprecated and rejected with a sanitized configuration error so it cannot silently control runtime redirects. The JSON file is ignored by Git. The Supabase Flutter SDK does not accept a separate `siteUrl` initialization option.
 
-Flutter assets are bundled into the application and are inspectable by users. Use only the public publishable client key; never place a Supabase Secret key, service-role key, database password, or other privileged value in this JSON. The root `.env` is not read by application startup and is not required.
+Flutter assets are bundled into the application and are inspectable by users. Use only the public publishable client key; never place a Supabase Secret key, service-role key, database password, or other privileged value in this JSON. The root `.env` / `.env.example` file is **not** read by application startup.
 
-Launch normally from the project root:
+For local Flutter Web development, run Chrome on the fixed port configured in `LOCAL_WEB_CALLBACK_URL`:
 
 ```powershell
-C:\flutter\bin\flutter.bat --suppress-analytics run -d chrome
+C:\flutter\bin\flutter.bat --suppress-analytics run -d chrome --web-port=<LOCAL_WEB_PORT>
 ```
 
-Startup awaits JSON asset loading and validation before `Supabase.initialize`, repository construction, and the authentication gate. Missing assets, malformed JSON, unsupported fields/types, missing required values, and invalid URL/key/site/redirect values produce sanitized setup messages. Login and signup use the configured client; signup and recovery use `REDIRECT_URL` when set, and callback detection recognizes the configured redirect and site origin.
+Startup awaits JSON asset loading and validation before `Supabase.initialize`, repository construction, and the authentication gate. Missing assets, malformed JSON, unsupported fields/types, missing required values, and invalid URL/key/site/callback values produce sanitized setup messages. Signup and password recovery both resolve explicit platform-appropriate redirects and fail closed if unavailable; callback detection validates scheme, host, normalized port, normalized path, and recognized auth parameters while ignoring Flutter hash routes (`/#/route`).
 
 Account deletion requires migration 014 and deployment of the trusted `delete-account` Edge Function; never put a service-role key in the Flutter client.
 

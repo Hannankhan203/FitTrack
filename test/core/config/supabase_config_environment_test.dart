@@ -16,7 +16,10 @@ const _testFields = <String, Object?>{
   'SUPABASE_URL': 'https://fittrack-test.supabase.co',
   'SUPABASE_PUBLISHABLE_KEY': 'sb_publishable_aaaaaaaaaaaaaaaaaaaaaa_bbbbbbbb',
   'SITE_URL': 'https://fittrack-test.example',
-  'REDIRECT_URL': 'com.example.fittrack://auth-callback',
+  'WEB_AUTH_CALLBACK_URL': 'https://fittrack-test.example/auth/callback',
+  'LOCAL_WEB_CALLBACK_URL': 'http://localhost:5000/auth/callback',
+  'MOBILE_APP_CALLBACK_URL': 'com.example.fittrack://auth-callback',
+  'AUTH_CALLBACK_MODE': 'pkce',
 };
 
 String _jsonConfiguration([Map<String, Object?> overrides = const {}]) =>
@@ -24,10 +27,14 @@ String _jsonConfiguration([Map<String, Object?> overrides = const {}]) =>
 
 void main() {
   test(
-    'loads the existing four-field JSON schema once before initialization',
+    'loads the new JSON schema once before initialization',
     () async {
       final bundle = _MemoryJsonBundle(_jsonConfiguration());
-      final loader = SupabaseEnvironmentLoader(bundle: bundle);
+      final loader = SupabaseEnvironmentLoader(
+        bundle: bundle,
+        isWeb: false,
+        isReleaseMode: false,
+      );
       final firstLoad = loader.load();
       final secondLoad = loader.load();
       expect(identical(firstLoad, secondLoad), isTrue);
@@ -37,8 +44,21 @@ void main() {
       expect(config.url, _testFields['SUPABASE_URL']);
       expect(config.publishableKey, _testFields['SUPABASE_PUBLISHABLE_KEY']);
       expect(config.siteUrl, _testFields['SITE_URL']);
-      expect(config.configuredAuthRedirectUri, _testFields['REDIRECT_URL']);
-      expect(config.authRedirectUri, _testFields['REDIRECT_URL']);
+      expect(config.webAuthCallbackUrl, _testFields['WEB_AUTH_CALLBACK_URL']);
+      expect(config.localWebCallbackUrl, _testFields['LOCAL_WEB_CALLBACK_URL']);
+      expect(
+        config.mobileAppCallbackUrl,
+        _testFields['MOBILE_APP_CALLBACK_URL'],
+      );
+      expect(config.authCallbackMode, 'pkce');
+      expect(
+        config.resolvedSignupRedirectUri,
+        _testFields['MOBILE_APP_CALLBACK_URL'],
+      );
+      expect(
+        config.resolvedRecoveryRedirectUri,
+        _testFields['MOBILE_APP_CALLBACK_URL'],
+      );
       expect(config.configurationFailure, isNull);
       expect(config.isValid, isTrue);
 
@@ -46,15 +66,19 @@ void main() {
       final client = SupabaseClient(config.url, config.publishableKey);
       addTearDown(client.dispose);
       final initialized = await fittrack_startup.loadSupabaseForStartup(
-        environmentLoader: SupabaseEnvironmentLoader(bundle: startupBundle),
+        environmentLoader: SupabaseEnvironmentLoader(
+          bundle: startupBundle,
+          isWeb: false,
+          isReleaseMode: false,
+        ),
         clientFactory: (received) async {
           expect(startupBundle.loadCount, 1);
           expect(received.url, config.url);
           expect(received.publishableKey, config.publishableKey);
           expect(received.siteUrl, config.siteUrl);
           expect(
-            received.configuredAuthRedirectUri,
-            config.configuredAuthRedirectUri,
+            received.resolvedSignupRedirectUri,
+            config.resolvedSignupRedirectUri,
           );
           return client;
         },
@@ -68,6 +92,31 @@ void main() {
       );
     },
   );
+
+  test('legacy REDIRECT_URL field fails closed and cannot control resolution', () async {
+    final config = await SupabaseEnvironmentLoader(
+      bundle: _MemoryJsonBundle(
+        jsonEncode({
+          'SUPABASE_URL': _testFields['SUPABASE_URL'],
+          'SUPABASE_PUBLISHABLE_KEY': _testFields['SUPABASE_PUBLISHABLE_KEY'],
+          'SITE_URL': _testFields['SITE_URL'],
+          'REDIRECT_URL': 'http://localhost:59999/auth/callback',
+        }),
+      ),
+      isWeb: true,
+      isReleaseMode: false,
+    ).load();
+
+    expect(
+      config.configurationFailure,
+      SupabaseConfigurationFailure.invalidSchema,
+    );
+    expect(config.hasLegacyRedirectField, isTrue);
+    expect(config.validationIssues.single, contains('REDIRECT_URL'));
+    expect(config.validationIssues.single, isNot(contains('59999')));
+    expect(config.resolvedSignupRedirectUri, isNull);
+    expect(config.resolvedRecoveryRedirectUri, isNull);
+  });
 
   test('missing JSON asset reports a distinct sanitized failure', () async {
     final config = await SupabaseEnvironmentLoader(
@@ -112,6 +161,8 @@ void main() {
       bundle: _MemoryJsonBundle(
         jsonEncode({'SUPABASE_URL': _testFields['SUPABASE_URL']}),
       ),
+      isWeb: false,
+      isReleaseMode: false,
     ).load();
 
     expect(config.configurationFailure, isNull);
@@ -124,7 +175,73 @@ void main() {
       config.validationIssues,
       isNot(contains('SUPABASE_URL is missing.')),
     );
-    expect(config.validationIssues.join(' '), isNot(contains('REDIRECT_URL')));
+  });
+
+  test('missing production web callback fails safely in release mode', () async {
+    final config = await SupabaseEnvironmentLoader(
+      bundle: _MemoryJsonBundle(
+        jsonEncode({
+          'SUPABASE_URL': _testFields['SUPABASE_URL'],
+          'SUPABASE_PUBLISHABLE_KEY': _testFields['SUPABASE_PUBLISHABLE_KEY'],
+          'SITE_URL': _testFields['SITE_URL'],
+        }),
+      ),
+      isWeb: true,
+      isReleaseMode: true,
+    ).load();
+
+    expect(config.isValid, isFalse);
+    expect(
+      config.validationIssues,
+      contains('WEB_AUTH_CALLBACK_URL is missing.'),
+    );
+    expect(config.resolvedSignupRedirectUri, isNull);
+    expect(config.resolvedRecoveryRedirectUri, isNull);
+    final result = await const SupabaseInitializer().initialize(config);
+    expect(
+      (result as SupabaseInitializationUnavailable).error.kind,
+      SupabaseSetupErrorKind.invalidAuthRedirect,
+    );
+  });
+
+  test('missing optional local dev callback on debug web requires a valid web callback', () async {
+    final withProdWeb = await SupabaseEnvironmentLoader(
+      bundle: _MemoryJsonBundle(
+        jsonEncode({
+          'SUPABASE_URL': _testFields['SUPABASE_URL'],
+          'SUPABASE_PUBLISHABLE_KEY': _testFields['SUPABASE_PUBLISHABLE_KEY'],
+          'SITE_URL': _testFields['SITE_URL'],
+          'WEB_AUTH_CALLBACK_URL': _testFields['WEB_AUTH_CALLBACK_URL'],
+        }),
+      ),
+      isWeb: true,
+      isReleaseMode: false,
+    ).load();
+
+    expect(withProdWeb.isValid, isTrue);
+    expect(
+      withProdWeb.resolvedSignupRedirectUri,
+      _testFields['WEB_AUTH_CALLBACK_URL'],
+    );
+
+    final withNeither = await SupabaseEnvironmentLoader(
+      bundle: _MemoryJsonBundle(
+        jsonEncode({
+          'SUPABASE_URL': _testFields['SUPABASE_URL'],
+          'SUPABASE_PUBLISHABLE_KEY': _testFields['SUPABASE_PUBLISHABLE_KEY'],
+          'SITE_URL': _testFields['SITE_URL'],
+        }),
+      ),
+      isWeb: true,
+      isReleaseMode: false,
+    ).load();
+
+    expect(withNeither.isValid, isFalse);
+    expect(
+      withNeither.validationIssues,
+      contains('LOCAL_WEB_CALLBACK_URL or WEB_AUTH_CALLBACK_URL is missing.'),
+    );
+    expect(withNeither.resolvedSignupRedirectUri, isNull);
   });
 
   test('unsupported fields and non-string field types fail closed', () async {
@@ -169,7 +286,7 @@ void main() {
     );
   });
 
-  test('invalid Site URL and redirect URI are rejected', () async {
+  test('invalid Site URL and callback URIs are rejected with accurate key names', () async {
     final invalidSite = await SupabaseEnvironmentLoader(
       bundle: _MemoryJsonBundle(
         _jsonConfiguration({'SITE_URL': 'javascript://unsafe.example'}),
@@ -177,53 +294,68 @@ void main() {
     ).load();
     expect(invalidSite.validationIssues.join(' '), contains('SITE_URL'));
 
-    final invalidRedirect = await SupabaseEnvironmentLoader(
+    final invalidWeb = await SupabaseEnvironmentLoader(
       bundle: _MemoryJsonBundle(
-        _jsonConfiguration({'REDIRECT_URL': 'javascript://unsafe.example'}),
+        _jsonConfiguration({'WEB_AUTH_CALLBACK_URL': 'javascript://unsafe.example'}),
       ),
     ).load();
     expect(
-      invalidRedirect.validationIssues.join(' '),
-      contains('SUPABASE_AUTH_REDIRECT_URI'),
+      invalidWeb.validationIssues.join(' '),
+      contains('WEB_AUTH_CALLBACK_URL'),
+    );
+
+    final invalidLocal = await SupabaseEnvironmentLoader(
+      bundle: _MemoryJsonBundle(
+        _jsonConfiguration({'LOCAL_WEB_CALLBACK_URL': 'http://remote.example/auth/callback'}),
+      ),
+      isWeb: true,
+      isReleaseMode: false,
+    ).load();
+    expect(
+      invalidLocal.validationIssues.join(' '),
+      contains('LOCAL_WEB_CALLBACK_URL'),
+    );
+
+    final invalidMobile = await SupabaseEnvironmentLoader(
+      bundle: _MemoryJsonBundle(
+        _jsonConfiguration({'MOBILE_APP_CALLBACK_URL': 'evil://auth-callback'}),
+      ),
+      isWeb: false,
+      isReleaseMode: false,
+    ).load();
+    expect(
+      invalidMobile.validationIssues.join(' '),
+      contains('MOBILE_APP_CALLBACK_URL'),
     );
   });
 
-  test(
-    'site and redirect URLs are both accepted as configured callbacks',
-    () async {
-      final config = await SupabaseEnvironmentLoader(
-        bundle: _MemoryJsonBundle(_jsonConfiguration()),
-      ).load();
-      expect(
-        config.recognizesAuthCallback(
-          Uri.parse('https://fittrack-test.example/?code=auth-code'),
-        ),
-        isTrue,
-      );
-      expect(
-        config.recognizesAuthCallback(
-          Uri.parse('com.example.fittrack://auth-callback?code=auth-code'),
-        ),
-        isTrue,
-      );
-      expect(
-        config.recognizesAuthCallback(
-          Uri.parse('https://unrelated.example/?code=auth-code'),
-        ),
-        isFalse,
-      );
-    },
-  );
-
-  test('an unset redirect keeps the established fallback behavior', () async {
-    final fields = Map<String, Object?>.of(_testFields)..remove('REDIRECT_URL');
+  test('debug web does not accept a stale loopback port from SITE_URL', () async {
     final config = await SupabaseEnvironmentLoader(
-      bundle: _MemoryJsonBundle(jsonEncode(fields)),
+      bundle: _MemoryJsonBundle(
+        jsonEncode({
+          'SUPABASE_URL': _testFields['SUPABASE_URL'],
+          'SUPABASE_PUBLISHABLE_KEY': _testFields['SUPABASE_PUBLISHABLE_KEY'],
+          'SITE_URL': 'http://localhost:5000',
+          'LOCAL_WEB_CALLBACK_URL': 'http://localhost:5100/auth/callback',
+        }),
+      ),
+      isWeb: true,
+      isReleaseMode: false,
     ).load();
 
     expect(config.isValid, isTrue);
-    expect(config.authRedirectUri, 'com.example.fittrack://auth-callback');
-    expect(config.configuredAuthRedirectUri, isNull);
+    expect(
+      config.recognizesAuthCallback(
+        Uri.parse('http://localhost:5100/auth/callback?code=ok'),
+      ),
+      isTrue,
+    );
+    expect(
+      config.recognizesAuthCallback(
+        Uri.parse('http://localhost:5000/?code=stale-port'),
+      ),
+      isFalse,
+    );
   });
 }
 

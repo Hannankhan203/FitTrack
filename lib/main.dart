@@ -83,8 +83,8 @@ Future<void> startFitTrack({
       progressPhotoRepositories: progressPhotoRepositories,
       personalDataRepository: personalDataRepository,
       homeDashboardRepository: homeDashboardRepository,
-      recoveryRedirectUri: config.authRedirectUri,
-      signupRedirectUri: config.configuredAuthRedirectUri,
+      recoveryRedirectUri: config.resolvedRecoveryRedirectUri,
+      signupRedirectUri: config.resolvedSignupRedirectUri,
       authUnavailableMessage: authUnavailableMessage,
     ),
   );

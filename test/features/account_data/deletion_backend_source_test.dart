@@ -166,7 +166,11 @@ void main() {
     expect(loader, contains("'SUPABASE_URL'"));
     expect(loader, contains("'SUPABASE_PUBLISHABLE_KEY'"));
     expect(loader, contains("'SITE_URL'"));
-    expect(loader, contains("'REDIRECT_URL'"));
+    expect(loader, contains("'WEB_AUTH_CALLBACK_URL'"));
+    expect(loader, contains("'LOCAL_WEB_CALLBACK_URL'"));
+    expect(loader, contains("'MOBILE_APP_CALLBACK_URL'"));
+    expect(loader, contains("'AUTH_CALLBACK_MODE'"));
+    expect(loader, contains('legacyRedirectKey'));
     expect(loader, contains('invalidConfigurationSchema'));
     expect(loader, isNot(contains('SUPABASE_SERVICE_ROLE_KEY')));
   });
