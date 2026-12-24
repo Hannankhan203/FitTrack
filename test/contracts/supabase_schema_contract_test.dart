@@ -593,6 +593,7 @@ const _orderedMigrationFiles = <String>[
   '202612200023_workout_canonical_mass_normalization.sql',
   '202612230024_release_backend_hardening.sql',
   '202612240025_fix_workout_set_compaction_cascade.sql',
+  '202612240026_fix_workout_set_compaction_definer.sql',
 ];
 
 void main() {
@@ -612,7 +613,7 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(25));
+    expect(migrationFiles, hasLength(26));
     expect(migrationByName.keys.toList(), _orderedMigrationFiles);
     expect(_tableColumns, hasLength(21));
     for (final table in _tableColumns.keys) {
@@ -2211,6 +2212,102 @@ void main() {
         "and owner_user_id = current_owner and status = 'completed' and is_manual_log;",
       ),
     );
+  });
+
+  test('migration 026 makes workout set compaction security definer with locked privileges', () {
+    final migration026 =
+        migrationByName['202612240026_fix_workout_set_compaction_definer.sql']!;
+    final migration004 =
+        migrationByName['202612080004_workout_foundation.sql']!;
+    final migration025 =
+        migrationByName['202612240025_fix_workout_set_compaction_cascade.sql']!;
+
+    // Redefines the trigger function with zero parameters, SECURITY DEFINER,
+    // and the exact pinned search_path.
+    expect(
+      migration026,
+      matches(
+        RegExp(
+          r'create or replace function public\.fittrack_compact_workout_set_numbers\(\)\s+'
+          r'returns trigger\s+language plpgsql\s+'
+          r'security definer\s+set search_path = pg_catalog, public\s+as \$\$',
+        ),
+      ),
+    );
+
+    // Direct execution privileges are explicitly revoked from public, anon,
+    // and authenticated, with no GRANT introduced anywhere in migration 026.
+    expect(
+      migration026,
+      contains(
+        'revoke all on function public.fittrack_compact_workout_set_numbers() '
+        'from public, anon, authenticated;',
+      ),
+    );
+    expect(migration026, isNot(matches(RegExp(r'\bgrant\b'))));
+    expect(migration026, isNot(contains('supabase_auth_admin')));
+
+    // No ineffective depth guard, dynamic SQL, DDL, RLS, FK, or trigger changes.
+    expect(migration026, isNot(contains('pg_trigger_depth')));
+    expect(migration026, isNot(matches(RegExp(r'\bexecute\b'))));
+    expect(migration026, isNot(contains('alter table')));
+    expect(migration026, isNot(contains('create policy')));
+    expect(migration026, isNot(contains('drop policy')));
+    expect(migration026, isNot(contains('foreign key')));
+    expect(migration026, isNot(contains('drop trigger')));
+    expect(migration026, isNot(contains('create trigger')));
+    expect(migration026, isNot(contains('row level security')));
+
+    // Every table reference in the function body is schema-qualified to public.
+    final unqualifiedRef = RegExp(
+      r'\b(?:from|join|update)\s+(?!public\.)(?:workout_session_exercises|workout_sessions|workout_sets)\b',
+    );
+    expect(migration026, isNot(matches(unqualifiedRef)));
+
+    // Preserve the exact unfinished-session condition and owner/exercise scoping.
+    expect(
+      migration026,
+      contains(
+        'if exists (select 1 from public.workout_session_exercises e '
+        'join public.workout_sessions s on s.id = e.session_id and s.owner_user_id = e.owner_user_id '
+        'where e.id = old.session_exercise_id and e.owner_user_id = old.owner_user_id '
+        "and s.status = 'unfinished') then",
+      ),
+    );
+
+    // Preserve both two-stage compaction updates, arithmetic, and scoping.
+    expect(
+      migration026,
+      contains(
+        'update public.workout_sets set set_number = set_number + 1000000 '
+        'where session_exercise_id = old.session_exercise_id and owner_user_id = old.owner_user_id '
+        'and set_number > old.set_number;',
+      ),
+    );
+    expect(
+      migration026,
+      contains(
+        'update public.workout_sets set set_number = set_number - 1000001 '
+        'where session_exercise_id = old.session_exercise_id and owner_user_id = old.owner_user_id '
+        'and set_number > 1000000 + old.set_number;',
+      ),
+    );
+    expect(migration026, contains('end if; return old; end; \$\$;'));
+
+    // Earlier deployed migrations remain unchanged and trigger binding stays on 004.
+    expect(
+      migration004,
+      contains(
+        'create trigger workout_sets_compact_after_delete after delete on public.workout_sets '
+        'for each row execute function public.fittrack_compact_workout_set_numbers();',
+      ),
+    );
+    expect(migration004, isNot(contains('pg_trigger_depth')));
+    expect(
+      migration025,
+      contains('if pg_trigger_depth() > 1 then return old; end if;'),
+    );
+    expect(migration025, isNot(contains('security definer')));
   });
 }
 
