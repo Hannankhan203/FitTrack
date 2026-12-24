@@ -70,20 +70,24 @@ void main() {
     expect(find.text('Avg per recorded day'), findsOneWidget);
     expect(find.textContaining('500 kcal/day'), findsOneWidget);
     expect(
+      find.byKey(const Key('progress_nutrition_interactive_chart')),
+      findsOneWidget,
+    );
+    expect(
       find.byKey(const Key('progress_nutrition_chart_daily_calories')),
       findsOneWidget,
     );
     expect(
       find.byKey(const Key('progress_nutrition_chart_daily_protein')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const Key('progress_nutrition_chart_daily_carbohydrates')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const Key('progress_nutrition_chart_daily_fat')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const Key('progress_nutrition_goal_calories')),
@@ -111,11 +115,17 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(
+      find.descendant(
+        of: caloriesLegend,
+        matching: find.text('Above target'),
+      ),
+      findsOneWidget,
+    );
     final caloriesChart = find.byKey(
       const Key('progress_nutrition_chart_daily_calories'),
     );
     final chartLabel = tester.getSemantics(caloriesChart).label;
-    semanticsHandle.dispose();
     final olderDateLabel = MaterialLocalizations.of(
       tester.element(caloriesChart),
     ).formatMediumDate(today.subtract(const Duration(days: 2)));
@@ -127,10 +137,55 @@ void main() {
     expect(chartLabel, contains('$olderDateLabel: 1000 kcal'));
     expect(chartLabel, contains('$todayLabel: 0 kcal'));
     expect(chartLabel, isNot(contains('$missingDateLabel:')));
+    expect(chartLabel, contains('5 days with no meals recorded'));
+    expect(chartLabel, contains('1 period is above target'));
     expect(
       chartLabel.indexOf(olderDateLabel),
       lessThan(chartLabel.indexOf(todayLabel)),
     );
+
+    // Switching metrics updates the single chart in place with appropriate units.
+    await tester.tap(find.byKey(const Key('progress_nutrition_metric_protein')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('progress_nutrition_chart_daily_protein')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_chart_daily_calories')),
+      findsNothing,
+    );
+    final proteinLegend = find.byKey(
+      const Key('progress_nutrition_legend_daily_protein'),
+    );
+    expect(
+      find.descendant(
+        of: proteinLegend,
+        matching: find.text('Recorded intake · g'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: proteinLegend, matching: find.text('Above target')),
+      findsNothing,
+    );
+
+    await tester.tap(
+      find.byKey(const Key('progress_nutrition_metric_carbohydrates')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('progress_nutrition_chart_daily_carbohydrates')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('progress_nutrition_metric_fat')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('progress_nutrition_chart_daily_fat')),
+      findsOneWidget,
+    );
+    semanticsHandle.dispose();
     expect(tester.takeException(), isNull);
   });
 

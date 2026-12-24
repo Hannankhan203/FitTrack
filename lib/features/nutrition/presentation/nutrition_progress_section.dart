@@ -11,6 +11,9 @@ import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../progress/domain/calendar_timeline_series.dart';
+import '../../progress/domain/progress_analytics_range.dart';
+import '../../progress/presentation/progress_timeline_chart.dart';
 import '../domain/daily_nutrition_summary.dart';
 import '../domain/meal_entry.dart';
 import '../domain/nutrition_analytics.dart';
@@ -129,6 +132,7 @@ class NutritionProgressSection extends StatelessWidget {
     required this.partial,
     required this.goalsUnavailable,
     required this.onRetry,
+    this.range,
     super.key,
   });
 
@@ -139,6 +143,7 @@ class NutritionProgressSection extends StatelessWidget {
   final bool partial;
   final bool goalsUnavailable;
   final VoidCallback onRetry;
+  final ProgressAnalyticsRange? range;
 
   @override
   Widget build(BuildContext context) {
@@ -239,51 +244,11 @@ class NutritionProgressSection extends StatelessWidget {
                   isPartial: effectivePartial,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                _NutritionChartCard(
-                  title: 'Daily calories',
-                  subtitle:
-                      'kcal on recorded days · dates without meals are omitted',
-                  days: data.days,
-                  value: (day) => day.caloriesKcal,
-                  unit: 'kcal',
-                  color: _nutritionSeriesColor(
-                    context,
-                    NutritionMetric.calories,
-                  ),
-                  target: data.goals[NutritionMetric.calories]?.target,
-                ),
-                _NutritionChartCard(
-                  title: 'Daily protein',
-                  subtitle: 'grams on recorded days · gaps are not filled',
-                  days: data.days,
-                  value: (day) => day.proteinG,
-                  unit: 'g',
-                  color: _nutritionSeriesColor(
-                    context,
-                    NutritionMetric.protein,
-                  ),
-                  target: data.goals[NutritionMetric.protein]?.target,
-                ),
-                _NutritionChartCard(
-                  title: 'Daily carbohydrates',
-                  subtitle: 'grams on recorded days · gaps are not filled',
-                  days: data.days,
-                  value: (day) => day.carbohydratesG,
-                  unit: 'g',
-                  color: _nutritionSeriesColor(
-                    context,
-                    NutritionMetric.carbohydrates,
-                  ),
-                  target: data.goals[NutritionMetric.carbohydrates]?.target,
-                ),
-                _NutritionChartCard(
-                  title: 'Daily fat',
-                  subtitle: 'grams on recorded days · gaps are not filled',
-                  days: data.days,
-                  value: (day) => day.fatG,
-                  unit: 'g',
-                  color: _nutritionSeriesColor(context, NutritionMetric.fat),
-                  target: data.goals[NutritionMetric.fat]?.target,
+                _InteractiveNutritionTrendCard(
+                  analytics: data,
+                  range: range ?? _inferRangeFromLabel(rangeLabel),
+                  rangeLabel: rangeLabel,
+                  isPartial: effectivePartial,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _NutritionGoalSummary(
@@ -845,22 +810,27 @@ class _MealDistributionRow extends StatelessWidget {
   }
 }
 
-class _NutritionChartCard extends StatelessWidget {
-  const _NutritionChartCard({
-    required this.title,
-    required this.subtitle,
-    required this.days,
-    required this.value,
-    required this.unit,
-    required this.color,
-    this.target,
+class _InteractiveNutritionTrendCard extends StatefulWidget {
+  const _InteractiveNutritionTrendCard({
+    required this.analytics,
+    required this.range,
+    required this.rangeLabel,
+    required this.isPartial,
   });
 
-  final String title, subtitle, unit;
-  final List<DailyNutritionSummary> days;
-  final double Function(DailyNutritionSummary) value;
-  final Color color;
-  final double? target;
+  final NutritionRangeAnalytics analytics;
+  final ProgressAnalyticsRange range;
+  final String rangeLabel;
+  final bool isPartial;
+
+  @override
+  State<_InteractiveNutritionTrendCard> createState() =>
+      _InteractiveNutritionTrendCardState();
+}
+
+class _InteractiveNutritionTrendCardState
+    extends State<_InteractiveNutritionTrendCard> {
+  NutritionMetric _selectedMetric = NutritionMetric.calories;
 
   @override
   Widget build(BuildContext context) {
@@ -868,13 +838,34 @@ class _NutritionChartCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
     final semantic = _nutritionSemantics(theme);
-    final slug = title.toLowerCase().replaceAll(' ', '_');
-    final hasOverTarget =
-        target != null && days.any((day) => value(day) > target!);
     final chartSurfaceColor = surfaces?.raised ?? colors.surfaceContainerLow;
+    final metric = _selectedMetric;
+    final title = _metricChartTitle(metric);
+    final unit = metric == NutritionMetric.calories ? 'kcal' : 'g';
+    final slug = _metricSlug(metric);
+    final color = _nutritionSeriesColor(context, metric);
+    final target = widget.analytics.goals[metric]?.target;
+    final aggregation = CalendarTimelineSeries.defaultAggregationFor(
+      widget.range,
+    );
+    final series = CalendarTimelineSeries.build(
+      observations: [
+        for (final day in widget.analytics.days)
+          (date: day.date, value: _metricValue(day, metric)),
+      ],
+      range: widget.range,
+      aggregation: aggregation,
+      mode: TimelineBucketMode.average,
+      isPartial: widget.isPartial,
+    );
+    final hasOverTarget =
+        target != null && series.buckets.any((b) => b.isAbove(target));
+    final subtitle = aggregation == TimelineAggregation.weekly
+        ? 'Weekly average on recorded days ($unit) · missing weeks marked'
+        : '$unit by calendar date · missing dates marked without zero-fill';
 
     return Container(
-      margin: const EdgeInsets.only(top: AppSpacing.sm),
+      key: const Key('progress_nutrition_interactive_chart'),
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: chartSurfaceColor,
@@ -894,7 +885,26 @@ class _NutritionChartCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
-            key: Key('progress_nutrition_legend_$slug'),
+            key: const Key('progress_nutrition_metric_selector'),
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final option in NutritionMetric.values)
+                _NutritionMetricToggle(
+                  key: Key('progress_nutrition_metric_${option.name}'),
+                  label: _metricShortLabel(option),
+                  selected: option == metric,
+                  accentColor: _nutritionSeriesColor(context, option),
+                  onTap: () {
+                    if (option == _selectedMetric) return;
+                    setState(() => _selectedMetric = option);
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            key: Key('progress_nutrition_legend_daily_$slug'),
             spacing: AppSpacing.md,
             runSpacing: AppSpacing.xs,
             children: [
@@ -905,12 +915,12 @@ class _NutritionChartCard extends StatelessWidget {
               if (target != null)
                 _NutritionLegendItem(
                   color: color,
-                  label: 'Current target · ${_number(target!)} $unit',
+                  label: 'Current target · ${_number(target)} $unit',
                   mark: _LegendMarkKind.dashed,
                 ),
               if (hasOverTarget)
                 _NutritionLegendItem(
-                  color: color,
+                  color: semantic.warning,
                   ringColor: semantic.warning,
                   label: 'Above target',
                   mark: _LegendMarkKind.overTargetRing,
@@ -918,17 +928,159 @@ class _NutritionChartCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          _NutritionTrendChart(
-            title: title,
-            days: days,
-            value: value,
-            unit: unit,
+          if (series.isSingleObservation)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: Text(
+                '1 recorded ${aggregation == TimelineAggregation.weekly ? 'week' : 'day'} in ${widget.rangeLabel}. Log more days to compare trends over time.',
+                key: const Key('progress_nutrition_sparse_note'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ProgressTimelineChart(
+            semanticsKey: Key('progress_nutrition_chart_daily_$slug'),
+            series: series,
             color: color,
-            surfaceColor: chartSurfaceColor,
-            overTargetColor: semantic.warning,
+            unit: unit,
+            seriesLabel: title,
             target: target,
+            targetColor: color,
+            highlightColor: semantic.warning,
+            highlightMode: TimelineHighlightMode.aboveTarget,
+            formatValue: _number,
+            missingSlotLabel: 'no meals recorded',
+            emptyMessage: 'No recorded meal days for this metric.',
+            height: 192,
+            semanticsLabel: _buildSemantics(
+              localizations: MaterialLocalizations.of(context),
+              title: title,
+              series: series,
+              unit: unit,
+              target: target,
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  String _buildSemantics({
+    required MaterialLocalizations localizations,
+    required String title,
+    required CalendarTimelineSeries series,
+    required String unit,
+    required double? target,
+  }) {
+    final recorded = series.buckets.where((b) => b.hasData).toList();
+    final valuesText = recorded
+        .map(
+          (b) => b.isSingleDay
+              ? '${localizations.formatMediumDate(b.start)}: ${_number(b.value!)} $unit'
+              : '${localizations.formatShortDate(b.start)}–${localizations.formatShortDate(b.end)}: ${_number(b.value!)} $unit',
+        )
+        .join('; ');
+    final overCount = target == null
+        ? 0
+        : recorded.where((b) => b.isAbove(target)).length;
+    final missingUnit = series.aggregation == TimelineAggregation.weekly
+        ? (series.missingBucketCount == 1 ? 'week' : 'weeks')
+        : (series.missingBucketCount == 1 ? 'day' : 'days');
+    final targetText = target == null
+        ? ''
+        : ' Dashed reference is the current target, ${_number(target)} $unit.'
+              '${overCount > 0 ? ' $overCount ${overCount == 1 ? 'period is' : 'periods are'} above target.' : ''}';
+    return '$title chart. ${series.recordedBucketCount} recorded, '
+        '${series.missingBucketCount} $missingUnit with no meals recorded. '
+        'Recorded values: $valuesText.$targetText';
+  }
+}
+
+class _NutritionMetricToggle extends StatelessWidget {
+  const _NutritionMetricToggle({
+    required this.label,
+    required this.selected,
+    required this.accentColor,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final bool selected;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final foreground = selected
+        ? colors.onPrimaryContainer
+        : colors.onSurfaceVariant;
+    final background = selected
+        ? colors.primaryContainer
+        : colors.surfaceContainerHighest.withValues(alpha: 0.45);
+    final borderColor = selected ? colors.primary : colors.outlineVariant;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: background,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.compact),
+          side: BorderSide(color: borderColor, width: selected ? 1.5 : 1),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.compact),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: AppSizes.minimumTapTarget,
+              minWidth: AppSizes.minimumTapTarget,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm + 2,
+                vertical: AppSpacing.xs,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ExcludeSemantics(
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: accentColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Text(
+                    label,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: foreground,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                  if (selected) ...[
+                    const SizedBox(width: AppSpacing.xs / 2),
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.check,
+                        size: AppIconSizes.small,
+                        color: foreground,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1032,268 +1184,42 @@ class _LegendMarkPainter extends CustomPainter {
       mark != oldDelegate.mark;
 }
 
-class _NutritionTrendChart extends StatelessWidget {
-  const _NutritionTrendChart({
-    required this.title,
-    required this.days,
-    required this.value,
-    required this.unit,
-    required this.color,
-    required this.surfaceColor,
-    required this.overTargetColor,
-    this.target,
-  });
+double _metricValue(DailyNutritionSummary day, NutritionMetric metric) =>
+    switch (metric) {
+      NutritionMetric.calories => day.caloriesKcal,
+      NutritionMetric.protein => day.proteinG,
+      NutritionMetric.carbohydrates => day.carbohydratesG,
+      NutritionMetric.fat => day.fatG,
+    };
 
-  final String title;
-  final List<DailyNutritionSummary> days;
-  final double Function(DailyNutritionSummary) value;
-  final String unit;
-  final Color color;
-  final Color surfaceColor;
-  final Color overTargetColor;
-  final double? target;
+String _metricShortLabel(NutritionMetric metric) => switch (metric) {
+  NutritionMetric.calories => 'Calories',
+  NutritionMetric.protein => 'Protein',
+  NutritionMetric.carbohydrates => 'Carbs',
+  NutritionMetric.fat => 'Fat',
+};
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    if (days.isEmpty) {
-      return SizedBox(
-        height: 80,
-        child: Center(
-          child: Text(
-            'No recorded meal days for this chart.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ),
-      );
-    }
-    final localizations = MaterialLocalizations.of(context);
-    final points = days
-        .map(
-          (day) =>
-              '${localizations.formatMediumDate(day.date)}: ${_number(value(day))} $unit',
-        )
-        .join('; ');
-    final slug = title.toLowerCase().replaceAll(' ', '_');
-    return Semantics(
-      key: Key('progress_nutrition_chart_$slug'),
-      label:
-          '$title chart. Recorded values: $points.'
-          '${target == null ? '' : ' Dashed reference is the current target, ${_number(target!)} $unit.'}',
-      child: SizedBox(
-        height: _chartHeight(MediaQuery.textScalerOf(context)),
-        width: double.infinity,
-        child: CustomPaint(
-          painter: _NutritionTrendPainter(
-            days: days,
-            value: value,
-            color: color,
-            surfaceColor: surfaceColor,
-            overTargetColor: overTargetColor,
-            labelColor: colors.onSurfaceVariant,
-            gridColor: colors.outline.withValues(alpha: 0.48),
-            baselineColor: colors.outline.withValues(alpha: 0.85),
-            target: target,
-            unit: unit,
-            dateLabels: [
-              for (final day in days) localizations.formatShortDate(day.date),
-            ],
-            labelFontSize: _chartLabelFontSize(
-              MediaQuery.textScalerOf(context),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+String _metricChartTitle(NutritionMetric metric) => switch (metric) {
+  NutritionMetric.calories => 'Daily calories',
+  NutritionMetric.protein => 'Daily protein',
+  NutritionMetric.carbohydrates => 'Daily carbohydrates',
+  NutritionMetric.fat => 'Daily fat',
+};
 
-class _NutritionTrendPainter extends CustomPainter {
-  _NutritionTrendPainter({
-    required this.days,
-    required this.value,
-    required this.color,
-    required this.surfaceColor,
-    required this.overTargetColor,
-    required this.labelColor,
-    required this.gridColor,
-    required this.baselineColor,
-    required this.target,
-    required this.unit,
-    required this.dateLabels,
-    required this.labelFontSize,
-  });
+String _metricSlug(NutritionMetric metric) => switch (metric) {
+  NutritionMetric.calories => 'calories',
+  NutritionMetric.protein => 'protein',
+  NutritionMetric.carbohydrates => 'carbohydrates',
+  NutritionMetric.fat => 'fat',
+};
 
-  final List<DailyNutritionSummary> days;
-  final double Function(DailyNutritionSummary) value;
-  final Color color;
-  final Color surfaceColor;
-  final Color overTargetColor;
-  final Color labelColor;
-  final Color gridColor;
-  final Color baselineColor;
-  final double? target;
-  final String unit;
-  final List<String> dateLabels;
-  final double labelFontSize;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final axis = NutritionChartAxis.forSeries(
-      values: days.map(value),
-      target: target,
-    );
-    final textStyle = AppTypography.chartLabel(
-      color: labelColor,
-      fontSize: labelFontSize,
-    ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
-    final yPainters = <TextPainter>[
-      for (final tickLabel in axis.labels)
-        TextPainter(
-          text: TextSpan(text: tickLabel, style: textStyle),
-          textDirection: TextDirection.ltr,
-        )..layout(),
-    ];
-    final widestLabel = yPainters.fold<double>(
-      0,
-      (maxWidth, painter) => math.max(maxWidth, painter.width),
-    );
-    final left = math.max(40.0, widestLabel + 8.0);
-    const right = 14.0;
-    final top = math.max(14.0, labelFontSize * 0.8);
-    final bottom = (labelFontSize * 1.35 * 2) + 14.0;
-    final width = math.max(1.0, size.width - left - right);
-    final height = math.max(1.0, size.height - top - bottom);
-    final scale = axis.max;
-    final grid = Paint()
-      ..color = gridColor
-      ..strokeWidth = 1;
-    final baseline = Paint()
-      ..color = baselineColor
-      ..strokeWidth = 1.25;
-
-    for (var index = 0; index <= axis.divisions; index++) {
-      final y = top + height * index / axis.divisions;
-      final isBaseline = index == axis.divisions;
-      canvas.drawLine(
-        Offset(left, y),
-        Offset(left + width, y),
-        isBaseline ? baseline : grid,
-      );
-      final label = yPainters[index];
-      label.paint(canvas, Offset(left - 6 - label.width, y - label.height / 2));
-    }
-    if (target != null && target! >= 0) {
-      final y = (top + height - target! / scale * height).clamp(
-        top,
-        top + height,
-      );
-      final dash = Paint()
-        ..color = color.withValues(alpha: 0.9)
-        ..strokeWidth = 1.75
-        ..strokeCap = StrokeCap.round;
-      for (var x = left; x < left + width; x += 10) {
-        canvas.drawLine(
-          Offset(x, y),
-          Offset(math.min(x + 6, left + width), y),
-          dash,
-        );
-      }
-    }
-    final haloPaint = Paint()..color = surfaceColor;
-    final dotPaint = Paint()..color = color;
-    final overTargetRingPaint = Paint()
-      ..color = overTargetColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.75;
-    final first = days.first.date;
-    final last = days.last.date;
-    final span = last.difference(first).inDays;
-    for (final day in days) {
-      final dayValue = value(day);
-      final x = span == 0
-          ? left + width / 2
-          : left + width * day.date.difference(first).inDays / span;
-      final y = (top + height - dayValue / scale * height).clamp(
-        top,
-        top + height,
-      );
-      final center = Offset(x, y);
-      final isOverTarget = target != null && dayValue > target!;
-      canvas.drawCircle(center, isOverTarget ? 8.5 : 6.0, haloPaint);
-      canvas.drawCircle(center, 4.5, dotPaint);
-      if (isOverTarget) {
-        canvas.drawCircle(center, 7.25, overTargetRingPaint);
-      }
-    }
-    if (span == 0) {
-      final label = TextPainter(
-        text: TextSpan(text: dateLabels.first, style: textStyle),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: width);
-      label.paint(
-        canvas,
-        Offset(left + (width - label.width) / 2, top + height + 6),
-      );
-      return;
-    }
-    final maxLabels = (width / (labelFontSize * 7)).floor().clamp(2, 5);
-    final selectedIndices = <int>{
-      for (var index = 0; index < maxLabels; index++)
-        (index * (days.length - 1) / (maxLabels - 1)).round(),
-    }.toList()..sort();
-    final rowRightEdges = <double>[
-      double.negativeInfinity,
-      double.negativeInfinity,
-    ];
-    final rowStep = labelFontSize * 1.3 + 2;
-    for (final index in selectedIndices) {
-      final label = TextPainter(
-        text: TextSpan(text: dateLabels[index], style: textStyle),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: width);
-      final dateOffset = days[index].date.difference(first).inDays;
-      final pointX = left + width * dateOffset / span;
-      final labelX = index == 0
-          ? left
-          : index == days.length - 1
-          ? left + width - label.width
-          : (pointX - label.width / 2)
-                .clamp(left, left + width - label.width)
-                .toDouble();
-      final row = rowRightEdges.indexWhere(
-        (rightEdge) => labelX >= rightEdge + 6,
-      );
-      if (row < 0) continue;
-      label.paint(canvas, Offset(labelX, top + height + 6 + row * rowStep));
-      rowRightEdges[row] = labelX + label.width;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _NutritionTrendPainter oldDelegate) =>
-      oldDelegate.days != days ||
-      oldDelegate.color != color ||
-      oldDelegate.surfaceColor != surfaceColor ||
-      oldDelegate.overTargetColor != overTargetColor ||
-      oldDelegate.labelColor != labelColor ||
-      oldDelegate.gridColor != gridColor ||
-      oldDelegate.baselineColor != baselineColor ||
-      oldDelegate.target != target ||
-      oldDelegate.unit != unit ||
-      oldDelegate.labelFontSize != labelFontSize ||
-      oldDelegate.dateLabels != dateLabels ||
-      oldDelegate.value != value;
-}
-
-double _chartLabelFontSize(TextScaler textScaler) =>
-    textScaler.scale(10).clamp(10.0, 18.0).toDouble();
-
-double _chartHeight(TextScaler textScaler) =>
-    math.max(192.0, 154.0 + _chartLabelFontSize(textScaler) * 3.8);
+ProgressAnalyticsRange _inferRangeFromLabel(String rangeLabel) =>
+    switch (rangeLabel.trim().toLowerCase()) {
+      '7 days' => ProgressAnalyticsRange.sevenDays,
+      '90 days' => ProgressAnalyticsRange.ninetyDays,
+      'all history' => ProgressAnalyticsRange.allHistory,
+      _ => ProgressAnalyticsRange.thirtyDays,
+    };
 
 AppSemanticColors _nutritionSemantics(ThemeData theme) =>
     theme.extension<AppSemanticColors>() ??

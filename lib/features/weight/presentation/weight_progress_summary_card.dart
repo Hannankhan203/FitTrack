@@ -12,6 +12,7 @@ import '../../../shared/widgets/section_header.dart';
 import '../domain/weight_goal.dart';
 import '../domain/weight_goal_baseline.dart';
 import '../domain/weight_history_analytics.dart';
+import 'weight_progress_chart.dart';
 
 enum WeightGoalContextStatus { toward, away, unchanged, neutral, unavailable }
 
@@ -428,6 +429,15 @@ class WeightProgressSummaryCard extends StatelessWidget {
             ),
           )
         else ...[
+          WeightProgressChart(
+            key: const Key('progress_weight_inline_chart'),
+            records: value.recordsChronological,
+            targetWeightKg: goal?.targetWeightKg,
+            baselineWeightKg: goalBaselineUnavailable ? null : goalBaselineKg,
+            baselineLabel: _baselineLegendLabel(),
+            chartHeight: 172,
+          ),
+          const SizedBox(height: AppSpacing.md),
           _ResponsiveColumns(
             minColumnWidth: 132,
             maxColumns: 2,
@@ -486,6 +496,15 @@ class WeightProgressSummaryCard extends StatelessWidget {
         : 'Progress from starting weight ${start.toStringAsFixed(2)} kg';
     return percent == null ? '$prefix.' : '$prefix: $percent percent.';
   }
+
+  String _baselineLegendLabel() => switch (goalBaselineSource) {
+    WeightGoalBaselineSource.profileCurrentWeight ||
+    WeightGoalBaselineSource.fitnessTargetsCurrentWeight =>
+      'Starting baseline (profile)',
+    WeightGoalBaselineSource.goalSnapshot ||
+    WeightGoalBaselineSource.weightRecord => 'Starting baseline',
+    null => 'Starting baseline',
+  };
 
   String _changeText(WeightHistoryAnalytics value) {
     final change = value.changeKg;

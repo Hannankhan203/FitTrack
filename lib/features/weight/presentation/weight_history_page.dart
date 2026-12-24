@@ -1134,23 +1134,52 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
     );
   }
 
-  Widget _chartCard(
-    BuildContext context,
-    List<WeightRecord> records,
-  ) => AppCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(
-          title: 'Weight trend',
-          subtitle:
-              '${_range.label} · saved weights (${weightUnitSuffix(_weightUnit)}) by date · labeled focused scale',
-        ),
-        const SizedBox(height: AppSpacing.md),
-        WeightProgressChart(records: records, unit: _weightUnit),
+  Widget _chartCard(BuildContext context, List<WeightRecord> records) {
+    final baseline = resolveWeightGoalBaseline(
+      goal: _goal,
+      records: [
+        ..._records,
+        if (_goalPreRecord != null) _goalPreRecord!,
       ],
-    ),
-  );
+      profileWeightKg: _profileWeightKg,
+      fitnessTargetsWeightKg: _fitnessTargetsWeightKg,
+      isPartial:
+          _analytics.isPartial ||
+          (_goal != null &&
+              _goal!.startingWeightKg == null &&
+              !_goalBaselineRecordsChecked),
+    );
+    final baselineLabel = switch (baseline.source) {
+      WeightGoalBaselineSource.profileCurrentWeight ||
+      WeightGoalBaselineSource.fitnessTargetsCurrentWeight =>
+        'Starting baseline (profile)',
+      WeightGoalBaselineSource.goalSnapshot ||
+      WeightGoalBaselineSource.weightRecord => 'Starting baseline',
+      null => null,
+    };
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(
+            title: 'Weight trend',
+            subtitle:
+                '${_range.label} · saved weights (${weightUnitSuffix(_weightUnit)}) by date · labeled focused scale',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          WeightProgressChart(
+            records: records,
+            unit: _weightUnit,
+            targetWeightKg: _goal?.targetWeightKg,
+            baselineWeightKg: baseline.baselineUnavailable
+                ? null
+                : baseline.startingWeightKg,
+            baselineLabel: baselineLabel,
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _recordCard(BuildContext context, WeightRecord record, int index) {
     final older = index + 1 < _records.length ? _records[index + 1] : null;

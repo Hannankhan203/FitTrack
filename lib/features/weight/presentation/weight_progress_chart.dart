@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../profile/domain/profile_values.dart';
 import '../domain/weight_record.dart';
@@ -10,6 +13,10 @@ class WeightProgressChart extends StatefulWidget {
   const WeightProgressChart({
     required this.records,
     this.unit = WeightUnit.kg,
+    this.targetWeightKg,
+    this.baselineWeightKg,
+    this.baselineLabel,
+    this.chartHeight = 190,
     super.key,
   });
 
@@ -18,6 +25,19 @@ class WeightProgressChart extends StatefulWidget {
 
   /// Display unit for labels and accessibility summary.
   final WeightUnit unit;
+
+  /// Optional user-configured target weight in canonical kilograms.
+  final double? targetWeightKg;
+
+  /// Optional resolved starting-baseline weight in canonical kilograms.
+  /// Must never be fabricated when unavailable.
+  final double? baselineWeightKg;
+
+  /// Optional provenance label describing [baselineWeightKg].
+  final String? baselineLabel;
+
+  /// Plot height in logical pixels.
+  final double chartHeight;
 
   @override
   State<WeightProgressChart> createState() => _WeightProgressChartState();
@@ -51,6 +71,14 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
     final unitSuffix = weightUnitSuffix(widget.unit);
     final unitName = weightUnitName(widget.unit);
     final selectedValue = weightValueInUnit(record.weightKg, widget.unit);
+    final targetDisplay = widget.targetWeightKg != null &&
+            widget.targetWeightKg!.isFinite
+        ? weightValueInUnit(widget.targetWeightKg!, widget.unit)
+        : null;
+    final baselineDisplay = widget.baselineWeightKg != null &&
+            widget.baselineWeightKg!.isFinite
+        ? weightValueInUnit(widget.baselineWeightKg!, widget.unit)
+        : null;
     final date = MaterialLocalizations.of(context)
         .formatMediumDate(record.measuredOn);
     final firstDate = MaterialLocalizations.of(context)
@@ -58,17 +86,64 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
     final lastDate = MaterialLocalizations.of(context)
         .formatMediumDate(widget.records.last.measuredOn);
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final targetColor = semantic?.success ?? colors.tertiary;
+    final baselineColor = colors.secondary;
     final textScaler = MediaQuery.textScalerOf(context);
     final axisInset = _axisInset(textScaler, widget.unit);
+    final targetSummary = targetDisplay == null
+        ? ''
+        : ' Target weight reference: ${targetDisplay.toStringAsFixed(2)} $unitName.';
+    final baselineText = widget.baselineLabel ?? 'Starting baseline';
+    final baselineSummary = baselineDisplay == null
+        ? ''
+        : ' $baselineText reference: ${baselineDisplay.toStringAsFixed(2)} $unitName.';
     final summary =
         'Weight history chart from $firstDate to $lastDate. Dates are horizontal; '
         'the vertical axis is a labeled focused scale in $unitName. '
-        'Only saved measurements are shown, with no interpolated values. '
-        '${widget.records.length} measurements. Tap a point to inspect it. '
-        'Selected $date, ${selectedValue.toStringAsFixed(2)} $unitName.';
+        '${widget.records.length > 1 ? 'Saved measurements are connected chronologically without estimating intermediate days.' : 'Only one saved measurement is available; no trend line is drawn.'} '
+        '${widget.records.length} ${widget.records.length == 1 ? 'measurement' : 'measurements'}. '
+        'Tap a point to inspect it. '
+        'Selected $date, ${selectedValue.toStringAsFixed(2)} $unitName.'
+        '$targetSummary$baselineSummary';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Wrap(
+          key: const Key('weight_chart_legend'),
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.xs,
+          children: [
+            _WeightLegendItem(
+              color: colors.primary,
+              label: widget.records.length > 1
+                  ? 'Saved measurements'
+                  : 'Saved measurement',
+              kind: widget.records.length > 1
+                  ? _WeightLegendKind.linePoint
+                  : _WeightLegendKind.point,
+            ),
+            if (targetDisplay != null)
+              _WeightLegendItem(
+                key: const Key('weight_chart_target_legend'),
+                color: targetColor,
+                label:
+                    'Target · ${targetDisplay.toStringAsFixed(1)} $unitSuffix',
+                kind: _WeightLegendKind.dashed,
+              ),
+            if (baselineDisplay != null)
+              _WeightLegendItem(
+                key: const Key('weight_chart_baseline_legend'),
+                color: baselineColor,
+                label:
+                    '$baselineText · ${baselineDisplay.toStringAsFixed(1)} $unitSuffix',
+                kind: _WeightLegendKind.dotted,
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
         Semantics(
           key: const Key('weight_chart_semantics'),
           container: true,
@@ -89,23 +164,25 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
                     setState(() => _selectedIndex = index);
                   },
             child: SizedBox(
-              height: 190,
+              height: widget.chartHeight,
               child: CustomPaint(
                 painter: _WeightChartPainter(
                   records: widget.records,
                   unit: widget.unit,
                   selectedIndex: selected,
-                  color: theme.colorScheme.primary,
-                  surfaceColor: theme.colorScheme.surface,
-                  gridColor: theme.colorScheme.outlineVariant,
-                  baselineColor: theme.colorScheme.outline.withValues(
-                    alpha: 0.5,
-                  ),
+                  targetValue: targetDisplay,
+                  baselineValue: baselineDisplay,
+                  color: colors.primary,
+                  targetColor: targetColor,
+                  baselineRefColor: baselineColor,
+                  surfaceColor: colors.surface,
+                  gridColor: colors.outlineVariant,
+                  baselineColor: colors.outline.withValues(alpha: 0.5),
                   axisInset: axisInset,
                   textScaler: textScaler,
                   textStyle:
                       AppTypography.chartLabel(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: colors.onSurfaceVariant,
                         fontSize: 11,
                       ).copyWith(
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -133,7 +210,7 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
               key: const Key('weight_chart_single_point'),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: colors.onSurfaceVariant,
               ),
             ),
           ),
@@ -141,11 +218,11 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
           padding: const EdgeInsets.only(top: AppSpacing.xs),
           child: Text(
             widget.records.length > 1
-                ? 'Each dot is a saved measurement. Tap the chart to inspect a point; no values are interpolated between dates.'
-                : 'Each dot is a saved measurement. No values are interpolated between dates.',
+                ? 'Line connects saved measurements chronologically. Tap the chart to inspect a point; intermediate dates are not estimated.'
+                : 'Single dot shows your saved measurement; no trend line is inferred.',
             key: const Key('weight_chart_guidance'),
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+              color: colors.onSurfaceVariant,
             ),
             textAlign: TextAlign.center,
           ),
@@ -155,8 +232,8 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
   }
 
   double _axisInset(TextScaler scaler, WeightUnit unit) {
-    final base = unit == WeightUnit.lb ? 56.0 : 46.0;
-    final upper = unit == WeightUnit.lb ? 108.0 : 92.0;
+    final base = unit == WeightUnit.lb ? 58.0 : 48.0;
+    final upper = unit == WeightUnit.lb ? 110.0 : 94.0;
     return (base * (scaler.scale(11) / 11)).clamp(base, upper).toDouble();
   }
 
@@ -185,12 +262,100 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
   }
 }
 
+enum _WeightLegendKind { point, linePoint, dashed, dotted }
+
+class _WeightLegendItem extends StatelessWidget {
+  const _WeightLegendItem({
+    required this.color,
+    required this.label,
+    required this.kind,
+    super.key,
+  });
+
+  final Color color;
+  final String label;
+  final _WeightLegendKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: label,
+      child: ExcludeSemantics(
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.xs,
+          children: [
+            SizedBox(
+              width: 22,
+              height: 12,
+              child: CustomPaint(
+                painter: _WeightLegendPainter(color: color, kind: kind),
+              ),
+            ),
+            Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WeightLegendPainter extends CustomPainter {
+  const _WeightLegendPainter({required this.color, required this.kind});
+
+  final Color color;
+  final _WeightLegendKind kind;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    switch (kind) {
+      case _WeightLegendKind.point:
+        canvas.drawCircle(Offset(size.width / 2, cy), 3.5, paint);
+      case _WeightLegendKind.linePoint:
+        canvas.drawLine(Offset(0, cy), Offset(size.width, cy), paint);
+        canvas.drawCircle(Offset(size.width / 2, cy), 3.25, paint);
+      case _WeightLegendKind.dashed:
+        for (var x = 0.0; x < size.width; x += 8) {
+          canvas.drawLine(
+            Offset(x, cy),
+            Offset(math.min(x + 5, size.width), cy),
+            paint,
+          );
+        }
+      case _WeightLegendKind.dotted:
+        for (var x = 1.5; x < size.width; x += 5) {
+          canvas.drawCircle(Offset(x, cy), 1.35, paint);
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WeightLegendPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.kind != kind;
+}
+
 class _WeightChartPainter extends CustomPainter {
   const _WeightChartPainter({
     required this.records,
     required this.unit,
     required this.selectedIndex,
+    required this.targetValue,
+    required this.baselineValue,
     required this.color,
+    required this.targetColor,
+    required this.baselineRefColor,
     required this.surfaceColor,
     required this.gridColor,
     required this.baselineColor,
@@ -202,7 +367,11 @@ class _WeightChartPainter extends CustomPainter {
   final List<WeightRecord> records;
   final WeightUnit unit;
   final int selectedIndex;
+  final double? targetValue;
+  final double? baselineValue;
   final Color color;
+  final Color targetColor;
+  final Color baselineRefColor;
   final Color surfaceColor;
   final Color gridColor;
   final Color baselineColor;
@@ -227,12 +396,21 @@ class _WeightChartPainter extends CustomPainter {
     final values = records
         .map((r) => weightValueInUnit(r.weightKg, unit))
         .toList();
-    final minValue = values.reduce((a, b) => a < b ? a : b);
-    final maxValue = values.reduce((a, b) => a > b ? a : b);
+    final scaleValues = <double>[
+      ...values,
+      if (targetValue != null) targetValue!,
+      if (baselineValue != null) baselineValue!,
+    ];
+    final minValue = scaleValues.reduce((a, b) => a < b ? a : b);
+    final maxValue = scaleValues.reduce((a, b) => a > b ? a : b);
     final span = maxValue - minValue;
-    final padding = span == 0 ? 0.5 : span * 0.1;
+    final padding = span == 0 ? 0.5 : span * 0.12;
     final low = minValue - padding;
     final high = maxValue + padding;
+
+    double yFor(double v) =>
+        plot.bottom - (v - low) / (high - low) * plot.height;
+
     final gridPaint = Paint()
       ..color = gridColor
       ..strokeWidth = 1;
@@ -254,44 +432,103 @@ class _WeightChartPainter extends CustomPainter {
         align: TextAlign.right,
       );
     }
+
+    // Starting baseline reference line (dotted) when available.
+    if (baselineValue != null) {
+      final by = yFor(baselineValue!).clamp(plot.top, plot.bottom);
+      final dotPaint = Paint()..color = baselineRefColor.withValues(alpha: 0.85);
+      for (var x = plot.left + 2; x < plot.right; x += 6) {
+        canvas.drawCircle(Offset(x, by), 1.35, dotPaint);
+      }
+    }
+
+    // Target weight reference line (dashed) when configured.
+    if (targetValue != null) {
+      final ty = yFor(targetValue!).clamp(plot.top, plot.bottom);
+      final dashPaint = Paint()
+        ..color = targetColor
+        ..strokeWidth = 1.85
+        ..strokeCap = StrokeCap.round;
+      for (var x = plot.left; x < plot.right; x += 10) {
+        canvas.drawLine(
+          Offset(x, ty),
+          Offset(math.min(x + 6, plot.right), ty),
+          dashPaint,
+        );
+      }
+    }
+
+    // Compute chronological measurement coordinates.
+    final points = <Offset>[];
+    final firstDay = records.first.measuredOn;
+    final lastDay = records.last.measuredOn;
+    final duration = lastDay.difference(firstDay).inDays;
+    for (var index = 0; index < records.length; index++) {
+      final dateFraction = duration == 0
+          ? (records.length == 1 ? 0.5 : index / (records.length - 1))
+          : records[index].measuredOn.difference(firstDay).inDays / duration;
+      final x = records.length == 1
+          ? plot.center.dx
+          : plot.left + plot.width * dateFraction;
+      points.add(Offset(x, yFor(values[index])));
+    }
+
+    // Connect valid measurements ONLY when 2+ points exist.
+    if (points.length >= 2) {
+      final path = Path()..moveTo(points.first.dx, points.first.dy);
+      for (var i = 1; i < points.length; i++) {
+        path.lineTo(points[i].dx, points[i].dy);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.25
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+
+    // Draw individual saved measurement markers.
     final haloPaint = Paint()..color = surfaceColor;
     final pointPaint = Paint()..color = color;
     final selectedPaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
-    for (var index = 0; index < records.length; index++) {
-      final firstDay = records.first.measuredOn;
-      final lastDay = records.last.measuredOn;
-      final duration = lastDay.difference(firstDay).inDays;
-      final dateFraction = duration == 0
-          ? index / (records.length - 1)
-          : records[index].measuredOn.difference(firstDay).inDays / duration;
-      final x = records.length == 1
-          ? plot.center.dx
-          : plot.left + plot.width * dateFraction;
-      final y =
-          plot.bottom - (values[index] - low) / (high - low) * plot.height;
-      final point = Offset(x, y);
-      final radius = index == selectedIndex ? 5.0 : 3.5;
+    for (var index = 0; index < points.length; index++) {
+      final point = points[index];
+      final radius = index == selectedIndex ? 5.0 : 3.75;
       canvas.drawCircle(point, radius + 2, haloPaint);
       canvas.drawCircle(point, radius, pointPaint);
       if (index == selectedIndex) {
         canvas.drawCircle(point, 8.5, selectedPaint);
       }
     }
-    _drawText(
-      canvas,
-      _shortDate(records.first.measuredOn),
-      Offset(plot.left, plot.bottom + 5),
-    );
-    _drawText(
-      canvas,
-      _shortDate(records.last.measuredOn),
-      Offset(plot.right - 64, plot.bottom + 5),
-      maxWidth: 64,
-      align: TextAlign.right,
-    );
+
+    if (records.length == 1) {
+      _drawText(
+        canvas,
+        _shortDate(records.first.measuredOn),
+        Offset(plot.center.dx - 32, plot.bottom + 5),
+        maxWidth: 64,
+        align: TextAlign.center,
+      );
+    } else {
+      _drawText(
+        canvas,
+        _shortDate(records.first.measuredOn),
+        Offset(plot.left, plot.bottom + 5),
+      );
+      _drawText(
+        canvas,
+        _shortDate(records.last.measuredOn),
+        Offset(plot.right - 64, plot.bottom + 5),
+        maxWidth: 64,
+        align: TextAlign.right,
+      );
+    }
   }
 
   String _shortDate(DateTime value) {
@@ -324,7 +561,11 @@ class _WeightChartPainter extends CustomPainter {
       oldDelegate.records != records ||
       oldDelegate.unit != unit ||
       oldDelegate.selectedIndex != selectedIndex ||
+      oldDelegate.targetValue != targetValue ||
+      oldDelegate.baselineValue != baselineValue ||
       oldDelegate.color != color ||
+      oldDelegate.targetColor != targetColor ||
+      oldDelegate.baselineRefColor != baselineRefColor ||
       oldDelegate.surfaceColor != surfaceColor ||
       oldDelegate.gridColor != gridColor ||
       oldDelegate.baselineColor != baselineColor ||

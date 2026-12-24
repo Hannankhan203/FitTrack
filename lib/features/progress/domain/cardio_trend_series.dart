@@ -16,6 +16,8 @@ final class CardioTrendSeries {
   final bool isPartial;
   final int activitiesWithDistance;
 
+  bool get hasAnyData => activities.isNotEmpty;
+
   factory CardioTrendSeries.calculate(
     Iterable<CardioActivity> input, {
     bool isPartial = false,

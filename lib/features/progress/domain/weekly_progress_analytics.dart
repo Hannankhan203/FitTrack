@@ -1,4 +1,120 @@
 import '../../home/domain/home_dashboard.dart';
+import '../../hydration/domain/hydration_values.dart';
+import '../../steps/domain/step_goal_progress.dart';
+
+enum WeeklyConsistencyStatus {
+  goalMet,
+  recorded,
+  belowTarget,
+  notRecorded,
+  partial,
+  unavailable,
+}
+
+enum WeeklyConsistencyRowKind {
+  training,
+  nutrition,
+  steps,
+  hydration,
+  weight,
+}
+
+final class WeeklyConsistencyCell {
+  const WeeklyConsistencyCell({
+    required this.date,
+    required this.status,
+    this.value,
+  });
+
+  final DateTime date;
+  final WeeklyConsistencyStatus status;
+  final num? value;
+
+  bool get isRecorded =>
+      status == WeeklyConsistencyStatus.goalMet ||
+      status == WeeklyConsistencyStatus.recorded ||
+      status == WeeklyConsistencyStatus.belowTarget;
+}
+
+final class WeeklyConsistencyRow {
+  const WeeklyConsistencyRow({
+    required this.kind,
+    required this.label,
+    required this.semanticTitle,
+    required this.unitLabel,
+    required this.available,
+    required this.partial,
+    required this.cells,
+    this.targetValue,
+    this.partialNotice,
+  });
+
+  final WeeklyConsistencyRowKind kind;
+  final String label;
+  final String semanticTitle;
+  final String unitLabel;
+  final bool available;
+  final bool partial;
+  final List<WeeklyConsistencyCell> cells;
+  final num? targetValue;
+  final String? partialNotice;
+
+  bool get hasTarget => targetValue != null;
+  int get recordedDays => cells.where((cell) => cell.isRecorded).length;
+  int get goalMetDays => cells
+      .where((cell) => cell.status == WeeklyConsistencyStatus.goalMet)
+      .length;
+  int get evaluableGoalDays => cells
+      .where(
+        (cell) =>
+            cell.status == WeeklyConsistencyStatus.goalMet ||
+            cell.status == WeeklyConsistencyStatus.belowTarget,
+      )
+      .length;
+  bool get hasAnyRecorded => recordedDays > 0;
+  bool get hasPartial =>
+      partial ||
+      cells.any((cell) => cell.status == WeeklyConsistencyStatus.partial);
+  bool get hasUnavailable =>
+      !available ||
+      cells.any((cell) => cell.status == WeeklyConsistencyStatus.unavailable);
+
+  String get summaryLabel {
+    if (!available) return 'Unavailable';
+    if (hasTarget && evaluableGoalDays > 0) {
+      return '$goalMetDays/$evaluableGoalDays hit';
+    }
+    return '$recordedDays/${cells.length} logged';
+  }
+}
+
+final class WeeklyConsistencyMatrix {
+  const WeeklyConsistencyMatrix({
+    required this.from,
+    required this.through,
+    required this.dates,
+    required this.rows,
+  });
+
+  final DateTime from;
+  final DateTime through;
+  final List<DateTime> dates;
+  final List<WeeklyConsistencyRow> rows;
+
+  bool get hasGoalMetCells => rows.any(
+    (row) => row.cells.any(
+      (cell) => cell.status == WeeklyConsistencyStatus.goalMet,
+    ),
+  );
+  bool get hasBelowTargetCells => rows.any(
+    (row) => row.cells.any(
+      (cell) => cell.status == WeeklyConsistencyStatus.belowTarget,
+    ),
+  );
+  bool get hasPartialCells => rows.any((row) => row.hasPartial);
+  bool get hasUnavailableCells => rows.any((row) => row.hasUnavailable);
+  bool get hasTargetRows => rows.any((row) => row.hasTarget);
+}
 
 enum WeeklyProgressMetricKind {
   strengthWorkouts,
@@ -86,6 +202,374 @@ final class WeeklyProgressAnalytics {
       percentChange: percentChange,
       available: _sourceAvailable(current, kind),
       partial: _sourcePartial(current, kind),
+    );
+  }
+
+  /// Weekday consistency matrix across Training, Nutrition, Steps, Hydration,
+  /// and Weight. Missing/null days stay distinct from recorded zeros and are
+  /// never counted as goal hits or misses.
+  WeeklyConsistencyMatrix get consistencyMatrix {
+    final summary = current;
+    final dates = [for (final day in summary.days) day.date];
+    return WeeklyConsistencyMatrix(
+      from: summary.from,
+      through: summary.through,
+      dates: List.unmodifiable(dates),
+      rows: List.unmodifiable([
+        _trainingConsistencyRow(summary),
+        _nutritionConsistencyRow(summary),
+        _stepsConsistencyRow(summary),
+        _hydrationConsistencyRow(summary),
+        _weightConsistencyRow(summary),
+      ]),
+    );
+  }
+
+  static WeeklyConsistencyRow _trainingConsistencyRow(
+    HomeDashboardWeeklySummary summary,
+  ) {
+    final strengthOk = summary.workoutsAvailable;
+    final cardioOk = summary.cardioAvailable;
+    if (!strengthOk && !cardioOk) {
+      return WeeklyConsistencyRow(
+        kind: WeeklyConsistencyRowKind.training,
+        label: 'Training',
+        semanticTitle: 'Daily activity sessions',
+        unitLabel: 'sessions',
+        available: false,
+        partial: false,
+        cells: [
+          for (final day in summary.days)
+            WeeklyConsistencyCell(
+              date: day.date,
+              status: WeeklyConsistencyStatus.unavailable,
+            ),
+        ],
+      );
+    }
+
+    var hadMixedDay = false;
+    final cells = <WeeklyConsistencyCell>[];
+    for (final day in summary.days) {
+      if (strengthOk && !cardioOk) {
+        final s = day.completedStrengthWorkouts;
+        cells.add(
+          s == null
+              ? WeeklyConsistencyCell(
+                  date: day.date,
+                  status: summary.workoutsPartial
+                      ? WeeklyConsistencyStatus.partial
+                      : WeeklyConsistencyStatus.notRecorded,
+                )
+              : s > 0
+              ? WeeklyConsistencyCell(
+                  date: day.date,
+                  status: WeeklyConsistencyStatus.recorded,
+                  value: s,
+                )
+              : WeeklyConsistencyCell(
+                  date: day.date,
+                  status: WeeklyConsistencyStatus.notRecorded,
+                  value: 0,
+                ),
+        );
+      } else if (!strengthOk && cardioOk) {
+        final c = day.cardioActivities;
+        cells.add(
+          c == null
+              ? WeeklyConsistencyCell(
+                  date: day.date,
+                  status: summary.cardioPartial
+                      ? WeeklyConsistencyStatus.partial
+                      : WeeklyConsistencyStatus.notRecorded,
+                )
+              : c > 0
+              ? WeeklyConsistencyCell(
+                  date: day.date,
+                  status: WeeklyConsistencyStatus.recorded,
+                  value: c,
+                )
+              : WeeklyConsistencyCell(
+                  date: day.date,
+                  status: WeeklyConsistencyStatus.notRecorded,
+                  value: 0,
+                ),
+        );
+      } else {
+        final s = day.completedStrengthWorkouts;
+        final c = day.cardioActivities;
+        if (s == null && c == null) {
+          cells.add(
+            WeeklyConsistencyCell(
+              date: day.date,
+              status: (summary.workoutsPartial || summary.cardioPartial)
+                  ? WeeklyConsistencyStatus.partial
+                  : WeeklyConsistencyStatus.notRecorded,
+            ),
+          );
+        } else {
+          if (s == null || c == null) hadMixedDay = true;
+          final total = (s ?? 0) + (c ?? 0);
+          if (total > 0) {
+            cells.add(
+              WeeklyConsistencyCell(
+                date: day.date,
+                status: WeeklyConsistencyStatus.recorded,
+                value: total,
+              ),
+            );
+          } else if (summary.workoutsPartial ||
+              summary.cardioPartial ||
+              s == null ||
+              c == null) {
+            cells.add(
+              WeeklyConsistencyCell(
+                date: day.date,
+                status: WeeklyConsistencyStatus.partial,
+              ),
+            );
+          } else {
+            cells.add(
+              WeeklyConsistencyCell(
+                date: day.date,
+                status: WeeklyConsistencyStatus.notRecorded,
+                value: 0,
+              ),
+            );
+          }
+        }
+      }
+    }
+
+    final String? notice;
+    final String unitLabel;
+    if (strengthOk && !cardioOk) {
+      unitLabel = 'strength';
+      notice = 'Showing strength only; cardio data is unavailable.';
+    } else if (!strengthOk && cardioOk) {
+      unitLabel = 'cardio';
+      notice = 'Showing cardio only; strength data is unavailable.';
+    } else {
+      unitLabel = 'sessions';
+      if (summary.workoutsPartial && summary.cardioPartial) {
+        notice = 'Strength and cardio data are partial for this week.';
+      } else if (summary.workoutsPartial) {
+        notice = 'Strength data is partial for this week.';
+      } else if (summary.cardioPartial) {
+        notice = 'Cardio data is partial for this week.';
+      } else if (hadMixedDay) {
+        notice = 'Some days are missing one workout source.';
+      } else {
+        notice = null;
+      }
+    }
+
+    return WeeklyConsistencyRow(
+      kind: WeeklyConsistencyRowKind.training,
+      label: 'Training',
+      semanticTitle: 'Daily activity sessions',
+      unitLabel: unitLabel,
+      available: true,
+      partial: summary.workoutsPartial || summary.cardioPartial || hadMixedDay,
+      partialNotice: notice,
+      cells: List.unmodifiable(cells),
+    );
+  }
+
+  static WeeklyConsistencyRow _nutritionConsistencyRow(
+    HomeDashboardWeeklySummary summary,
+  ) {
+    final available = summary.nutritionAvailable;
+    final partial = summary.nutritionPartial;
+    final cells = <WeeklyConsistencyCell>[
+      for (final day in summary.days)
+        if (!available)
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.unavailable,
+          )
+        else if ((day.nutritionEntries ?? 0) > 0 ||
+            (day.consumedCaloriesKcal != null &&
+                day.consumedCaloriesKcal! > 0))
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.recorded,
+            value: day.consumedCaloriesKcal?.round(),
+          )
+        else if (partial)
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.partial,
+          )
+        else
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.notRecorded,
+          ),
+    ];
+    return WeeklyConsistencyRow(
+      kind: WeeklyConsistencyRowKind.nutrition,
+      label: 'Nutrition',
+      semanticTitle: 'Daily calories',
+      unitLabel: 'kcal',
+      available: available,
+      partial: available && partial,
+      partialNotice: available && partial
+          ? 'Nutrition data is partial for this week.'
+          : null,
+      cells: List.unmodifiable(cells),
+    );
+  }
+
+  static WeeklyConsistencyRow _stepsConsistencyRow(
+    HomeDashboardWeeklySummary summary,
+  ) {
+    final available = summary.stepsAvailable;
+    final partial = summary.stepsPartial;
+    final target = summary.stepsGoalAvailable ? summary.stepsGoal : null;
+    final cells = <WeeklyConsistencyCell>[
+      for (final day in summary.days)
+        if (!available)
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.unavailable,
+          )
+        else if (day.steps == null)
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: partial
+                ? WeeklyConsistencyStatus.partial
+                : WeeklyConsistencyStatus.notRecorded,
+          )
+        else if (target != null)
+          WeeklyConsistencyCell(
+            date: day.date,
+            status:
+                StepGoalProgress.calculate(
+                  recordedSteps: day.steps,
+                  goal: target,
+                ).goalReached
+                ? WeeklyConsistencyStatus.goalMet
+                : WeeklyConsistencyStatus.belowTarget,
+            value: day.steps,
+          )
+        else
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.recorded,
+            value: day.steps,
+          ),
+    ];
+    return WeeklyConsistencyRow(
+      kind: WeeklyConsistencyRowKind.steps,
+      label: 'Steps',
+      semanticTitle: 'Daily steps',
+      unitLabel: 'steps',
+      available: available,
+      partial: available && partial,
+      targetValue: target,
+      partialNotice: available && partial
+          ? 'Steps data is partial for this week.'
+          : null,
+      cells: List.unmodifiable(cells),
+    );
+  }
+
+  static WeeklyConsistencyRow _hydrationConsistencyRow(
+    HomeDashboardWeeklySummary summary,
+  ) {
+    final available = summary.hydrationAvailable;
+    final partial = summary.hydrationPartial;
+    final target = summary.hydrationGoalAvailable
+        ? summary.hydrationGoalMl
+        : null;
+    final cells = <WeeklyConsistencyCell>[
+      for (final day in summary.days)
+        if (!available)
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.unavailable,
+          )
+        else if (day.hydrationMl == null)
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: partial
+                ? WeeklyConsistencyStatus.partial
+                : WeeklyConsistencyStatus.notRecorded,
+          )
+        else if (target != null)
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: HydrationGoalProgress.calculate(
+              consumedMl: day.hydrationMl!,
+              targetMl: target,
+            ).isAchieved
+                ? WeeklyConsistencyStatus.goalMet
+                : WeeklyConsistencyStatus.belowTarget,
+            value: day.hydrationMl,
+          )
+        else
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.recorded,
+            value: day.hydrationMl,
+          ),
+    ];
+    return WeeklyConsistencyRow(
+      kind: WeeklyConsistencyRowKind.hydration,
+      label: 'Hydration',
+      semanticTitle: 'Daily hydration',
+      unitLabel: 'ml',
+      available: available,
+      partial: available && partial,
+      targetValue: target,
+      partialNotice: available && partial
+          ? 'Hydration data is partial for this week.'
+          : null,
+      cells: List.unmodifiable(cells),
+    );
+  }
+
+  static WeeklyConsistencyRow _weightConsistencyRow(
+    HomeDashboardWeeklySummary summary,
+  ) {
+    final available = summary.weightAvailable;
+    final partial = summary.weightPartial;
+    final cells = <WeeklyConsistencyCell>[
+      for (final day in summary.days)
+        if (!available)
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.unavailable,
+          )
+        else if (day.latestWeightKg != null)
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.recorded,
+            value: day.latestWeightKg,
+          )
+        else if (partial)
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.partial,
+          )
+        else
+          WeeklyConsistencyCell(
+            date: day.date,
+            status: WeeklyConsistencyStatus.notRecorded,
+          ),
+    ];
+    return WeeklyConsistencyRow(
+      kind: WeeklyConsistencyRowKind.weight,
+      label: 'Weight',
+      semanticTitle: 'Daily recorded weight',
+      unitLabel: 'kg',
+      available: available,
+      partial: available && partial,
+      partialNotice: available && partial
+          ? 'Weight data is partial for this week.'
+          : null,
+      cells: List.unmodifiable(cells),
     );
   }
 

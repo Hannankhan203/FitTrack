@@ -215,6 +215,8 @@ void main() {
         final missingDateLabel = MaterialLocalizations.of(chartContext)
             .formatFullDate(missingDate);
         expect(label, isNot(contains(missingDateLabel)));
+        expect(label, contains('5 unrecorded dates preserved as gaps'));
+        expect(label, contains('not counted as zero'));
         expect(label, contains('historical target settings are not stored'));
         expect(tester.takeException(), isNull);
       } finally {

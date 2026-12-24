@@ -74,6 +74,8 @@ class WorkoutAnalyticsSummary {
     this.unrecordedDurationRecords = 0,
     this.massCompletedSets = 0,
     this.nonMassCompletedSets = 0,
+    this.sessionFrequency = const [],
+    this.weightedVolume = const [],
   });
   final int completedWorkouts, completedSets, repetitions;
 
@@ -100,6 +102,12 @@ class WorkoutAnalyticsSummary {
   final double weightedVolumeKgReps;
   final double? averageWorkoutsPerWeek;
   final List<WorkoutMetricPoint> frequency, volume;
+
+  /// Non-zero-filled points representing only buckets with completed sessions.
+  final List<WorkoutMetricPoint> sessionFrequency;
+
+  /// Non-zero-filled points representing only buckets with weighted set volume.
+  final List<WorkoutMetricPoint> weightedVolume;
   final Map<String, int> categoryFrequency, exerciseFrequency;
   final List<WorkoutSession> recentSessions;
   final Map<String, ExercisePerformanceSummary> performanceByIdentity;
@@ -340,6 +348,39 @@ class WorkoutAnalyticsCalculator {
       allHistory,
       !isPartial,
     );
+    final sessionFreqByDay = <DateTime, int>{};
+    for (final session in sessionList) {
+      final local = session.startedAt.toLocal();
+      final day = DateTime(local.year, local.month, local.day);
+      sessionFreqByDay[day] = (sessionFreqByDay[day] ?? 0) + 1;
+    }
+    final weightedVolByDay = <DateTime, double>{};
+    final dayVolSetIds = <String>{};
+    for (final row in rows) {
+      final set = row.set;
+      if (set == null || !set.isCompleted) continue;
+      final massKg = _canonicalPositiveMassKg(set);
+      if (massKg == null || !dayVolSetIds.add(set.id)) continue;
+      final local = row.session.startedAt.toLocal();
+      final day = DateTime(local.year, local.month, local.day);
+      weightedVolByDay[day] = (weightedVolByDay[day] ?? 0) + massKg * set.repetitions;
+    }
+    final sessionFrequencyPoints = _fillBuckets(
+      sessionFreqByDay,
+      periodStart,
+      periodEndExclusive,
+      true,
+      allHistory,
+      false,
+    );
+    final weightedVolumePoints = _fillBuckets(
+      weightedVolByDay,
+      periodStart,
+      periodEndExclusive,
+      true,
+      allHistory,
+      false,
+    );
     final denominator = allHistory
         ? _allHistoryWeeks(sessionList)
         : (periodEndExclusive.difference(periodStart).inDays / 7).clamp(
@@ -387,6 +428,8 @@ class WorkoutAnalyticsCalculator {
           : sessionList.length / denominator,
       frequency: frequencyPoints,
       volume: volumePoints,
+      sessionFrequency: sessionFrequencyPoints,
+      weightedVolume: weightedVolumePoints,
       categoryFrequency: Map.unmodifiable(categoryCounts),
       exerciseFrequency: Map.unmodifiable(exerciseCounts),
       recentSessions: List.unmodifiable(sortedRecent),

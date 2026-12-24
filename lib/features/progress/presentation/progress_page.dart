@@ -84,11 +84,13 @@ import '../../progress_photos/presentation/progress_photo_url_cache.dart';
 import '../../progress_photos/domain/progress_photo_repository.dart';
 import '../data/progress_activity_history_repository.dart';
 import '../domain/activity_history.dart';
+import '../domain/calendar_timeline_series.dart';
 import '../domain/progress_analytics_range.dart';
 import '../domain/goal_completion_analytics.dart';
 import '../domain/weekly_progress_analytics.dart';
 import 'progress_activity_history_section.dart';
 import 'progress_goal_completion_section.dart';
+import 'progress_timeline_chart.dart';
 import 'weekly_progress_section.dart';
 
 /// Workout analytics in the existing Progress destination; no new tab added.
@@ -2850,6 +2852,7 @@ class _ProgressPageState extends State<ProgressPage> {
                     if (_stepsRepository != null) ...[
                       _constrainProgressWidth(
                         _DailyStepProgressSection(
+                          range: _range,
                           rangeLabel: _rangeLabels[_range]!,
                           loading: _stepsLoading,
                           error: _stepsError,
@@ -2867,6 +2870,7 @@ class _ProgressPageState extends State<ProgressPage> {
                     if (_hydrationRepository != null) ...[
                       _constrainProgressWidth(
                         _HydrationProgressSection(
+                          range: _range,
                           rangeLabel: _rangeLabels[_range]!,
                           loading: _hydrationLoading,
                           error: _hydrationError,
@@ -2974,29 +2978,64 @@ class _ProgressPageState extends State<ProgressPage> {
                       _constrainProgressWidth(_MetricGrid(summary: summary)),
                       const SizedBox(height: AppSpacing.md),
                       _constrainProgressWidth(
-                        _ChartCard(
+                        _WorkoutTimelineChartCard(
                           title: 'Workout frequency',
-                          subtitle:
-                              'Completed workouts by ${summary.frequency.length > 31 ? 'week' : 'day'}',
-                          child: _TrendChart(
-                            points: summary.frequency,
-                            color: theme.colorScheme.primary,
-                            unit: 'workouts',
-                            seriesLabel: 'Completed workouts',
-                            integer: true,
+                          subtitle: _range == ProgressAnalyticsRange.sevenDays
+                              ? 'Completed sessions per day · rest days marked'
+                              : 'Completed sessions per week · rest weeks marked',
+                          series: CalendarTimelineSeries.build(
+                            observations: [
+                              for (final point
+                                  in (summary.sessionFrequency.isNotEmpty
+                                      ? summary.sessionFrequency
+                                      : summary.frequency.where(
+                                          (p) => p.value > 0,
+                                        )))
+                                (date: point.date, value: point.value),
+                            ],
+                            range: _range,
+                            aggregation:
+                                _range == ProgressAnalyticsRange.sevenDays
+                                ? TimelineAggregation.daily
+                                : TimelineAggregation.weekly,
+                            mode: TimelineBucketMode.sum,
+                            isPartial: summary.isPartial,
                           ),
+                          color: theme.colorScheme.primary,
+                          unit: 'workouts',
+                          seriesLabel: 'Completed workouts',
+                          integer: true,
+                          missingSlotLabel: 'rest day — no session recorded',
                         ),
                       ),
                       _constrainProgressWidth(
-                        _ChartCard(
+                        _WorkoutTimelineChartCard(
                           title: 'Training volume',
-                          subtitle: 'Completed weighted sets · total external kg × reps',
-                          child: _TrendChart(
-                            points: summary.volume,
-                            color: theme.colorScheme.tertiary,
-                            unit: 'kg × reps',
-                            seriesLabel: 'Completed weighted-set volume',
+                          subtitle: _range == ProgressAnalyticsRange.sevenDays
+                              ? 'Completed weighted sets · total external kg × reps by day'
+                              : 'Completed weighted sets · total external kg × reps by week',
+                          series: CalendarTimelineSeries.build(
+                            observations: [
+                              for (final point
+                                  in (summary.weightedVolume.isNotEmpty
+                                      ? summary.weightedVolume
+                                      : summary.volume.where(
+                                          (p) => p.value > 0,
+                                        )))
+                                (date: point.date, value: point.value),
+                            ],
+                            range: _range,
+                            aggregation:
+                                _range == ProgressAnalyticsRange.sevenDays
+                                ? TimelineAggregation.daily
+                                : TimelineAggregation.weekly,
+                            mode: TimelineBucketMode.sum,
+                            isPartial: summary.isPartial,
                           ),
+                          color: theme.colorScheme.tertiary,
+                          unit: 'kg × reps',
+                          seriesLabel: 'Completed weighted-set volume',
+                          missingSlotLabel: 'no weighted sets recorded',
                         ),
                       ),
                       _constrainProgressWidth(
@@ -3116,6 +3155,7 @@ class _ProgressPageState extends State<ProgressPage> {
                         key: _nutritionSectionAnchor,
                         child: NutritionProgressSection(
                           loading: _nutritionLoading,
+                          range: _range,
                           rangeLabel: _rangeLabels[_range]!,
                           error: _nutritionError,
                           analytics: _nutritionAnalytics,
@@ -3130,6 +3170,7 @@ class _ProgressPageState extends State<ProgressPage> {
                       KeyedSubtree(
                         key: _cardioSectionAnchor,
                         child: _CardioProgressSection(
+                          range: _range,
                           rangeLabel: _rangeLabels[_range]!,
                           loading: _cardioLoading,
                           error: _cardioError,
@@ -3671,6 +3712,7 @@ class _ProgressSectionNavigation extends StatelessWidget {
 
 class _DailyStepProgressSection extends StatelessWidget {
   const _DailyStepProgressSection({
+    required this.range,
     required this.rangeLabel,
     required this.loading,
     required this.error,
@@ -3683,6 +3725,7 @@ class _DailyStepProgressSection extends StatelessWidget {
     required this.onOpenHistory,
   });
 
+  final ProgressAnalyticsRange range;
   final String rangeLabel;
   final bool loading;
   final String? error;
@@ -3915,7 +3958,9 @@ class _DailyStepProgressSection extends StatelessWidget {
               _StepHistoryChart(
                 records: records,
                 goal: goal,
+                range: range,
                 rangeLabel: rangeLabel,
+                isPartial: partial,
               ),
             ],
             const SizedBox(height: AppSpacing.sm),
@@ -4116,297 +4161,135 @@ class _StepHistoryChart extends StatelessWidget {
   const _StepHistoryChart({
     required this.records,
     required this.goal,
+    required this.range,
     required this.rangeLabel,
+    required this.isPartial,
   });
 
   final List<DailyStepRecord> records;
   final StepGoal? goal;
+  final ProgressAnalyticsRange range;
   final String rangeLabel;
+  final bool isPartial;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final points = records.take(30).toList().reversed.toList();
-      final hasMultipleYears =
-          points.first.calendarDate.year != points.last.calendarDate.year;
-      final theme = Theme.of(context);
-      final labelFontSize = MediaQuery.textScalerOf(context)
-          .scale(10)
-          .clamp(10.0, 18.0)
-          .toDouble();
-      final minimumPointWidth = hasMultipleYears ? 68.0 : 54.0;
-      final scaledPointWidth = labelFontSize * (hasMultipleYears ? 6.4 : 5.0);
-      final pointWidth = scaledPointWidth > minimumPointWidth
-          ? scaledPointWidth
-          : minimumPointWidth;
-      final axisInset = (labelFontSize * 6.0).clamp(60.0, 108.0).toDouble();
-      final chartWidth = constraints.maxWidth > points.length * pointWidth
-          ? constraints.maxWidth
-          : points.length * pointWidth;
-      final localizations = MaterialLocalizations.of(context);
-      final formattedLabels = points
-          .map((record) {
-            final localDate = DateTime(
-              record.calendarDate.year,
-              record.calendarDate.month,
-              record.calendarDate.day,
-            );
-            return hasMultipleYears
-                ? localizations.formatShortDate(localDate)
-                : localizations.formatShortMonthDay(localDate);
-          })
-          .toList(growable: false);
-      final values = points
-          .map(
-            (record) =>
-                '${localizations.formatFullDate(record.calendarDate)}: ${record.stepCount} steps',
-          )
-          .join('; ');
-      final goalDescription = goal == null
-          ? ''
-          : ' Current configured target: ${goal!.dailyTarget} steps; historical target settings are not stored.';
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Step history',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final localizations = MaterialLocalizations.of(context);
+    final aggregation = CalendarTimelineSeries.defaultAggregationFor(range);
+    final series = CalendarTimelineSeries.build(
+      observations: [
+        for (final record in records)
+          (date: record.calendarDate, value: record.stepCount.toDouble()),
+      ],
+      range: range,
+      aggregation: aggregation,
+      mode: TimelineBucketMode.average,
+      isPartial: isPartial,
+    );
+    final goalTarget = goal?.dailyTarget.toDouble();
+    final recordedDetails = series.buckets
+        .where((bucket) => bucket.hasData)
+        .map((bucket) {
+          final label = bucket.isSingleDay
+              ? localizations.formatFullDate(
+                  DateTime(
+                    bucket.start.year,
+                    bucket.start.month,
+                    bucket.start.day,
+                  ),
+                )
+              : '${localizations.formatShortMonthDay(DateTime(bucket.start.year, bucket.start.month, bucket.start.day))}–${localizations.formatShortMonthDay(DateTime(bucket.end.year, bucket.end.month, bucket.end.day))}';
+          return '$label: ${bucket.value!.round()} steps';
+        })
+        .join('; ');
+    final missingCount = series.missingBucketCount;
+    final unitWord = aggregation == TimelineAggregation.weekly
+        ? (missingCount == 1 ? 'week' : 'weeks')
+        : (missingCount == 1 ? 'date' : 'dates');
+    final missingDescription = missingCount == 0
+        ? ''
+        : ' $missingCount unrecorded $unitWord preserved as gaps (not counted as zero).';
+    final goalDescription = goal == null
+        ? ''
+        : ' Current configured target: ${goal!.dailyTarget} steps; historical target settings are not stored.';
+    final subtitle = aggregation == TimelineAggregation.weekly
+        ? 'Weekly average on recorded days in $rangeLabel · unrecorded weeks marked.'
+        : 'Calendar timeline for $rangeLabel · unrecorded dates marked separately from 0 steps.';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Step history',
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
           ),
+        ),
+        const SizedBox(height: AppSpacing.xs / 2),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.xs,
+          children: [
+            _ChartLegendItem(
+              color: colors.primary,
+              label: 'Recorded steps · steps',
+            ),
+            if (goal != null) ...[
+              _ChartLegendItem(
+                color: semantic?.success ?? colors.secondary,
+                label: 'Current goal met',
+              ),
+              _ChartLegendItem(
+                color: colors.tertiary,
+                label: 'Current goal · ${goal!.dailyTarget} steps',
+                line: true,
+                dashed: true,
+              ),
+            ],
+          ],
+        ),
+        if (goal != null) ...[
           const SizedBox(height: AppSpacing.xs / 2),
           Text(
-            'Latest ${points.length} recorded dates in $rangeLabel · gaps are omitted.',
+            'The target line uses your current configured goal; historical target changes are not stored.',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.xs,
-            children: [
-              _ChartLegendItem(
-                color: theme.colorScheme.primary,
-                label: 'Recorded steps · steps',
-              ),
-              if (goal != null)
-                _ChartLegendItem(
-                  color: theme.colorScheme.tertiary,
-                  label: 'Current goal · ${goal!.dailyTarget} steps',
-                  line: true,
-                  dashed: true,
-                ),
-            ],
-          ),
-          if (goal != null) ...[
-            const SizedBox(height: AppSpacing.xs / 2),
-            Text(
-              'The target line uses your current configured goal; historical target changes are not stored.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.xs),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Semantics(
-              key: const Key('progress_steps_history_chart'),
-              label:
-                  'Step history chart. $rangeLabel. Recorded daily steps: $values.$goalDescription',
-              child: ExcludeSemantics(
-                child: CustomPaint(
-                  size: Size(chartWidth, 176 + (labelFontSize - 10) * 2),
-                  painter: _StepHistoryPainter(
-                    records: points,
-                    goal: goal?.dailyTarget,
-                    color: theme.colorScheme.primary,
-                    targetColor: theme.colorScheme.tertiary,
-                    labelColor: theme.colorScheme.onSurfaceVariant,
-                    gridColor: theme.colorScheme.outlineVariant,
-                    baselineColor: theme.colorScheme.outline.withValues(
-                      alpha: 0.7,
-                    ),
-                    textStyle: theme.textTheme.labelSmall,
-                    formattedLabels: formattedLabels,
-                    axisInset: axisInset,
-                    labelFontSize: labelFontSize,
-                  ),
-                ),
-              ),
+              color: colors.onSurfaceVariant,
             ),
           ),
         ],
-      );
-    },
-  );
-}
-
-class _StepHistoryPainter extends CustomPainter {
-  const _StepHistoryPainter({
-    required this.records,
-    required this.goal,
-    required this.color,
-    required this.targetColor,
-    required this.labelColor,
-    required this.gridColor,
-    required this.baselineColor,
-    required this.textStyle,
-    required this.formattedLabels,
-    required this.axisInset,
-    required this.labelFontSize,
-  });
-
-  final List<DailyStepRecord> records;
-  final int? goal;
-  final Color color;
-  final Color targetColor;
-  final Color labelColor;
-  final Color gridColor;
-  final Color baselineColor;
-  final TextStyle? textStyle;
-  final List<String> formattedLabels;
-  final double axisInset;
-  final double labelFontSize;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final left = axisInset;
-    const right = 8.0, top = 12.0;
-    final bottom = labelFontSize + 20;
-    final width = size.width - left - right;
-    final height = size.height - top - bottom;
-    if (records.isEmpty || width <= 0 || height <= 0) return;
-    final scaledTextStyle = textStyle?.copyWith(
-      fontSize: labelFontSize,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    final maxValue = records.fold<int>(
-      goal ?? 0,
-      (highest, row) => row.stepCount > highest ? row.stepCount : highest,
-    );
-    final scale = maxValue == 0 ? 1.0 : maxValue * 1.1;
-    final grid = Paint()
-      ..color = gridColor
-      ..strokeWidth = 1;
-    final baseline = Paint()
-      ..color = baselineColor
-      ..strokeWidth = 1.25;
-    for (var index = 0; index <= 3; index++) {
-      final y = top + height * index / 3;
-      canvas.drawLine(
-        Offset(left, y),
-        Offset(left + width, y),
-        index == 3 ? baseline : grid,
-      );
-      final amount = (scale * (1 - index / 3)).round();
-      _paintChartText(
-        canvas,
-        formatStepCount(amount),
-        Offset(0, y - 7),
-        labelColor,
-        scaledTextStyle,
-        left - 5,
-        TextAlign.right,
-      );
-    }
-    final slot = width / records.length;
-    final barWidth = (slot * .54).clamp(3.0, 18.0).toDouble();
-    for (var index = 0; index < records.length; index++) {
-      final record = records[index];
-      final barHeight = record.stepCount == 0
-          ? 2.0
-          : record.stepCount / scale * height;
-      final centerX = left + slot * (index + .5);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            centerX - barWidth / 2,
-            top + height - barHeight,
-            barWidth,
-            barHeight,
-          ),
-          const Radius.circular(3),
+        const SizedBox(height: AppSpacing.xs),
+        ProgressTimelineChart(
+          semanticsKey: const Key('progress_steps_history_chart'),
+          series: series,
+          color: colors.primary,
+          unit: 'steps',
+          seriesLabel: 'Step history',
+          target: goalTarget,
+          targetColor: colors.tertiary,
+          highlightColor: semantic?.success ?? colors.secondary,
+          highlightMode: TimelineHighlightMode.atOrAboveTarget,
+          integer: true,
+          formatValue: (value) => formatStepCount(value.round()),
+          missingSlotLabel: 'not recorded',
+          emptyMessage: 'No recorded step days in this range.',
+          semanticsLabel:
+              'Step history chart. $rangeLabel. '
+              '${aggregation == TimelineAggregation.weekly ? 'Weekly average steps on recorded days' : 'Recorded daily steps'}: '
+              '$recordedDetails.$missingDescription$goalDescription',
         ),
-        Paint()..color = color,
-      );
-    }
-    if (goal != null) {
-      final y = top + height - goal! / scale * height;
-      final paint = Paint()
-        ..color = targetColor
-        ..strokeWidth = 2;
-      for (var x = left; x < left + width; x += 10) {
-        canvas.drawLine(
-          Offset(x, y),
-          Offset((x + 5).clamp(left, left + width).toDouble(), y),
-          paint,
-        );
-      }
-    }
-    final labelCount = records.length.clamp(1, 6);
-    for (var index = 0; index < labelCount; index++) {
-      final recordIndex = labelCount == 1
-          ? records.length - 1
-          : (index * (records.length - 1) / (labelCount - 1)).round();
-      final label = formattedLabels[recordIndex];
-      final x = left + slot * (recordIndex + .5);
-      final labelWidth = slot.clamp(54.0, 112.0).toDouble();
-      _paintChartText(
-        canvas,
-        label,
-        Offset(x - labelWidth / 2, top + height + 7),
-        labelColor,
-        scaledTextStyle,
-        labelWidth,
-        TextAlign.center,
-      );
-    }
+      ],
+    );
   }
-
-  bool _labelsEqual(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
-
-  @override
-  bool shouldRepaint(covariant _StepHistoryPainter oldDelegate) =>
-      oldDelegate.records != records ||
-      oldDelegate.goal != goal ||
-      oldDelegate.color != color ||
-      oldDelegate.targetColor != targetColor ||
-      oldDelegate.labelColor != labelColor ||
-      oldDelegate.gridColor != gridColor ||
-      oldDelegate.baselineColor != baselineColor ||
-      oldDelegate.textStyle != textStyle ||
-      !_labelsEqual(oldDelegate.formattedLabels, formattedLabels) ||
-      oldDelegate.axisInset != axisInset ||
-      oldDelegate.labelFontSize != labelFontSize;
-}
-
-void _paintChartText(
-  Canvas canvas,
-  String text,
-  Offset offset,
-  Color color,
-  TextStyle? baseStyle,
-  double maxWidth,
-  TextAlign align,
-) {
-  final painter = TextPainter(
-    text: TextSpan(
-      text: text,
-      style: baseStyle?.copyWith(color: color),
-    ),
-    textDirection: TextDirection.ltr,
-    textAlign: align,
-    maxLines: 1,
-  )..layout(maxWidth: maxWidth);
-  painter.paint(canvas, offset);
 }
 
 class _ChartLegendItem extends StatelessWidget {
@@ -4495,6 +4378,7 @@ class _ProgressLegendMarkPainter extends CustomPainter {
 
 class _CardioProgressSection extends StatelessWidget {
   const _CardioProgressSection({
+    required this.range,
     required this.rangeLabel,
     required this.loading,
     required this.error,
@@ -4507,6 +4391,7 @@ class _CardioProgressSection extends StatelessWidget {
     required this.onOpenHistory,
   });
 
+  final ProgressAnalyticsRange range;
   final String rangeLabel;
   final bool loading;
   final String? error;
@@ -4683,55 +4568,85 @@ class _CardioProgressSection extends StatelessWidget {
                 ),
               ),
             ),
-          if (trends != null && trends!.activities.length >= 2) ...[
+          if (trends != null && trends!.hasAnyData) ...[
             const SizedBox(height: AppSpacing.md),
-            _ChartCard(
-              title: 'Cardio activity trend',
-              subtitle: 'Recorded sessions by local date · gaps are omitted',
-              child: _TrendChart(
-                points: trends!.activities,
-                color: colors.primary,
-                unit: 'sessions',
-                seriesLabel: 'Recorded cardio sessions',
-                integer: true,
-              ),
-            ),
-            _ChartCard(
-              title: 'Cardio duration trend',
-              subtitle: 'Recorded duration by local date',
-              child: _TrendChart(
-                points: [
-                  for (final point in trends!.durationSeconds)
-                    WorkoutMetricPoint(point.date, point.value / 60),
-                ],
-                color: colors.tertiary,
-                unit: 'minutes',
-                seriesLabel: 'Recorded duration',
-              ),
-            ),
-            if (trends!.distanceKm.length >= 2)
-              _ChartCard(
-                title: 'Cardio distance trend',
-                subtitle:
-                    'Recorded distance only · ${trends!.activitiesWithDistance} activities had distance',
-                child: _TrendChart(
-                  points: trends!.distanceKm,
-                  color: colors.secondary,
-                  unit: 'km',
-                  seriesLabel: 'Recorded distance',
-                ),
-              ),
-          ] else ...[
-            if (trends != null)
+            if (trends!.activities.length == 1)
               Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                 child: Text(
-                  'Cardio trend charts need at least two recorded dates.',
+                  '1 recorded cardio date in this range. Log more sessions to compare trends over time.',
+                  key: const Key('cardio_single_session_note'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
                 ),
               ),
+            _WorkoutTimelineChartCard(
+              title: 'Cardio activity trend',
+              subtitle:
+                  CalendarTimelineSeries.defaultAggregationFor(range) ==
+                      TimelineAggregation.weekly
+                  ? 'Recorded sessions by week · unrecorded weeks marked'
+                  : 'Recorded sessions by local date · unrecorded dates marked',
+              series: CalendarTimelineSeries.build(
+                observations: [
+                  for (final point in trends!.activities)
+                    (date: point.date, value: point.value),
+                ],
+                range: range,
+                mode: TimelineBucketMode.sum,
+                isPartial: trends!.isPartial,
+              ),
+              color: colors.primary,
+              unit: 'sessions',
+              seriesLabel: 'Recorded cardio sessions',
+              integer: true,
+              missingSlotLabel: 'no cardio recorded',
+              semanticsKey: const Key('cardio_activity_chart'),
+            ),
+            _WorkoutTimelineChartCard(
+              title: 'Cardio duration trend',
+              subtitle:
+                  CalendarTimelineSeries.defaultAggregationFor(range) ==
+                      TimelineAggregation.weekly
+                  ? 'Total recorded duration by week (minutes)'
+                  : 'Recorded duration by local date (minutes)',
+              series: CalendarTimelineSeries.build(
+                observations: [
+                  for (final point in trends!.durationSeconds)
+                    (date: point.date, value: point.value / 60),
+                ],
+                range: range,
+                mode: TimelineBucketMode.sum,
+                isPartial: trends!.isPartial,
+              ),
+              color: colors.tertiary,
+              unit: 'minutes',
+              seriesLabel: 'Recorded duration',
+              missingSlotLabel: 'no cardio recorded',
+              semanticsKey: const Key('cardio_duration_chart'),
+            ),
+            if (trends!.distanceKm.isNotEmpty)
+              _WorkoutTimelineChartCard(
+                title: 'Cardio distance trend',
+                subtitle:
+                    'Recorded distance only · ${trends!.activitiesWithDistance} ${trends!.activitiesWithDistance == 1 ? 'activity' : 'activities'} had distance',
+                series: CalendarTimelineSeries.build(
+                  observations: [
+                    for (final point in trends!.distanceKm)
+                      (date: point.date, value: point.value),
+                  ],
+                  range: range,
+                  mode: TimelineBucketMode.sum,
+                  isPartial: trends!.isPartial,
+                ),
+                color: colors.secondary,
+                unit: 'km',
+                seriesLabel: 'Recorded distance',
+                missingSlotLabel: 'no distance recorded',
+                semanticsKey: const Key('cardio_distance_chart'),
+              ),
+          ] else ...[
             const SizedBox(height: AppSpacing.md),
           ],
           AppCard(
@@ -5104,6 +5019,7 @@ String _cardioDuration(int seconds) {
 
 class _HydrationProgressSection extends StatelessWidget {
   const _HydrationProgressSection({
+    required this.range,
     required this.rangeLabel,
     required this.loading,
     required this.error,
@@ -5115,6 +5031,7 @@ class _HydrationProgressSection extends StatelessWidget {
     required this.onSelectDay,
   });
 
+  final ProgressAnalyticsRange range;
   final String rangeLabel;
   final bool loading, goalUnavailable;
   final String? error;
@@ -5444,10 +5361,22 @@ class _HydrationProgressSection extends StatelessWidget {
                       color: semantic?.success ?? colors.tertiary,
                       label: 'Current goal met',
                     ),
+                    _ChartLegendItem(
+                      color: colors.tertiary,
+                      label: 'Target · ${formatStepCount(goal.targetMl)} ml',
+                      line: true,
+                      dashed: true,
+                    ),
                   ],
                 ],
               ),
-              _HydrationBars(days: value.days),
+              _HydrationBars(
+                days: value.days,
+                range: range,
+                rangeLabel: rangeLabel,
+                goal: goal,
+                isPartial: partial || value.isPartial,
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                 child: Divider(
@@ -5513,168 +5442,156 @@ class _HydrationProgressSection extends StatelessWidget {
 }
 
 class _HydrationBars extends StatelessWidget {
-  const _HydrationBars({required this.days});
+  const _HydrationBars({
+    required this.days,
+    required this.range,
+    required this.rangeLabel,
+    required this.goal,
+    required this.isPartial,
+  });
+
   final List<HydrationDailyAnalytics> days;
+  final ProgressAnalyticsRange range;
+  final String rangeLabel;
+  final HydrationGoal? goal;
+  final bool isPartial;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final points = days.reversed.take(30).toList().reversed.toList();
-      final crossesYear = points.first.date.year != points.last.date.year;
-      final theme = Theme.of(context);
-      final localizations = MaterialLocalizations.of(context);
-      final textScale = MediaQuery.textScalerOf(context)
-          .scale(1)
-          .clamp(1.0, 2.0)
-          .toDouble();
-      final labelFontSize = MediaQuery.textScalerOf(context)
-          .scale(11)
-          .clamp(11.0, 22.0)
-          .toDouble();
-      final widthPerDay =
-          (crossesYear ? 68.0 : 54.0) * (textScale >= 1.4 ? 1.25 : 1.0);
-      final chartWidth = constraints.maxWidth > points.length * widthPerDay
-          ? constraints.maxWidth
-          : points.length * widthPerDay;
-      final maximum = points
-          .map((day) => day.totalMl)
-          .reduce((a, b) => a > b ? a : b);
-      const barPlotHeight = 76.0;
-      final labelAreaHeight = labelFontSize * 1.45 + AppSpacing.xs;
-      final chartHeight = barPlotHeight + labelAreaHeight + AppSpacing.xs;
-      final values = points
-          .map(
-            (day) =>
-                '${localizations.formatFullDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${formatStepCount(day.totalMl)} ml, ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}${day.goalMl == null
-                    ? ''
-                    : day.goalAchieved!
-                    ? ', current goal met'
-                    : ', current goal not met'}',
-          )
-          .join('; ');
-      final success =
-          theme.extension<AppSemanticColors>()?.success ??
-          theme.colorScheme.tertiary;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Text(
-              'Latest ${points.length} recorded dates · no missing-day values are filled.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final localizations = MaterialLocalizations.of(context);
+    final aggregation = CalendarTimelineSeries.defaultAggregationFor(range);
+    final series = CalendarTimelineSeries.build(
+      observations: [
+        for (final day in days) (date: day.date, value: day.totalMl.toDouble()),
+      ],
+      range: range,
+      aggregation: aggregation,
+      mode: TimelineBucketMode.average,
+      isPartial: isPartial,
+    );
+    final goalTarget = goal?.targetMl.toDouble();
+    final recordedDetails = series.buckets
+        .where((bucket) => bucket.hasData)
+        .map((bucket) {
+          final label = bucket.isSingleDay
+              ? localizations.formatFullDate(
+                  DateTime(
+                    bucket.start.year,
+                    bucket.start.month,
+                    bucket.start.day,
+                  ),
+                )
+              : '${localizations.formatShortMonthDay(DateTime(bucket.start.year, bucket.start.month, bucket.start.day))}–${localizations.formatShortMonthDay(DateTime(bucket.end.year, bucket.end.month, bucket.end.day))}';
+          final metText = goalTarget == null
+              ? ''
+              : bucket.isAtOrAbove(goalTarget)
+              ? ', current goal met'
+              : ', current goal not met';
+          return '$label: ${formatStepCount(bucket.value!.round())} ml$metText';
+        })
+        .join('; ');
+    final subtitle = aggregation == TimelineAggregation.weekly
+        ? 'Weekly average on recorded days in $rangeLabel · unrecorded weeks marked.'
+        : 'Calendar timeline for $rangeLabel · unrecorded dates marked without zero-fill.';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
+          child: Text(
+            subtitle,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        ProgressTimelineChart(
+          semanticsKey: const Key('progress_hydration_history_chart'),
+          series: series,
+          color: AppColors.dataBlueOf(theme.brightness),
+          unit: 'ml',
+          seriesLabel: 'Hydration history',
+          target: goalTarget,
+          targetColor: colors.tertiary,
+          highlightColor: semantic?.success ?? colors.tertiary,
+          highlightMode: TimelineHighlightMode.atOrAboveTarget,
+          integer: true,
+          formatValue: (value) => formatStepCount(value.round()),
+          missingSlotLabel: 'no water logged',
+          emptyMessage: 'No recorded hydration days in this range.',
+          semanticsLabel:
+              'Daily hydration history ($rangeLabel). $recordedDetails.'
+              '${goalTarget == null ? '' : ' Dashed target line at ${formatStepCount(goal!.targetMl)} ml.'}',
+        ),
+      ],
+    );
+  }
+}
+
+class _WorkoutTimelineChartCard extends StatelessWidget {
+  const _WorkoutTimelineChartCard({
+    required this.title,
+    required this.subtitle,
+    required this.series,
+    required this.color,
+    required this.unit,
+    required this.seriesLabel,
+    this.integer = false,
+    this.missingSlotLabel = 'no recorded data',
+    this.semanticsKey,
+  });
+
+  final String title;
+  final String subtitle;
+  final CalendarTimelineSeries series;
+  final Color color;
+  final String unit;
+  final String seriesLabel;
+  final bool integer;
+  final String missingSlotLabel;
+  final Key? semanticsKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return _ChartCard(
+      title: title,
+      subtitle: subtitle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.xs,
+            children: [
+              _ChartLegendItem(color: color, label: '$seriesLabel · $unit'),
+              _ChartLegendItem(
+                color: theme.colorScheme.outlineVariant,
+                label: 'No recorded data',
+                line: true,
+                dashed: true,
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.xs),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Semantics(
-              key: const Key('progress_hydration_history_chart'),
-              label: 'Daily hydration history. $values',
-              child: ExcludeSemantics(
-                child: SizedBox(
-                  width: chartWidth,
-                  height: chartHeight,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      for (final day in points)
-                        SizedBox(
-                          width: chartWidth / points.length,
-                          child: Tooltip(
-                            message:
-                                '${localizations.formatFullDate(DateTime(day.date.year, day.date.month, day.date.day))}: ${formatStepCount(day.totalMl)} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}',
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 3,
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  Expanded(
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        border: Border(
-                                          bottom: BorderSide(
-                                            color: theme.colorScheme.outline
-                                                .withValues(alpha: 0.5),
-                                          ),
-                                        ),
-                                      ),
-                                      child: Align(
-                                        alignment: Alignment.bottomCenter,
-                                        child: Container(
-                                          height: maximum == 0
-                                              ? 2
-                                              : (day.totalMl /
-                                                        maximum *
-                                                        barPlotHeight)
-                                                    .clamp(2.0, barPlotHeight)
-                                                    .toDouble(),
-                                          decoration: BoxDecoration(
-                                            color: day.goalAchieved == true
-                                                ? success
-                                                : AppColors.dataBlueOf(
-                                                    theme.brightness,
-                                                  ),
-                                            borderRadius:
-                                                const BorderRadius.vertical(
-                                                  top: Radius.circular(3),
-                                                ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      crossesYear
-                                          ? localizations.formatShortDate(
-                                              DateTime(
-                                                day.date.year,
-                                                day.date.month,
-                                                day.date.day,
-                                              ),
-                                            )
-                                          : localizations.formatShortMonthDay(
-                                              DateTime(
-                                                day.date.year,
-                                                day.date.month,
-                                                day.date.day,
-                                              ),
-                                            ),
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                      maxLines: 1,
-                                      softWrap: false,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          ProgressTimelineChart(
+            semanticsKey: semanticsKey,
+            series: series,
+            color: color,
+            unit: unit,
+            seriesLabel: seriesLabel,
+            integer: integer,
+            missingSlotLabel: missingSlotLabel,
           ),
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 const _rangeLabels = {
